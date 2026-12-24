@@ -1,7 +1,7 @@
 /* FRIENDS_AND_CLAN_LISTS.H: the player data of the online menus
    (src/friends_and_clan_lists.cpp): the
    friends list, the team (clan) members, and the tasks that fill them. All of
-   it is one global structure (0x46e7b8, 0x700 bytes), so taking the address
+   it is one global structure (g_online_player_data, 0x700 bytes), so taking the address
    of the friend request makes every field reload after a call. */
 
 #ifndef FRIENDS_AND_CLAN_LISTS_H

@@ -178,14 +178,14 @@ inline void unit_flags_set(dword *flags, long bit, bool value)
 /* the standard marker (docs/DECOMPILING.md): (1) with it this body matches
    byte for byte; without it LTCG passes the unit in ebx and the bool in a
    register. (2) retail holds no reference to 0xcbf60's address, and all its
-   callers (0xa7b30, 0xa7bc0, 0xa9500, 0x14cad0 twice, 0x1e0d50, 0x1e1250,
-   0x1e1a00, 0x1e31b0, 0x1e4390, 0x1fb360, 0x1fb510) are LTCG code that
-   pushes both arguments. (3) tried: modifying the parameter, the SET_FLAG
-   macro, a conditional-assignment helper and a returning helper; all keep
-   the register convention. */
+   callers (simulation_unit_begin_actor, simulation_unit_release_actor_slot, simulation_unit_assign_actor_slot,
+   player_set_unit twice, actor_take_control, actor_unlink_from_unit, actor_release_and_unlink,
+   actor_neutralize_unit_controls, actor_apply_unit_controls, recorded_animation_start,
+   recorded_animation_update) are LTCG code that pushes both arguments. (3) tried: modifying the parameter, the
+   SET_FLAG macro, a conditional-assignment helper and a returning helper; all keep the register convention. */
 /* sets the unit's object flags 0 and 1: always while anything at 0x12c,
    0x130 or 0x13c is set, never while flag10a_2 is set; then updates the
-   unit's weapons and the unit (0xcc810) */
+   unit's weapons and the unit (vehicle_update_driver_and_gunner) */
 // @retail 0xcbf60 standard
 void __stdcall unit_set_active(long unit_index, bool active)
 {

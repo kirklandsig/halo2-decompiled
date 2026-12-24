@@ -29,8 +29,8 @@ struct s_render_index_cache_block
 };
 
 // The 0x408-byte blocks have record storage followed by their metadata, and the indices of up to 32 records follow
-// the last block. The code numbers the blocks from 1: retail's storage starts with block 1 (0x4c6700) and ends at
-// 0x4c8780, and the room of block 0 belongs to the end of g_placement_visible_cells there.
+// the last block. The code numbers the blocks from 1: retail's storage starts with block 1 (g_first_person_light_entries) and ends at
+// g_decal_color_pending, and the room of block 0 belongs to the end of g_placement_visible_cells there.
 struct s_index_cache_storage
 {
     struct

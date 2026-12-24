@@ -401,7 +401,7 @@ void swarm_unlink_all_creatures(void)
 
 void object_get_facing_in_world(long object_index, vector3f *forward, vector3f *up);
 
-/* gives a creature object the default orientation request (as 0x118f90
+/* gives a creature object the default orientation request (as creature_control_set_defaults
    builds it), turned to the object's own facing */
 // @retail 0x28ff90
 void swarm_creature_reset_orientation(long object_index)

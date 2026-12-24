@@ -20,8 +20,8 @@ struct s_bink_sound_track
 };
 
 /* retail keeps no array of its own here: the callback reads track * 0x20 + 0x4e9304 (verified at 0x156b4a), inside
-   the 64 render entries of 0x20 bytes at 0x4e92e8 (g_effect_beam_queue, src/effect_beam_render.cpp, whose count 0x156b60 bounds
-   at 64), so the tracks are those entries seen from their +0x18 */
+   the 64 render entries of 0x20 bytes at g_effect_beam_queue (g_effect_beam_queue, src/effect_beam_render.cpp,
+   whose count effect_beam_queue_draw bounds at 64), so the tracks are those entries seen from their +0x18 */
 struct s_effect_beam_render_entry;
 extern s_effect_beam_render_entry g_effect_beam_queue[64];
 

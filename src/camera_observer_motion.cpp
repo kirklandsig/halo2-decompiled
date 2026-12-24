@@ -195,9 +195,9 @@ vector3f *axes_get_rotation_between(vector3f const *first_forward, vector3f cons
 
 __declspec(noinline) void camera_observer_get_state_difference(real const *second, real const *first, real *out);
 
-/* Retail's one caller (0x16fe90) forms the output address first, then first, then second (0x16feb0, 0x16feb6,
-   0x16feb9): right to left over (second, first, out). The output is walked through its own cursor; with the
-   parameter itself stepped, this order moves the three incoming registers. */
+/* Retail's one caller (camera_observer_advance) forms the output address first, then first, then second
+   (0x16feb0, 0x16feb6, 0x16feb9): right to left over (second, first, out). The output is walked through its own
+   cursor; with the parameter itself stepped, this order moves the three incoming registers. */
 // @retail 0x170bb0
 void camera_observer_get_state_difference(real const *second, real const *first, real *out)
 {
@@ -1142,7 +1142,8 @@ s_bounds3d g_math_empty_bounds;
 box2f *g_real_math_empty_bounds2d = (box2f *)&g_math_empty_bounds;
 #if GAME_BUILD
 /* Zero in the image; only start-up (0x376f00) makes every minimum the largest number and every maximum the smallest, so
-   that the first point added sets both. verified at 0x376f00, from the constants at 0x44aed4 and 0x4409d4 */
+   that the first point added sets both. verified at 0x376f00, from the constants at 0x44aed4 and
+   g_real_math_lowest_float */
 extern real const g_real_math_lowest_float, g_44aed4;
 struct c_empty_bounds_initializer
 {
@@ -1276,7 +1277,8 @@ struct s_cluster_portal_list_view
 
 void box2f_include_points(box2f *bounds, point2f const *points, long count);
 
-/* the pool's point storage as 0x172840 addresses it: the used count and the points after it */
+/* the pool's point storage as visibility_flood_through_portals addresses it: the used count and the points
+   after it */
 struct s_window_point_storage
 {
 	long used;
@@ -1496,10 +1498,10 @@ struct s_camera_fog_plane_view
    forward->i from memory with the depth on the left (0x171906), by forward->j with the load on the left and by
    forward->k in place; the compiler orders a product's sides by rank, and a read through a parameter ranks by the
    parameter's place in the list, so the depth comes first in the i row only with forward declared after distance.
-   The call in 0x170fd0 keeps retail's set-up (forward in ECX, up in EAX; point, distance and offset pushed).
-   The grouped call result and the grouped products below are part of the match: the compiler numbers each grouped
-   float expression, and the classes of the forward and up reads (which side of each product loads first) follow
-   that count. */
+   The call in camera_observer_build_view keeps retail's set-up (forward in ECX, up in EAX; point, distance and
+   offset pushed). The grouped call result and the grouped products below are part of the match: the compiler
+   numbers each grouped float expression, and the classes of the forward and up reads (which side of each
+   product loads first) follow that count. */
 // @retail 0x171830
 void camera_shorten_distance_for_walls(point3f const *point, real *distance, vector3f const *forward, vector3f const *up, real offset)
 {

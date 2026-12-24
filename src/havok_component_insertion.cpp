@@ -42,7 +42,7 @@ void __stdcall havok_world_add_entity(void *arg_0, bool arg_1);
 void havok_component_rigid_body_linear_velocity_set(long arg_0, s_havok_component *arg_1, vector3f const *arg_2);
 void havok_component_rigid_body_angular_velocity_set(long arg_0, s_havok_component *arg_1, vector3f const *arg_2);
 
-// 0x1d1540: match. 0x1c39c0 takes a one-byte bool (retail's `and ecx, 0xffffff01`). Needed besides it (reduced image, each put
+// havok_component_add_to_world: match. havok_world_add_entity takes a one-byte bool (retail's `and ecx, 0xffffff01`). Needed besides it (reduced image, each put
 // back alone): the named object index of the constructor 89, the one-bit test of flag0 9, the object's flag read from its word
 // at +0xc0 8. The flag11 test as a shift of unknown04 matches too. At 8 the four scale products load the pointer's value first:
 // a product's operands are sorted by rank, and the rank of the read through `local_7 + 8` depends on how many distinct values

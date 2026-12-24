@@ -220,8 +220,8 @@ public:
 	virtual void v18(void *parameters);
 	virtual screen_load_proc get_load_proc();
 
-	/* whether the tab is the one that shows (out of line: 0x2b2d81,
-	   0x2b3efc and 0x2b3923) */
+	/* whether the tab is the one that shows (out of line: y_menu_friends_list_is_current,
+	   y_menu_players_list_is_current and y_menu_recent_players_list_is_current) */
 	bool tab_is_current(c_ui_screen *tab)
 	{
 		return tab && tab == tab_bar.focused;

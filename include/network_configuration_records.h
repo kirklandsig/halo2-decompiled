@@ -4,7 +4,7 @@
 #include "base_definitions.h"
 #include <wchar.h>
 
-// The network configuration (retail 0x4ce040, 0x1730 bytes): the tuning values of the
+// The network configuration (retail g_network_tuning_configuration, 0x1730 bytes): the tuning values of the
 // network session, the simulation and the bandwidth controller. network_configuration_set_defaults
 // fills it in; it can be replaced by a .dat configuration file (the wide string in
 // src/network_tuning_defaults.cpp), downloaded from Xbox Live title storage through the online file g_network_configuration_online_file. The field names give their offsets.

@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
 /* LOCAL_USER_IDENTITY.CPP: a 64-bit identifier made of this machine's six byte
-   address (0x4cf7cc) and an index */
+   address (g_transport_hardware_address) and an index */
 
 #include "base_definitions.h"
 #include "globals.h"

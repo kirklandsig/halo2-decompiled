@@ -485,7 +485,7 @@ short __stdcall actor_behavior_cover_group_choose(long actor_index, short level,
 
 long g_actor_behavior_search_area_mask = 0xffc;
 
-// retail sets mask at start-up (0x377c50) from the constant at 0x46fac0
+// retail sets mask at start-up from the constant at g_actor_behavior_search_area_mask
 s_slot_handler_2 g_actor_behavior_search_area =
 {
 	{
@@ -509,7 +509,7 @@ s_slot_handler_0 g_actor_behavior_cover_unreachable =
 
 long g_actor_behavior_cover_melee_trigger_mask = 0x780;
 
-// retail sets mask at start-up (0x377c60) from the constant at 0x46fac4
+// retail sets mask at start-up from the constant at g_actor_behavior_cover_melee_trigger_mask
 s_slot_handler_0 g_actor_behavior_cover_melee =
 {
 	0x32, 0, 0, -2, 0, actor_behavior_cover_melee_trigger
@@ -523,7 +523,7 @@ s_slot_handler_0 g_actor_behavior_cover_proximity =
 
 long g_actor_behavior_cover_vehicle_trigger_mask = 0xbe0;
 
-// retail sets mask at start-up (0x377c70) from the constant at 0x46fac8
+// retail sets mask at start-up from the constant at g_actor_behavior_cover_vehicle_trigger_mask
 s_slot_handler_0 g_actor_behavior_cover_vehicle =
 {
 	0x55, 0, 0, -2, 0, actor_behavior_cover_vehicle_trigger
@@ -532,7 +532,7 @@ static c_slot_mask_initializer actor_cover_vehicle_initialize_mask(g_actor_behav
 
 long g_actor_behavior_cover_pressure_trigger_mask = 0x7e0;
 
-// retail sets mask at start-up (0x377c80) from the constant at 0x46facc
+// retail sets mask at start-up from the constant at g_actor_behavior_cover_pressure_trigger_mask
 s_slot_handler_0 g_actor_behavior_cover_pressure =
 {
 	0x30, 0, 0, -2, 0, actor_behavior_cover_pressure_trigger
@@ -546,7 +546,7 @@ s_slot_handler_0 g_actor_behavior_cover_passenger =
 
 long g_actor_behavior_cover_rear_trigger_mask = 0xbe0;
 
-// retail sets mask at start-up (0x377c90) from the constant at 0x46fad0
+// retail sets mask at start-up from the constant at g_actor_behavior_cover_rear_trigger_mask
 s_slot_handler_0 g_actor_behavior_cover_rear =
 {
 	0x56, 0, 0, -2, 0, actor_behavior_cover_rear_trigger
@@ -568,7 +568,7 @@ s_slot_child g_actor_behavior_cover_group_child_table[8] =
 
 long g_actor_behavior_cover_group_mask = 0x1ffc;
 
-// retail sets mask at start-up (0x377ca0) from the constant at 0x46fb78
+// retail sets mask at start-up from the constant at g_actor_behavior_cover_group_mask
 s_slot_handler_1 g_actor_behavior_cover_group =
 {
 	{

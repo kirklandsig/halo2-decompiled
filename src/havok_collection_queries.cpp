@@ -204,7 +204,7 @@ void __cdecl havok_collection_query_closest_points(s_havok_collection_query_side
 	havok_timer_try_append("Et");
 }
 
-// as 0x2ebc80, but retail never steps past the first entry, so the first
+// as havok_collection_agent_collect_contacts, but retail never steps past the first entry, so the first
 // part is queried count times
 // @retail 0x2ebf50
 void c_havok_collection_agent::havok_collection_agent_linear_cast(s_havok_collection_query_side const *body, s_havok_collection_query_side const *arg_1, s_havok_collection_cast_query const *arg_2, void *arg_3, void *arg_4)
@@ -249,7 +249,7 @@ void __cdecl havok_collection_query_linear_cast(s_havok_collection_query_side co
 	havok_timer_try_append("Et");
 }
 
-// as 0x2ebc80, stopping once the collector says so
+// as havok_collection_agent_collect_contacts, stopping once the collector says so
 // @retail 0x2ec130
 void c_havok_collection_agent::havok_collection_agent_penetrations(s_havok_collection_query_side const *body, s_havok_collection_query_side const *arg_1, void const *arg_2, s_havok_early_out_collector *collector)
 {
@@ -275,7 +275,7 @@ void c_havok_collection_agent::havok_collection_agent_penetrations(s_havok_colle
 	havok_timer_try_append("Et");
 }
 
-// as 0x2ebe40, stopping once the collector says so
+// as havok_collection_query_closest_points, stopping once the collector says so
 // @retail 0x2ec200
 void __cdecl havok_collection_query_penetrations(s_havok_collection_query_side const *a, s_havok_collection_query_side const *b, s_havok_collection_query_input const *input, s_havok_early_out_collector *collector)
 {
@@ -365,7 +365,7 @@ public:
 	void *target;
 };
 
-// 0x2ec200 with the two sides given the other way round
+// havok_collection_query_penetrations with the two sides given the other way round
 // @retail 0x2ec310
 void __cdecl havok_collection_query_penetrations_swapped(s_havok_collection_query_side const *b, s_havok_collection_query_side const *a, s_havok_collection_query_input const *input, s_havok_early_out_collector *collector)
 {
@@ -373,7 +373,7 @@ void __cdecl havok_collection_query_penetrations_swapped(s_havok_collection_quer
 	havok_collection_query_penetrations(a, b, input, (s_havok_early_out_collector *)&swapped);
 }
 
-// 0x2ebe40 with the two sides given the other way round
+// havok_collection_query_closest_points with the two sides given the other way round
 // @retail 0x2ec370
 void __cdecl havok_collection_query_closest_points_swapped(s_havok_collection_query_side const *b, s_havok_collection_query_side const *a, s_havok_collection_query_input const *input, void *collector)
 {

@@ -1122,7 +1122,8 @@ void cluster_partition_remove(s_cluster_partition *partition, long data_index, l
 
 void __declspec(noinline) light_remove_from_cluster_partition(long light_index);
 
-/* takes a light out of the cluster partition if it is in it (0xc3220; 0xc0110 inlines it) */
+/* takes a light out of the cluster partition if it is in it (light_remove_from_cluster_partition;
+   lights_disconnect_unattached inlines it) */
 PRIVATE __forceinline void light_partition_clear(long light_index)
 {
     s_light_ab *light = &((s_light_ab *)g_lights->data)[light_index & 0xffff];

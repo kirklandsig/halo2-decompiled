@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-/* ACTOR_BEHAVIOR_PROVOKE_ALLY.CPP: joint slot handler 0x7f (handler at 0x47faa8) */
+/* ACTOR_BEHAVIOR_PROVOKE_ALLY.CPP: joint slot handler 0x7f (handler at g_actor_behavior_provoke_ally) */
 
 #include "base_definitions.h"
 #include "slot_handler.h"
@@ -66,7 +66,7 @@ short __stdcall actor_behavior_provoke_ally_invite_partner(long actor_index, lon
 
 long g_actor_behavior_provoke_ally_mask = 0x402;
 
-// retail sets mask at start-up (0x3785c0) from the constant at 0x470c54
+// retail sets mask at start-up from the constant at g_actor_behavior_provoke_ally_mask
 s_slot_handler_2x g_actor_behavior_provoke_ally =
 {
 	{

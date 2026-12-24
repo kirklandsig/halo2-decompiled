@@ -145,8 +145,8 @@ bool havok_collision_build_surface_damage(long object_index, long contact_index,
 
 /* whether the component's last contact (unknown10) is more recent than 0.35 seconds. It stands here and not with the
    other component functions of src/havok_components.cpp because that file is compiled with /Ob1: retail calls it twice
-   in 0x1d96d0, keeping values in xmm1, xmm3 and xmm5 across the call, and expands it at two other places there, so it was
-   an ordinary function that the compiler was free to expand. */
+   in havok_component_apply_collision_damage, keeping values in xmm1, xmm3 and xmm5 across the call, and expands
+   it at two other places there, so it was an ordinary function that the compiler was free to expand. */
 // @retail 0x1cfdf0
 bool havok_component_unknown10_recent(s_havok_component const *component)
 {

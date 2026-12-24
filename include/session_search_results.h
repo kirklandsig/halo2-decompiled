@@ -58,7 +58,7 @@ s_session_search_result *session_search_results_get(long index);
 
 class c_data_allocator;
 
-/* the session search globals block at 0x4d8f04 (0x18 bytes) */
+/* the session search globals block at g_session_search_globals (0x18 bytes) */
 struct s_network_search_globals
 {
 	long active_count;

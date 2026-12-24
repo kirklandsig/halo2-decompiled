@@ -182,7 +182,7 @@ s_slot_child g_actor_behavior_retreat_group_child_table[4] =
 
 long g_actor_behavior_retreat_group_mask = 0x1ffc;
 
-// retail sets mask at start-up (0x377c10) from the constant at 0x46f840
+// retail sets mask at start-up from the constant at g_actor_behavior_retreat_group_mask
 s_slot_handler_1 g_actor_behavior_retreat_group =
 {
 	{

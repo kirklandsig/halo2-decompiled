@@ -810,8 +810,8 @@ void havok_component_rigid_body_angular_velocity_set(long rigid_body_index, s_ha
 	}
 }
 
-/* a member: its one caller (0x1c4c50) sets up the index (ECX) before the component (EDX), as for a member
-   whose `this` comes first */
+/* a member: its one caller (havok_object_apply_impulse) sets up the index (ECX) before the component (EDX), as
+   for a member whose `this` comes first */
 // @retail 0x1d10b0
 void s_havok_component::rigid_body_linear_velocity_add(long rigid_body_index, vector3f const *velocity)
 {
@@ -889,8 +889,9 @@ void havok_component_add_to_world(s_havok_component *component);
 
 /* Retail passes the transform in EAX, the index in ECX and the component in EBX (a plain `ret`). Link-time code
    generation gives this function that convention only while no out-of-line function calls it directly: its two
-   callers, 0x1d0c20 and 0x1d5120, reach it through s_havok_component::rigid_body_transform_set, the inline member
-   spelling in include/havok_components.h. With a direct call from either of them the component arrives on the stack. */
+   callers, 0x1d0c20 and havok_component_adjust_body_height, reach it through
+   s_havok_component::rigid_body_transform_set, the inline member spelling in include/havok_components.h. With a
+   direct call from either of them the component arrives on the stack. */
 // @retail 0x1d0cf0
 void havok_component_rigid_body_transform_set(long rigid_body_index, s_havok_component *component, hkTransform const *transform)
 {
@@ -968,7 +969,7 @@ void havok_component_rigid_body_point_impulse_apply(long rigid_body_index, s_hav
 		__m128 mass4;
 
 		havok_from_vector3d(&havok_point, (vector3f const *)point);
-		/* the change bound by reference: callers then count it as written through (0x1c4c50 reloads
+		/* the change bound by reference: callers then count it as written through (havok_object_apply_impulse reloads
 		   its loop counter, kept beside the change, after this call) */
 		vector3f const &change = *velocity;
 		havok_from_vector3d(&impulse, &change);
@@ -2057,7 +2058,7 @@ PRIVATE __forceinline void component_surface_property_set(hkEntity *entity, s_ha
 
 /* clears a vector; havok_body_update_surface_velocity stores through this inline function:
    written in place, its store keeps structure_get_surface_velocity's result pointer off ebx
-   (scores 69 for 0x181db0 and 211 for 0x1d87b0 that way) */
+   (scores 69 for structure_get_surface_velocity and 211 for havok_body_update_surface_velocity that way) */
 PRIVATE __forceinline void component_surface_vector_clear(hkVector4 *vector)
 {
     vector->m_quad = _mm_setzero_ps();
@@ -2394,9 +2395,9 @@ PRIVATE __forceinline void component_child_frame_matrix(c_component_child_frames
 }
 
 // The child frame's `hkVector4 buffer[16]` sits in component_child_frame_matrix above, not in this body. Observed in my
-// full build (stand-in image): with the buffer declared here, 0x141f60 stops taking
-// an argument in ebx, through the /Ob1 functions 0x1d3d20 (this file) and 0x142360 (src/matrix4x3.cpp); the earlier
-// full check on #566 listed ten losses (0x141f60, its callers 0x142360, 0x1424f0, 0xbfa40, 0x16c4f0, 0x16c5f0 and
+// full build (stand-in image): with the buffer declared here, quaternion_from_matrix3x3 stops taking
+// an argument in ebx, through the /Ob1 functions havok_component_rebuild_node_subtree (this file) and 0x142360 (src/matrix4x3.cpp); the earlier
+// full check on #566 listed ten losses (quaternion_from_matrix3x3, its callers 0x142360, 0x1424f0, object_orientations_from_matrices, camera_scripting_pan_to_point, camera_scripting_pan_between_points and
 // functions above those). With the buffer in the inline helper nothing is lost in my build. Retail keeps all three
 // arguments on the stack (ret 0xc) and its callers 0xbc8dc and 0xbd1a7 push them.
 /* views of s_component_node_object and s_component_node_render_model with the fields
@@ -2504,7 +2505,7 @@ void __stdcall havok_component_update_node_matrices(byte *component_bytes, dword
 // in EDX (0x1d83f7 `mov edi, eax; mov eax, [edi + 8]` reads the component's object index, 0x1d8438
 // `lea edx, [edx + edx*2]` scales the index by the rigid-body stride), so the component comes first:
 // with the index first LTCG swaps the two registers (4). The matrix's position changes no bytes here
-// or in 0x1d7ef0's calls, so it stays last.
+// or in havok_constraint_resolve_body_frames's calls, so it stays last.
 // @retail 0x1d83e0
 void havok_body_relative_node_transform(s_havok_component *component, long body_index, long node_a, long node_b,
     transform4x3f *matrix)
@@ -2961,9 +2962,10 @@ const dword g_havok_component_placement_direction_table[81] = {
 /* looks for a free spot for the component's shape around arg_3: up to 27 directions (the first 18 without arg_8),
    each blended outward by arg_6 and placed at radius arg_7, with a ray from the spot and an optional bounds test;
    the found spot goes to arg_11 and arg_5. It sits beside component_body_release because retail expands that
-   release's range test for the transform volume here, as 0x1d01c0 does. This file's /Ob1 is what retail shows:
-   only `inline` functions are expanded, so the release's range test is inline while 0x11bed0 (`call 0x11bed0` at
-   +0x717) and the second release's 0x279740 (`call 0x279740` at +0x7d1) stay calls */
+   release's range test for the transform volume here, as havok_component_release_bodies does. This file's /Ob1
+   is what retail shows: only `inline` functions are expanded, so the release's range test is inline while
+   location_find_for_position (`call location_find_for_position` at +0x717) and the second release's
+   havok_object_is_cache_resident (`call havok_object_is_cache_resident` at +0x7d1) stay calls */
 // @retail 0x1d48f0
 bool s_havok_component::havok_component_find_clear_position(point3f *arg_11, long arg_1, long arg_2, point3f const *arg_3,
  vector3f const *arg_4, s_location *arg_5, real arg_6, real arg_7, bool arg_8,

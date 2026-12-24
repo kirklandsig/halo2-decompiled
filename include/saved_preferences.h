@@ -42,7 +42,7 @@ typedef char assert_preferences_level[(offsetof(s_global_preferences, decaying_l
 typedef char assert_preferences_count[(offsetof(s_global_preferences, decaying_count) == 0x1f0) ? 1 : -1];
 typedef char assert_preferences_size[(sizeof(s_global_preferences) == 0x1fc) ? 1 : -1];
 
-/* 0x510818 */
+/* global_preferences_globals */
 struct s_global_preferences_globals
 {
 	bool initialized;

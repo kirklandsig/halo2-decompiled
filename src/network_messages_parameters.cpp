@@ -2,8 +2,8 @@
 /* NETWORK_MESSAGES_PARAMETERS.CPP: the session parameters message codecs
    (parameters-update, parameters-request, countdown-timer,
    mode-acknowledge), the registration of their message types, and the codec
-   of the part both parameters messages share (0xb2330, 0xb23d0). A decoder
-   returns whether the message it read is valid.
+   of the part both parameters messages share (session_destination_encode, session_destination_decode). A
+   decoder returns whether the message it read is valid.
 
    s_message_parameters_update (the encoder's view) and s_message_parameters_update_received (the
    decoder's) are the same parameters-update message, field for field; they

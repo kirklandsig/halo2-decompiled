@@ -1,7 +1,6 @@
 // @flags /O2 /Gr
 /* XMEMALLOC_OVERRIDES.CPP: the title's XMemAlloc and XMemFree, which send the
-   voice allocators' requests to the voice pools (decompiled by lane D for
-   the voice chat, outside its region) */
+   voice allocators' requests to the voice pools */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -32,7 +31,6 @@ bool launch_data_check_demo(void)
 void *voice_allocate(long size, long attributes);
 void voice_free(void *pointer, long attributes);
 
-/* not decompiled yet */
 LPVOID WINAPI sound_driver_static_block_allocate(SIZE_T size, DWORD attributes);
 
 /* the last block of the 0x82 allocator */

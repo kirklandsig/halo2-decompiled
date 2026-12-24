@@ -3,8 +3,8 @@
 
 // @flags /O2 /arch:SSE /Gr /GL-
 
-/* Retail stores this callback in the records at 0x55edd8 and 0x55ed60.
-   Its arguments and floating result use the standard callback convention. */
+/* Retail stores this callback in the records at g_particle_sprite_shader_context and
+   g_particle_model_shader_context. Its arguments and floating result use the standard callback convention. */
 // @retail 0x173c30
 real __stdcall particle_system_get_shader_input(s_particle_system_datum const *particle_system, long key)
 {

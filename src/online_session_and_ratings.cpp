@@ -306,10 +306,10 @@ s_surface_description *matchmaking_hopper_get(long index);
 long matchmaking_hopper_get_player_capacity(s_surface_description *variant);
 long network_session_get_maximum_players(c_network_game_session *session);
 
-// Matches in the full image since 0x64d70, which also calls 0x5b180, moved out of src/session_local_users.cpp into
-// src/network_session_browser_summary.cpp; this body is unchanged. Before the move the full image called 0x5b180 ahead of 0x193300 and
+// Matches in the full image since network_session_build_browser_summary, which also calls 0x5b180, moved out of src/session_local_users.cpp into
+// src/network_session_browser_summary.cpp; this body is unchanged. Before the move the full image called 0x5b180 ahead of matchmaking_hopper_get_player_capacity and
 // kept the variant in EBP (33, 138 bytes against 134) while the reduced image matched. The move alone does it: a full
-// check with 0x64d70's old body and flags in the new file already matched this function.
+// check with network_session_build_browser_summary's old body and flags in the new file already matched this function.
 // @retail 0x73360
 bool c_helper_b::v7()
 {
@@ -714,7 +714,7 @@ struct s_cache_property_record
 	s_cache_property *properties;
 };
 
-/* the search value globals (0x509450, 0x70f8 bytes): set by the network
+/* the search value globals (g_matchmaking_statistics, 0x70f8 bytes): set by the network
    initialize, cleared by the network dispose */
 struct s_search_value_globals
 {
@@ -1387,7 +1387,8 @@ static inline long query_time_now()
     return g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
 }
 
-/* the clock of 0x75870 and the elapsed time of 0x75890, which retail expands in 0x74aa0 */
+/* the clock of network_clock_now and the elapsed time of network_clock_elapsed, which retail expands in
+   matchmaking_statistics_update */
 static inline long query_time_get(void)
 {
 	if (g_network_time_is_fixed)

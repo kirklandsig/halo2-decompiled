@@ -44,7 +44,7 @@ struct bounded_shape_collection : c_havok_shape_collection
 
 typedef char assert_bounded_shape_extent[sizeof(bounded_shape_collection) == 0x30 ? 1 : -1];
 
-// The first shape built at 0x246c60 also retains its source at +0xc.
+// The first shape built at collision_bsp_construct_shapes also retains its source at +0xc.
 struct c_count_interface : bounded_shape_collection
 {
 	long shape_value;

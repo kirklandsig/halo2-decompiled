@@ -25,7 +25,8 @@ struct s_physics_vector_block
 };
 
 /* the definition's physics comes before the buffer: callers set up register arguments last to first, and
-   retail's 0x1d56f0 loads the buffer (ecx) before the physics pointer (edx); the component isn't passed in retail */
+   retail's havok_component_build_vehicle_bodies loads the buffer (ecx) before the physics pointer (edx); the
+   component isn't passed in retail */
 // @retail 0x205510
 bool vehicle_get_contact_query_bounds(s_havok_component *component, void const *definition_physics, void *buffer)
 {

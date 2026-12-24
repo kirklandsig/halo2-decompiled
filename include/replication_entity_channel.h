@@ -187,7 +187,7 @@ public:
 	virtual void v4(long a1, s_bitstream *stream);
 	virtual long v5(dword a1, s_bitstream *stream, long max_blocks, s_handle_block *blocks, long *count_out);
 	virtual void v6(s_replication_entity_request *a1);
-	// Trivial folded default; canonical 0x72c70 is marked in src/game_engine_defaults.cpp.
+	// Trivial folded default; canonical callback_ignore_argument is marked in src/game_engine_defaults.cpp.
 	virtual void v7(void *) {}
 	virtual void v8(long handle, bool flag);
 

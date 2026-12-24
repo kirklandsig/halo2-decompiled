@@ -56,7 +56,6 @@ void c_profile_selection_list_base::v3()
 	}
 	((c_widget *)this)->c_widget::v11();
 }
-/* ---- lane O ---- */
 
 bool g_online_auto_signin_attempted;
 

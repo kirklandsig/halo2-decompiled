@@ -1076,7 +1076,8 @@ vector3f *random_unit_vector(dword *seed, vector3f *result)
 
 PRIVATE inline void vector3d_apply_axis_rotation(vector3f *v, vector3f const *axis, real sine, real cosine)
 {
-	/* i, j, k: 0x146320 matches with any spelling of this sum, 0x296e60 only when j is read ahead of k */
+	/* i, j, k: 0x146320 matches with any spelling of this sum, actor_sample_clear_direction only when j is read
+   ahead of k */
 	real dot = v->i * axis->i + v->j * axis->j + v->k * axis->k;
 	real versine = 1.f - cosine;
 	real projection = dot * versine;
@@ -1186,7 +1187,7 @@ static __forceinline void game_time_apply_speed(real speed)
 	globals->scale = (real)options->ticks_per_second / (real)ticks;
 }
 
-/* the fields of the game options and the 0x510c50 state read here */
+/* the fields of the game options and the g_cutscene_globals state read here */
 struct s_game_time_options_view
 {
 	byte unknown00[0xc];

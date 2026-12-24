@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Ob1 /Gr
 /* LIGHTMAP_COLOR_REQUEST.CPP: the request for one cluster's geometry block of the
    current structure bsp. Retail calls it out of line from the script
-   function 0x2ac550, so it sits in its own /Ob1 file apart from
+   function hs_lightmap_request_vertex_colors, so it sits in its own /Ob1 file apart from
    resource_requests.cpp (which needs its own inlining). */
 
 #include "base_definitions.h"

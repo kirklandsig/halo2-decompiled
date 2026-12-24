@@ -174,7 +174,7 @@ bool visibility_submit_object(s_bit_vector_pool *arg_1, short arg_2, bool arg_3,
     local_5.override_material_index = NONE;
 #if GAME_BUILD
     /* retail sets the kind only for an object that fades or is hidden, but tests it for every object, so the others
-       read what the stack held: this is what 0x133f70 gives an object without one */
+       read what the stack held: this is what object_render_request_submit gives an object without one */
     local_5.depth_group_type = NONE;
 #endif
     local_5.is_camouflage_pass = false;

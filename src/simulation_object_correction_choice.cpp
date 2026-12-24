@@ -1,8 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* SIMULATION_OBJECT_CORRECTION_CHOICE.CPP: the destructor of a reference object (vtable 0x452c1c)
    whose enable/disable virtual is the library's c_a::v2 (0x2d7240), over a
-   base (vtable 0x452c30) that frees itself to the allocator at 0x480118 with
-   the size it keeps in its first word; and 0xa9f70, which selects how an
+   base (vtable 0x452c30) that frees itself to the allocator at g_havok_memory_allocator with
+   the size it keeps in its first word; and simulation_object_choose_correction, which selects how an
    object updates toward a target position */
 
 #include "base_definitions.h"

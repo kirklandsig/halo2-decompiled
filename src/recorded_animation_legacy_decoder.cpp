@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /Gr /arch:SSE
-/* Legacy recorded animation streams. Existing field readers remain in
-   recorded_animation_legacy_fields.cpp with their upstream definitions. */
+/* Legacy recorded animation streams. The readers of the single fields are in
+   recorded_animation_legacy_fields.cpp. */
 #include "base_definitions.h"
 #include "unit_recording_playback.h"
 
@@ -89,7 +89,7 @@ bool __stdcall recorded_animation_apply_legacy_events(s_recorded_animation_direc
     return result;
 }
 
-// Retail's legacy codec pair; the newer format's pair is at 0x46fd4c.
+// Retail's legacy codec pair; the newer format's pair is at g_recorded_animation_current_version.
 extern s_recorded_animation_version const g_recorded_animation_legacy_version =
 {
     recorded_animation_read_legacy_state,

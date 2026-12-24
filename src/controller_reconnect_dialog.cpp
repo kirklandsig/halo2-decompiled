@@ -1,6 +1,6 @@
 // @flags /O1 /Gr
 /* CONTROLLER_RECONNECT_DIALOG.CPP: whether a controller's reconnect dialog
-   may show (asked by the controller check of 0x18f9be) */
+   may show (asked by the controller check of controller_reconnect_dialog_update) */
 
 #include "base_definitions.h"
 #include "globals.h"

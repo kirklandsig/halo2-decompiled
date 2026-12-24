@@ -1601,7 +1601,7 @@ void command_script_apply_controls(long arg_0)
 			if (!(length_sq3f(&local_13) > local_11) && local_0->can_update_path)
 			{
 				long local_14;
-				s_path_node_position local_15; /* 0x26bfa0 fills only the point */
+				s_path_node_position local_15; /* path_find_root_ground_point fills only the point */
 				path_find_root_ground_point(local_2->follow_target_index, &local_14, (s_location_view *)&local_15);
 				if (actor_set_point_goal(arg_0, &local_15, local_14, local_2->follow_target_index, false) && local_8->stop_radius_squared > 0.f)
 				{
@@ -1667,7 +1667,7 @@ void object_wake_with_parents(long object_index);
 // The command fields are read through `command` and the two reference validations through the datum
 // itself: retail reloads the reference after each validation call instead of keeping it across.
 // HELD (needs the owner's OK): the datum's command fields as one `s_cs_order command;` member read as
-// `cs->command.x` everywhere (no union) also matches, but renames five field reads in 0x258880 (same code).
+// `cs->command.x` everywhere (no union) also matches, but renames five field reads in command_script_run_thread (same code).
 // @retail 0x258cf0
 short __stdcall command_script_start_order(long arg_0, long arg_1, s_cs_state *arg_2, long arg_3)
 {

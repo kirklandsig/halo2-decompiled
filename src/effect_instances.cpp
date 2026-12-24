@@ -360,7 +360,7 @@ struct s_effect_object_tag
 	real acceleration_scale;
 };
 
-/* what the damage effect parts fill in (damage_event_initialize, 0xd6660 in damage.cpp) */
+/* what the damage effect parts fill in (damage_event_initialize in damage.cpp) */
 struct s_effect_damage_data
 {
 	byte unknown00[8];
@@ -408,9 +408,9 @@ void ai_spawn_swarm_from_effect(long tag_index, long ticks, long object_index, l
 struct s_damage_event;
 void damage_event_initialize(s_damage_event *data, long definition_index); /* damage.cpp */
 long __stdcall damage_apply_in_radius(s_damage_event *data, long ignore_object_index); /* damage.cpp */
-void object_placement_set_defaults(void *data, long tag_index, long object_index, s_effect_owner const *owner); /* stubs/lane_o.cpp */
+void object_placement_set_defaults(void *data, long tag_index, long object_index, s_effect_owner const *owner);
 bool simulation_object_can_create_here(s_effect_object_placement *data);
-void __stdcall simulation_object_create_entities(long object_index); /* stubs/lane_o.cpp */
+void __stdcall simulation_object_create_entities(long object_index);
 long light_create_for_effect(long tag_index, long object_index, long node_index, point3f const *position, vector3f const *forward, vector3f const *up, real scale);
 bool __stdcall collision_fit_sphere_in_free_space(long name, point3f const *point, real radius, long object_index, long unknown, point3f *origin, real *radius_reference);
 void __stdcall effect_submit_flares_and_lights(s_effect_datum *effect, long effect_index);
@@ -420,7 +420,7 @@ void __stdcall particle_systems_advance_roots(real dt);
 void effect_beam_queue_draw(s_effect_beam *beam, real progress, transform4x3f const *matrix);
 void particle_location_move_emitters(s_particle_location_datum *particle_location, s_particle_system_datum *particle_system, transform4x3f const *matrix, bool field_b4);
 void decal_place_at_point(point3f const *point, s_effect_source *source, long tag_index, vector3f const *vector, real radius, bool unknown0, long unknown1, long unknown2);
-void __stdcall object_apply_impulse(long object_index, long node_index, point3f const *point, vector3f const *impulse, vector3f const *angular_impulse); /* stubs/damage.cpp */
+void __stdcall object_apply_impulse(long object_index, long node_index, point3f const *point, vector3f const *impulse, vector3f const *angular_impulse);
 
 /* random_real_between's inline vector helper */
 static inline vector3f *effect_matrix_transform_normal(transform4x3f const *matrix, vector3f const *vector, vector3f *out)
@@ -541,7 +541,8 @@ void effects_delete_all(void)
 	particle_pools_reset();
 }
 
-/* a file-local copy of the shared object getter (0xbadc0): retail's effect location update calls the getter out of line, where the optimizer expands the shared one inline; the linker folds this copy into the shared function */
+/* a file-local copy of the shared object getter (object_try_get): retail's effect location update calls the
+   getter out of line, where the optimizer expands the shared one inline; the linker folds this copy into the shared function */
 struct s_effect_owner_object_header
 {
 	short identifier;
@@ -2082,7 +2083,7 @@ long effect_choose_next_event(s_effect_datum *effect)
 	return event_index;
 }
 
-// retail does not inline the delay draw (0x259d0) into this loop
+// retail does not inline the delay draw (random_real_between) into this loop
 #pragma inline_depth(0)
 // Runs an effect through the delays and durations of its events; returns true if it was deleted.
 // @retail 0x1792b0
@@ -2170,7 +2171,7 @@ event_done:
 // object's velocity and location, refreshes the marker-driven scales and origin, and takes the root's colours.
 // Returns true when the effect was deleted. The velocity copy goes through a pointer to the field: a store
 // through a pointer local ends the compiler's cached read of the object index, which retail reads again for
-// 0x1794a0 (root index first, as retail's EAX shows); the deletion path joins ahead of the second object test.
+// effect_object_is_shown (root index first, as retail's EAX shows); the deletion path joins ahead of the second object test.
 // @retail 0x1794e0
 bool __stdcall effect_update_from_object(long effect_index)
 {

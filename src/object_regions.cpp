@@ -165,7 +165,8 @@ void object_set_variant(long object_index, string_handle name)
 }
 
 /* the count comes first: callers set up the register arguments last to first, and retail's
-   callers (0xba590, 0xd9f70, 0xea6b0) lea the states (edi) before the count (esi) */
+   callers (object_choose_permutations, damage_permutation_can_advance_state,
+   unit_action_finalize_seat_occupancy) lea the states (edi) before the count (esi) */
 // @retail 0xba690
 void object_get_region_arrays(long object_index, long *state_count, byte **states, long *a, long *b)
 {

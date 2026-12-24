@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* OUT_OF_BAND_PACKETS.CPP: the message gateway's outgoing packet: the messages
    written for one address collect in a bit stream until the gateway sends
-   them through the link as one out-of-band packet (for lane D's
+   them through the link as one out-of-band packet (for the
    observer, 0x784a0) */
 
 #include "base_definitions.h"

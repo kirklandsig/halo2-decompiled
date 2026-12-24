@@ -28,7 +28,7 @@ struct s_event
 struct s_event_player
 {
 	short unknown00;
-	word flags;             /* 0x14d8b0 tests its high byte */
+	word flags;             /* players_late_update tests its high byte */
 	byte unknown04[0x28 - 0x4];
 	short local_index;
 	byte unknown2a[0x44 - 0x2a];
@@ -50,7 +50,7 @@ static inline s_event_player *event_player_get(long player_index)
 void simulation_event_send_game_engine(s_event *event);
 void game_engine_event_dispatch(s_event *event);
 
-/* the bodies of 0x19ebb0, 0x19ec10 and 0x19eb90: game_engine_event_responses.cpp is built
+/* the bodies of 0x19ebb0, 0x19ec10 and game_engine_event_send: game_engine_event_responses.cpp is built
    /Ob1, so its own callers call them, but retail inlines them into 0x162d00 */
 inline void game_engine_event_initialize_inline(s_event *event, long type, long subtype)
 {

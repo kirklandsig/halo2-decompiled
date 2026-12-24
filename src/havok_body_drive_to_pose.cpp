@@ -36,14 +36,14 @@ public:
 	void set(hkRotation const &rotation);
 };
 
-// a rotation normalized in place (0x1d8d60, game code)
+// a rotation normalized in place (havok_quaternion_normalize, game code)
 struct s_havok_rotation_quaternion
 {
 	__m128 field_0;
 	void havok_quaternion_normalize();
 };
 
-// a body's motion as 0x2db880 sees it
+// a body's motion as havok_body_set_velocities_to_reach sees it
 class c_havok_motion_velocity_control
 {
 public:

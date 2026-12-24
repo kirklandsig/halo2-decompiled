@@ -22,8 +22,8 @@ byte g_render_shadow_multisample_enabled = 1;
 long g_4c1a14;
 byte g_509416;
 /* the cache-flush request flag: byte +0x27038 of the arena g_render_memory_arena (src/fullscreen_passes.cpp), inside the 0x20 bytes
-   after its field_2701c that its own code never names (retail's 0x35aa0 reads and clears 0x4aeb48 = 0x487b10 +
-   0x27038, verified at 0x35ac4 and 0x35ad0) */
+   after its field_2701c that its own code never names (retail's sorted_records_draw_begin reads and clears
+   0x4aeb48 = g_render_memory_arena + 0x27038, verified at 0x35ac4 and 0x35ad0) */
 struct s_render_memory_arena;
 extern s_render_memory_arena g_render_memory_arena;
 extern long g_render_main_target_index;
@@ -80,8 +80,8 @@ void immediate_vertex_set_color(real const *color)
 #pragma auto_inline(on)
 
 real g_shadow_map_vertex_constants[36];
-/* fields of entry 9 of the 0x98-byte entries at 0x4b4b58 (src/render_targets.cpp), which retail's 0x494b0
-   writes in place: 0x4b50c4, 0x4b50d8, 0x4b5130, 0x4b5134 and 0x4b5144 */
+/* fields of entry 9 of the 0x98-byte entries at g_render_targets (src/render_targets.cpp), which retail's
+   shadow_map_fit_window writes in place: 0x4b50c4, 0x4b50d8, 0x4b5130, 0x4b5134 and 0x4b5144 */
 struct s_render_target
 {
     byte unknown00[4];

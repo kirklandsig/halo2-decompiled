@@ -30,7 +30,8 @@ struct s_transaction_storage
 };
 
 /* the state of the upload in progress. Retail keeps it inside the upload connection, from 0x30
-   on (0x546abc): 0xb3ed0 fills it in by its own address, and the connection sends it from there */
+   on (0x546abc): online_result_upload_start fills it in by its own address, and the connection sends it from
+   there */
 struct s_http_connection_ab;
 extern s_http_connection_ab g_online_result_upload_connection;
 typedef char assert_transaction_offset_0[(offsetof(s_transaction_storage, state.kind) == 0x0) ? 1 : -1];

@@ -445,7 +445,8 @@ __forceinline void quantized_transform_decompress(s_quantized_transform const *i
 }
 
 /* the transforms of the nodes the object-space parent nodes set */
-/* 16-byte aligned, as retail places it (0x502430): the animation pass reads it with aligned SSE loads */
+/* 16-byte aligned, as retail places it (g_animation_parent_corrections): the animation pass reads it with
+   aligned SSE loads */
 __declspec(align(16)) real_quaternion_transform g_animation_parent_corrections[255];
 
 /* the transform helpers (quaternion_and_segment_math.cpp) */

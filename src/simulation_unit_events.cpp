@@ -701,7 +701,7 @@ struct s_typed_object_header
 	void *object;
 };
 
-/* 0xe68c0, src/unit_request_by_type.cpp */
+/* unit_request_by_type, src/unit_request_by_type.cpp */
 bool unit_request_by_type(long unit_index, long type);
 
 /* whether a unit has left the given seat of a vehicle */
@@ -743,7 +743,7 @@ static inline long pin(long value, long lo, long hi)
 	return result;
 }
 
-/* 0xf47d0, src/vehicle_trick_start.cpp */
+/* vehicle_start_trick, src/vehicle_trick_start.cpp */
 bool vehicle_start_trick(long unit_index, long trick);
 
 static __forceinline void long_clamp_into(long &local_0, long arg_0, long arg_1, long arg_2)
@@ -830,7 +830,7 @@ struct s_event_unit_definition
 /* 0xe6fe0 (src/unit_action_status.cpp): whether a unit is performing an action */
 bool unit_action_active(long unit_index, long action_type);
 long unit_seat_find_seated_child(long unit_index, short seat_index);
-/* 0xc92c0: whether a unit can enter a vehicle's seat */
+/* vehicle_seat_can_take_unit: whether a unit can enter a vehicle's seat */
 bool __stdcall vehicle_seat_can_take_unit(long unit_index, long vehicle_index, short seat_index, long *a, bool *b);
 
 /* the request to enter a vehicle's seat (type 0x1c) */

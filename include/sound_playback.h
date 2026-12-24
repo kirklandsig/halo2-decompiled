@@ -1,5 +1,5 @@
 /* SOUND_PLAYBACK.H: the playing sounds of the sound manager (src/sound_playback.cpp)
-   and the request a sound is started from (0x21d110 builds it) */
+   and the request a sound is started from (sound_play_with_effect builds it) */
 #ifndef SOUND_PLAYBACK_H
 #define SOUND_PLAYBACK_H
 
@@ -73,7 +73,7 @@ struct s_sound_playback_flags
 	word unknown04 : 10;
 };
 
-/* a sound being played, in the 0x4e637c array (0xbc bytes) */
+/* a sound being played, in the g_sound_sources array (0xbc bytes) */
 struct s_sound_playback
 {
 	word identifier;

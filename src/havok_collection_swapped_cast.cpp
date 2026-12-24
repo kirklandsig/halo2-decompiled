@@ -1,5 +1,5 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): the query of 0x2ec020 run with the two
+// Havok (third-party physics library): the query of havok_collection_query_linear_cast run with the two
 // sides the other way round: the query's direction is flipped, and the
 // collectors (the second one optional) are wrapped in ones that keep the
 // original direction.

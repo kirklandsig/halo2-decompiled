@@ -157,8 +157,8 @@ struct s_squad_group_iterator
 	long previous_squad_index;
 };
 
-/* the walk's first step and next step (0x204d30, 0x204d70), which retail
-   also inlines into callers such as 0x1c7bb0 */
+/* the walk's first step and next step (squad_begin_member_walk, squad_advance_member_cursor), which retail
+   also inlines into callers such as ai_reassign_squads_and_flocks */
 inline void squad_actors_begin(s_squad_actor_iterator *iterator, long squad_index)
 {
 	if (g_ai_shared_state->active)

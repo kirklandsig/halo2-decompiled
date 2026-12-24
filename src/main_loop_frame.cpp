@@ -62,8 +62,8 @@ extern bool g_network_subsystems_running;
 extern c_packet_link *g_network_packet_transport;
 
 /* the number of jobs the async queue still holds, as of this pass: the async queue's last field (async_globals +
-   0x259c, include/async.h), which 0x120ba0 and the other queue functions read and write at 0x4e28f0 as well (verified
-   at 0x12b560 and 0x120ba1: both reach 0x4e28f0) */
+   0x259c, include/async.h), which async_task_submit and the other queue functions read and write at 0x4e28f0 as
+   well (verified at 0x12b560 and 0x120ba1: both reach 0x4e28f0) */
 #include "async.h"
 
 // Runs one pass of the main loop: waiting requests, background work, game ticks, drawing and sound.

@@ -114,7 +114,6 @@ struct s_tag_a
 s_game_engine_data *g_oddball_game_state;
 point3f g_game_engine_invalid_death_position = { 0.0f, 0.0f, 500.0f };
 
-/* callees not decompiled yet (stubs in src/stubs/multiplayer_mode_classes.cpp) */
 bool game_engine_add_player_score(long, long);
 bool game_engine_is_team_game();
 long game_engine_get_player_rank(long, long, long);
@@ -332,7 +331,7 @@ void c_game_engine::v6(long)
 {
 }
 
-/* empty one-argument stdcall stub folded with c_game_engine::v6 in retail */
+/* an empty function with one argument; retail folds it with c_game_engine::v6 */
 void __stdcall callback_ignore_argument(dword value)
 {
 }

@@ -241,7 +241,7 @@ struct s_input_globals_view
 	bool feedback_suppressed;
 };
 
-/* the globals of 0x5093e4 */
+/* the globals of g_bloom_overrides */
 struct s_bloom_overrides
 {
 	bool is_enabled;
@@ -344,7 +344,7 @@ struct s_clump_view
 	byte unknown50d[0x888 - 0x50d];
 };
 
-/* the globals of 0x5107e8 */
+/* the globals of g_light_globals */
 struct s_light_globals
 {
 	bool is_switched_on;
@@ -2831,7 +2831,7 @@ void __stdcall hs_evaluate_random_short(short function_index, long thread_index,
 
 extern s_hs_builtin_signature const g_hs_random_short_signature = { _hs_type_short_integer, 0, hs_evaluate_random_short, NULL, 2, { _hs_type_short_integer, _hs_type_short_integer } };
 
-/* random_real_between (0x259d0, random_real_between.cpp) on the first seed of g_random_seeds */
+/* random_real_between (random_real_between, random_real_between.cpp) on the first seed of g_random_seeds */
 inline real real_random_range(real lower, real upper)
 {
 	dword *seed = &g_random_seeds->deterministic_seed;
@@ -4575,7 +4575,7 @@ extern s_hs_builtin_signature const g_hs_ai_allow_vocalizations_signature = { _h
 
 bool game_allegiance_disband_team_alliance(short team_a, short team_b);
 
-/* the checks around game_allegiance_disband_team_alliance (0x1df770); retail function not identified */
+/* the checks around game_allegiance_disband_team_alliance; retail function not identified */
 inline void allegiance_remove(short team_a, short team_b)
 {
 	if (team_a != NONE && team_b != NONE)
@@ -5261,7 +5261,7 @@ extern s_hs_builtin_signature const g_hs_ai_nonswarm_count_signature = { _hs_typ
 bool game_is_team_hostile(short team_a, short team_b);
 bool game_has_team_alliance(short team_a, short team_b);
 
-/* game_has_team_alliance (0x1df5d0) and game_is_team_hostile (0x1df560) together; retail function not identified */
+/* game_has_team_alliance and game_is_team_hostile together; retail function not identified */
 inline bool allegiance_broken(short team_a, short team_b)
 {
 	bool result = false;
@@ -5382,7 +5382,7 @@ long g_command_script_current_index;
 /* the command script setters below stand in for the script commands' own
    setters, which retail inlines into each evaluator. Which retail function
    each call mirrors is not identified, except that
-   command_script_set_point(1, index, 0.0f) is 0x276990. */
+   command_script_set_point(1, index, 0.0f) is command_script_move_to_point. */
 
 inline void command_script_set_point(short type, long index, real value)
 {

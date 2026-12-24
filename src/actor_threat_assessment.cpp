@@ -1782,7 +1782,7 @@ bool __stdcall actor_get_perception_origin(long actor_index, s_actor_perception_
     return true;
 }
 
-// Keep 0x2641c0 out of line here: retail expands it only in 0x262ba0.
+// Keep actor_get_perception_origin out of line here: retail expands it only in actor_refresh_sight_and_memory.
 #pragma inline_depth(0)
 // Updates one prop at once, using the observer chosen for its last known position.
 // @retail 0x264210

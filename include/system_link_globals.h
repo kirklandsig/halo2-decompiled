@@ -1,7 +1,7 @@
 #ifndef SYSTEM_LINK_GLOBALS_H
 #define SYSTEM_LINK_GLOBALS_H
 
-/* the network globals block at 0x4d8ea8: set by the network initialize,
+/* the network globals block at g_network_link_globals: set by the network initialize,
    cleared by the network dispose; the system link globals (0x4d8eb4) sit
    at +0xc. The including file defines s_system_link_globals first. */
 struct s_network_link_globals

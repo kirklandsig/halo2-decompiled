@@ -22,7 +22,7 @@ struct s_xnet_registry_entry
 	XNKEY key;
 };
 
-/* 0x4cf791: the cached title address and the flag for its state */
+/* g_transport_title_address_resolved: the cached title address and the flag for its state */
 
 
 
@@ -30,14 +30,14 @@ struct s_xnet_registry_entry
 
 
 
-/* 0x46725c: points at the eight zero bytes of g_network_empty_identifier (globals.h) */
+/* g_transport_zero_identifier: points at the eight zero bytes of g_network_empty_identifier (globals.h) */
 const byte *g_transport_zero_identifier = g_network_empty_identifier;
 
 void qos_release(long handle);
 void transport_get_random_bytes(long count, byte *buffer);
 
-/* 0x468758: the allocator the QoS pool and the online tasks
-   (online_tasks.cpp) are built through. Retail's .data holds 0x479860. */
+/* g_memory_virtual_allocator: the allocator the QoS pool and the online tasks
+   (online_tasks.cpp) are built through. Retail's .data holds g_virtual_memory_allocator. */
 extern const void *g_virtual_memory_allocator;
 c_data_allocator *g_memory_virtual_allocator = (c_data_allocator *)&g_virtual_memory_allocator;
 
@@ -1012,8 +1012,8 @@ static inline long ratings_party_spread(s_surface_description *variant)
 	return result;
 }
 
-/* the text of 0x63220: retail expands it here only (0x6e910 calls it), with the hopper lookup expanded too, while
-   0x63220 itself calls 0x192e60 */
+/* the text of 0x63220: retail expands it here only (session_player_table_build_entry calls it), with the hopper
+   lookup expanded too, while 0x63220 itself calls matchmaking_hopper_get */
 static inline long summary_get_player_value(s_session_summary *summary, long player_index, long variant_index)
 {
 	const s_ratings_summary *ratings = (const s_ratings_summary *)summary;

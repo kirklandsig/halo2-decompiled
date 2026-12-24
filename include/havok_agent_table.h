@@ -3,7 +3,7 @@
 // Havok (third-party physics library): the table of handlers for pairs of
 // shape types (0x2e5990 resets it). Registering a set of four handlers for a
 // pair drops any earlier registration of the same pair, records the new one
-// (with the flag 0x2e5a10 sets) and then installs it (0x2e5a90).
+// (with the flag 0x2e5a10 sets) and then installs it (havok_agent_table_install_pair).
 #include "havok_growable_array.h"
 #include "havok_sized_reference.h"
 #include "physics_allocator.h"
@@ -61,7 +61,7 @@ struct s_havok_agent_registration_list : s_havok_registrations
 };
 
 // a shape type handled as another one where it has no handlers of its own
-// (0x2e5e70 records them)
+// (havok_dispatcher_add_alternate_type records them)
 struct s_havok_alternate_shape_type
 {
 	long type;

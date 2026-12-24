@@ -2,10 +2,10 @@
 // The speed math sits in the two inline helpers below, not in the body, because of the whole-program pass: a function
 // that itself declares a 16-aligned local (`__m128`) is marked before inlining, and the functions it calls then stop
 // taking arguments in ebx; the mark passes on through a callee built with /Ob1 to that callee's own callees. With the
-// `__m128` locals written in this body, 0x1cfd10 (called here, an /Ob1 file) passed the mark on to 0x182b90, whose
-// fourth argument moved from ebx to the stack, and matched 0x1cfd10 and 0x277ec0 were lost (the earlier BLOCKED-BY
-// 0x182b90). A helper's locals join this frame only after inlining: the body matches retail (frame aligned to 16 as in
-// retail, 600 of 600 bytes) and 0x182b90 keeps its ebx argument.
+// `__m128` locals written in this body, havok_component_record_impact_speed (called here, an /Ob1 file) passed the mark on to 0x182b90, whose
+// fourth argument moved from ebx to the stack, and matched havok_component_record_impact_speed and havok_combine_contact_materials were lost (the earlier BLOCKED-BY
+// havok_get_contact_material). A helper's locals join this frame only after inlining: the body matches retail (frame aligned to 16 as in
+// retail, 600 of 600 bytes) and havok_get_contact_material keeps its ebx argument.
 #include "havok_components.h"
 
 struct s_havok_contact_alignment_test;

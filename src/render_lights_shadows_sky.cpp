@@ -1597,7 +1597,8 @@ PRIVATE inline void direction_perpendicular_to_up(vector3f const *direction, vec
 // operand and the order of the sums: retail keeps the reference in the j and k products, adds the j product
 // first, keeps the perpendicular in the i product, and adds x's k product first. Case 3 builds the
 // perpendicular before its offsets. Every arm assigns y, so the default arm reaches the shared result load.
-/* parameter order from retail's register setup at 0x2e9e0's call (mode in EDX first, then direction, then position) */
+/* parameter order from retail's register setup at lens_flare_render's call (mode in EDX first, then direction,
+   then position) */
 // @retail 0x2f2d0
 real lens_flare_get_rotation(point3f const *position, vector3f const *direction, long mode, real scale)
 {
@@ -2296,7 +2297,7 @@ long __stdcall light_gather_visible(s_cached_input *output)
 
 // Matches when cloth_get_wind's source (flexible_surface.cpp, which takes g_render_frame_number's address) is in the
 // image: retail reloads the frame count from memory, and the other sources only do the same once that
-// global is address-taken (check --fast 0x4a7c0 alone: 352). The simple counted loop is unrolled by the
+// global is address-taken (check --fast fade_list_update_entries alone: 352). The simple counted loop is unrolled by the
 // compiler; written out by hand it scored 385.
 // @retail 0x4a7c0
 void fade_list_update_entries(s_cached_input_list *state, s_cached_input const *inputs, long count)
@@ -2352,10 +2353,10 @@ static void swap_cached_input(s_cached_input_entry *a, s_cached_input_entry *b)
 	*b = temporary;
 }
 
-// The three passes that move entries test their own bounds first, as the matched 0x4a7c0 above does (`state->count > 0 &&`):
+// The three passes that move entries test their own bounds first, as the matched fade_list_update_entries above does (`state->count > 0 &&`):
 // pass 1 `last > i`, pass 3 `last >= i`, pass 4 `i > 0`. Pass 3's repeats the loop's own test; retail shows it only by the
 // loop head at +0x12d, which is not aligned because the compare that stood there was dropped (without the test: 379).
-// The gate is the expanded 0x13cb40. The mix of `entry->` and `state->entries[i].` in the last two loops decides which
+// The gate is the expanded cutscene_is_playing. The mix of `entry->` and `state->entries[i].` in the last two loops decides which
 // values retail reads back from memory.
 // @retail 0x4ac30
 long __stdcall fade_list_rank_and_fade(s_cached_input_list *state, s_cached_input *output, long limit, real step)
@@ -3269,7 +3270,7 @@ void light_begin_rendering(long resource_index, s_view_source *source, s_view_ca
         g_reset_storage.shadow_filter_fade = 0.0f;
     }
     /* retail passes the light's frame in eax (read above) and its shape in ecx
-       (the short above); 0x497a0 takes the shape as its source (its kind at +0,
+       (the short above); light_build_projection_constants takes the shape as its source (its kind at +0,
        its extent at +0x38) and the frame as its camera (forward +0x28, up
        +0x34) */
     light_build_projection_constants((s_view_source *)camera, (s_view_result *)g_reset_storage.view, (s_view_camera *)source, flags,
@@ -3626,7 +3627,7 @@ void beam_get_facing_stretch(byte const *definition, byte const *state, bool fac
 
 s_frame_storage g_frame_storage;
 
-/* verified at 0x47fd18: the frame points down with y up, radius and both factors 1, a warm white
+/* verified at g_light_frame_storage: the frame points down with y up, radius and both factors 1, a warm white
    first colour, no second colour, intensity 2 */
 s_light_frame_storage g_light_frame_storage = {{{
     {0}, {0}, 0.0f, {0},
@@ -4292,7 +4293,7 @@ void light_pass_end();
 #define object_shadow_absolute_value(value) ((value) >= 0.0f ? (value) : 0.0f - (value))
 
 
-/* the light frame a shadow is drawn from (0x47fd18, 0x88 bytes) */
+/* the light frame a shadow is drawn from (g_light_frame_storage, 0x88 bytes) */
 struct s_shadow_light_frame
 {
     point3f position;
@@ -4305,7 +4306,7 @@ struct s_shadow_light_frame
     byte unknown78[0x88 - 0x78];
 };
 
-/* the light definition it is drawn with (0x47fda0, 0xb8 bytes) */
+/* the light definition it is drawn with (g_light_definition_storage, 0xb8 bytes) */
 struct s_shadow_light_definition
 {
     byte unknown00[0x20];

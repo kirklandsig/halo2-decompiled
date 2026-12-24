@@ -107,7 +107,8 @@ class c_object_type_definition;
 #define CLOSE(a, b) (fabs((a) - (b)) < k_real_epsilon)
 
 /* the definition is not read here; each of the five callers (the object types' v27) stores its `this`
-   to a stack slot ahead of the call, the way the callers of 0xa4950 store theirs */
+   to a stack slot ahead of the call, the way the callers of game_engine_globals_minimum_update_bits store
+   theirs */
 // @retail 0xa5e70
 long simulation_object_collect_changes(long object_index, long flags, long state_pointer, c_object_type_definition const *definition)
 {

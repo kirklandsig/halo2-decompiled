@@ -1,5 +1,5 @@
 /* CACHE_COPY_GLOBALS.H: the state of the copy of a map into the cache
-   (0x55b4f0, 0xb40 bytes). Retail holds it as one object: cache_files_reset_and_open
+   (g_cache_copy_globals, 0xb40 bytes). Retail holds it as one object: cache_files_reset_and_open
    clears it whole, and cache_copy_advance keeps its stores in order around the
    clears of the header. */
 #ifndef CACHE_COPY_GLOBALS_H

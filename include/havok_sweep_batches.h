@@ -3,7 +3,7 @@
 // Havok (third-party physics library): the three-axis sweep
 // (havok_axis_sweep.h) adding and taking out many boxes at once, and the
 // pass that reports the pairs those boxes start or stop
-// (src/havok_sweep_batches.cpp, src/stubs/lane_k1.cpp).
+// (src/havok_sweep_batches.cpp).
 #include "havok_axis_sweep.h"
 
 // a list of owners, each pointing at the word that holds its box's index

@@ -50,7 +50,7 @@ static inline c_part_c *capsule_segment(c_z_capsule_temp const *capsule)
 	return (c_part_c *)(void *)capsule;
 }
 
-/* slot 3, retail 0x2df310 */
+/* slot 3, retail havok_capsule_get_type */
 void *c_z_capsule_temp::v3()
 {
 	return capsule_segment(this)->c_part_c::v3();
@@ -68,13 +68,13 @@ float c_z_capsule_temp::reach(__m128 const *direction) const
 	return capsule_segment(this)->c_radius_part::reach(direction);
 }
 
-/* slot 8, retail 0x2de1b0 */
+/* slot 8, retail havok_capsule_cast_segment */
 s_havok_sphere_cast_answer c_z_capsule_temp::cast_ray(s_havok_sphere_cast_segment const *segment, s_havok_sphere_ray_hit *hit) const
 {
 	return capsule_segment(this)->c_part_c::cast_ray(segment, hit);
 }
 
-/* slot 9, retail 0x2df110 */
+/* slot 9, retail havok_shape_report_hit */
 void c_z_capsule_temp::collect_hit(void const *query, s_havok_hit_body_view const *body, c_havok_ray_hit_collector *collector) const
 {
 	capsule_segment(this)->c_radius_part::collect_hit(query, body, collector);

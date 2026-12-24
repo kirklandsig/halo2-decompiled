@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* BIPED_DEATH_PHYSICS.CPP: a biped's physics changes to mode 3 (0xe4a20 calls it
-   when the biped lands or is knocked down); a biped that 0xe4050 accepts also
+/* BIPED_DEATH_PHYSICS.CPP: a biped's physics changes to mode 3 (biped_on_death calls it
+   when the biped lands or is knocked down); a biped that biped_is_airborne accepts also
    clears the two flags after the physics state (+0x3f8, +0x3f9) */
 
 #include "base_definitions.h"

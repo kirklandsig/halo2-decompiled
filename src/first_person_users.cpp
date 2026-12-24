@@ -317,8 +317,8 @@ long unit_get_player_index(long unit_index);
 /* first_person_weapon_lookup.cpp */
 long first_person_find_user_of_weapon(long key);
 
-/* 0x1d9430 is in animation_blend_counter.cpp and 0x14de90 in player_lifecycle.cpp; 0x1cba80 is in
-   animation_state.cpp (state, weapon_class, weapon_type, set) */
+/* animation_blend_seconds_remaining is in animation_blend_counter.cpp and 0x14de90 in player_lifecycle.cpp;
+   animation_find_weapon_set_entry is in animation_state.cpp (state, weapon_class, weapon_type, set) */
 real animation_blend_seconds_remaining(s_blend_counter const *p);
 s_animation const *animation_find_weapon_set_entry(s_animation_state *state, long weapon_class, long weapon_type, long name);
 long unit_get_player_index(long unit_index);
@@ -920,7 +920,6 @@ void first_person_users_tick_all(void)
 }
 
 void first_person_weapon_set_animation(long user_index, long equipped_slot_index, long animation_name, bool restart);
-/* not decompiled yet (src/stubs/lane_t.cpp) */
 bool __stdcall weapon_play_holder_animation(long weapon_index, long animation_name);
 
 // Starts the animation of a weapon state in a user's first person view, or on the weapon if there is no user.
@@ -970,7 +969,6 @@ void first_person_weapon_play_state(long user_index, long weapon_index, long equ
 	}
 }
 
-/* not decompiled yet (src/stubs/lane_t.cpp) */
 void sound_playback_fade_out(long sound_index);
 
 // @retail 0x166992

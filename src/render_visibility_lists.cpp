@@ -1130,7 +1130,7 @@ bool render_project_displacement(vector3f const *d, point3f const *a, s_camera c
 void beam_get_facing_stretch(byte const *definition, byte const *state, bool facing, real time, real cosine, real *strength, real *horizontal, real *vertical, real *out);
 
 
-/* the permutation of each of a model's regions, as 0x3e420 chooses them */
+/* the permutation of each of a model's regions, as render_model_get_shown_sections chooses them */
 struct s_model_permutations
 {
     signed char indices[16];
@@ -1146,11 +1146,11 @@ void render_model_build_matrix_set(long object_index, long model_index, transfor
 #include "render_memory.h"
 #include "object_render_cache.h"
 
-/* "standard": retail's 0x3e380 is a plain thiscall: this in ecx, five stack arguments, `ret 0x14`.
+/* "standard": retail's build_node_matrices is a plain thiscall: this in ecx, five stack arguments, `ret 0x14`.
    1. The body matches byte for byte only with this convention; without the marker LTCG moves this to
       eax (`mov ebx, eax`, one difference).
    2. Retail holds no reference to its address (the address appears as a dword in no section). Its only
-      caller, 0x4c690, is LTCG code that pushes the five arguments and loads this into ecx.
+      caller, render_model_draw_with_nodes, is LTCG code that pushes the five arguments and loads this into ecx.
    3. Tried without the marker, all still eax: the pointer as a parameter in each of the six positions,
       with the default convention, __stdcall and __cdecl; parameters read through their addresses; a
       result, count, bytes or output local declared first; the callee's parameters reordered; other

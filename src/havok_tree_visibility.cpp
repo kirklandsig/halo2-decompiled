@@ -118,7 +118,7 @@ struct s_havok_tree_node_box
 };
 
 // the walk that tests the tree's nodes against up to 32 planes, four at a
-// time (0x2dc220)
+// time (havok_tree_collect_within_planes)
 class c_havok_tree_plane_query
 {
 public:

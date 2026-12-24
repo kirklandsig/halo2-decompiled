@@ -110,7 +110,8 @@ struct s_stats_b
 
 s_hill_state *g_hill_game_state;
 s_territories_state *g_territories_game_state;
-/* white's rgb (0x468710, to 0x4409e4): the colour constants at 0x4409e0 are in globals.cpp */
+/* white's rgb (g_color_rgb_white, to 0x4409e4): the colour constants at g_color_opaque_white are in globals.cpp
+   */
 point3f *g_color_rgb_white = (point3f *)&g_color_opaque_white.red;
 
 /* callees */
@@ -147,7 +148,7 @@ public:
 	virtual long v20(long, long, long, long, long);
 };
 
-// Retail stores this engine object at 0x47fc8c.
+// Retail stores this engine object at g_territories_engine.
 c_territories_game_engine g_territories_engine;
 /* the engine pointer that start-up (0x378500) copies into g_game_engine_table */
 c_game_engine *g_territories_mode_engine = &g_territories_engine;

@@ -82,8 +82,9 @@ struct s_liquid_callbacks
     void (__stdcall *update)(real);
 };
 /* They are entry 2 of the widget type table g_object_widget_type_table (src/object_widgets.cpp), after its key 'tdtl' and a zero
-   word, which holds liquids_initialize to liquids_update in this order (verified at 0x467508: 0x7464746c, 0, 0xc3a40,
-   0xc3a80, 0xc3aa0, 0xc3ab0, 0xc3ad0, 0xc3cc0, 0xc3f90); the name is that entry's storage, not a copy of it. */
+   word, which holds liquids_initialize to liquids_update in this order (verified at 0x467508: 0x7464746c, 0, liquids_initialize,
+   liquids_activate, liquids_deactivate, liquids_dispose, liquid_create_or_retarget, liquid_delete,
+   liquids_update); the name is that entry's storage, not a copy of it. */
 struct s_widget_type;
 extern s_widget_type g_object_widget_type_table[3];
 

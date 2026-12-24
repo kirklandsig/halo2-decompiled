@@ -258,7 +258,7 @@ bool unit_animation_has_action(long unit_index, long mode, long set)
 	return false;
 }
 
-/* retail keeps this out of line in its only caller (0xe7020) */
+/* retail keeps this out of line in its only caller (unit_action_animation_has_requested) */
 __declspec(noinline) byte unit_animation_has_overlay(long unit_index, long mode, long set);
 
 /* whether the unit's graph has an overlay for a mode and set (0x7000101 is
@@ -340,7 +340,7 @@ bool unit_animation_get_start_matrix(long unit_index, long mode, long set, long 
 
 bool animation_channel_is_stopped(c_animation_channel const *channel);
 
-/* whether a channel has stopped playing (0xe6800, inlined) */
+/* whether a channel has stopped playing (animation_channel_is_stopped, inlined) */
 PRIVATE inline long channel_stopped(c_animation_channel const *channel)
 {
 	long playing = (channel->flags & 1) && !(channel->status_flags & 9);

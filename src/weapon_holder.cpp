@@ -224,7 +224,7 @@ long weapon_find_operating_unit(long object_index)
 /* an object, with its header's address formed as well although nothing
    reads it: that keeps a later lookup of the same object from reusing this
    one, so g_object_headers's data pointer and the object are read again for each
-   lookup, as in retail (the idiom of 0xe5470's e5470_object_get) */
+   lookup, as in retail (the idiom of player_can_trade_weapons's e5470_object_get) */
 PRIVATE inline s_object *weapon_holder_get_object(long object_index)
 {
 	s_object *object = ((s_object_header *)((object_index & 0xffff) * sizeof(s_object_header) + (byte *)g_object_headers->data))->object;

@@ -526,7 +526,7 @@ long sound_play_at_position(s_sound_position const *position, real scale, long t
 #pragma inline_depth(0)
 /* the distance is a long double: as a plain double local the full image (not a reduced one) puts the
    success exit's `mov al, 1` ahead of both pops, where retail has it after the first; other functions'
-   double locals elsewhere in the program decide that, as they did for 0xaaca0's frame */
+   double locals elsewhere in the program decide that, as they did for object_steer_towards_placement's frame */
 // @retail 0x1897c0
 bool sound_play_projectile_flyby(long local_player_index, long unit_index, long tag_index, s_location const *location, point3f const *origin, vector3f const *direction)
 {

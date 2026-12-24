@@ -84,7 +84,7 @@ struct s_havok_silenced_report_ids
 	long *get(long const &id);
 };
 
-// the default error handler (vtable 0x411da4), the class 0x2d8780 constructs.
+// the default error handler (vtable 0x411da4), the class havok_library_start_up constructs.
 // Retail's table repeats 0x2d8640 in slots 6-8 and 0x2d86a0 in slots 9-11:
 // three members with one body each, which the linker folded.
 class c_havok_default_error_handler : public c_sized_reference_base

@@ -53,8 +53,7 @@ void __stdcall recorded_animation_on_movement(long a, byte *dest, long c, real *
 	*cursor += 2;
 }
 
-// Retail has these in a table of per-field readers (at 0x46cf78 in the XBE,
-// continuing with functions not decompiled yet); the table keeps the
+// Retail has these in a table of per-field readers (at 0x46cf78 in the XBE); the table keeps the
 // parameters on the stack.
 void *const g_recorded_animation_control_field_readers[] =
 {

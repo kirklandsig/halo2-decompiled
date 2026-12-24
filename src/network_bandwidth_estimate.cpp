@@ -1,7 +1,7 @@
 #include "transport_and_player_cache.h"
 // @flags /O2 /arch:SSE /Gr
-/* NETWORK_BANDWIDTH_ESTIMATE.CPP: the trimmed mean of a set of samples (lane D: called
-   by the session's member latency summary and the observer) */
+/* NETWORK_BANDWIDTH_ESTIMATE.CPP: the trimmed mean of a set of samples (called by
+   the session's member latency summary and the observer) */
 
 #include "base_definitions.h"
 #include "globals.h"

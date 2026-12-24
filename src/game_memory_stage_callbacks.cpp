@@ -1,7 +1,7 @@
 // @flags /O2 /Gr
 #include "base_definitions.h"
 
-// the callback table at 0x453c00: pairs of dispose and initialize procedures
+// the callback table at g_game_memory_stage_callback_table: pairs of dispose and initialize procedures
 void network_memory_dispose(void);
 void __stdcall network_memory_initialize(long stage);
 void user_interface_memory_pool_release(void);

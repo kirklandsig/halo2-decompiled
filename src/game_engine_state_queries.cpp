@@ -3,8 +3,8 @@
 
 // @flags /O2 /Gr
 
-/* Two state queries of the multiplayer globals (g_multiplayer_match_state). Decompiled by
-   lane O because the engine at 0x459d18 (ctf_assault.cpp) inlines them. */
+/* Two state queries of the multiplayer globals (g_multiplayer_match_state). The
+   engine at 0x459d18 (ctf_assault.cpp) inlines them. */
 
 struct s_engine_state_globals
 {
@@ -16,7 +16,7 @@ struct s_engine_state_globals
 	long engine_index;
 };
 
-/* retail calls this out of line everywhere except 0x15ba20, which inlines
+/* retail calls this out of line everywhere except game_engine_check_round_survivors, which inlines
    its own copy */
 __declspec(noinline) bool game_engine_is_round_active();
 

@@ -1,5 +1,5 @@
 /* CACHE_FILE_TABLE.H: the open cache files, the current one and the maps
-   copied to the utility drive (0x557c90, 0x385c bytes). Retail holds them as
+   copied to the utility drive (g_cache_file_table, 0x385c bytes). Retail holds them as
    one object: its static initializer constructs it whole (0x2135c0) and
    cache_files_reset_and_open clears it with one memset. Include it after the source's
    own view of a cache file (s_cache_file, 0x804 bytes). */

@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* BIPED_INTERACTIONS.CPP: the push a biped gives the vehicle it enters, leaves
    or boards (the unit actions call it), and whether a player's unit and a
-   friendly AI unit can swap weapons (an outside function, 0x1515e0, calls
+   friendly AI unit can swap weapons (an outside function, player_interaction_consider_biped, calls
    it) */
 
 #include "base_definitions.h"

@@ -2,26 +2,29 @@
 #define ONLINE_ROUND_STATE_H
 
 /* ONLINE_ROUND_STATE.H: the online arbitration round of the current session (0x510514..0x510547). One object in
-   retail: 0x73bc0 sets every member but 0x51053c in one sequence when it registers a round; 0x73b10 reads the
-   round's status from it, 0x73dc0 ends it, 0x73ca0 reports the round and 0x755d0 polls the register, report and extend tasks.
-   0x59940 passes the address of the session id at 0x510528 to the session lookup (0x75800) and reads the state at
-   0x510518 again after that call; 0x598f0 compares through the same address. */
+   retail: online_round_begin sets every member but 0x51053c in one sequence when it registers a round; online_round_get_status reads the
+   round's status from it, online_round_end ends it, online_round_report_results reports the round and
+   online_round_update polls the register, report and extend tasks. network_session_manager_update passes the
+   address of the session id at 0x510528 to the session lookup (0x75800) and reads the state at 0x510518 again
+   after that call; 0x598f0 compares through the same address. */
 
 #include "network_session_records.h"
 #include <stddef.h>
 
 struct s_online_round_state
 {
-	/* why the last round ended, read by 0x73b10 while no round runs: 0 reported, 1 registering failed,
-	   2 reporting failed, 3 extending failed, 4 replaced by a new round (0x73bc0) */
+	/* why the last round ended, read by online_round_get_status while no round runs: 0 reported, 1 registering
+	   failed, 2 reporting failed, 3 extending failed, 4 replaced by a new round (online_round_begin) */
 	long end_reason;
 	/* 0 no round, 1 registering, 2 registered (extended on a timer), 3 reporting */
 	long state;
-	/* set while a round runs when it has to end early: 0x755d0 then reports a registered round with no results */
+	/* set while a round runs when it has to end early: online_round_update then reports a registered round with no
+   results */
 	bool should_end_early;
 	/* passed with the report (online_round_report's last argument) */
 	bool should_skip_statistics;
-	/* the round key 0x73bc0 registers the round with, passed again to the report (0x73ca0) and extend (0x755d0) calls */
+	/* the round key online_round_begin registers the round with, passed again to the report
+   (online_round_report_results) and extend (online_round_update) calls */
 	s_session_id round_key;
 	/* the id of the session the round belongs to */
 	s_session_id session_id;
@@ -36,7 +39,8 @@ struct s_online_round_state
 	s_session_id results_round_id;
 };
 
-/* the last 0x34 of the 0x70f8 bytes at 0x509450, which 0x8d9f0 and 0x8dd70 clear whole */
+/* the last 0x34 of the 0x70f8 bytes at g_matchmaking_statistics, which network_create_subsystems and
+   network_shut_down_subsystems clear whole */
 struct s_search_value_globals;
 extern s_search_value_globals g_matchmaking_statistics;
 

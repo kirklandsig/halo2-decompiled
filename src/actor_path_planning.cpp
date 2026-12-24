@@ -45,7 +45,7 @@ void actor_reset_movement_goal(long index)
 	s->path_status = 0;
 }
 
-/* inline: link-time code generation expands it at 0x1bf0f0's state test and keeps the
+/* inline: link-time code generation expands it at actor_behavior_cover_wait_evaluate's state test and keeps the
    out-of-line copy for the other callers */
 // @retail 0x1f86f0
 inline bool actor_has_arrived(long index)

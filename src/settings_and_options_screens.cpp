@@ -26,7 +26,7 @@
 long ui_definition_get_screen_tag(long screen_id);
 void ui_play_sound(long sound);
 
-/* the load procedures (some not decompiled yet: stubs in src/stubs/lane_e.cpp) */
+/* the load procedures */
 c_ui_screen *__stdcall level_select_screen_load_campaign(s_screen_parameters *parameters);
 c_ui_screen *__stdcall level_select_screen_load_squad(s_screen_parameters *parameters);
 c_ui_screen *__stdcall campaign_loading_screen_load(s_screen_parameters *parameters);
@@ -70,7 +70,7 @@ c_ui_screen *__stdcall difficulty_screen_load_campaign(s_screen_parameters *para
 c_ui_screen *__stdcall difficulty_screen_load_squad(s_screen_parameters *parameters);
 c_ui_screen *__stdcall squad_settings_screen_load(s_screen_parameters *parameters);
 
-/* ---- the item flags of the widget definitions (read by 0x2afeae) ---- */
+/* ---- the item flags of the widget definitions (read by widget_group_apply_item) ---- */
 
 // Gets the text an item shows, or null when it has none.
 // @retail 0x2b014f
@@ -223,7 +223,7 @@ s_float_rect *widget_project_bounds(c_ui_widget *widget, s_float_rect *rect, sho
 void widget_text_draw(c_ui_text_base *text, short_rectangle2d const *bounds,
     short_rectangle2d const *clip, real depth, real alpha, short_rectangle2d const *screen);
 
-/* the window manager's flag at +0x7 (0x54d59f), which its constructor 0x1476c7 clears */
+/* the window manager's flag at +0x7 (0x54d59f), which its constructor window_manager_initialize clears */
 color3f const *g_color_rgb_orange = (color3f const *)&g_color_opaque_orange.red;
 color4f const *g_color_argb_orange = &g_color_opaque_orange;
 
@@ -518,13 +518,13 @@ long y_menu_players_list_is_current(s_y_menu_players_screen_view *screen)
 /* ---- opening screens: screen_parameters_initialize builds the new screen's parameters,
    whose load procedure then builds the screen ---- */
 
-/* load procedures outside the region (stubs in src/stubs/lane_e.cpp) */
+/* load procedures of other files */
 c_ui_screen *__stdcall playlist_listing_screen_load_matchmaking(s_screen_parameters *parameters);
 c_ui_screen *__stdcall playlist_listing_screen_load_saved(s_screen_parameters *parameters);
 c_ui_screen *__stdcall squad_privacy_screen_load(s_screen_parameters *parameters);
 c_ui_screen *__stdcall message_display_screen_load(s_screen_parameters *parameters);
 
-/* the screen 0x2b54b2 loads */
+/* the screen message_display_screen_load loads */
 struct s_message_display_screen_view
 {
 	byte unknown00[0xdb8];
@@ -2599,7 +2599,7 @@ screen_load_proc c_passcode_screen::get_load_proc()
 void game_variant_edit_cancel();
 void profile_edit_cancel();
 
-/* the screen transition state (cleared by 0x148bff and 0x148c21; defined by
+/* the screen transition state (cleared by 0x148bff and profile_edit_cancel; defined by
    profile_selection_callbacks.cpp) */
 
 /* "actions list" (vtable 0x45c468): copy, edit or delete the player profile
@@ -3085,8 +3085,8 @@ struct s_playlist_item_view
 	long index;
 };
 
-/* the playlist index the list focuses when it is built: a field of the preferences at 0x510818
-   (current.unknown170, 0x510990), which 0x121040 sets */
+/* the playlist index the list focuses when it is built: a field of the preferences at
+   global_preferences_globals (current.unknown170, 0x510990), which global_preferences_set_playlist sets */
 #include "saved_preferences.h"
 
 void playlist_list_focus_playlist(c_playlist_saved_game_file_list *list);

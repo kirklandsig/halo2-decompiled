@@ -211,7 +211,7 @@ c_havok_allocated_box *__cdecl havok_box_type_create(s_havok_rounded_primitive_s
 void __cdecl havok_box_type_init_description(void *);
 void __cdecl havok_box_type_get_description(c_havok_box_description_source const *, s_havok_box_description *);
 
-// Retail startup 0x378b60 passes these operations to the descriptor at 0x4801ac.
+// Retail startup 0x378b60 passes these operations to the descriptor at g_havok_descriptor_type.
 extern descriptor_callback const g_havok_type_descriptor_callback_table[6] =
 {
 	(descriptor_callback)havok_type_descriptor_create,
@@ -222,7 +222,7 @@ extern descriptor_callback const g_havok_type_descriptor_callback_table[6] =
 	0
 };
 
-// Retail startup 0x378bc0 passes these operations to the descriptor at 0x48027c.
+// Retail startup 0x378bc0 passes these operations to the descriptor at g_havok_swept_shape_type.
 extern descriptor_callback const g_havok_swept_shape_callback_table[6] =
 {
 	(descriptor_callback)havok_swept_shape_create_from_settings,
@@ -293,7 +293,7 @@ extern descriptor_callback const g_havok_transform_shape_callback_table[6] =
 	0
 };
 
-// Retail startup 0x378d60 passes these operations to the descriptor at 0x48039c.
+// Retail startup 0x378d60 passes these operations to the descriptor at g_havok_mask_filter_type.
 extern descriptor_callback const g_havok_mask_filter_callback_table[6] =
 {
 	(descriptor_callback)havok_mask_filter_create,
@@ -304,7 +304,7 @@ extern descriptor_callback const g_havok_mask_filter_callback_table[6] =
 	0
 };
 
-// Retail startup 0x378dd0 passes these operations to the descriptor at 0x4803ec.
+// Retail startup 0x378dd0 passes these operations to the descriptor at g_havok_child_wrapper_type.
 extern descriptor_callback const g_havok_child_wrapper_callback_table[6] =
 {
 	(descriptor_callback)havok_child_wrapper_create,
@@ -315,7 +315,7 @@ extern descriptor_callback const g_havok_child_wrapper_callback_table[6] =
 	0
 };
 
-// Retail startup 0x378e40 passes these operations to the descriptor at 0x48043c.
+// Retail startup 0x378e40 passes these operations to the descriptor at g_havok_multisphere_type.
 extern descriptor_callback const g_havok_multisphere_callback_table[6] =
 {
 	(descriptor_callback)havok_multisphere_type_create,
@@ -326,7 +326,7 @@ extern descriptor_callback const g_havok_multisphere_callback_table[6] =
 	0
 };
 
-// Retail startup 0x378e80 passes these operations to the descriptor at 0x480464.
+// Retail startup 0x378e80 passes these operations to the descriptor at g_havok_triangle_type.
 extern descriptor_callback const g_havok_triangle_callback_table[6] =
 {
 	(descriptor_callback)havok_triangle_type_create,
@@ -337,7 +337,7 @@ extern descriptor_callback const g_havok_triangle_callback_table[6] =
 	0
 };
 
-// Retail startup 0x378ec0 passes these operations to the descriptor at 0x48048c.
+// Retail startup 0x378ec0 passes these operations to the descriptor at g_havok_convex_hull_type.
 extern descriptor_callback const g_havok_convex_hull_callback_table[6] =
 {
 	(descriptor_callback)havok_hull_type_create,
@@ -348,7 +348,7 @@ extern descriptor_callback const g_havok_convex_hull_callback_table[6] =
 	0
 };
 
-// Retail startup 0x378f00 passes these operations to the descriptor at 0x4804b4.
+// Retail startup 0x378f00 passes these operations to the descriptor at g_havok_shape_list_type.
 extern descriptor_callback const g_havok_shape_list_callback_table[6] =
 {
 	(descriptor_callback)havok_shape_list_create,
@@ -359,7 +359,7 @@ extern descriptor_callback const g_havok_shape_list_callback_table[6] =
 	0
 };
 
-// Retail startup 0x378f70 passes these operations to the descriptor at 0x480504.
+// Retail startup 0x378f70 passes these operations to the descriptor at g_havok_tree_shape_type.
 extern descriptor_callback const g_havok_tree_shape_callback_table[6] =
 {
 	(descriptor_callback)havok_tree_type_create,
@@ -370,7 +370,7 @@ extern descriptor_callback const g_havok_tree_shape_callback_table[6] =
 	0
 };
 
-// Retail startup 0x378fb0 passes these operations to the descriptor at 0x48052c.
+// Retail startup 0x378fb0 passes these operations to the descriptor at g_havok_paired_shape_type.
 extern descriptor_callback const g_havok_paired_shape_callback_table[6] =
 {
 	(descriptor_callback)havok_paired_shape_create,
@@ -381,7 +381,7 @@ extern descriptor_callback const g_havok_paired_shape_callback_table[6] =
 	0
 };
 
-// Retail startup 0x378ff0 passes these operations to the descriptor at 0x480554.
+// Retail startup 0x378ff0 passes these operations to the descriptor at g_havok_box_shape_type.
 extern descriptor_callback const g_havok_box_shape_callback_table[6] =
 {
 	(descriptor_callback)havok_box_type_create,
@@ -392,7 +392,7 @@ extern descriptor_callback const g_havok_box_shape_callback_table[6] =
 	0
 };
 
-// Retail startup 0x3790a0 passes these operations to the descriptor at 0x4805b8.
+// Retail startup 0x3790a0 passes these operations to the descriptor at g_havok_transform_volume_type.
 extern descriptor_callback const g_havok_transform_volume_callback_table[6] =
 {
 	(descriptor_callback)havok_transform_volume_create,
@@ -403,7 +403,7 @@ extern descriptor_callback const g_havok_transform_volume_callback_table[6] =
 	0
 };
 
-// Retail startup 0x3790d0 passes these operations to the descriptor at 0x4805e0.
+// Retail startup 0x3790d0 passes these operations to the descriptor at g_havok_world_type.
 extern descriptor_callback const g_havok_world_callback_table[6] =
 {
 	(descriptor_callback)havok_world_create_from_description,
@@ -414,7 +414,7 @@ extern descriptor_callback const g_havok_world_callback_table[6] =
 	(descriptor_callback)havok_world_collect_references
 };
 
-// Retail startup 0x379110 passes these operations to the descriptor at 0x480608.
+// Retail startup 0x379110 passes these operations to the descriptor at g_havok_rigid_body_type.
 extern descriptor_callback const g_havok_rigid_body_callback_table[6] =
 {
 	(descriptor_callback)havok_rigid_body_create,
@@ -425,7 +425,7 @@ extern descriptor_callback const g_havok_rigid_body_callback_table[6] =
 	0
 };
 
-// Retail startup 0x379150 passes these operations to the descriptor at 0x480630.
+// Retail startup 0x379150 passes these operations to the descriptor at g_havok_box_volume_type.
 extern descriptor_callback const g_havok_box_volume_callback_table[6] =
 {
 	(descriptor_callback)havok_box_volume_create,
@@ -512,7 +512,7 @@ void __cdecl havok_prismatic_import_description(c_havok_prismatic *, c_component
 c_havok_shared_deactivator *__cdecl havok_deactivator_create_no_sleep();
 void __cdecl havok_construct_constraint_aggregate(void *);
 
-// Startup at 0x379190 installs the operations in the descriptor at 0x480658.
+// Startup at 0x379190 installs the operations in the descriptor at g_havok_ragdoll_type.
 extern descriptor_callback const g_havok_ragdoll_callback_table[6] =
 {
 	(descriptor_callback)havok_ragdoll_create,
@@ -525,7 +525,7 @@ extern descriptor_callback const g_havok_ragdoll_callback_table[6] =
 static c_descriptor_registration<s_havok_joint_class_record, g_havok_ragdoll_type>
 	g_ragdoll_registration(g_havok_joint_base_type, g_havok_ragdoll_callback_table, 0x90);
 
-// Startup at 0x3791d0 installs the operations in the descriptor at 0x480680.
+// Startup at 0x3791d0 installs the operations in the descriptor at g_havok_limited_hinge_type.
 extern descriptor_callback const g_havok_limited_hinge_callback_table[6] =
 {
 	(descriptor_callback)havok_limited_hinge_create,
@@ -538,7 +538,7 @@ extern descriptor_callback const g_havok_limited_hinge_callback_table[6] =
 static c_descriptor_registration<s_havok_joint_class_record, g_havok_limited_hinge_type>
 	g_limited_hinge_registration(g_havok_joint_base_type, g_havok_limited_hinge_callback_table, 0x90);
 
-// Startup at 0x379210 installs the operations in the descriptor at 0x4806a8.
+// Startup at 0x379210 installs the operations in the descriptor at g_havok_hinge_type.
 extern descriptor_callback const g_havok_hinge_callback_table[6] =
 {
 	(descriptor_callback)havok_hinge_create,
@@ -551,7 +551,7 @@ extern descriptor_callback const g_havok_hinge_callback_table[6] =
 static c_descriptor_registration<s_havok_joint_class_record, g_havok_hinge_type>
 	g_hinge_registration(g_havok_joint_base_type, g_havok_hinge_callback_table, 0x60);
 
-// Startup at 0x379250 installs the operations in the descriptor at 0x4806d0.
+// Startup at 0x379250 installs the operations in the descriptor at g_havok_ball_socket_type.
 extern descriptor_callback const g_havok_ball_socket_callback_table[6] =
 {
 	(descriptor_callback)havok_ball_socket_create,
@@ -564,7 +564,7 @@ extern descriptor_callback const g_havok_ball_socket_callback_table[6] =
 static c_descriptor_registration<s_havok_joint_factory_descriptor, g_havok_ball_socket_type>
 	g_ball_socket_registration(g_havok_joint_base_type, g_havok_ball_socket_callback_table, 0x30);
 
-// Startup at 0x379290 installs the operations in the descriptor at 0x4806f8.
+// Startup at 0x379290 installs the operations in the descriptor at g_havok_motion_deactivator_type.
 extern descriptor_callback const g_havok_motion_deactivator_callback_table[6] =
 {
 	(descriptor_callback)havok_deactivator_create,
@@ -577,7 +577,7 @@ extern descriptor_callback const g_havok_motion_deactivator_callback_table[6] =
 static c_descriptor_registration<s_havok_deactivator_class, g_havok_motion_deactivator_type>
 	g_motion_limits_registration(g_havok_entity_deactivator_type, g_havok_motion_deactivator_callback_table, 0x14);
 
-// Startup at 0x3792d0 installs the operations in the descriptor at 0x480720.
+// Startup at 0x3792d0 installs the operations in the descriptor at g_havok_spring_type.
 extern descriptor_callback const g_havok_spring_callback_table[6] =
 {
 	(descriptor_callback)havok_spring_create,
@@ -590,7 +590,7 @@ extern descriptor_callback const g_havok_spring_callback_table[6] =
 static c_descriptor_registration<s_havok_joint_factory_descriptor, g_havok_spring_type>
 	g_spring_registration(g_havok_joint_base_type, g_havok_spring_callback_table, 0x40);
 
-// Startup at 0x379310 installs the operations in the descriptor at 0x480748.
+// Startup at 0x379310 installs the operations in the descriptor at g_havok_prismatic_type.
 extern descriptor_callback const g_havok_prismatic_joint_callback_table[6] =
 {
 	(descriptor_callback)havok_prismatic_joint_create,
@@ -603,7 +603,7 @@ extern descriptor_callback const g_havok_prismatic_joint_callback_table[6] =
 static c_descriptor_registration<s_havok_joint_factory_descriptor, g_havok_prismatic_type>
 	g_prismatic_registration(g_havok_joint_base_type, g_havok_prismatic_joint_callback_table, 0xa0);
 
-// Startup at 0x3795d0 installs the operations in the descriptor at 0x480c38.
+// Startup at 0x3795d0 installs the operations in the descriptor at g_havok_shared_deactivator_type.
 extern descriptor_callback const g_havok_shared_deactivator_callback_table[6] =
 {
 	(descriptor_callback)havok_deactivator_create_no_sleep,

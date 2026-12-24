@@ -1,4 +1,5 @@
-/* DOT_PRODUCT_JKI.H: a dot product shared by 0x26f3f0, 0x272740 and 0x1822f0 */
+/* DOT_PRODUCT_JKI.H: a dot product shared by path_build_transition_endpoints, path_attractor_sample_segment and
+   0x1822f0 */
 
 #ifndef DOT_PRODUCT_JKI_H
 #define DOT_PRODUCT_JKI_H

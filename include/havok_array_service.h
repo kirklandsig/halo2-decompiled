@@ -25,7 +25,7 @@ struct s_havok_service_array
 };
 
 // an object holding such an array. Retail's table is 0x4123d8, its deleting
-// destructor (0x2dc190); the destructor is 0x2dc1c0 and the factory 0x2dc150.
+// destructor (0x2dc190); the destructor is 0x2dc1c0 and the factory havok_array_service_make.
 class c_havok_array_service : public c_havok_referenced_object
 {
 public:

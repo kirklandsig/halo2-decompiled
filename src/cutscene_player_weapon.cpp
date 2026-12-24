@@ -55,7 +55,7 @@ struct s_tag_candidates
 };
 
 /* picks a tag by its group from the first local player's unit's weapons, else the scenario's two
-   fallback tags, else the object's own definition entries, and hands it to 0xb7930/0xb8ee0 */
+   fallback tags, else the object's own definition entries, and hands it to 0xb7930/object_attach_by_markers */
 // @retail 0x13c250
 void __stdcall object_attach_player_weapon(long arg_1, long arg_2, long arg_3)
 {
@@ -73,7 +73,8 @@ void __stdcall object_attach_player_weapon(long arg_1, long arg_2, long arg_3)
                 if (local_8 != NONE && !object_flag_bits_is_dead((s_object_flag_bits_view *)object_pool_get_object(g_object_headers, local_8)))
                 {
                     long local_11 = unit_get_current_weapon(local_8);
-                    /* the unit looked up again for the second slot, as 0x82d20 does (retail reloads it) */
+                    /* the unit looked up again for the second slot, as simulation_control_read_weapon_triggers does (retail reloads
+   it) */
                     long local_13 = unit_weapon_in_slot(unit_weapon_view_get(local_8), unit_weapon_view_get(local_8)->next_weapon_index);
                     long local_14 = unit_find_unused_weapon(local_8);
                     if (local_11 != NONE)

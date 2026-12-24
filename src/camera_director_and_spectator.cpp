@@ -4,7 +4,7 @@
 #include "projection_storage.h"
 /* CAMERA_DIRECTOR_AND_SPECTATOR.CPP: a view state and its default direction, player and
    object searches, and the vertex shader constant table / full screen quad
-   push buffer writers (batch 55-1) */
+   push buffer writers */
 
 #include "base_definitions.h"
 #include "vector_angles.h"
@@ -141,8 +141,8 @@ void __stdcall camera_orbit_on_update(void *a, void *b, void *c);
 void __stdcall camera_orbit_on_exit(s_view_state *state);
 
 /* the director's cameras by type (0 is the default, 1 flies freely): their
-   updates, and the callbacks that hand their state over (.rdata 0x44ab7c
-   and 0x44ab84) */
+   updates, and the callbacks that hand their state over (.rdata g_camera_director_update_table
+   and g_camera_director_state_table) */
 typedef void (__stdcall *camera_update_proc)(void *, void *, void *);
 typedef void (__stdcall *camera_state_proc)(s_view_state *);
 

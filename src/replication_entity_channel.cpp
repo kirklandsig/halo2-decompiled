@@ -433,7 +433,7 @@ void replication_event_channel_clear(s_sender *self)
 				{
 					owner->manager->v3(node);
 
-					/* 0x89e70 and 0x89eb0, which retail inlines here */
+					/* replication_node_remove and replication_node_free, which retail inlines here */
 					s_sender_node **link = &owner->head;
 					if (*link != 0)
 					{

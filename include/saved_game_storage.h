@@ -88,7 +88,7 @@ inline bool saved_game_location_iterator_get(s_saved_game_location_iterator *ite
 	return result;
 }
 
-/* the cache g_saved_game_storage_cache points to, allocated by 0x215880: the built-in files,
+/* the cache g_saved_game_storage_cache points to, allocated by saved_game_cache_allocate: the built-in files,
    the files found on the hard disk (memory unit 0), the generation stamped
    into file indices, and a buffer for copying files */
 struct s_saved_game_storage_cache
@@ -112,7 +112,7 @@ struct s_saved_game_cached_profile
 	void *file_index;
 	byte location[0x40];
 };
-/* the count and the entries are one structure: 0x2172a0 reads the count
+/* the count and the entries are one structure: saved_game_forget_profile_index reads the count
    again after copying an entry */
 struct s_saved_game_profile_cache
 {
@@ -131,7 +131,7 @@ struct s_saved_game_file_lock
 };
 typedef char assert_saved_game_file_lock_size[(sizeof(s_saved_game_file_lock) == 0xc) ? 1 : -1];
 
-/* the cache, NULL until 0x215880 allocates it */
+/* the cache, NULL until saved_game_cache_allocate allocates it */
 extern void *g_saved_game_storage_cache;
 /* the subsystem's state (0x55c030..0x55c284): one structure, which
    saved_game_storage_initialize clears in one go (0x2156a9) */
@@ -165,7 +165,7 @@ extern s_saved_game_storage_globals g_saved_game_storage_globals;
 
 /* the state's members by their retail addresses */
 
-/* written only by the subsystem's initialize (0x215690) and dispose (0x215730),
+/* written only by the subsystem's initialize (0x215690) and dispose (saved_game_storage_dispose),
    which both clear it */
 struct s_saved_game_initialization_state
 {
@@ -201,10 +201,11 @@ wchar_t const *saved_game_type_get_territories_name(long language);
 wchar_t const *saved_game_type_get_playlist_name(long language);
 
 /* writes a file's name: the type's localized name and ": " when the language
-   has one, then the display name (0x216da0) */
+   has one, then the display name (saved_game_format_display_name) */
 bool saved_game_format_display_name(long type, wchar_t *name, wchar_t const *display_name, long language);
 
-/* a file name buffer, filled by 0x216da0 (0x215c00, 0x215e60, 0x215f40, 0x216120) */
+/* a file name buffer, filled by saved_game_format_display_name (saved_game_file_allocate_disk_slot,
+   saved_game_file_remove_from_storage, saved_game_find_free_name, saved_game_name_is_available) */
 struct s_saved_game_name
 {
 	word text[128];

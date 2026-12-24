@@ -22,9 +22,9 @@ struct s_list_item_iterator
 
 bool list_item_iterator_next(s_list_item_iterator *iterator);
 
-/* the last variant saved (not decompiled yet) */
+/* the last variant saved */
 long __stdcall global_preferences_get_game_variant(byte *buffer);
-/* a variant's name (not decompiled yet) */
+/* a variant's name */
 word *saved_game_copy_file_title(long variant, word *buffer);
 
 /* the variant being edited and the one chosen last */

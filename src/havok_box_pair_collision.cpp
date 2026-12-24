@@ -366,7 +366,7 @@ public:
 
 struct s_havok_box_normal_cache;
 
-// the answer of 0x305a60; the caller keeps it in a four-byte slot
+// the answer of havok_box_is_normal_stale; the caller keeps it in a four-byte slot
 struct s_havok_normal_refresh_result
 {
 	bool value;

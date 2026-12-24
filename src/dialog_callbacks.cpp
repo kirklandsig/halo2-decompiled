@@ -25,7 +25,7 @@ void player_slots_sign_out_all(void);
    letter of the user data drive */
 #define k_dashboard_memory_drive 'u'
 
-/* back to the main menu (the callback of 0x19ae0f's dialog) */
+/* back to the main menu (the callback of session_lobby_on_state_change's dialog) */
 // @retail 0x23690b
 bool __stdcall dialog_callback_return_to_main_menu(long controller)
 {
@@ -120,7 +120,7 @@ c_ui_screen *__stdcall signin_screen_load_split_screen(s_screen_parameters *para
 c_ui_screen *__stdcall signin_screen_load_system_link(s_screen_parameters *parameters);
 
 /* split screen, after letting go of the online state: the four way sign in, or
-   0x1483c3 when no player is active */
+   window_manager_open_initial_screen when no player is active */
 // @retail 0x236877
 bool __stdcall dialog_callback_split_screen_sign_in(long controller)
 {
@@ -141,7 +141,7 @@ bool __stdcall dialog_callback_split_screen_sign_in(long controller)
 }
 
 /* system link, after letting go of the online state: the four way sign in, or
-   0x1483c3 when no player is active */
+   window_manager_open_initial_screen when no player is active */
 // @retail 0x2368c1
 bool __stdcall dialog_callback_system_link_sign_in(long controller)
 {

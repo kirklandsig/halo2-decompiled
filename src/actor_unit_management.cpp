@@ -24,7 +24,7 @@ long unit_inventory_weapon_index(long unit_index, short weapon_index);
 
 /* the weapon in the current slot of the unit at +0x274 when the flag at
    +0x268 is set, else (or when that one holds none) of the actor's unit at
-   +0x18 (0xcbd50 inlined by LTCG) */
+   +0x18 (unit_inventory_weapon_index inlined by LTCG) */
 // @retail 0x1e1f20
 long actor_find_active_weapon(long actor_index)
 {
@@ -45,7 +45,7 @@ long actor_find_active_weapon(long actor_index)
 }
 
 /* the weapon in the slot at +0x213 of the actor's unit, NONE without a unit
-   (0xcbd50 inlined by LTCG) */
+   (unit_inventory_weapon_index inlined by LTCG) */
 // @retail 0x1e1fd0
 long actor_unit_offhand_weapon(long actor_index)
 {
@@ -114,10 +114,10 @@ void __stdcall unit_set_active(long unit_index, bool active);
 
 /* the standard marker (docs/DECOMPILING.md): (1) with it this body matches
    byte for byte (`ret 4`); without it LTCG passes the actor in eax, and
-   when 0x2902b0 and 0xb7b40 are built it passes it in ecx even with the
+   when swarm_initialize_spawn_slot and object_new_from_placement are built it passes it in ecx even with the
    actor's address taken. (2) retail holds no reference to 0x1e1250's
-   address, and its one caller (0x1e0d50) is LTCG code that pushes the
-   argument (`push edi; call 0x1e1250`). (3) tried: taking the argument's
+   address, and its one caller (actor_take_control) is LTCG code that pushes the
+   argument (`push edi; call actor_unlink_from_unit`). (3) tried: taking the argument's
    address (matches alone, lost once the object cycle is built). */
 // @retail 0x1e1250 standard
 void __stdcall actor_unlink_from_unit(long actor_index)
@@ -449,7 +449,7 @@ PRIVATE inline void location_make_empty(s_location *location)
  location->bsp_index = g_scenario_loaded_structure;
 }
 
-/* the walk over an actor's props: 0x26be00 starts it, 0x26be30 returns the
+/* the walk over an actor's props: actor_prop_iterator_begin starts it, actor_advance_contact_walk returns the
    next prop (NULL at the end) */
 struct s_node_view;
 void actor_prop_iterator_begin(long actor_index, s_iterator *iterator);
@@ -480,7 +480,7 @@ void actor_clear_bsp_locations(long actor_index)
  s_prop_node_view *prop;
  while ((prop = (s_prop_node_view *)actor_advance_contact_walk(&iterator)) != NULL)
  {
-  /* retail calls 0x25d690 here rather than inlining it */
+  /* retail calls prop_state_get_from_ref here rather than inlining it */
 #pragma inline_depth(0)
   s_actor_object_observation *prop_block = prop_state_get_from_ref((s_prop_datum *)prop);
 #pragma inline_depth()
@@ -608,10 +608,13 @@ void swarm_leader_detach(long actor_index);
 
 /* the standard marker (docs/DECOMPILING.md). (1) With it this body matches byte for byte; without it LTCG treats `value`
    as a register candidate from the entry on, and the allocation turns over (297). (2) Retail takes both arguments on
-   the stack (`ret 8`) and holds no reference to 0x1e1a00's address; its callers are LTCG code: 0x1bbdf0, 0x1c9f30,
-   0x1e0160, 0x1e02f0, 0x1e0d50, 0x1e2a00, 0x1e2a90, 0x273150, 0x28e390 and 0x2a4f20. (3) Tried: the release call
-   copied into both arms, which matches but has no evidence; and entering the call cycle 0x1e1a00 -> 0xcbf60 ->
-   0xcc810 -> 0x1bbdf0 here in tools/build.py's ENTRY_FIRST, which gives the same code and explains the convention. */
+   the stack (`ret 8`) and holds no reference to 0x1e1a00's address; its callers are LTCG code:
+   ai_vehicle_driver_changed, ai_on_object_deleted, actor_initialize_unit_controller,
+   actor_create_with_swarm_support, actor_take_control, actor_request_death, actor_remove_and_adjust_drops,
+   ai_detach_list_actors, 0x28e390 and hs_ai_detach_unit. (3) Tried: the release call copied into both arms,
+   which matches but has no evidence; and entering the call cycle actor_release_and_unlink -> unit_set_active ->
+   vehicle_update_driver_and_gunner -> ai_vehicle_driver_changed here in tools/build.py's ENTRY_FIRST, which
+   gives the same code and explains the convention. */
 // @retail 0x1e1a00 standard
 void __stdcall actor_release_and_unlink(long actor_index, bool value)
 {

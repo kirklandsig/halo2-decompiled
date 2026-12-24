@@ -1,7 +1,7 @@
 /* NETWORK_ADDRESS_CHECKS.H: the network address (src/network_address_checks.cpp holds
-   0x7aec0, 0x7af40 and 0x7af80; src/network_address_checks.cpp keeps its own copy of
-   the structure, which it predates). An IPv4 address is a dword, an IPv6 one
-   eight words; the length (4 or 16) sits at +0x12. */
+   transport_address_to_secure_xnet_ip, transport_address_is_set and transport_address_is_equal;
+   src/network_address_checks.cpp keeps its own copy of the structure, which it predates). An IPv4 address is a
+   dword, an IPv6 one eight words; the length (4 or 16) sits at +0x12. */
 
 #ifndef NETWORK_ADDRESS_CHECKS_H
 #define NETWORK_ADDRESS_CHECKS_H

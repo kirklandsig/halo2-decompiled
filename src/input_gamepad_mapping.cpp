@@ -42,7 +42,7 @@ PRIVATE real const g_input_stick_diagonal_angle_table[4] =
    retail reads both values from data rather than as immediates. */
 PRIVATE real const k_stick_limit = 1.0f;
 /* Retail holds the step ready-made in read-only data. The checker's build keeps the form that is
-   worked out at startup: with a constant there, 0x217c40 loads the step and the limit into each
+   worked out at startup: with a constant there, input_apply_layouts loads the step and the limit into each
    other's register (score 2). Round 349 tried `1.0f / 32767.0f` as a constant after the limit,
    before it, as an array element and defined below the function; all four score 2 in the full
    check, though the reduced check matches the first. */
@@ -62,8 +62,8 @@ PRIVATE __forceinline real input_clamp_stick_axis(real arg_0)
    takes no arguments and returns with a bare `ret`. Our build self-aligns
    such a function only when its address escapes (a scan of the 170
    self-aligning functions showed this). Retail holds no reference to its
-   address, and its caller 0x12b450 is LTCG code. With the marker 0x12b450 and
-   0x12b690 match; without it they don't. */
+   address, and its caller main_loop_run_frame is LTCG code. With the marker main_loop_run_frame and
+   main_loop_run_until_exit match; without it they don't. */
 // @retail 0x217c40 standard
 void input_apply_layouts(void)
 {

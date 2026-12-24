@@ -152,8 +152,8 @@ struct s_cache_initial_path
 	s_cache_initial_path() { path[0] = 0; }
 };
 
-/* the 0x385c bytes at 0x557c90 (g_cache_file_table: the files, the current one and the copies): retail's
-   static initializer at 0x377f00 constructs them with 0x2135c0, and 0x2136c0
+/* the 0x385c bytes at g_cache_file_table (g_cache_file_table: the files, the current one and the copies):
+   retail's static initializer at 0x377f00 constructs them with 0x2135c0, and cache_files_reset_and_open
    clears them with one memset */
 struct s_cache_initial_state
 {

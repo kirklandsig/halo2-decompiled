@@ -240,8 +240,8 @@ int __stdcall matrix4x3_apply_to_point_array(
 }
 /* naked, all asm: link-time code generation can't see what the body reads or keeps, so
    callers keep the code that fills its inputs and treat the matrices they pass as escaped
-   (0xb98e0's stores keep their order, 0xeb960's frame). tools/build.py reads the
-   declaration under the marker, as naked goes on a definition only. */
+   (object_place_relative_to_matrix's stores keep their order, unit_action_vertical_entry_finished's frame).
+   tools/build.py reads the declaration under the marker, as naked goes on a definition only. */
 // @retail 0x142a60
 int __fastcall matrix4x3_concatenate(
 	transform4x3f const *a,
@@ -355,7 +355,7 @@ plane3f *matrix4x3_unapply_plane(
 		vj = inv * vj;
 		vk = inv * vk;
 	}
-	/* stored through a stepped pointer: 0x17e670, the only caller, reads its
+	/* stored through a stepped pointer: decal_place_at_point, the only caller, reads its
 	   own point back from memory after this call, as retail does */
 	real *component = &out->n.i;
 	*component++ = matrix->rotation.forward.k * vk + matrix->rotation.forward.j * vj + matrix->rotation.forward.i * vi;

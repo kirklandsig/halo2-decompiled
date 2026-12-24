@@ -11,7 +11,7 @@
 #include "slot_handler.h"
 
 void ai_object_get_position(long object_index, point3f *position);
-/* retail inlines the object's forward lookup in 0x1f3e40 */
+/* retail inlines the object's forward lookup in actor_transform_movement_input */
 __forceinline void object_get_forward(long object_index, vector3f *forward);
 bool __stdcall actor_plan_path(long actor_index, long unknown);
 

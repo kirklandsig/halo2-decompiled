@@ -423,7 +423,7 @@ void object_shadow_marker_set(long key, long value, bool add, real x)
 real vector3f_normalize_get_length(vector3f *v);
 
 /* makes vector perpendicular to axis in the plane of both: axis x (vector x axis), normalized by
-   0x30bf0, whose length result it returns */
+   vector3f_normalize_get_length, whose length result it returns */
 // @retail 0x31b40
 real vector3f_make_perpendicular_to_axis(vector3f const *axis, vector3f *vector)
 {

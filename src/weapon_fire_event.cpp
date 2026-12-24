@@ -26,7 +26,7 @@ void __stdcall weapon_fire_pending_barrels(long weapon_index);
 transform4x3f *object_nodes_get(long object_index, long *count);
 point3f *transform4x3f_apply_point(transform4x3f const *matrix, point3f const *point, point3f *result);
 
-/* a unit's object relevance (0x24 bytes, at +0x1c8), which 0x82b30 fills */
+/* a unit's object relevance (0x24 bytes, at +0x1c8), which simulation_aim_target_to_object fills */
 struct s_object_relevance_source
 {
     long object_index, identifier;

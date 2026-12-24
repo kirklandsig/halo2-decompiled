@@ -186,7 +186,7 @@ long looping_sound_attach_to_impact(long tag_index, long value);
 void object_looping_sound_set_alternate(long datum_index, bool set);
 
 /* the sound and effect callees (src/vector3d_compression.cpp, src/sound_play_requests.cpp,
-   src/material_impact_response.cpp, src/structure_location.cpp; the effects are stubs) */
+   src/material_impact_response.cpp, src/structure_location.cpp) */
 struct s_sound_position
 {
 	point3f position;
@@ -2126,8 +2126,9 @@ struct s_impact_component_iterator
 
 s_impact_component_iterator g_impact_component_iterator;
 
-/* steps g_impact_component_iterator's iterator to the next havok component and stores it; false past the last one (0x226ce0's walk:
-   the component's address in its own local, the result assigned last in each arm and stored once at the join) */
+/* steps g_impact_component_iterator's iterator to the next havok component and stores it; false past the last
+   one (impacts_assign_component_contacts's walk: the component's address in its own local, the result assigned
+   last in each arm and stored once at the join) */
 static __forceinline bool impact_component_iterator_next(s_impact_component_iterator *iterator)
 {
 	s_record_pool *data = iterator->iterator.data;

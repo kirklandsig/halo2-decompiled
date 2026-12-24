@@ -37,8 +37,9 @@ struct s_render_model_matrix_set
 long render_model_build_vertex_matrices(long model_index, s_node_matrix *matrices, transform4x3f const *nodes);
 transform4x3f const *__stdcall object_nodes_complete_for_rendering(long arg_1, byte const *arg_2, transform4x3f const *arg_3);
 
-/* builds the node matrices for 0x137800. The 16-byte aligned array lives here because a function that declares one itself
-   moves the register arguments of the functions it reaches to the stack, and LTCG sets those conventions before inlining */
+/* builds the node matrices for render_model_build_matrix_set. The 16-byte aligned array lives here because a
+   function that declares one itself moves the register arguments of the functions it reaches to the stack, and
+   LTCG sets those conventions before inlining */
 PRIVATE __forceinline void node_matrices_build(long arg_1, transform4x3f const *arg_3, byte const *arg_4, s_render_model_matrix_set *arg_7,
 	s_render_model_matrix_view *local_2, long local_3)
 {

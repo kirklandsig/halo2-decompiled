@@ -29,7 +29,8 @@ void __stdcall antennas_pool_forget(void);
 void __stdcall cloths_dispose(void);
 void liquids_dispose(void);
 
-/* in retail, g_object_widget_dispose_table is the unknown14 column of g_object_widget_type_table (0x467498 + 0x14, stride 0x38) */
+/* in retail, g_object_widget_dispose_table is the unknown14 column of g_object_widget_type_table
+   (g_object_widget_type_table + 0x14, stride 0x38) */
 #if GAME_BUILD // the column of the table itself (object_widgets.cpp), so that no second copy can differ from it
 struct s_widget_type;
 extern s_widget_type g_object_widget_type_table[3];

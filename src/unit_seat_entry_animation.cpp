@@ -17,7 +17,7 @@ struct s_seat_entry_object_header
 	byte *object;
 };
 
-// retail's table at 0x467430
+// retail's table at g_unit_seat_entry_animation_table
 extern const long g_unit_seat_entry_animation_table[5] = { 0x5000049, 0x7000679, 0x700067a, 0x700067b, 0x700067c };
 
 // Checks whether the current unit animation is one of the five seat entry states.

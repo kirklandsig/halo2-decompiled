@@ -1,6 +1,6 @@
 /* WINDOW_CHANNELS.H: the window manager's screen channels (the vtables at
    0x45997c, 0x4599a8, 0x4599dc, 0x459a08 and 0x459a34). The window manager
-   at 0x54d598 (constructed by 0x147645) holds them: see window_manager.cpp. */
+   at g_window_manager (constructed by 0x147645) holds them: see window_manager.cpp. */
 
 #ifndef WINDOW_CHANNELS_H
 #define WINDOW_CHANNELS_H
@@ -135,7 +135,7 @@ public:
 	long m3c;
 };
 
-/* a message the notification channel shows (0x50 bytes; 0x6d080 reads one):
+/* a message the notification channel shows (0x50 bytes; online_notification_receive reads one):
    its type picks the bitmap, its entry gives the sender's name */
 struct s_channel_message
 {
@@ -218,11 +218,11 @@ struct s_window_manager_1248
 	long m10;
 };
 
-/* the window manager (0x54d598, constructed by 0x147645; window_manager.cpp):
+/* the window manager (g_window_manager, constructed by 0x147645; window_manager.cpp):
    the windows of each channel, three per-controller arrays of five (the
    fifth, index 4, is shared by all controllers) and three single windows
    that only take index 4. window_manager_get_channel_window maps a channel and an index to one
-   of them. The profile being edited starts at +0x1038. The clear at 0x1476c7
+   of them. The profile being edited starts at +0x1038. The clear at window_manager_initialize
    writes it and the nearby flags in order with the rest of the object. */
 class c_window_manager
 {
@@ -235,7 +235,7 @@ public:
 	/* the game variant screens leave out two engines while this is set */
 	bool requires_online_play;
 	byte unknown09[0xc - 0x09];
-	/* the kind of join to start for the first signed in user (set by 0x2395dc,
+	/* the kind of join to start for the first signed in user (set by online_friend_join_game,
 	   sent by 0x14a08f) */
 	long pending_join_type;
 	/* the e_shell_mode whose event handler 0x14954a runs */
@@ -256,7 +256,7 @@ public:
 	c_window_channel window_2;
 	c_ui_screen *screens[0x23];
 	s_window_manager_target_player settings;
-	/* the online tasks that look up the selected player's clans (0x148893) */
+	/* the online tasks that look up the selected player's clans (window_manager_set_target_player) */
 	long team_task;
 	long team_members_task;
 	s_window_manager_754 team_details;

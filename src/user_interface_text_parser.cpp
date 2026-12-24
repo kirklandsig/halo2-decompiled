@@ -134,8 +134,8 @@ struct s_player_view
 /* the strings the procedures keep (the session's last map, g_window_manager.m1228 and
    g_window_manager.m122c, is in window_channels.h) */
 wchar_t g_parse_last_map_name[k_parse_buffer_length];
-/* the variant's name and, right behind it (0x55c6e4), the game type's: parse_gametype reaches the second
-   as the end of the first, so the game build keeps them in one object. The checker's build needs two
+/* the variant's name and, right behind it (g_parse_last_gametype_name), the game type's: parse_gametype reaches
+   the second as the end of the first, so the game build keeps them in one object. The checker's build needs two
    symbols: with one, the compiler keeps the address in a register and 0x22d456 no longer matches.
    verified at 0x22d456 */
 #if GAME_BUILD
@@ -151,7 +151,8 @@ long g_parse_last_player_count;
 long g_parse_last_protocol_name_id;
 extern bool g_online_offering_has_unseen_downloads;
 
-/* the system time the clock strings show: the window manager's 16 bytes at +0x1236 (0x54e7ce) */
+/* the system time the clock strings show: the window manager's 16 bytes at +0x1236
+   (g_online_message_local_time) */
 
 #if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
 extern dword g_window_manager_time_ms;

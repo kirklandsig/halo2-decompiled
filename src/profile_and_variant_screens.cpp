@@ -18,7 +18,7 @@
    screens). Each class is named by its list's debug name where its
    constructor gives one, else by its retail vtable. */
 
-/* the load procedures (not decompiled yet: stubs in src/stubs/lane_e.cpp) */
+/* the load procedures */
 c_ui_screen *__stdcall message_display_screen_load(s_screen_parameters *parameters);
 c_ui_screen *__stdcall variant_category_screen_load(s_screen_parameters *parameters);
 c_ui_screen *__stdcall variant_category_screen_load_session(s_screen_parameters *parameters);
@@ -38,7 +38,8 @@ c_ui_screen *__stdcall squad_settings_screen_load(s_screen_parameters *parameter
 struct s_message;
 void screen_parameters_initialize(s_message *message, word a, dword *id, short b, long c, long d, long e);
 
-/* the screens 0x2c7dc3/0x2c7e0f and 0x2c8362/0x2c83a4 load */
+/* the screens variant_category_screen_load/variant_category_screen_load_session and
+   variant_setting_screen_load/variant_setting_screen_load_session load */
 struct s_variant_screen_ids_view
 {
 	byte unknown00[0x9b4];
@@ -50,7 +51,7 @@ struct s_variant_screen_ids_view
 // Retail's body matches with the standard convention. Enabling the setting
 // handler otherwise moves type and a into ECX and EDX and breaks its callers.
 // Retail has no literal code or data pointer to this function; its callers
-// 0x2b75e8, 0x2bb978 and 0x2c8159 push all four arguments.
+// 0x2b75e8, squad_settings_open_variant_rules and 0x2c8159 push all four arguments.
 // Const parameter references and explicit parameter-address expressions both
 // leave the two register arguments in place when the handler is enabled.
 // @retail 0x2c83e6 standard
@@ -530,7 +531,8 @@ void message_list_ask_block_friend(c_xbox_live_message_list *list, s_controller_
 }
 
 
-/* the window manager's 12 bytes at +0xe88 (0x54e420), which its constructor 0x1476c7 clears */
+/* the window manager's 12 bytes at +0xe88 (g_clan_invite_sender), which its constructor
+   window_manager_initialize clears */
 #define g_clan_invite_sender (*(s_clan_task_target *)g_window_manager.clan_invite_sender)
 void __stdcall clan_invite_decline(long controller_index);
 void __stdcall clan_invite_block(long controller_index);
@@ -652,8 +654,8 @@ c_ui_screen *__stdcall y_menu_load_clan_actions(s_screen_parameters *parameters)
 c_ui_screen *__stdcall y_menu_load_recent_actions(s_screen_parameters *parameters);
 c_ui_screen *__stdcall y_menu_load_postgame_actions(s_screen_parameters *parameters);
 
-/* the time the shown message was sent: the window manager's 16 bytes at +0x1236 (0x54e7ce), which its
-   constructor 0x1476c7 clears */
+/* the time the shown message was sent: the window manager's 16 bytes at +0x1236 (g_online_message_local_time),
+   which its constructor window_manager_initialize clears */
 #define g_online_message_local_time (*(SYSTEMTIME *)g_window_manager.message_local_time)
 
 // @retail 0x2c74f9
@@ -1537,7 +1539,7 @@ void c_variant_parameter_setting_list::select_current_value()
 }
 
 /* opens the settings of the game engine (squad_settings_screen.cpp's
-   0x2bb978 does the same) */
+   squad_settings_open_variant_rules does the same) */
 static __forceinline void open_game_engine_settings(long variant_engine, s_controller_reference **controller)
 {
 	long type;
@@ -2079,7 +2081,7 @@ c_ui_screen *__stdcall button_settings_screen_load(s_screen_parameters *paramete
 c_ui_screen *__stdcall auto_level_settings_screen_load(s_screen_parameters *parameters);
 c_ui_screen *__stdcall vibration_settings_screen_load(s_screen_parameters *parameters);
 
-/* loads a screen for these controllers (not decompiled yet) */
+/* loads a screen for these controllers */
 c_ui_screen *window_manager_open_channel_3_screen(word user_flags, long load); /* window_manager_events.cpp */
 
 // @retail 0x2c5b35
@@ -3381,12 +3383,12 @@ struct s_campaign_level
 /* the standard marker on a constructor (docs/DECOMPILING.md): (1) retail
    keeps the plain thiscall here (`this` in ecx, both arguments pushed,
    `ret 8`); without the marker LTCG passes `this` in edi, and with it the
-   two callers 0x2b130a and 0x2b13b3 match. (2) retail holds no reference to
+   two callers level_select_screen_load_campaign and 0x2b13b3 match. (2) retail holds no reference to
    its address and both callers are LTCG code; retail's LTCG kept the
    default convention because the constructor lies on a call cycle through
-   0x18f1c0, which is still a stub here. (3) tried: a virtual destructor,
+   main_menu_request. (3) tried: a virtual destructor,
    five body shapes, register pressure, probe callers sorted first or last,
-   and a throwaway LTCG 0x18f1c0 that closed the cycle (it fixed 0x1483c3
+   and a throwaway LTCG main_menu_request that closed the cycle (it fixed window_manager_open_initial_screen
    but not this one): `this` stayed in edi in every one. */
 // @retail 0x2c4ea0 standard
 c_campaign_level_handles_list::c_campaign_level_handles_list(word user_flags, bool alternate) :

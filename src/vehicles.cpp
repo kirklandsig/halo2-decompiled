@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* VEHICLES.CPP: vehicles
 
-The vehicle object type's callbacks (its definition at 0x467b40) and the
+The vehicle object type's callbacks (its definition at g_object_type_vehicle) and the
 helpers only they call. */
 
 #include "base_definitions.h"
@@ -60,8 +60,9 @@ struct s_vehicle_controls
 };
 
 /* The vehicle's own fields from 0x348 on, in groups. That they are grouped, and how, is a guess which nothing outside
-   0xf3010 shows: a field read through one more level counts as one more expression, and with these levels 0xf3010's
-   float products come out in retail's order. The other functions read the same fields without them. */
+   vehicle_update_skating_physics shows: a field read through one more level counts as one more expression, and
+   with these levels vehicle_update_skating_physics's float products come out in retail's order. The other
+   functions read the same fields without them. */
 struct s_vehicle_status
 {
 	word flags;
@@ -577,8 +578,9 @@ void vehicle_steer_toward_heading(long vehicle_index, real *steering)
 	*steering = eased;
 }
 
-/* a pointer to the 2d forward default, the identity's x axis (0x468778, to 0x440b30). actor_behavior_formation.cpp
-   defines a vector2f pointer of the same name and value, which C++ keeps as a separate variable. */
+/* a pointer to the 2d forward default, the identity's x axis (g_real_math_unit_i2d, to 0x440b30).
+   actor_behavior_formation.cpp defines a vector2f pointer of the same name and value, which C++ keeps as a
+   separate variable. */
 extern vector2f *g_real_math_unit_i2d;
 
 /* 2d vector math helpers matching vector3f_assign / vector3f_add_scaled */
@@ -670,7 +672,7 @@ real g_vehicle_flight_idle_deceleration_scale = 0.1f;
 real g_vehicle_flight_minimum_throttle = 0.4f;
 real g_vehicle_flight_pitch_speed_scale = 0.4f;
 
-/* a pointer to the negative identity's second row, (0, -1, 0) (0x4687b8, to 0x440b70) */
+/* a pointer to the negative identity's second row, (0, -1, 0) (g_real_math_right3d, to 0x440b70) */
 vector3f *g_real_math_right3d = (vector3f *)&g_matrix4x3_negative_identity.left;
 
 /* moves a value toward a bound by the definition's rates, without
@@ -974,7 +976,7 @@ struct s_vehicle_structure_bsp
 	point3f center;
 };
 
-/* the vehicle's tag definition (the fields 0xefde0 reads) */
+/* the vehicle's tag definition (the fields vehicle_on_simulation_tick reads) */
 struct s_vehicle_tag_record
 {
 	byte unknown000[0x1ec];
@@ -988,7 +990,8 @@ struct s_vehicle_tag_record
 	s_vehicle_physics_definition physics;
 };
 
-/* the physics state's matrix, inertia and mass, in groups for 0xf3010 (see s_vehicle_status) */
+/* the physics state's matrix, inertia and mass, in groups for vehicle_update_skating_physics (see
+   s_vehicle_status) */
 struct s_vehicle_state_inertia
 {
 	matrix3x3 tensor;
@@ -1617,7 +1620,7 @@ void vehicle_set_fixed_motion(long vehicle_index, bool set)
 	}
 }
 
-/* the collision result as 0xf1070 reads it (0x5c bytes) */
+/* the collision result as vehicle_get_ground_location reads it (0x5c bytes) */
 struct s_vehicle_ground_collision
 {
 	byte unknown00[8];
@@ -2350,7 +2353,7 @@ struct s_vehicle_rates
 	real deceleration;
 };
 
-/* the vehicle's tag definition (the fields 0xf2360 reads) */
+/* the vehicle's tag definition (the fields vehicle_apply_hover_thrust reads) */
 struct s_vehicle_hover_definition
 {
 	byte unknown000[0x1d0];
@@ -2389,7 +2392,7 @@ struct s_vehicle_friction_point
 	real strengths[5];
 };
 
-/* one of the object's regions (0xba690's last output) */
+/* one of the object's regions (object_get_region_arrays's last output) */
 struct s_vehicle_region
 {
 	char permutation;
@@ -2557,7 +2560,7 @@ void __stdcall vehicle_apply_hover_thrust(long vehicle_index, s_vehicle_physics_
 	}
 }
 
-/* a pointer to the zero point (0x468774, to 0x440af4) */
+/* a pointer to the zero point (g_real_math_zero_vector2d, to 0x440af4) */
 point2f *g_real_math_zero_vector2d = (point2f *)g_real_math_zero_components;
 
 real normalize2d(point2f *v);
@@ -2568,13 +2571,14 @@ extern vector3f *g_real_math_zero_vector3d;
 
 /* how far an angle from straight ahead turns toward the side: 1 at 0, 0 at
    a right angle, and from there to -1 behind. The double is what the x87
-   code has in hand; with a real result 0xf3010 does not match */
+   code has in hand; with a real result vehicle_update_skating_physics does not match */
 PRIVATE inline double vehicle_angle_fraction(real angle)
 {
 	return (1.5707964f - fabsf(angle)) * 0.63661975f;
 }
 
-/* a real's sign as an integer (a macro: as an inline function 0xf3010 comes out 16 bytes shorter) */
+/* a real's sign as an integer (a macro: as an inline function vehicle_update_skating_physics comes out 16 bytes
+   shorter) */
 #define SIGN(n) ((n) != 0.0f ? (0.0f > (n) ? -1 : 1) : 0)
 
 /* the dot product of two vectors */
@@ -2583,8 +2587,8 @@ PRIVATE inline real vehicle_dot(vector3f const *a, vector3f const *b)
 	return a->i * b->i + (a->j * b->j + a->k * b->k);
 }
 
-/* the vector scaled and rotated by the matrix into out (which may be the vector itself): the text of 0x142640,
-   which retail expands in 0xf3010 */
+/* the vector scaled and rotated by the matrix into out (which may be the vector itself): the text of
+   matrix4x3_turn_and_scale_vector, which retail expands in vehicle_update_skating_physics */
 static inline vector3f *matrix_rotate_vector(transform4x3f const *matrix, vector3f const *vector, vector3f *out)
 {
 	real x = vector->i;
@@ -2603,7 +2607,8 @@ static inline vector3f *matrix_rotate_vector(transform4x3f const *matrix, vector
 	return out;
 }
 
-/* the value held between two bounds. 0xf3010 uses this where an argument is an expression, and PIN where all are plain
+/* the value held between two bounds. vehicle_update_skating_physics uses this where an argument is an
+   expression, and PIN where all are plain
    values: with PIN at every site, or with this at every site, the order of the symbols is not retail's */
 PRIVATE inline real vehicle_pin(real value, real lower, real upper)
 {
@@ -3187,7 +3192,7 @@ void vehicle_update_ground_effects(long vehicle_index)
 	}
 }
 
-/* the collision result as 0xf6060 reads it */
+/* the collision result as vehicle_emit_engine_wash reads it */
 struct s_vehicle_wash_collision
 {
 	long type;
@@ -4372,7 +4377,7 @@ struct s_vehicle_type_definition_view
 
 extern s_vehicle_type_definition_view g_object_type_vehicle;
 
-/* the empty callbacks retail's table holds (0x175f40, and 0x72c70's `ret 4`), and the
+/* the empty callbacks retail's table holds (callback_empty, and callback_ignore_argument's `ret 4`), and the
    object and unit type definitions the vehicle's type list starts with */
 void callback_empty();
 void __stdcall callback_ignore_argument(dword value);

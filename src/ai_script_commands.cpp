@@ -2119,7 +2119,7 @@ long actor_find_player_to_watch(long actor_index)
 }
 
 /* sends a unit a request of type 0x24 with every other field clear; the request is this helper's own local
-   (see the note at 0x276380) */
+   (see the note at ai_request_cover_pose) */
 PRIVATE inline bool unit_request_default_cover(long unit_index)
 {
 	s_unit_request request;

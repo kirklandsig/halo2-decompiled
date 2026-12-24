@@ -598,11 +598,11 @@ static inline void game_results_counters_apply_changes(s_input_counter *counters
 	}
 }
 
-/* applies an update to a record. The three 16-element loops are flat like 0x198540's, and every loop declares its
-   own index in its header: the loop optimiser orders the terms of its strength-reduced address sums by the
-   numbers of its temporaries, which follow the count of symbols made ahead of them, and retail's three sums
-   (the first group loop's `[eax + edi]` and the entries block's `add edx, eax; lea eax, [edx + ecx + 0xc6c]`)
-   come out only with this count */
+/* applies an update to a record. The three 16-element loops are flat like game_results_build_update's, and
+   every loop declares its own index in its header: the loop optimiser orders the terms of its strength-reduced
+   address sums by the numbers of its temporaries, which follow the count of symbols made ahead of them, and
+   retail's three sums (the first group loop's `[eax + edi]` and the entries block's `add edx, eax; lea eax,
+   [edx + ecx + 0xc6c]`) come out only with this count */
 // @retail 0x001988e0
 void game_results_apply_update(s_input_record *record, s_input_update *update)
 {
@@ -944,7 +944,7 @@ struct s_machine_address;
 long simulation_watcher_find_machine(s_simulation_world_owner const *watcher, s_machine_address const *address);
 long network_observer_find_channel_by_machine(s_network_observer *observer, long owner, s_session_machine_address const *address);
 
-/* the players and teams in the order of their ranks (0x6c bytes, filled by 0x23f3e0) */
+/* the players and teams in the order of their ranks (0x6c bytes, filled by game_engine_build_standings) */
 struct s_results_ranking
 {
 	long players[16];
@@ -975,7 +975,7 @@ struct s_game_results_player
 };
 
 /* inline copies of game_engine_team_is_active (0x161e60) and of the team
-   score (0x1587f0), which retail inlines here */
+   score (statborg_get_team_score), which retail inlines here */
 static __forceinline bool game_results_team_is_in_game(long team)
 {
 	bool result = false;
@@ -1298,7 +1298,7 @@ static inline bool record_identifier_equal(void const *a, void const *b)
 	return memcmp(a, b, 12) == 0;
 }
 
-// 0x196470 and the one results object (2026-12-05): with g_game_results.valid..g_game_results_machines
+// game_results_rearrange_players and the one results object (2026-12-05): with g_game_results.valid..g_game_results_machines
 // as one 0xdcd8-byte global, this function goes 0 -> 158 (the other users keep
 // their code). Retail tests the second player loop's `index != NONE` on a
 // separate counter (`cmp dword ptr [esp+0x14], 0xffffff5c`); our compiler keeps

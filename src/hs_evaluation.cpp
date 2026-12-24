@@ -20,7 +20,7 @@ struct s_hs_enum_names
 	const char * const *names;
 };
 
-/* the enum types' name tables, starting at 0x445858 with one {count, names}
+/* the enum types' name tables, starting at g_hs_symbolic_value_table with one {count, names}
    pair per enum type from _hs_type_game_difficulty on */
 extern const char * const g_hs_game_difficulty_names[4] = { "easy", "normal", "heroic", "legendary" };
 extern const char * const g_hs_team_names[16] =

@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* BIPED_FOOTSTEP_EVENTS.CPP: a biped's footstep frame events (the animation event
-   callback 0xbf600 hands it the frame events of a biped's animation) */
+   callback object_play_animation_event hands it the frame events of a biped's animation) */
 
 #include "base_definitions.h"
 #include "globals.h"

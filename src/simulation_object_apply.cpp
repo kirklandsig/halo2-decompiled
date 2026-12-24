@@ -21,9 +21,9 @@ PRIVATE byte *simulation_object_get_update_target(long index)
 	return *(byte **)(g_object_headers->data + (index & 0xffff) * 12 + 8);
 }
 
-// Applies a state built by 0xa5e70. Matched. The 0x100 block gets the region count from 0xba690 (LTCG inlines it) and
+// Applies a state built by simulation_object_collect_changes. Matched. The 0x100 block gets the region count from 0xba690 (LTCG inlines it) and
 // compares it with the state byte bound as a `long const &` (compared directly, the 0x100 registers come out one off).
-// The 0x200 block has 0xa5e70's 0x200 shape: `count = 0` comes after the definition read, and the model tag index is
+// The 0x200 block has simulation_object_collect_changes's 0x200 shape: `count = 0` comes after the definition read, and the model tag index is
 // read through definition->model_tag_index at both uses. With the count set to 0 before the object lookup, the pool
 // loads before the index into ECX (+1 byte).
 // @retail 0xa6430

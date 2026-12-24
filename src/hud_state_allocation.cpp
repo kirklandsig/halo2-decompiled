@@ -5,7 +5,7 @@ game_state_reserve_block rather than inlining it. */
 #include "base_definitions.h"
 #include "game_state_memory.h"
 
-/* the hud state pointer at 0x5023f4 (src/hud_message_display.cpp) is where retail keeps this allocation */
+/* the hud state pointer at g_hud_state (src/hud_message_display.cpp) is where retail keeps this allocation */
 struct s_hud_state;
 extern s_hud_state *g_hud_state;
 

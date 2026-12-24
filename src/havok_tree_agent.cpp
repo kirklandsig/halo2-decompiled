@@ -532,8 +532,8 @@ void __cdecl havok_tree_agent_register(s_havok_collision_dispatcher *table)
 
 #if GAME_BUILD
 // The whole game calls the object havok_tree_agent_create creates through its table.
-// Retail's (0x412a98) holds, after the destructor, 0x2eab70, 0x2ea830,
-// 0x2ea530, 0x2ea410, 0x2e90b0, 0x2fe820 and 0x2e9210; each entry here hands
+// Retail's (0x412a98) holds, after the destructor, havok_tree_agent_penetrations, havok_tree_agent_closest_points,
+// havok_tree_agent_linear_cast, havok_tree_agent_collect_contacts, havok_tree_agent_cleanup, 0x2fe820 and havok_tree_agent_update_filter; each entry here hands
 // the call to that function.
 void c_havok_bounded_pair_agent::get_penetrations(void const *a, void const *b, void const *input, void *collector)
 {

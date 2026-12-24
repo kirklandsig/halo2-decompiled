@@ -5,7 +5,8 @@
 
 #include "real_math_types.h"
 
-/* the cross product a x b; the subtracted product is written b first, which gives retail's loads in 0x16ebf0 */
+/* the cross product a x b; the subtracted product is written b first, which gives retail's loads in
+   camera_observer_apply_effects */
 static inline void cross3f(vector3f const *a, vector3f const *b, vector3f *result)
 {
 	result->i = a->j * b->k - b->j * a->k;
@@ -26,7 +27,7 @@ static inline void cross3f_staged(vector3f const *a, vector3f const *b, vector3f
 	result->k = k;
 }
 
-/* result = -vector (shared by 0xc1d90 and 0x224fd0) */
+/* result = -vector (shared by light_shape_build_projections and particle_on_model_draw) */
 static inline void vector3f_negate_ab(vector3f const *vector, vector3f *result)
 {
 	result->i = 0.0f - vector->i;
@@ -34,8 +35,8 @@ static inline void vector3f_negate_ab(vector3f const *vector, vector3f *result)
 	result->k = 0.0f - vector->k;
 }
 
-/* the dot product a . b summed i, then k, then j (the order 0x143120 and
-   0x1f2a80 sum it in) */
+/* the dot product a . b summed i, then k, then j (the order vector3f_axes_are_orthonormal and
+   character_physics_compute_support_normal sum it in) */
 static __forceinline real basis_dot_xzy(vector3f const *a, vector3f const *b)
 {
 	real result = a->i * b->i;
@@ -46,8 +47,8 @@ static __forceinline real basis_dot_xzy(vector3f const *a, vector3f const *b)
 	return result;
 }
 
-/* the dot product a . b summed k, then i, then j (the order 0x41490 and 0x46ea0 sum a depth along the camera's
-   forward axis in) */
+/* the dot product a . b summed k, then i, then j (the order render_queue_add_surface and lens_flare_draw_glow
+   sum a depth along the camera's forward axis in) */
 static __forceinline real dot3f_kij(vector3f const *a, vector3f const *b)
 {
 	real result = a->k * b->k;
@@ -56,8 +57,8 @@ static __forceinline real dot3f_kij(vector3f const *a, vector3f const *b)
 	return result;
 }
 
-/* the triple product (a x b) . c: a and b turned about c, positive when b lies counterclockwise of a (0x245540 and
-   0xe01d0 expand it) */
+/* the triple product (a x b) . c: a and b turned about c, positive when b lies counterclockwise of a
+   (collision_bsp_add_edge and biped_update_facing expand it) */
 static inline real triple_product3f(vector3f const *a, vector3f const *b, vector3f const *c)
 {
 	vector3f cross;
@@ -133,8 +134,8 @@ static __forceinline void scaled_difference3f(real const *first, real const *sec
 }
 
 /* the rotation of an angle about a unit axis, from the angle's sine and cosine; each product of two
-   components is stored in the matrix and then raised by the sine term there (0x171d90; 0x1544e0
-   writes the same rotation out) */
+   components is stored in the matrix and then raised by the sine term there (camera_view_update_projection;
+   camera_shake_randomize_transform writes the same rotation out) */
 static inline void rotation_from_axis_sine_cosine(matrix3x3 *matrix, vector3f const *axis, real sine, real cosine)
 {
 	vector3f squares;
@@ -160,7 +161,7 @@ static inline void rotation_from_axis_sine_cosine(matrix3x3 *matrix, vector3f co
 	matrix->left.k += sine_axis.i;
 }
 
-/* result = point + vector * t (shared by 0x1a83e0 and 0x2e540) */
+/* result = point + vector * t (shared by actor_choose_dive_side and lens_flare_draw_test_quad) */
 static inline void point_offset_along_vector(point3f const *point, vector3f const *vector, real t, point3f *result)
 {
 	result->x = vector->i * t + point->x;

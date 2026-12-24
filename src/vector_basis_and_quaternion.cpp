@@ -9,9 +9,9 @@
 
 extern real const g_real_math_two_pi, g_math_real_pi;
 
-// retail sets this at start-up (0x376f54) from the constant at 0x43f17c
+// retail sets this at start-up from the constant at g_real_math_two_pi
 real g_vector_full_turn_radians = g_real_math_two_pi;
-// retail sets this at start-up (0x376f74) from the constant at 0x45dddc
+// retail sets this at start-up from the constant at g_math_real_pi
 real g_vector_half_turn_radians = g_math_real_pi;
 vector3f *g_real_math_down3d = (vector3f *)&g_matrix4x3_negative_identity.up;
 

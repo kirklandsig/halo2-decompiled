@@ -144,9 +144,9 @@ struct s_noise_point
 
 real tag_function_evaluate_fraction(void const *function, real input, real range);
 
-/* the liquid draw callback (0x508d0): the types it reads; see docs/liquid_draw_callback.md */
+/* the liquid draw callback (liquid_draw): the types it reads; see docs/liquid_draw_callback.md */
 
-/* the payload of a queued liquid record (render_device.cpp's 0x429a0) */
+/* the payload of a queued liquid record (render_device.cpp's liquid_queue_draw) */
 struct s_liquid_draw_payload
 {
 	bool type;
@@ -208,7 +208,7 @@ struct s_liquid_arc_definition
 	s_liquid_arc *arc_list;
 };
 
-/* the collision result of 0x1697c0 (0x5c bytes), as read here */
+/* the collision result of collision_trace_line (0x5c bytes), as read here */
 struct s_liquid_collision
 {
 	long type;
@@ -260,7 +260,7 @@ long __stdcall liquid_build_noise_arc(bool reduced, dword seed,
    for each element of the liquid definition, faded by the distance from the
    camera, each arc cut short where it hits something */
 // The inline decision for 0x131bb0 at the colour-curve site matches retail only with src/color_conversion.cpp built
-// /Ob1. The bitmap argument of 0x4f7e0 is a long, as its callers push it. The two bases are scoped to the arc block:
+// /Ob1. The bitmap argument of sprite_strip_draw is a long, as its callers push it. The two bases are scoped to the arc block:
 // declared above the loop, the escaped transform pins the arc reads behind the base stores. The cone's second and
 // third steps are written per component with the step scale in each row; the third step names the base's left k
 // component, which gives retail's operand order in the cross product and the cone rows. The kind-1 fraction

@@ -9,7 +9,7 @@
 // the corner before each corner of a triangle, then the one after (from +2)
 
 // the closest point on the first segment, the offset from the closest point
-// on the second, and the square of that offset's length (0x308590)
+// on the second, and the square of that offset's length (havok_segments_find_closest_points)
 struct s_havok_segment_closest_points
 {
 	__m128 first_point;

@@ -472,7 +472,7 @@ void game_engine_close_for_map(void)
 
 void game_results_mark_active_teams(void);
 
-/* game_results_record_and_updates.cpp's 0x1968b0 (sets an input counter, clamped to its
+/* game_results_record_and_updates.cpp's game_results_set_statistic (sets an input counter, clamped to its
    range), which retail inlines here; its own file is built /Ob1 */
 static inline void input_counter_set_inlined(long c, long a, long b, long value)
 {
@@ -2492,7 +2492,7 @@ struct s_round_limit_options
 	long limit_kind;
 };
 
-/* 0x1968b0's index half (the team half is dead here), clamped with the
+/* game_results_set_statistic's index half (the team half is dead here), clamped with the
    ternary the out-of-line function uses */
 static __forceinline void game_results_set_player_counter(long a, long b, long value)
 {
@@ -2967,7 +2967,7 @@ bool game_engine_update_player_respawn(long player_index)
 	return result;
 }
 
-/* the test of game_engine_is_round_active, which 0x15ba20 inlines */
+/* the test of game_engine_is_round_active, which game_engine_check_round_survivors inlines */
 struct s_engine_running_state
 {
 	byte unknown00[0x6c];
@@ -4312,7 +4312,7 @@ bool game_engine_build_score_display(long local_index, s_player_score_display *d
 
 bool game_engine_has_betrayal_prompt(long player_index, long *spectated_player_index);
 
-/* the fields of a player that 0x15bb20 reads and writes, typed */
+/* the fields of a player that game_engine_update_player_timers reads and writes, typed */
 struct s_player_timers_view
 {
     short salt;
@@ -4456,8 +4456,8 @@ bool game_engine_teams_are_all_tied()
     return result;
 }
 
-// true when no player's halved 0x23f260 rank (no excluded team, mode from the options flag, passed last: retail
-// evaluates the mode before the player, and sibling 0x158e90 passes 0x23f360 its mode last) is positive, and false
+// true when no player's halved game_engine_get_player_rank rank (no excluded team, mode from the options flag, passed last: retail
+// evaluates the mode before the player, and sibling game_engine_rank_team passes game_engine_get_team_rank its mode last) is positive, and false
 // when there is exactly one player
 // @retail 0x158f50
 bool game_engine_players_are_all_tied()
@@ -4717,7 +4717,8 @@ void angles_get_forward_and_up(vector3f const *rotation, vector3f *forward, vect
 long weighted_choice_random(long tag_index, long *extra);
 long weighted_vehicle_choice_random(long tag_index, long *extra);
 
-/* retail calls 0x11df60 out of line here; its own file is built without /Ob1, so the call is kept out of line through a depth-0 helper */
+/* retail calls angles_get_forward_and_up out of line here; its own file is built without /Ob1, so the call is
+   kept out of line through a depth-0 helper */
 #pragma inline_depth(0)
 PRIVATE __forceinline void placement_angles_get_vectors(vector3f const *rotation, vector3f *forward, vector3f *up)
 {
@@ -5293,7 +5294,7 @@ struct s_update_source
 	void *state;
 };
 
-/* as include/simulation_entity_table.h has it (vtable 0x450d60, 16 slots) */
+/* as include/simulation_entity_table.h has it (vtable g_simulation_entity_stub_table, 16 slots) */
 struct c_entry_table
 {
 	virtual bool write_creation(dword identifier, dword flags, long a, s_bitstream *stream, long b, dword *written_mask);
@@ -5421,7 +5422,7 @@ void game_engine_start_game(void)
 }
 
 
-// Retail callback records at 0x440dd8, traversed with a 0x24-byte stride.
+// Retail callback records at g_game_subsystem_callback_table, traversed with a 0x24-byte stride.
 void render_device_initialize();
 void render_device_dispose();
 void render_map_begin();

@@ -265,7 +265,7 @@ short __stdcall actor_behavior_ranged_attack_evaluate(long actor_index, s_slot *
 	return result;
 }
 
-/* the actor's weapon entry (actor_get_current_weapon_settings) as 0x1af530 reads it */
+/* the actor's weapon entry (actor_get_current_weapon_settings) as actor_lookup_engagement_limits reads it */
 struct s_weapon_entry_0f
 {
 	byte unknown00[0x14];
@@ -444,7 +444,7 @@ s_slot_child g_actor_behavior_combat_child_table[27] =
 
 long g_actor_behavior_combat_mask = 0x1ffc;
 
-// retail sets mask at start-up (0x377ad0) from the constant at 0x46f65c
+// retail sets mask at start-up from the constant at g_actor_behavior_combat_mask
 s_slot_handler_1 g_actor_behavior_combat =
 {
 	{
@@ -458,7 +458,7 @@ static c_slot_mask_initializer actor_combat_initialize_mask(g_actor_behavior_com
 
 long g_actor_behavior_ranged_attack_mask = 0x17f8;
 
-// retail sets mask at start-up (0x377ae0) from the constant at 0x46f660
+// retail sets mask at start-up from the constant at g_actor_behavior_ranged_attack_mask
 s_slot_handler_2 g_actor_behavior_ranged_attack =
 {
 	{

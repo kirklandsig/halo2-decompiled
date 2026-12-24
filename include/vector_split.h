@@ -1,4 +1,5 @@
-/* VECTOR_SPLIT.H: a vector taken apart along a unit normal (shared by 0xfaa60 and 0x31f50) */
+/* VECTOR_SPLIT.H: a vector taken apart along a unit normal (shared by projectile_resolve_collision and
+   object_shadow_bounds_extend) */
 
 #ifndef VECTOR_SPLIT_H
 #define VECTOR_SPLIT_H

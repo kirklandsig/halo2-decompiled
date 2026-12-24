@@ -1,6 +1,6 @@
 /* POINT2F_NORMALIZE.H: a planar point scaled, and made unit length through
-   that scale; src/unit_actions.cpp (0xedff0) and src/actor_forward_flight.cpp
-   (0x29ab90) share them, so they live here. The vector2f pair is in
+   that scale; src/unit_actions.cpp (unit_action_face_aim) and src/actor_forward_flight.cpp
+   (actor_update_forward_flight) share them, so they live here. The vector2f pair is in
    vector2f_normalize.h. */
 
 #ifndef POINT2F_NORMALIZE_H

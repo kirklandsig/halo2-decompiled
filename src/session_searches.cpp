@@ -1,7 +1,7 @@
 // @flags /O2 /Gr
-/* SESSION_SEARCHES.CPP: the two searches of the session manager (0x477088):
+/* SESSION_SEARCHES.CPP: the two searches of the session manager (g_session_searches):
    each holds two online tasks; the first one also knows the matchmaking
-   state (decompiled by lane D for the session manager, outside its region) */
+   state */
 
 #include "base_definitions.h"
 #include "session_states.h"

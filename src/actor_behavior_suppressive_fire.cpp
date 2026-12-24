@@ -161,7 +161,7 @@ void __stdcall actor_behavior_suppress_tick(long actor_index, s_slot *slot)
 
 long g_actor_behavior_suppress_mask = 0x1ff8;
 
-// retail sets mask at start-up (0x377cc0) from the constant at 0x46fb80
+// retail sets mask at start-up from the constant at g_actor_behavior_suppress_mask
 s_slot_handler_2 g_actor_behavior_suppressive_fire =
 {
 	{

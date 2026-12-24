@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): whether a dispatcher's table holds
-// the creation function at 0x2dae40 for a pair of kinds, or else the one the
-// test at 0x2f98a0 looks for.
+// the creation function at havok_swept_pair_agent_create for a pair of kinds, or else the one the
+// test at havok_dispatcher_uses_convex_agent looks for.
 #include "havok_agent_table.h"
 #include "havok_convex_pair.h"
 #include "havok_timer_marks.h"

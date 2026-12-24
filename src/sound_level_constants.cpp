@@ -1,6 +1,6 @@
 // @flags /O2 /Gr /GL-
 /* SOUND_LEVEL_CONSTANTS.CPP: the shared -64 dB floor, in read-only data.
-   Kept out of whole-program optimization, so the gain reader at 0x2197b0
+   Kept out of whole-program optimization, so the gain reader at sound_gain_from_silence
    loads this word, as retail does, instead of an immediate. */
 
 #include "sound_mixbins.h"

@@ -111,7 +111,7 @@ void particle_location_update_emitters(s_particle_location_datum *arg_0, bool ar
 			if (head == NONE)
 				break;
 			c_particle_spawn_controller *local_17 = DATUM(local_15, c_particle_spawn_controller, head);
-			/* the salt is read ahead of the division, as 0x2483f0 does */
+			/* the salt is read ahead of the division, as particle_location_link_emitter does */
 			long const &salt = local_17->salt;
 			long const &ordinal = local_17 - (c_particle_spawn_controller *)local_15->data;
 			long local_18 = (salt << 16) | ordinal;

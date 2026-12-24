@@ -27,7 +27,7 @@ struct s_bitstream
 	long discarded_bit_count;
 	long rollback_count;
 
-	/* 0x194710, src/bitstream_reading_and_writing.cpp: pops the last saved position */
+	/* bitstream_pop_saved_position, src/bitstream_reading_and_writing.cpp: pops the last saved position */
 	void bitstream_pop_saved_position(bool discard);
 };
 
@@ -55,7 +55,7 @@ inline bool stream_read_bit(s_bitstream *stream)
 	return bit;
 }
 
-/* writes one bit (0x194830) */
+/* writes one bit (bitstream_write_flag) */
 inline void stream_write_bit(s_bitstream *stream, bool value)
 {
 	if ((stream->size_in_bytes << 3) - stream->bit_position >= 1 && value)
@@ -82,7 +82,7 @@ inline void stream_save_position(s_bitstream *stream)
 	stream->checkpoints[stream->checkpoint_count++] = stream->bit_position;
 }
 
-/* writes a value that must fit in the given number of bits (0x1947e0) */
+/* writes a value that must fit in the given number of bits (bitstream_write_number_checked) */
 inline void stream_write_checked(s_bitstream *stream, dword value, long bits)
 {
 	if (bits < 32 && value >= (dword)(1 << bits))
@@ -94,7 +94,7 @@ inline void stream_write_checked(s_bitstream *stream, dword value, long bits)
 	bitstream_write_number(stream, value, bits);
 }
 
-/* whether a read ran past the end of the data or failed (0x1946f0); forced
+/* whether a read ran past the end of the data or failed (bitstream_has_failed); forced
    inline, as some of the decoders in src/simulation_message_codecs.cpp need */
 __forceinline bool stream_overflowed(s_bitstream *stream)
 {
@@ -104,7 +104,7 @@ __forceinline bool stream_overflowed(s_bitstream *stream)
 	return result;
 }
 
-/* reads a zero terminated string of at most count characters (0x194fa0 for
+/* reads a zero terminated string of at most count characters (bitstream_read_wide_string for
    words); a string that does not end in time fails the stream */
 inline void read_word_string(s_bitstream *stream, word *buffer, long count)
 {
@@ -139,7 +139,7 @@ inline void read_byte_string(s_bitstream *stream, byte *buffer, long count)
 }
 
 /* the real a quantized value stands for (the event definitions in
-   src/simulation_unit_events.cpp, and 0x194ff0 on the logarithms of its bounds) */
+   src/simulation_unit_events.cpp, and bitstream_read_logarithmic_real on the logarithms of its bounds) */
 static inline real event_dequantize_real(long value, long maximum, real minimum_value, real maximum_value)
 {
 	if (value == 0)

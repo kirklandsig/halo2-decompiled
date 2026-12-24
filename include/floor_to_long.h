@@ -1,4 +1,5 @@
-/* the floor of a real as a long: retail has this body out of line at 0x16ae0 and inlined in 0x18a90 and 0x2cbf0 */
+/* the floor of a real as a long: retail has this body out of line at real_floored_to_long and inlined in
+   shader_load_textures and visible_geometry_add */
 
 #ifndef FLOOR_TO_LONG_H
 #define FLOOR_TO_LONG_H

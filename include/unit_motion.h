@@ -1,8 +1,8 @@
 #ifndef UNIT_MOTION_H
 #define UNIT_MOTION_H
 
-/* the three-phase motion record the unit turning code plans (0xc7300), evens (0xc75d0)
-   and steps (0xc7750) */
+/* the three-phase motion record the unit turning code plans (unit_turn_motion_plan), evens
+   (unit_turn_motion_synchronize) and steps (unit_turn_motion_step) */
 #include "base_definitions.h"
 
 /* a motion in three phases: an acceleration, a coast and a deceleration */

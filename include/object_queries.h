@@ -1,4 +1,4 @@
-/* OBJECT_QUERIES.H: object queries decompiled by lane F (object_queries.cpp) */
+/* OBJECT_QUERIES.H: object queries (object_queries.cpp) */
 #ifndef OBJECT_QUERIES_H
 #define OBJECT_QUERIES_H
 

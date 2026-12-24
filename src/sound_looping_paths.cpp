@@ -184,8 +184,8 @@ PRIVATE inline real loop_path_fade_time(long source)
 	return fade_time;
 }
 
-/* where a value lies between two others, 0 to 1: the body of 0x12aff0, which retail expands here (as
-   portal_path_fraction in sound_portal_paths.cpp) */
+/* where a value lies between two others, 0 to 1: the body of real_inverse_lerp_clamped, which retail expands
+   here (as portal_path_fraction in sound_portal_paths.cpp) */
 PRIVATE inline real loop_path_fraction(real a, real b, real c, bool flag)
 {
 	real t;

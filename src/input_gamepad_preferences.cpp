@@ -1,7 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-/* INPUT_GAMEPAD_PREFERENCES.CPP: the end of retail's input_gamepad_preferences.cpp (its
-   start, 0x217bc0 and 0x217c40, is not decompiled yet): the default gamepad
-   preferences, the reaction to gamepad changes during a movie, and whether a
+/* INPUT_GAMEPAD_PREFERENCES.CPP: the default gamepad preferences, the reaction to gamepad changes during a movie, and whether a
    local player sits in a seat that takes over its controls */
 
 #include "base_definitions.h"

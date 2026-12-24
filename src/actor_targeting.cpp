@@ -527,7 +527,7 @@ static real const k_quarter_turn_cosine = 0.0f;
    tests before it share a zero of their own, as a named constant cosine compiles (a literal shares one register);
    the planar scale multiplies `scale * x` but `y * scale` with y loaded ahead of the divide, the in/out scale
    helper's code; and the node's count is loaded once for its two tests. The turn is the axis rotation the matched
-   0x2551f0 inlines (include/axis_rotation.h). */
+   actor_behavior_flee_projectile_start inlines (include/axis_rotation.h). */
 // @retail 0x1ff360
 long actor_get_grenade_launch_velocity(long actor_index, point3f const *target, vector3f *velocity)
 {

@@ -494,10 +494,10 @@ point3f *transform4x3f_apply_point(
 	point3f const *point,
 	point3f *out)
 {
-	/* retail passes the matrix on the stack (ret 4) while 0x142640, with the
+	/* retail passes the matrix on the stack (ret 4) while matrix4x3_turn_and_scale_vector, with the
 	   same body, takes it in ecx: the parameter's address is taken here, and
 	   the optimizer removes the indirection only after LTCG has chosen the
-	   convention. Its callers' conventions (0x2104b0 ...) follow from it. */
+	   convention. Its callers' conventions (path_node_point_to_world ...) follow from it. */
 	transform4x3f const *const *matrix_reference = &matrix;
 	real x = point->x;
 	real y = point->y;
@@ -652,7 +652,7 @@ void square_matrix_multiply_vector(
 }
 
 // Rotates the coefficients band by band: band 1 through the rotation's own 3x3 entries, then (order above 2) band 2
-// and (order above 3) band 3 through 5x5 and 7x7 matrices built from products of those entries; 0x143250 applies
+// and (order above 3) band 3 through 5x5 and 7x7 matrices built from products of those entries; square_matrix_multiply_vector applies
 // each matrix. The r4 cube starts from its square ahead of the r3 cube and is scaled by r0 after it: retail
 // multiplies the r3 cube first and still sums matrix[34]'s r3 term ahead of the r4 term, which only this order of
 // first use gives.

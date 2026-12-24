@@ -585,7 +585,7 @@ void __stdcall actor_behavior_vehicle_enter_leave(long actor_index, s_slot *slot
 	}
 }
 
-// Matches retail. The slot is read ahead of the test on the actor (0x1ba8cd), as in 0x1b3600, 0x1be6e0 and 0x1bfb10;
+// Matches retail. The slot is read ahead of the test on the actor (0x1ba8cd), as in actor_behavior_body_visit_move, actor_behavior_blocker_leap_evaluate and actor_behavior_vehicle_board_start;
 // slot_state_get's test for a missing slot leaves no code. The order of the four locals is needed for the match.
 // @retail 0x1ba8c0
 void __stdcall actor_behavior_vehicle_enter_control(long actor_index, s_slot *slot, s_slot_target_list *list)
@@ -1004,7 +1004,7 @@ s_slot_handler_0 g_actor_behavior_vehicle_area =
 
 long g_actor_behavior_vehicle_crouch_trigger_mask = 0xbfe;
 
-// retail sets mask at start-up (0x377cf0) from the constant at 0x46fb8c
+// retail sets mask at start-up from the constant at g_actor_behavior_vehicle_crouch_trigger_mask
 s_slot_handler_0 g_actor_behavior_vehicle_crouch =
 {
 	0x5e, 0, 0, -2, 0, actor_behavior_vehicle_crouch_trigger
@@ -1013,14 +1013,14 @@ static c_slot_mask_initializer actor_vehicle_crouch_initialize_mask(g_actor_beha
 
 long g_actor_behavior_vehicle_entry_trigger_mask = 0x7fe;
 
-// retail sets mask at start-up (0x377d00) from the constant at 0x46fb90
+// retail sets mask at start-up from the constant at g_actor_behavior_vehicle_entry_trigger_mask
 s_slot_handler_0 g_actor_behavior_player_vehicle =
 {
 	0x4d, 0, 0, -2, 0, actor_behavior_player_vehicle_trigger
 };
 static c_slot_mask_initializer actor_player_vehicle_initialize_mask(g_actor_behavior_player_vehicle.mask, g_actor_behavior_vehicle_entry_trigger_mask);
 
-// retail sets mask at start-up (0x377d10) from the constant at 0x46fb90
+// retail sets mask at start-up from the constant at g_actor_behavior_vehicle_entry_trigger_mask
 s_slot_handler_0 g_actor_behavior_vehicle_reentry =
 {
 	0x4e, 0, 0, -2, 0, actor_behavior_vehicle_reentry_trigger
@@ -1029,7 +1029,7 @@ static c_slot_mask_initializer actor_vehicle_reentry_initialize_mask(g_actor_beh
 
 long g_actor_behavior_vehicle_seek_trigger_mask = 0x7fe;
 
-// retail sets mask at start-up (0x377d20) from the constant at 0x46fb94
+// retail sets mask at start-up from the constant at g_actor_behavior_vehicle_seek_trigger_mask
 s_slot_handler_0 g_actor_behavior_vehicle_seek =
 {
 	0x4f, 0, 0, -2, 0, actor_behavior_vehicle_seek_trigger
@@ -1038,7 +1038,7 @@ static c_slot_mask_initializer actor_vehicle_seek_initialize_mask(g_actor_behavi
 
 long g_actor_behavior_vehicle_enter_mask = 0x1ffe;
 
-// retail sets mask at start-up (0x377d30) from the constant at 0x46fb98
+// retail sets mask at start-up from the constant at g_actor_behavior_vehicle_enter_mask
 s_slot_handler_2x_6c g_actor_behavior_vehicle_enter =
 {
 	{

@@ -6,7 +6,7 @@
 #include "havok_collection_agent.h"
 #include <stddef.h>
 
-// the collection operation 0x2ebc50: every child's object let go, then the
+// the collection operation havok_collection_agent_cleanup: every child's object let go, then the
 // collection destroyed through its own deleting slot
 struct s_havok_collection_agent_entry;
 class c_havok_keyed_agent_owner
@@ -25,7 +25,7 @@ typedef char assert_keyed_list_children[
 	offsetof(c_havok_collection_agent, children) + offsetof(s_havok_keyed_agent_array, size) == offsetof(c_havok_keyed_agent_owner, count) &&
 	sizeof(s_havok_keyed_child_agent) == 8 ? 1 : -1];
 
-// Slot 5 of retail's tables 0x412b60 and 0x412b80 is 0x2ebc50 itself, which
+// Slot 5 of retail's tables 0x412b60 and 0x412b80 is havok_collection_agent_cleanup itself, which
 // the multisphere agents' tables share.
 void c_havok_collection_agent::cleanup()
 {

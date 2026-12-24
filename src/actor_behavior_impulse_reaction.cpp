@@ -101,7 +101,7 @@ short __stdcall actor_behavior_impulse_evaluate(long actor_index, s_slot *slot, 
 
 long g_actor_behavior_impulse_mask = 0x7ff;
 
-// retail sets mask at start-up (0x377cb0) from the constant at 0x46fb7c
+// retail sets mask at start-up from the constant at g_actor_behavior_impulse_mask
 s_slot_handler_2 g_actor_behavior_impulse_reaction =
 {
 	{

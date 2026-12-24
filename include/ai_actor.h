@@ -45,8 +45,8 @@ inline s_ai_object *ai_object_get(long object_index)
 	return ((s_ai_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 }
 
-/* the enabled bits of the slot types (g_actor_behavior_allowed_types, globals.h) as lane M's
-   callbacks test them: as bitfields, which gives retail's shr/test */
+/* the enabled bits of the slot types (g_actor_behavior_allowed_types, globals.h) as the
+   screen callbacks test them, one bit at a time */
 struct s_slot_type_bits
 {
 	dword word0;

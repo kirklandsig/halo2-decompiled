@@ -54,7 +54,8 @@ struct s_decibels : s_decibel_constant
 		return value > other.value;
 	}
 
-	/* against silence too: 0x2195f0 and 0x2197f0 compare with g_sound_silence_db itself */
+	/* against silence too: sound_decibels_to_gain and sound_gain_to_decibels compare with g_sound_silence_db itself
+   */
 	bool operator<(s_decibel_constant const &other) const
 	{
 		return value < other.value;

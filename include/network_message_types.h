@@ -115,7 +115,7 @@ public:
 /* the registration functions, one per family */
 void network_message_types_register_discovery(c_network_message_type_table *collection);          /* 0xac800 */
 void network_message_types_register_connection(c_network_message_type_table *collection);         /* 0xacb10 */
-void network_message_join_and_host_messages(c_network_message_type_table *collection);   /* 0xadab0 */
+void network_message_join_and_host_messages(c_network_message_type_table *collection);   /* network_message_join_and_host_messages */
 void network_message_types_register_session_membership(c_network_message_type_table *collection); /* 0xaf680 */
 void network_message_types_register_session_parameters(c_network_message_type_table *collection); /* 0xb2220 */
 void network_message_types_register_view_establishment(c_network_message_type_table *collection); /* 0xb2680 */
@@ -124,7 +124,7 @@ void network_message_types_register_game_results(c_network_message_type_table *c
 void network_message_types_register_test(c_network_message_type_table *collection);               /* 0xb2de0 */
 
 /* the part of the parameters messages at 0x558 (parameters-request) and
-   0x1488 (parameters-update), written by 0xb2330 and read by 0xb23d0 */
+   0x1488 (parameters-update), written by session_destination_encode and read by session_destination_decode */
 struct s_parameters_part
 {
 	long uses_local_key;
@@ -137,11 +137,7 @@ struct s_parameters_part
 void session_destination_encode(s_parameters_part *part, s_bitstream *stream);
 bool session_destination_decode(s_bitstream *stream, s_parameters_part *part);
 
-/* callees of the codecs that are not decompiled yet (src/stubs/network.cpp).
-   Apart from 0x63690 and 0x7cc50 (stdcall) and 0x87830 (fastcall), retail
-   calls them with conventions LTCG chose (arguments in eax, ebx, esi or a
-   mix of registers and the stack), which no stub can have, so their callers
-   cannot match until they are decompiled */
+/* What the message codecs call. */
 struct s_player_action
 {
 	byte unknown00[0x5c];

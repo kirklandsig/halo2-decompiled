@@ -1,8 +1,8 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): walking a tree stored as a command
 // stream in fixed-point coordinates, keeping the box of the node reached, and
-// collecting the nodes a set of planes holds (0x2dc220) or a sphere touches
-// (0x2dce60).
+// collecting the nodes a set of planes holds (havok_tree_collect_within_planes) or a sphere touches
+// (havok_tree_collect_touching_sphere).
 #include <xmmintrin.h>
 #include "havok_growable_array.h"
 #include "havok_text_stream.h"

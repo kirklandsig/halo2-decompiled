@@ -31,8 +31,7 @@ struct s_xnet_registry_entry
 
 
 
-/* the transport address cache and the security keys (network_session_codecs.cpp;
-   0x7a840 is not decompiled yet: src/stubs/lane_d.cpp) */
+/* the transport address cache and the security keys (network_session_codecs.cpp) */
 void transport_address_cache_initialize(void);
 void qos_attempts_initialize(void);
 void qos_attempts_release_all(void);

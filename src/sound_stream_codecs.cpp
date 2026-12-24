@@ -12,7 +12,7 @@
 #include "sound_stream_codecs.h"
 #include "sound_mixbins.h"
 
-// retail .rdata 0x44f70c, 0x44f710
+// retail .rdata g_sound_effect_send_unity_gain, g_sound_mixbin_muted_level
 extern s_decibels const g_sound_effect_send_unity_gain = 0.0f;
 extern s_decibels const g_sound_mixbin_muted_level = -64.0f;
 
@@ -474,7 +474,7 @@ bool c_pcm_codec::can_submit(s_sound_stream *stream, bool submitted)
 	return stream->chunk_count > stream->started_count;
 }
 
-/* ---- sound effects sends (vtable 0x457140, instance 0x47f088) ---- */
+/* ---- sound effects sends (vtable 0x457140, instance g_sound_driver_effects) ---- */
 
 /* the effect send buffers, and the mix bins of the three sends that bypass
    them */

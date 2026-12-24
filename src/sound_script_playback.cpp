@@ -23,7 +23,8 @@ long sound_play_node_with_label(s_sound_label_play const *play, long object_inde
 long sound_play_request(s_sound_request const *request, long tag_index);
 long sound_platform_playback_from_label(long label);
 
-/* retail inlines these two of sound_play_requests.cpp here (0x1891d0, 0x189760) */
+/* retail inlines these two of sound_play_requests.cpp here (sound_play_on_marker,
+   sound_play_nonspatial_with_label) */
 static inline long sound_play_on_object_marker(long object_index, long marker_name, s_sound_label_play const *play)
 {
 	s_object_marker marker;

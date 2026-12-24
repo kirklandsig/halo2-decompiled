@@ -1,5 +1,5 @@
 /* BITSTREAM_VECTORS.H: the bit stream module's vector and real codecs, and the
-   quantized-direction helpers (0x24f590, 0x24f6b0, 0x24f7b0) they call.
+   quantized-direction helpers (direction_pack_unit_vector, direction_unpack_unit_vector, 0x24f7b0) they call.
    src/bitstream_reading_and_writing.cpp holds the stream primitives and src/bitstream_vectors.cpp
    the codecs that inline the small helpers */
 
@@ -18,7 +18,7 @@
 #define k_direction_bits 17
 #define k_direction_limit 0x20000
 
-/* one face of the cube a quantized direction lives on (the table at 0x475480) */
+/* one face of the cube a quantized direction lives on (the table at g_icosahedron_face_frames_table) */
 struct s_direction_face
 {
 	real scale;
@@ -28,10 +28,10 @@ struct s_direction_face
 
 extern s_direction_face g_icosahedron_face_frames_table[20];
 
-/* 0x24f590: the quantized index of a direction */
+/* direction_pack_unit_vector: the quantized index of a direction */
 long __fastcall direction_pack_unit_vector(vector3f const *direction);
 
-/* 0x24f6b0: the direction a quantized index stands for */
+/* direction_unpack_unit_vector: the direction a quantized index stands for */
 real __fastcall direction_unpack_unit_vector(dword index, vector3f *direction);
 
 real vector3f_normalize_get_length(vector3f *v);

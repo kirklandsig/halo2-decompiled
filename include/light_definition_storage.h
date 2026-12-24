@@ -23,8 +23,8 @@ struct s_light_definition_defaults
     byte unknowna4[8];
     real valueac;
     byte unknownb0[0x2c];
-    /* the light's own shader: its tag group and index, both zero in the start values (no shader), as 0x3a550 reads
-       them. verified at 0x47fe7c */
+    /* the light's own shader: its tag group and index, both zero in the start values (no shader), as
+       light_apply_shader_constants reads them. verified at 0x47fe7c */
     dword shader_tag;
     long shader_index;
 };

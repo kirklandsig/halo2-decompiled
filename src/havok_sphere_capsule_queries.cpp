@@ -11,7 +11,7 @@
 #include <xmmintrin.h>
 #include <math.h>
 
-// the point of a segment nearest a point (0x308830)
+// the point of a segment nearest a point (havok_segment_find_closest_point)
 long __cdecl havok_segment_find_closest_point(__m128 const &point, __m128 const &start, __m128 const &end, __m128 &out);
 
 struct s_havok_sphere_capsule_sphere

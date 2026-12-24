@@ -91,7 +91,7 @@ PRIVATE __forceinline real path_waypoint_distance(point3f const *arg_0, point3f 
      step (`mov eax, [esp+0x20]; add ebp, edx; add eax, ebp` at 0x29e59e), not
      inside the body;
    - the no-selection exit stores the false result again (0x29e719);
-   - 0x29de20 takes (index, point, table, arg): retail sets the table (ECX,
+   - path_get_flight_point_access takes (index, point, table, arg): retail sets the table (ECX,
      0x29e568) before the point (ESI, 0x29e56a), last to first in the declared
      order;
    - the output loop forms the record pointer before the count is cleared

@@ -1,6 +1,6 @@
-/* SIMULATION_EVENT_DISPATCH_AND_CONTROLS.H: the classes whose vtables are at 0x450c94..0x450d5c (batch 19-2).
-   The table holds seven vtables: 0x450c94 (9 slots), 0x450cb8 (6), 0x450cd0 (9),
-   0x450cf4 (8), 0x450d14 (2), 0x450d1c (9) and 0x450d40 (8). The ones at 0x450c94
+/* SIMULATION_EVENT_DISPATCH_AND_CONTROLS.H: the classes whose vtables are at 0x450c94..0x450d5c.
+   The table holds seven vtables: 0x450c94 (9 slots), g_simulation_event_dispatcher_stub_table (6), 0x450cd0
+   (9), 0x450cf4 (8), 0x450d14 (2), 0x450d1c (9) and 0x450d40 (8). The ones at 0x450c94
    and 0x450d1c share the same interface (c_view_replicator, which supplies slots 2 and 4). */
 
 #ifndef SIMULATION_EVENT_DISPATCH_AND_CONTROLS_H
@@ -114,7 +114,7 @@ public:
 	s_dword40 motion_states[32];
 };
 
-/* ---- the 0x450cb8 class: dispatches to a handler per message type ---- */
+/* ---- the g_simulation_event_dispatcher_stub_table class: dispatches to a handler per message type ---- */
 
 struct s_simulation_event_header
 {
@@ -244,7 +244,7 @@ inline long time_now()
 
 void *network_heap_allocate(long size);
 
-/* ---- the bit stream (0x1959c0 reads, 0x195720 writes) ---- */
+/* ---- the bit stream (bitstream_read_number reads, bitstream_write_number writes) ---- */
 
 
 /* ---- the 0x450d1c class: a sibling of 0x450c94 that serves queued nodes ---- */

@@ -1,6 +1,6 @@
 #include "transport_and_player_cache.h"
 // @flags /O2 /Gr
-/* SESSION_MESSAGE_DISPATCH.CPP: the handler the message gateway (0x93aa0)
+/* SESSION_MESSAGE_DISPATCH.CPP: the handler the message gateway (dispatch_connection_message)
    passes each incoming session message to. Every session message begins
    with the identifier of the session it is for; the handler looks the
    session up in the session manager and passes the message on to the
@@ -51,13 +51,13 @@ bool network_session_handle_parameters_request(const s_network_message_parameter
 bool __stdcall network_session_handle_host_handoff(c_network_game_session *session, const s_network_message_handoff *message);
 bool network_session_handle_player_properties(c_network_game_session *session, long remote_index, const s_network_message_player_properties *message);
 
-/* the link's send (src/stubs/session.cpp) */
+/* the link's send */
 bool __stdcall network_message_of_band_queue(void *x, long a, long ten, long twelve, void *local);
 
 /* src/link_connection.cpp */
 void link_connection_close(s_link_connection *connection, long reason);
 
-/* session handlers, not decompiled yet (src/stubs/lane_j.cpp) */
+/* session handlers */
 void __stdcall network_session_become_host(c_network_game_session *session, bool flag);
 bool __stdcall network_session_handle_host_reestablish(c_network_game_session *session, const s_network_address_and_port *address);
 bool __stdcall network_session_handle_membership_update(c_network_game_session *session, const void *message);
@@ -74,7 +74,7 @@ class c_session_message_dispatcher;
 inline __declspec(noinline) bool link_connection_get_address(s_link_connection *connection, s_network_address_and_port *address);
 void link_connection_establish(s_link_connection *connection, long remote_sequence);
 
-/* region: a connection's reconnect (src/stubs/lane_j.cpp) */
+/* a connection's reconnect */
 void link_connection_connect(const s_network_address_and_port *address, s_link_connection *connection, bool initiator);
 
 struct s_connection_identifier_pair
@@ -104,7 +104,6 @@ struct s_network_message_session_query
 	s_session_id session_id;
 };
 
-/* not decompiled yet (src/stubs/lane_j.cpp) */
 void __stdcall system_link_search_store_reply(const s_network_message_session_query *message);
 bool __stdcall network_session_handle_join_request(c_network_game_session *session, const s_network_message_session_query *message, const s_network_address_and_port *address);
 bool __stdcall network_session_handle_time_synchronize(const s_session_id *message, c_network_game_session *session, const s_network_address_and_port *address);
@@ -181,7 +180,8 @@ public:
 
 /* finds the session with an id. The session's id comes through network_session_get_key (0x5a620, expanded in place
    as retail has it). Its store through the id pointer means the compiler cannot prove that this call leaves a
-   caller's address-taken globals unchanged, so 0x59940 reads the round state again after it. */
+   caller's address-taken globals unchanged, so network_session_manager_update reads the round state again after
+   it. */
 // @retail 0x75800
 c_network_game_session *network_session_manager_find_session(s_network_session_list *manager, const s_session_id *session_id)
 {
@@ -686,8 +686,6 @@ void c_session_message_dispatcher::handle_player_acknowledge(const s_view_player
 		view->update_player_mask(message->player_mask, message->valid_mask, message->keys);
 }
 
-/* not matched: our simulation_world_queue_block (0x698e0) takes the
-   world in another register than retail's esi */
 // @retail 0x94990
 void c_session_message_dispatcher::handle_synchronous_update(const s_simulation_block_data *message, long channel_index)
 {
@@ -708,8 +706,6 @@ void c_session_message_dispatcher::handle_player_update(const s_network_message_
 		view->handle_player_update(message->failed, message->a, message->b, message->controller_mask, message->states);
 }
 
-/* not matched: retail's join_data_begin (0x85dc0) takes the update
-   number on the stack, ours in a register */
 // @retail 0x94a10
 void c_session_message_dispatcher::handle_join_data_begin(const s_network_message_join_data_begin *message, long channel_index)
 {
@@ -726,7 +722,6 @@ void c_session_message_dispatcher::handle_join_data(long channel_index, const s_
 		view->join_data_receive(message->offset, data, message->size);
 }
 
-/* not matched: 0x85e70 is a stub */
 // @retail 0x94aa0
 void c_session_message_dispatcher::handle_baseline_update(const s_network_message_baseline_update *message, long channel_index)
 {

@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-/* ACTOR_BEHAVIOR_GROUP_PAUSE.CPP: slot handler 0x70 (handler at 0x47f808) */
+/* ACTOR_BEHAVIOR_GROUP_PAUSE.CPP: slot handler 0x70 (handler at g_actor_behavior_group_pause) */
 
 #include "base_definitions.h"
 #include "slot_handler.h"
@@ -79,7 +79,7 @@ short __stdcall actor_behavior_group_pause_priority(long actor_index)
 	return result;
 }
 
-/* walks the actors of the group at 0x502420 (0x256150) */
+/* walks the actors of the group at g_clumps (actor_behavior_group_pause_start) */
 static inline s_actor_view *actor_group_pause_next_member(s_clump_readiness_iterator *iterator)
 {
 	s_actor_view *member = 0;

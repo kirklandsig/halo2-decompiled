@@ -371,7 +371,7 @@ bool texture_create_2d(short format, byte linear, long width, long height,
 	long levels, long usage_index, D3DTexture **out);
 bool texture_build_cubemap(long edge, short format, long levels, long usage_index,
 	D3DCubeTexture **out);
-// usage_index first (11-17): the register setup order of 0x1d0e0 and 0x1d000 (see 0x15a60's note)
+// usage_index first (11-17): the register setup order of placeholder_textures_create and bitmap_create_texture (see texture_build_volume's note)
 bool texture_build_volume(long usage_index, short format, long width, long height, long depth,
 	long levels, D3DVolumeTexture **out);
 
@@ -518,7 +518,7 @@ void screen_overlay_set_image(short_rectangle2d const *bounds, long mode, long c
 	g_screen_overlay_brightness = count;
 }
 
-/* the texture stages: [0] the textures set on the device (0x51f3c8), [1] the
+/* the texture stages: [0] the textures set on the device (g_texture_stage_storage), [1] the
    textures wanted (0x51f3d8) */
 s_texture_stage_storage g_texture_stage_storage;
 long g_5093d8;
@@ -1243,7 +1243,8 @@ dword const *vertex_shader_get_program(long tag, long index, long *count)
 	return result;
 }
 
-/* inline, as 0x1cbe0: a call at a function's top level expands at link time, a nested one stays a call */
+/* inline, as vertex_shader_select_global_variant: a call at a function's top level expands at link time, a
+   nested one stays a call */
 // @retail 0x1cb20
 inline long vertex_shader_get_variant(long mode, dword index, long tag)
 {
@@ -1589,7 +1590,7 @@ s_cache_record *transparent_queue_new_item(void)
 	return result;
 }
 
-/* 0x1e2d0's work written out where a record builder inlines it: the
+/* transparent_queue_new_item's work written out where a record builder inlines it: the
    count is cleared with memset */
 static __forceinline s_cache_record *cache_record_new(void)
 {
@@ -1606,7 +1607,7 @@ static __forceinline s_cache_record *cache_record_new(void)
 	return result;
 }
 
-/* 0x1e2d0's work in its own order, where 0x1e5e0 inlines it */
+/* transparent_queue_new_item's work in its own order, where transparent_queue_add_geometry inlines it */
 static __forceinline s_cache_record *cache_record_take(void)
 {
 	s_cache_record *result = 0;
@@ -2386,7 +2387,7 @@ PRIVATE inline void apply_stipple_opacity(real opacity)
 }
 
 // Matches retail: with cache_record_new's memset the record pool's base stays in ebp, as in retail.
-// Parameter order (size, position, callback, data): retail's one caller, 0x174420, loads EDX with the position (0x1748c3)
+// Parameter order (size, position, callback, data): retail's one caller, particle_system_queue_tree, loads EDX with the position (0x1748c3)
 // before ECX with the size (0x1748c7), and the body reads them there.
 // @retail 0x1e4e0
 bool transparent_queue_add_callback(long size, point3f const *position, t_1e4e0_callback callback, void const *data)
@@ -2525,7 +2526,7 @@ void vertex_constants_set_nodes(long handle, long index)
 
 long render_model_section_get_node(long element_index, long tag_index);
 
-// Prefetch walk of 0x4d830 (retail 0x4d920-0x4d927); it advances the caller's pointer, as retail keeps it in esi.
+// Prefetch walk of visible_entry_set_transform (retail 0x4d920-0x4d927); it advances the caller's pointer, as retail keeps it in esi.
 PRIVATE __inline void prefetch_table_lines(byte *&data, long size)
 {
 	for (long i = size / 32; i > 0; --i, data += 32)
@@ -2704,7 +2705,7 @@ void __stdcall light_beam_draw(void *payload);
 void __stdcall liquid_draw(void *payload);
 
 /* Takes the next free record and clears its type and active flag, as
-   0x1e2d0 does, with the count advanced first. */
+   transparent_queue_new_item does, with the count advanced first. */
 PRIVATE inline s_cache_record *cache_record_push(void)
 {
     s_cache_record *result = 0;
@@ -2728,7 +2729,7 @@ PRIVATE inline void depth_group_get(s_transparent_depth_group const *group, real
         *position = group->position;
 }
 
-/* Queues one record per type-3 depth group, drawn by 0x423c0. */
+/* Queues one record per type-3 depth group, drawn by overlay_object_render. */
 // @retail 0x42760
 void transparent_queue_add_single_groups(long flags)
 {
@@ -3777,8 +3778,9 @@ void back_buffer_swap(long bitmap_value, long front_value)
 
 
 
-/* the scaled flag is the first parameter: retail's 0x132d0 loads the flag byte, forms both pointers and only
-   then pushes the flag (0x13311-0x13334), the setup of a flag declared ahead of the two pointers */
+/* the scaled flag is the first parameter: retail's view_stack_activate_frame loads the flag byte, forms both
+   pointers and only then pushes the flag (0x13311-0x13334), the setup of a flag declared ahead of the two
+   pointers */
 // @retail 0x12fa0
 void render_view_set_constants(bool scaled, byte const *camera, real const *projection, long mode)
 {
@@ -4167,7 +4169,7 @@ byte g_4b6291;
 void __stdcall transparent_objects_render(void *payload);
 
 /* Gathers type-1 depth groups whose screen bounds do not overlap into
-   records drawn by 0x41cc0, each placed at the centre of its groups. */
+   records drawn by transparent_objects_render, each placed at the centre of its groups. */
 // @retail 0x420a0
 void transparent_queue_add_merged_groups(void)
 {
@@ -4429,7 +4431,7 @@ PRIVATE __forceinline void texture_surface_dimensions(long index, long *width, l
 
 #define PIN(value, minimum, maximum) ((value) < (minimum) ? (minimum) : ((value) > (maximum) ? (maximum) : (value)))
 
-// The camera flag at 0x4858c8 is a member of the reset storage aggregate (include/reset_storage.h), like the shader
+// The camera flag at g_light_shape_type is a member of the reset storage aggregate (include/reset_storage.h), like the shader
 // pointer next to it, so it is read again at every use. Every case leaves through `break`. Mode 18 shares the surface
 // block of modes 24 and 25 (retail jumps from 0x198d2 into 0x19a4d); their fallback is the same call as mode 2 and
 // retail jumps back to it (0x19a47 to 0x195a0). Modes 7 and 11 have no case (null table slots).
@@ -4579,11 +4581,11 @@ again:
 
 
 // The level at 0x485a60 is a member of the reset storage aggregate (include/reset_storage.h), so it is read again after
-// the state stores (retail 0x18c43, 0x18cc2). The floor is the shared inline of include/floor_to_long.h, 0x16ae0's body,
-// which retail has inline at 0x18b3e..0x18b6e. The lightmap test is 0x226d0's body with the bsp pointer taken again
+// the state stores (retail 0x18c43, 0x18cc2). The floor is the shared inline of include/floor_to_long.h, real_floored_to_long's body,
+// which retail has inline at 0x18b3e..0x18b6e. The lightmap test is lightmap_matches_structure's body with the bsp pointer taken again
 // after it (retail reads its +0x1c again at 0x18c62). Every record field is addressed from the state at each use.
-// 0x19530 takes its mode third: retail loads it between the pushes of the width pointer and the stage (0x18be8).
-// The log factor is multiplied as a float, as 0x167a0 does (retail's `fmul dword` at 0x18d00).
+// texture_stage_set_engine_source takes its mode third: retail loads it between the pushes of the width pointer and the stage (0x18be8).
+// The log factor is multiplied as a float, as shader_inputs_build_change_masks does (retail's `fmul dword` at 0x18d00).
 // @retail 0x18a90
 void shader_load_textures(byte *state, word const *descriptor)
 {
@@ -4704,7 +4706,7 @@ void shader_pass_set(long tag, long first, long second, long third, long fourth,
     shader_pass_apply(g_reset_storage.data, tag, first, second, third, fourth, scale);
 }
 
-// The values of the pass lookup are the fields of one local record, as in 0x4b2d0: retail keeps each definition in
+// The values of the pass lookup are the fields of one local record, as in material_pass_select: retail keeps each definition in
 // the register of its index (0x1663a-0x16646), forms the pass entry's address before it reads the tag through it
 // (0x166c1-0x166c8) and copies the program through ebp on its way to 0x1c590 (0x16718-0x16720). The tables and the
 // pass words are plain locals: retail keeps those two in the frame.
@@ -5742,7 +5744,7 @@ struct s_interface_function_context;
 void render_context_initialize(s_interface_function_context *context);
 void render_model_get_shown_sections(long object_index, long tag, signed char *output, byte level);
 bool render_model_sections_are_loaded(long tag, byte const *indices);
-/* the permutation of each of a model's regions, as 0x3e420 chooses them */
+/* the permutation of each of a model's regions, as render_model_get_shown_sections chooses them */
 struct s_model_permutations
 {
     signed char indices[16];
@@ -7301,7 +7303,7 @@ void render_queues_build(long mode)
 bool font_cache_character_copy_pixels(long character, void *pixels);
 
 // Draws a character into the ring of the font bitmap. The record, header and ring-entry reads go through the accessors of
-// font_cache_characters.h that 0x1f2b0, 0x1f490 and 0x140cd0 use too.
+// font_cache_characters.h that font_render_cache_clear, text_draw_with_shadow and 0x140cd0 use too.
 // @retail 0x1f5c0
 void __stdcall font_render_cache_add_character(long character_index)
 {
@@ -7598,7 +7600,7 @@ bool frame_mode_omits_screen_effects();
 bool render_view_is_full_screen();
 void __stdcall render_view_passes(long, bool, bool, bool, long, long, real);
 void __stdcall render_filter_depth_of_field(real, real, real);
-// Retail calls 0x16ac0 out of line here (its only caller); the inline_depth pair keeps it out of line.
+// Retail calls frame_mode_omits_screen_effects out of line here (its only caller); the inline_depth pair keeps it out of line.
 #pragma inline_depth(0)
 // Draws the view's scene in one pass, or in two depth ranges with the far one blurred.
 // @retail 0x13680
@@ -7692,9 +7694,9 @@ void animation_cache_dispose();
 void font_cache_pixels_dispose();
 void font_cache_dispose();
 #if GAME_BUILD
-/* the job queue's thread, two locks and semaphore (0x4e0354, async.h): as separate globals they would be second
-   copies that nothing sets. In the checker's build four symbols fewer cost 0x24cf66 its match, which depends on
-   the layout of the whole program. */
+/* the job queue's thread, two locks and semaphore (g_async_worker_handle, async.h): as separate globals they
+   would be second copies that nothing sets. In the checker's build four symbols fewer cost
+   hud_draw_player_messages its match, which depends on the layout of the whole program. */
 #define g_async_worker_handle async_globals.thread
 #define g_async_unused_task_lock async_globals.free_list_mutex
 #define g_async_queued_task_lock async_globals.work_list_mutex
@@ -7866,7 +7868,7 @@ void texture_cache_initialize();
 void bloom_overrides_allocate();
 extern dword g_bitmap_normal_palette_table[256];
 extern long g_first_person_fallback_unit_index;
-// 0x4670f8 is the vertex format field of the one shader program at 0x4670ec
+// 0x4670f8 is the vertex format field of the one shader program at g_render_builtin_vertex_shader_table
 point3f g_4b72b4;
 
 __declspec(noinline) bool palette_create_from_colors(long index, void const *colors, D3DPalette **out);

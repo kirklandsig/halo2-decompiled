@@ -43,7 +43,7 @@ void __stdcall light_fixture_place_from_scenario(long object_index, s_scenario_l
 	fixture->cutoff_angle = placement->cutoff_angle;
 }
 
-/* Actual light fixture type definition at 0x4684a0: callbacks through
+/* Actual light fixture type definition at g_object_type_light_fixture: callbacks through
    placement, then the type list (object, device, light fixture). */
 struct s_light_fixture_type_definition_view
 {

@@ -1,8 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* HS_SCRIPT_EXECUTION.CPP: the script runtime's threads (script_thread_runner): starting a
    script's thread, evaluating an expression node into a frame, and reading
-   and casting global values (outside functions the command scripts of lane I
-   call) */
+   and casting global values */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -402,20 +401,20 @@ s_hs_external_global *g_hs_builtin_global_lookup_table[1053] =
 };
 char const *g_hs_empty_string_default = "";
 
-extern char const g_hs_usage_object[] = "<object>"; // verified at 0x45ab2c
-extern char const g_hs_usage_expression[] = "<expression>"; // verified at 0x45ab38
-extern char const g_hs_usage_script_name[] = "<script name>"; // verified at 0x45ab48
-extern char const g_hs_usage_boolean_optional_short[] = "<boolean> [<short>]"; // verified at 0x45ab58
-extern char const g_hs_usage_optional_script[] = "[<script>]"; // verified at 0x45ab6c
-extern char const g_hs_usage_short_optional_script[] = "<short> [<script>]"; // verified at 0x45ab78
-extern char const g_hs_usage_two_expressions[] = "<expression> <expression>"; // verified at 0x45ab8c
-extern char const g_hs_usage_two_numbers[] = "<number> <number>"; // verified at 0x45aba8
-extern char const g_hs_usage_numbers[] = "<number(s)>"; // verified at 0x45abbc
-extern char const g_hs_usage_booleans[] = "<boolean(s)>"; // verified at 0x45abc8
-extern char const g_hs_usage_variable_expression[] = "<variable name> <expression>"; // verified at 0x45abd8
-extern char const g_hs_usage_cond_clauses[] = "(<boolean1> <result1>) [(<boolean2> <result2>) [...]]"; // verified at 0x45abf8
-extern char const g_hs_usage_if_branches[] = "<boolean> <then> [<else>]"; // verified at 0x45ac30
-extern char const g_hs_usage_expressions[] = "<expression(s)>"; // verified at 0x45ac4c
+extern char const g_hs_usage_object[] = "<object>"; // verified at g_hs_usage_object
+extern char const g_hs_usage_expression[] = "<expression>"; // verified at g_hs_usage_expression
+extern char const g_hs_usage_script_name[] = "<script name>"; // verified at g_hs_usage_script_name
+extern char const g_hs_usage_boolean_optional_short[] = "<boolean> [<short>]"; // verified at g_hs_usage_boolean_optional_short
+extern char const g_hs_usage_optional_script[] = "[<script>]"; // verified at g_hs_usage_optional_script
+extern char const g_hs_usage_short_optional_script[] = "<short> [<script>]"; // verified at g_hs_usage_short_optional_script
+extern char const g_hs_usage_two_expressions[] = "<expression> <expression>"; // verified at g_hs_usage_two_expressions
+extern char const g_hs_usage_two_numbers[] = "<number> <number>"; // verified at g_hs_usage_two_numbers
+extern char const g_hs_usage_numbers[] = "<number(s)>"; // verified at g_hs_usage_numbers
+extern char const g_hs_usage_booleans[] = "<boolean(s)>"; // verified at g_hs_usage_booleans
+extern char const g_hs_usage_variable_expression[] = "<variable name> <expression>"; // verified at g_hs_usage_variable_expression
+extern char const g_hs_usage_cond_clauses[] = "(<boolean1> <result1>) [(<boolean2> <result2>) [...]]"; // verified at g_hs_usage_cond_clauses
+extern char const g_hs_usage_if_branches[] = "<boolean> <then> [<else>]"; // verified at g_hs_usage_if_branches
+extern char const g_hs_usage_expressions[] = "<expression(s)>"; // verified at g_hs_usage_expressions
 
 
 long object_from_scenario_name(short index);
@@ -1237,7 +1236,7 @@ long hs_evaluate_expression_immediately(long expression_index)
 extern s_record_pool *g_object_list_headers;
 void hs_global_commit_value(short global_index);
 
-/* an object list header (12 bytes) as 0x208070 counts its references */
+/* an object list header (12 bytes) as hs_evaluate_set_variable_from_expression counts its references */
 struct s_hs_object_list_header
 {
     long unknown0;

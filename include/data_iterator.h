@@ -1,6 +1,6 @@
 /* DATA_ITERATOR.H: the data iterator that remembers its current datum
    (0x6b380, src/data_iterator.cpp), as retail inlines it into its callers:
-   with the next-index scan inlined too (0x1406b0, 0xc1720), and calling the
+   with the next-index scan inlined too (0x1406b0, lights_reconnect_on_object), and calling the
    scan (0x140b80) */
 
 #ifndef DATA_ITERATOR_H

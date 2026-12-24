@@ -360,7 +360,7 @@ real structure_portal_distance_to_point(s_structure_bsp_planes_view const *owner
 }
 
 // Matched once the sky lookup went through sky_surface_data (scenario_skies.h,
-// shared with 0xd1a30): written out in the body (flat or nested range test,
+// shared with object_lighting_sample_sky): written out in the body (flat or nested range test,
 // count local, NULL-preset sky pointer, tag test outside the cluster block, an
 // accessor for the count) the NONE preset was jump-threaded and the count
 // folded into a memory compare, 44 every time.

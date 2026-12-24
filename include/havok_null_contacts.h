@@ -3,7 +3,7 @@
 
 #include "havok_reference_base.h"
 
-// The contact manager embedded at +8 by 0x30c770 has the five slots at 0x413894.
+// The contact manager embedded at +8 by havok_world_register_contact_factories has the five slots at 0x413894.
 class c_havok_null_contact_manager : public c_havok_reference_base
 {
 public:
@@ -16,7 +16,7 @@ public:
 	virtual void slot_4() {}
 };
 
-// The third entry installed by 0x30c770 owns its contact manager in place.
+// The third entry installed by havok_world_register_contact_factories owns its contact manager in place.
 class c_havok_null_contact_factory : public c_havok_referenced_object
 {
 public:

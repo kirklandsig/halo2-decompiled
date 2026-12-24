@@ -224,10 +224,11 @@ void render_camera_get_projection_terms(s_view_camera_fields const *view, box2f 
 #define k_real_epsilon 0.0001f
 
 /* rounds a real up to a long, from its bits. `inline`: retail's callers get no register summary for this
-   function. 0x48ee0 reads the clamped size back from its stack home after the first call (`movss xmm0, [esp + 0xc]`
-   at 0x490f5) and takes the aspect from memory at both, and 0x184440 reloads its inverse spacing and both clamp
-   constants after each call (0x184f0d, 0x184f68); without the keyword both keep those values in XMM registers
-   across the calls. With it 0x48ee0 matches byte for byte. */
+   function. light_shadow_set_constants reads the clamped size back from its stack home after the first call
+   (`movss xmm0, [esp + 0xc]` at 0x490f5) and takes the aspect from memory at both, and
+   breakable_surface_play_effects reloads its inverse spacing and both clamp constants after each call
+   (0x184f0d, 0x184f68); without the keyword both keep those values in XMM registers across the calls. With it
+   light_shadow_set_constants matches byte for byte. */
 // @retail 0x48e70
 inline long real_ceiled_to_long(real value)
 {
@@ -313,7 +314,7 @@ double __stdcall real_whole_part_below(real value)
 	return floor(value);
 }
 
-/* Preserve the retail call boundary used by 0x2c2a70. */
+/* Preserve the retail call boundary used by path_is_left_corner_preferred. */
 __declspec(noinline) inline real normalize2d(point2f *v);
 
 // @retail 0x2b400

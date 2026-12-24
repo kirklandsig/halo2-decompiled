@@ -40,7 +40,7 @@ __declspec(noinline) void clump_regroup_all();
 static __forceinline long real_to_long(real value);
 PRIVATE __forceinline s_actor_view *clump_next_actor(s_iterator *iterator);
 
-/* walks the clumps of g_clumps, only while the ai is active (0x255d60's walk) */
+/* walks the clumps of g_clumps, only while the ai is active (actor_has_friend_near_point's walk) */
 struct s_clump_datum_walk
 {
 	s_data_datum_iterator iterator;
@@ -149,8 +149,8 @@ void clump_update_all()
 	}
 }
 
-/* runs 0x2687a0 and 0x268900 for each clump whose byte at +0x1c is set, then
-   0x2689d0 and 0x268c90 */
+/* runs clump_refresh_activity and clump_recalculate_center for each clump whose byte at +0x1c is set, then
+   clump_assign_active_actors and clump_cull_marked_actors */
 // @retail 0x268840
 void clump_regroup_all()
 {

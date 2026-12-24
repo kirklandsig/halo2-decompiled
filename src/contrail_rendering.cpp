@@ -217,7 +217,7 @@ void light_build_projection_constants(
 real curve_evaluate_transition(real value, short curve);
 
 // Fade factor of a ribbon point from the angle between its normal and the direction to the camera. The parameters
-// are in the order retail's one call (in 0x42cf0) sets them up, last to first: the mode word is read, the flags
+// are in the order retail's one call (in contrail_fill_vertices) sets them up, last to first: the mode word is read, the flags
 // pointer is pushed, then the normal's address is formed.
 // @retail 0x42c50
 real contrail_point_get_angle_fade(point3f const *position, vector3f const *normal, byte const *flags, short mode)
@@ -338,7 +338,7 @@ PRIVATE __forceinline dword ribbon_pixel(color4f const *color)
 }
 
 // Fills the two vertices of each ribbon point (edge positions, u/v and the packed colour) for the vertex
-// callback that 0x43740 queues. Shapes the byte match needs: the scaled u step and the V end are the two members
+// callback that contrail_queue_ribbon queues. Shapes the byte match needs: the scaled u step and the V end are the two members
 // of one vector (retail keeps one 8-byte home for the pair at the top of its frame, the V end in its upper half),
 // the half width is formed in two steps, the outer vertex's edge point is assigned ahead of the first vertex's in
 // every case, and case 4 looks its neighbour up ahead of the view rows.

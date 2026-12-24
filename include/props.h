@@ -215,7 +215,8 @@ struct s_actor_prop_view
 };
 
 /* a macro, so the pool read is the caller's own: a loop that also walks prop refs through an inlined
-   helper then loads this pool first (0x25d770, 0x25d810, 0x26ae30) */
+   helper then loads this pool first (actor_find_known_prop, actor_resolve_object_prop, clump_on_object_deleted)
+   */
 #define prop_get(prop_index) ((s_ai_prop *)(g_props->data + ((prop_index) & 0xffff) * sizeof(s_ai_prop)))
 
 inline s_prop_datum *prop_ref_get(long prop_ref_index)

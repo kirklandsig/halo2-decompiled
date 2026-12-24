@@ -147,7 +147,7 @@ void __stdcall particle_on_model_draw(s_draw_mesh_seed const *, s_draw_value_cac
 	point3f const *, vector3f const *, real, color4f const *, s_draw_mesh_context const *);
 
 /* the values of the shader-pass lookup are the fields of one local record, as
-   in 0x4b2d0 and 0x16610: retail masks the fallback tag in place, keeps the
+   in material_pass_select and shader_draw_to_target: retail masks the fallback tag in place, keeps the
    tag table in EDI, forms the pass entry's address before reading through it,
    and carries the vertex stream's type and offset alongside the lookup */
 struct s_particle_shader_pass_lookup

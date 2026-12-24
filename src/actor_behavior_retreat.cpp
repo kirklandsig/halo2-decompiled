@@ -53,7 +53,7 @@ void __stdcall actor_behavior_retreat_forget(long actor_index, s_slot *slot, boo
 
 long g_actor_behavior_retreat_mask = 0xfff;
 
-// retail sets mask at start-up (0x377af0) from the constant at 0x46f664
+// retail sets mask at start-up from the constant at g_actor_behavior_retreat_mask
 s_slot_handler_2 g_actor_behavior_retreat =
 {
 	{

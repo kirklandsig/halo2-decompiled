@@ -17,7 +17,7 @@ struct s_arena_header
 	byte unknown124a[0x1288 - 0x124a];
 };
 
-/* game_state_globals (0x4e3b60, 0x2540 bytes): two saved copies of the
+/* game_state_globals (g_allocator_storage, 0x2540 bytes): two saved copies of the
    header, then the allocator */
 struct s_game_state_globals
 {
@@ -55,7 +55,7 @@ void *game_state_malloc_aligned(char const *name, char const *type, long size, l
 #include "allocator_storage.h"
 
 /* the allocator of the data arrays kept in the game state (its vtable is at
-   0x453498; the deallocation slot, 0x72c70, is shared with other allocators) */
+   0x453498; the deallocation slot, callback_ignore_argument, is shared with other allocators) */
 class c_game_state_allocator : public c_data_allocator
 {
 public:

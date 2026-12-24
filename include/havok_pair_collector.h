@@ -7,7 +7,7 @@
 
 typedef c_havok_collision_body_pair_collector c_havok_capsule_overlap_collector;
 
-// 0x2f09b0
+// havok_sphere_capsule_penetrations
 void __cdecl havok_sphere_capsule_penetrations(s_havok_sphere_capsule_body const *sphere_body, s_havok_sphere_capsule_body const *capsule_body, void const *input, c_havok_capsule_overlap_collector *collector);
 
 #endif

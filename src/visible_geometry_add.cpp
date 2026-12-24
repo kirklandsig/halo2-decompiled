@@ -35,7 +35,8 @@ void *visible_geometry_get_section_info(short index, bool instance);
 long visible_geometry_get_lightmap_kind(long object_tag, long tag, long index);
 __declspec(noinline) void *visible_geometry_get_section_data(short index, bool instance, bool load);
 
-/* retail inlines 0x16ae0's body (include/floor_to_long.h) at the first two uses in 0x2cbf0 */
+/* retail inlines real_floored_to_long's body (include/floor_to_long.h) at the first two uses in
+   visible_geometry_add */
 
 // Adds a section to the visible geometry list with its material, detail and screen bounds; returns its index.
 // @retail 0x2cbf0

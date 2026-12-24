@@ -1,4 +1,4 @@
-/* VECTOR_SCALE.H: a vector scaled in place (0x10d5f0 and 0xe0ef0 expand it) */
+/* VECTOR_SCALE.H: a vector scaled in place (item_update_spin and biped_update_ragdoll expand it) */
 
 #ifndef VECTOR_SCALE_H
 #define VECTOR_SCALE_H

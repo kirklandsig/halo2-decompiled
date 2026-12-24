@@ -28,7 +28,7 @@ struct c_component_joint_snapshot_5 : s_havok_rigid_constraint_description
 
 // The constraints those descriptions build. Retail's vtables (ball and socket
 // 0x41498c, spring 0x414b4c, prismatic 0x414ca4) give each one's result count
-// and kind; the ball and socket's validity slot is the shared 0x31bc80, which
+// and kind; the ball and socket's validity slot is the shared havok_pair_agent_is_symmetric, which
 // always passes.
 class c_havok_ball_socket : public havok_rigid_constraint
 {
@@ -101,7 +101,7 @@ class c_havok_deactivation_shape;
 // The counted reference owns the shared out-of-line registry teardown.
 // These slots reuse the existing registry operations on the common prefix.
 typedef c_havok_named_reference c_havok_deactivator_base;
-// Its vector fields make it 16-byte aligned, which is why the game's 0x1d1540
+// Its vector fields make it 16-byte aligned, which is why the game's havok_component_add_to_world
 // allocates 0x70 bytes for the eight-byte subclass c_havok_object_deactivator.
 // Retail table 0x414abc has the five registry slots, two motion tests, and kind.
 class c_havok_motion_deactivator : public c_havok_deactivator_base

@@ -29,7 +29,7 @@ struct s_online_result_list
 };
 typedef char online_result_list_size[sizeof(s_online_result_list) == 0x260 ? 1 : -1];
 
-/* One object in retail, 0x268 bytes from 0x510580: 0x8d9f0 clears it whole. */
+/* One object in retail, 0x268 bytes from 0x510580: network_create_subsystems clears it whole. */
 struct s_online_result_cache
 {
     bool valid;         /* the upload server list is valid */

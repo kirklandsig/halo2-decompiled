@@ -1132,8 +1132,8 @@ static __forceinline long matchmaking_get_minimum_players(s_surface_description 
 }
 #pragma inline_depth(255)
 
-// 0x1932c0 stays out of line through the wrapper above (inlined in the default arm otherwise),
-// and the barrier keeps the inlined 0x193440 reloading the type.
+// matchmaking_hopper_get_minimum_players stays out of line through the wrapper above (inlined in the default arm otherwise),
+// and the barrier keeps the inlined matchmaking_hopper_get_team_count reloading the type.
 // @retail 0x72330
 void matchmaking_setup_search(c_session_state_matchmaking *state)
 {

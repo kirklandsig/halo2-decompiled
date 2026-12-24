@@ -1,8 +1,8 @@
 // @flags /O2 /Ob1 /Gr
 /* SOUND_CACHE_DISPOSE.CPP: the sound cache's dispose (part of retail's
    sound_cache_request_part.cpp, with the rest in src/sound_cache.cpp). It is in a
-   file of its own built /Ob1 because retail calls it from sound_system_dispose
-   (0x125600) where LTCG inlines it from an /Ob2 file. */
+   file of its own built /Ob1 because retail calls it from sound_system_dispose where LTCG inlines it from an
+   /Ob2 file. */
 
 #include "base_definitions.h"
 #include "sound_cache.h"

@@ -1736,11 +1736,11 @@ bool __stdcall session_lobby_set_variant(s_game_variant *variant);
    1. Retail keeps it __stdcall (the variant on the stack, ret 4). With the
       marker this body matches byte for byte; without it LTCG passes the
       variant in ecx.
-   2. No data or code in retail holds its address. Its callers (0x199a57,
-      0x19a76d, 0x19a864, 0x2c8159, 0x2ca284) are all LTCG game code and push
-      the variant.
+   2. No data or code in retail holds its address. Its callers (session_lobby_reset_settings,
+      session_lobby_set_difficulty, session_lobby_restore_custom_game, 0x2c8159, 0x2ca284) are all LTCG game
+      code and push the variant.
    3. Tried: taking the variant's address (it still arrives in ecx, the body
-      unchanged), and the order of its mutually recursive caller 0x19a76d. */
+      unchanged), and the order of its mutually recursive caller session_lobby_set_difficulty. */
 // @retail 0x19a728 standard
 bool __stdcall session_lobby_set_variant(s_game_variant *variant)
 {

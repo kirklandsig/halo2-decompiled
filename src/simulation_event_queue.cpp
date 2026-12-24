@@ -354,7 +354,7 @@ void simulation_world_distribute_actor_controls(c_simulation_world_state *world,
  }
 }
 
-/* parameters in 0x69b50's order: retail's caller sets the input up before
+/* parameters in simulation_world_distribute_actor_controls's order: retail's caller sets the input up before
    both pushes, as the last parameter */
 // @retail 0x69a00
 void simulation_world_distribute_player_controls(c_simulation_world_state *world, dword mask, const byte *input)

@@ -24,7 +24,7 @@ struct s_speed_result
 byte g_screen_fade_uses_scenario_color;
 short g_camera_effects_flash_type_table[7] = { 0, 1, 2, 3, 4, 5, 6 };
 
-/* The seven mode pointers start with the name at 0x4539d0. */
+/* The seven mode pointers start with the name at g_camera_following_mode_name. */
 extern __declspec(align(4)) char const g_camera_following_mode_name[] = "following";
 
 struct s_camera_mode_names

@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): the timing stream saved: the label of
-// every mark is kept once (0x2d89d0), and the stream itself is then copied
+// every mark is kept once (havok_timing_keep_label), and the stream itself is then copied
 // whole, between a header and an end label, after the kept strings.
 #include "havok_growable_array.h"
 #include "havok_timing_buffer.h"

@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr /GL-
-// The constructor is inline: Havok's capsule cast (0x2de1b0,
+// The constructor is inline: Havok's capsule cast (havok_capsule_cast_segment,
 // src/havok_capsule_ray_cast.cpp) sees its body through include/havok_simd_scalar.h.
 #ifndef UNKNOWN_1C58F0_INLINE
 #define UNKNOWN_1C58F0_INLINE

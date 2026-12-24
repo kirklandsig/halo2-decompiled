@@ -74,7 +74,7 @@ class c_havok_world_shape_owner : public c_reference_object
 {
 public:
 	// built from a description: its shape and a byte from the description,
-	// the rest set by 0x3124c0
+	// the rest set by havok_world_object_apply_properties
 	c_havok_world_shape_owner(s_havok_world_object_description const *description);
 
 	// A query volume starts with an empty shape owner and its broad-phase type.

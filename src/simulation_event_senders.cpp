@@ -757,7 +757,7 @@ struct s_damage_event_data
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
-/* the unit flags word at +0x10a that 0xa80f0 tests */
+/* the unit flags word at +0x10a that simulation_event_send_damage_aftermath tests */
 struct s_unit_state_bit_view
 {
     byte unknown000[0x10a];

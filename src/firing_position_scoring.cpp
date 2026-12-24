@@ -1728,7 +1728,7 @@ short __stdcall ai_rate_line_of_sight(short arg_3, point3f const *arg_1, point3f
 	long arg_0, long arg_5, bool arg_6, bool arg_7, bool arg_8, long *arg_9);
 real normalize2d(point2f *v);
 
-/* the whole result 0x1697c0 fills: 0x5c bytes, where the shared view stops
+/* the whole result collision_trace_line fills: 0x5c bytes, where the shared view stops
    at 0x4c */
 struct s_firing_position_sight_hit
 {

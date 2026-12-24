@@ -2,7 +2,7 @@
 #define HAVOK_WORLD_OBJECT_DESCRIPTIONS_H
 // Havok (third-party physics library): an object holding a reference and an
 // array of 8-byte elements (the layout of 0x30b3a0's object) copies its
-// settings into a description and back (0x312430, 0x3124c0); its derived
+// settings into a description and back (havok_world_object_get_description, havok_world_object_apply_properties); its derived
 // objects add their own fields after the base ones.
 #include "havok_growable_array.h"
 #include "havok_matrix_compare.h"
@@ -58,7 +58,7 @@ public:
 	void havok_world_object_apply_properties(s_havok_world_object_description const *description);
 };
 
-// the object's motion (0x3115a0 reads it) and something it asks a yes-or-no
+// the object's motion (havok_body_get_description reads it) and something it asks a yes-or-no
 // question of
 class c_havok_motion_export_view;
 class c_havok_deactivator_kind_query;

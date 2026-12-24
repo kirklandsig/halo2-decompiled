@@ -81,8 +81,8 @@ void game_engine_record_death(byte code, long player_index, s_statborg *statisti
 
 // Retail re-reads the enable byte after the statistics write, which MSVC does only when the enable byte and the
 // counters are one object: the game results object starts at the enable byte (include/game_results_object.h). Both
-// maxima are read in 0x196960's preset-then-assign shape, the consecutive count is incremented through the
-// statistics address before the row is formed, and the player block has 0x1968b0's shape (enable and lock test, long
+// maxima are read in game_results_peek_statistic's preset-then-assign shape, the consecutive count is incremented through the
+// statistics address before the row is formed, and the player block has game_results_set_statistic's shape (enable and lock test, long
 // limits, the index test, a counter pointer and the clamp on a value copy).
 // @retail 0x1ea5b0
 void game_engine_record_kill(long player_index, s_statborg *statistics, long threshold, byte code)
@@ -628,7 +628,7 @@ void game_engine_swap_player_statistics(long first, s_object_values *table, long
 	}
 }
 
-/* The 35 short entries beginning at retail 0x445580. */
+/* The 35 short entries beginning at retail g_game_friendly_modifier_table. */
 const unsigned short g_game_friendly_modifier_table[35] =
 {
 	4, 5, 6, 7, -1, -1, -1, -1, -1, -1,
@@ -837,8 +837,8 @@ bool __stdcall player_hint_draw_background(s_request_screen_bounds const *bounds
 }
 
 // The new statistic callers allow this body without the earlier LTCG regressions.
-// Parameter order from retail's calls: 0x15b650 sets ECX, EAX and then EDX (a register copy) last,
-// 0x15b3a0 computes EDX between the delta and team pushes.
+// Parameter order from retail's calls: game_engine_add_team_score sets ECX, EAX and then EDX (a register copy) last,
+// game_engine_win_round computes EDX between the delta and team pushes.
 // @retail 0x1e9df0
 void game_engine_add_team_statistic(long team, s_statborg *statistics, long field, long counter, short volatile delta)
 {
@@ -903,7 +903,7 @@ struct s_player_hint_transition
  short ticks;
 };
 
-/* a local player's block (0x1b0 bytes) of g_player_request_globals as 0x1e6fe0 reads it */
+/* a local player's block (0x1b0 bytes) of g_player_request_globals as player_hint_draw reads it */
 struct s_player_hint_display_state
 {
  s_player_hint_transition transitions[32];
@@ -1011,7 +1011,7 @@ void player_hint_draw(long local_player_index)
   text_draw_string(&limits, (word const *)text, NULL, NULL, 0, 1.0f, 0, NULL);
 }
 
-/* Each corner is written through a point pointer. 0x1e9140 depends on this: with the
+/* Each corner is written through a point pointer. player_hint_draw_background depends on this: with the
    corners written as indexed stores, link-time code generation reorders its first loads
    (the window offset is read after the bottom edge, against retail). */
 // @retail 0x1e90b0

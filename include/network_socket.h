@@ -32,8 +32,7 @@ short transport_endpoint_receive_from(s_transport_endpoint *endpoint, void *buff
 short transport_endpoint_send_to(s_transport_endpoint *endpoint, void const *buffer, short length, s_network_address_and_port const *address);
 
 /* makes an endpoint's socket non-blocking; retail has it expanded in
-   network_link_open_endpoint (0x92ae0) and transport_endpoint_begin_connection
-   (0xb51b0) */
+   network_link_open_endpoint (0x92ae0) and transport_endpoint_begin_connection */
 __forceinline bool transport_endpoint_set_nonblocking(s_transport_endpoint *endpoint)
 {
 	bool result = true;

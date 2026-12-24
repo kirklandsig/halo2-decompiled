@@ -2,7 +2,7 @@
 /* FOG_SHEETS.CPP: sets the two pass flags and runs their passes.
 
 The file is built /Ob1. Retail keeps this body out of line at both of its
-sites (the `call 0x25dc0` at 0x2c156 and 0x2c1cb in 0x2bcd0), where the same
+sites (the `call fog_sheets_draw` at 0x2c156 and 0x2c1cb in render_view_passes), where the same
 142 bytes in an /Ob2 file are expanded at the second, whose first flag is a
 constant false. */
 

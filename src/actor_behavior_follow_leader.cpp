@@ -210,7 +210,7 @@ void __stdcall actor_behavior_escort_face_path(long actor_index, s_slot *slot)
 
 long g_actor_behavior_follow_mask = 0xfff;
 
-// retail sets mask at start-up (0x377b00) from the constant at 0x46f668
+// retail sets mask at start-up from the constant at g_actor_behavior_follow_mask
 s_slot_handler_2 g_actor_behavior_follow_leader =
 {
 	{

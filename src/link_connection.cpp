@@ -1,5 +1,5 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* LINK_CONNECTION.CPP: the connections (0xf8 bytes each, at 0x4d87d4)
+/* LINK_CONNECTION.CPP: the connections (0xf8 bytes each, at g_link_connections)
    between this machine and another over a link, and the two kinds of stream
    they own. A connection handshakes (connecting, establishing,
    established), hands each packet it reads to its clients, builds packets
@@ -370,7 +370,7 @@ public:
 /* the bit stream module (src/bitstream_reading_and_writing.cpp) */
 bool bitstream_has_failed(s_bitstream *stream);
 
-/* 0x1947a0, which retail inlines here */
+/* bitstream_begin_reading, which retail inlines here */
 static inline void stream_begin_reading(s_bitstream *stream)
 {
 	stream->mode = 3;

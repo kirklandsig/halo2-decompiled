@@ -50,8 +50,8 @@ bool swarm_add_creature(long arg_0, long arg_1)
 }
 
 /* a record's sort type from its definition's two flag bits; retail calls it out of
-   line from both callers (0x413e1 in 0x41040, 0x415c9 in 0x41490) and both spill
-   their delta vector around the call, so it is built here without inlining */
+   line from both callers (0x413e1 in render_queue_add_visible_part, 0x415c9 in render_queue_add_surface) and
+   both spill their delta vector around the call, so it is built here without inlining */
 // @retail 0x40e10
 inline long render_sort_type_from_flags(bool first, bool second)
 {
@@ -64,7 +64,7 @@ inline long render_sort_type_from_flags(bool first, bool second)
 }
 
 /* initializes the network configuration online file; retail calls it out of line
-   from its sole caller 0x8d9f0, so it is built here without inlining */
+   from its sole caller network_create_subsystems, so it is built here without inlining */
 // @retail 0x662f0
 void network_configuration_initialize()
 {
@@ -88,7 +88,7 @@ void __stdcall message_game_results_encode(s_bitstream *stream, long size, s_gam
 bool __stdcall message_game_results_decode(s_bitstream *stream, long size, s_game_results_message *message);
 
 /* registers the game results message type; retail calls it out of line from its
-   sole caller 0x8d9f0, so it is built here without inlining */
+   sole caller network_create_subsystems, so it is built here without inlining */
 // @retail 0xb2cc0
 void network_message_types_register_game_results(c_network_message_type_table *collection)
 {

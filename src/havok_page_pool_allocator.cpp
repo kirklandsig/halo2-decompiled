@@ -8,7 +8,7 @@
 #include "havok_memory_pools.h"
 #include "havok_text_stream.h"
 
-/* frees a block too large for the pool (0x2d6fb0 jumps to 0x1edf40's int 3 in retail) */
+/* frees a block too large for the pool (havok_pool_on_oversized_free jumps to 0x1edf40's int 3 in retail) */
 void __cdecl havok_pool_on_oversized_free(void *address)
 {
 	__asm int 3

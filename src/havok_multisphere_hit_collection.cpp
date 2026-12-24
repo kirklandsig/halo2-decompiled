@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): a shape's closest point to a query,
 // turned into world space by the body's rotation and handed to a collector
-// when the shape finds one (without the body's key, unlike 0x2df110).
+// when the shape finds one (without the body's key, unlike havok_shape_report_hit).
 #include "sphere_set_shape.h"
 
 struct s_havok_multisphere_collected_hit

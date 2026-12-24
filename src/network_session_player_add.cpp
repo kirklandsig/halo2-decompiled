@@ -1,7 +1,7 @@
 // @flags /O2 /Gr /arch:SSE
 /* NETWORK_SESSION_PLAYER_ADD.CPP: the host takes a player a peer adds, or refuses it.
    Retail keeps all three arguments on the stack (ret 0xc); its only caller
-   is the message handler's 0x94700. The disabled copy in
+   is the message handler's handle_player_add. The disabled copy in
    src/network_session_host_and_peers.cpp is the same body. */
 #include "base_definitions.h"
 #include <xtl.h>

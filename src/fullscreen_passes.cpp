@@ -274,7 +274,7 @@ struct s_bucket_source
 	} entries[1];
 };
 
-/* one entry of the 0x68 byte table at 0x4b89b0 */
+/* one entry of the 0x68 byte table at g_light_transfer_objects */
 struct s_table_entry
 {
 	long key;
@@ -536,7 +536,8 @@ real distance_sq3f(
 }
 
 /* `inline` on the definition: none of retail's 25 calls of 0x24590 keeps a scratch register live
-   across it, which is what a caller sees for an inline function called out of line (0xe3380 matches) */
+   across it, which is what a caller sees for an inline function called out of line
+   (biped_request_vehicle_airborne_dialogue matches) */
 // @retail 0x24590
 inline real magnitude3d(
 	vector3f const *v)

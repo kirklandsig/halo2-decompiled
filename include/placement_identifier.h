@@ -1,7 +1,7 @@
 /* PLACEMENT_IDENTIFIER.H: the identifier a scenario placement gives its object
    (unique id, origin bsp, type, source), kept in the placement and at +0xa4 of
-   the object, and the comparison the placement lookup (0xb7a40) and the object
-   lookup (0xbf760) inline */
+   the object, and the comparison the placement lookup (scenario_find_placed_object) and the object
+   lookup (object_find_by_identifier) inline */
 
 #ifndef PLACEMENT_IDENTIFIER_H
 #define PLACEMENT_IDENTIFIER_H

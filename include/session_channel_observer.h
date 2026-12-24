@@ -1,6 +1,6 @@
 /* SESSION_CHANNEL_OBSERVER.H: the network observer: up to four owners (the
    sessions), each with its secure key, and fifteen channels (0x528 bytes each)
-   that carry their messages over a connection (0x4d87d4, 0xf8 bytes each) */
+   that carry their messages over a connection (g_link_connections, 0xf8 bytes each) */
 
 #ifndef SESSION_CHANNEL_OBSERVER_H
 #define SESSION_CHANNEL_OBSERVER_H

@@ -125,7 +125,7 @@ void player_profile_initialize(s_player_profile *profile, long type)
 	}
 }
 
-/* the saved game files (save_file_group.cpp, not decompiled yet) */
+/* the saved game files (save_file_group.cpp) */
 bool saved_game_file_read_blocking(long file_index, void *buffer, long size);
 bool saved_game_file_read_synchronous(long file_index, void *buffer, long size, wchar_t *name);
 

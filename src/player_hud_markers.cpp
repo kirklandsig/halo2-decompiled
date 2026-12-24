@@ -38,7 +38,6 @@ class c_voice_xhv;
 extern c_voice_xhv g_voice_xhv;
 extern long g_render_player_view_count;
 
-/* not decompiled yet (src/stubs/lane_h.cpp) */
 bool voice_player_is_speaking(long player_index);
 
 static inline bool engine_mode_one_active()

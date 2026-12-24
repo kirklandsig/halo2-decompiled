@@ -1,5 +1,5 @@
 // @flags /O2 /Gr /arch:SSE
-/* ZLIB_BLOCK_DECOMPRESS.CPP: unpacking a compressed data block (0x199740); its own
+/* ZLIB_BLOCK_DECOMPRESS.CPP: unpacking a compressed data block (zlib_block_decompress); its own
    file because retail compares floats with fcomi here (/arch:SSE) */
 
 #include "base_definitions.h"

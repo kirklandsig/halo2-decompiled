@@ -18,7 +18,7 @@ struct s_list_item_iterator
 bool list_item_iterator_next(s_list_item_iterator *iterator);
 
 /* a screen that shows a short text and a bitmap (vtable 0x45bd40; the window
-   channels load it, 0x23591a) */
+   channels load it, window_channel_show_notification) */
 class c_notification_screen : public c_ui_screen
 {
 public:
@@ -35,7 +35,7 @@ public:
 	word text[0x10];
 };
 
-/* a saved game header read in the background (0x124360): the flags the
+/* a saved game header read in the background (game_state_profile_begin_header_read): the flags the
    reader sets, its error and its progress */
 struct s_saved_game_read
 {

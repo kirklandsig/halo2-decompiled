@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* NEW_HUD_UNIT_AND_SEAT.CPP: the first or second entry of two definition blocks
-   (0x22bfc0, 0x22bff0; the file continues past 0x22c000) */
+   (new_hud_get_unit_layout, new_hud_get_seat_layout; the file continues past 0x22c000) */
 
 #include "base_definitions.h"
 
@@ -49,7 +49,7 @@ PRIVATE inline long block_entry_value_get(s_new_hud_layout_block const *block, c
 	return block->entries[index].value;
 }
 
-// Both take the definition first: their one caller (0x13992a) sets the
+// Both take the definition first: their one caller (hud_player_status_build) sets the
 // definition up before the flag, as retail does.
 // @retail 0x22bfc0
 long new_hud_get_unit_layout(

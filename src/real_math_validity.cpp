@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* REAL_MATH_VALIDITY.CPP: real math validity checks (decompiled by lane N for
-   0x143120, which calls both) */
+/* REAL_MATH_VALIDITY.CPP: real math validity checks (vector3f_axes_are_orthonormal
+   calls both) */
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -29,7 +29,7 @@ bool real_is_nearly_equal(real a, real b)
 }
 
 /* inline, so its callers assume it clobbers every xmm register, as retail's
-   0xa6d50 does when it reloads its zero constant after the call */
+   simulation_object_read_update does when it reloads its zero constant after the call */
 // @retail 0xa7570
 inline bool vector3f_is_finite(vector3f const *vector)
 {
@@ -49,8 +49,9 @@ bool facing_angles_are_valid(real const *values)
 }
 
 
-/* inline, so its callers assume it clobbers every xmm register and edx, as 0x1f0870 does when it keeps
-   its history in ebx and the offset on the stack across this call */
+/* inline, so its callers assume it clobbers every xmm register and edx, as
+   character_physics_compute_walking_velocity does when it keeps its history in ebx and the offset on the stack
+   across this call */
 // @retail 0xa75d0
 inline bool __stdcall vector3f_limit_length(vector3f *vector, real maximum)
 {

@@ -162,9 +162,9 @@ void sound_classes_fade_in_map(void)
 }
 #pragma function(_ReadWriteBarrier)
 
-/* inline: retail's one caller (0x18cbc0, two sites) treats this call as clobbering ECX and xmm0 (it keeps its object in
-   EBX and re-zeroes xmm0 after each call), which this build reproduces only with the definition marked inline; the function
-   itself stays out of line and byte-identical either way */
+/* inline: retail's one caller (object_looping_sound_get_location, two sites) treats this call as clobbering ECX
+   and xmm0 (it keeps its object in EBX and re-zeroes xmm0 after each call), which this build reproduces only
+   with the definition marked inline; the function itself stays out of line and byte-identical either way */
 // @retail 0x188790
 inline short sound_pack_source_angle(real angle)
 {

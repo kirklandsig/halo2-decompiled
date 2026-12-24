@@ -24,7 +24,7 @@ s_saved_game_storage_globals g_saved_game_storage_globals;
 s_saved_game_initialization_state g_saved_game_storage_initialization;
 
 /* the subsystem's initialize (in the table in src/game_engine_shared_rules.cpp,
-   with 0x215730 as its dispose): makes sure n:\sgf exists and resets the state */
+   with saved_game_storage_dispose as its dispose): makes sure n:\sgf exists and resets the state */
 // The state from 0x55c030 to 0x55c284 is one structure (g_saved_game_storage_globals), cleared by retail's single 0x95-dword rep stosd
 // (0x2156a9); its table holds count + 4 entries, so the file lock and the language follow it. The g_saved_game_storage_initialization pair is
 // cleared by its own memset (two dword stores, 0x2156ad and 0x2156b3) and its flag is then set by a byte store.
@@ -132,7 +132,7 @@ const char *saved_game_type_get_storage_name(long type)
 }
 
 /* the string id of a type's localized name, which prefixes the display
-   names of its files (0x217a80 turns it into text) */
+   names of its files (saved_game_get_localized_name turns it into text) */
 // @retail 0x216bd0
 long saved_game_type_get_name_id(long type)
 {
@@ -449,7 +449,7 @@ bool saved_game_file_write_save_image(long type, s_saved_game_file_location *loc
 		return false;
 	}
 }
-/* the types' names in each language; 0x217a80 picks one by the string id
+/* the types' names in each language; saved_game_get_localized_name picks one by the string id
    saved_game_type_get_name_id gives */
 
 // @retail 0x00217620
@@ -738,7 +738,7 @@ wchar_t const *saved_game_type_get_playlist_name(long language)
 	}
 }
 
-/* the name of the built-in profile 0x216760 adds */
+/* the name of the built-in profile saved_game_add_default_profile adds */
 // @retail 0x217a20
 wchar_t const *saved_game_storage_get_default_profile_name(long language)
 {

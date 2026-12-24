@@ -4,7 +4,7 @@
 The objects the scenario places, made from its datums
 and palettes when a map or structure bsp loads, and kept in step with the
 game. object_placement_allocate_globals and object_placement_on_map_load
-(0xd4de0, 0xd4e20) are in scenario_placement_setup.cpp. */
+(object_placement_allocate_globals, object_placement_on_map_load) are in scenario_placement_setup.cpp. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -224,11 +224,11 @@ s_scenario_object_placement *scenario_lookup_spawn_record(long type, long index)
 /* the standard marker (docs/DECOMPILING.md): (1) with it this body matches
    byte for byte, in the build's standard /Gr convention (type in ecx,
    tag_index in edx, plain ret); without it LTCG passes tag_index in eax and
-   keeps the mask in edx (score 19), and the caller 0xd59f0 differs only in
+   keeps the mask in edx (score 19), and the caller object_placement_is_map_spawn differs only in
    loading tag_index into eax (score 2). (2) retail holds no reference to
-   0xd5990's address; its three callers (0xd52b0 at 0xd52e0, 0xd5640 at
-   0xd57cd, 0xd59f0 at 0xd5a2e) are LTCG code that pass type in ecx and
-   tag_index in edx. (3) tried: an explicit __fastcall (score 19, LTCG still
+   object_placement_can_persist's address; its three callers (object_placement_hide_or_delete at 0xd52e0,
+   object_placement_spawn_missing_bsp_objects at 0xd57cd, object_placement_is_map_spawn at 0xd5a2e) are LTCG
+   code that pass type in ecx and tag_index in edx. (3) tried: an explicit __fastcall (score 19, LTCG still
    moves tag_index to eax), a volatile read of tag_index (score 30) and
    copying tag_index to a local first (score 19). */
 // @retail 0xd5990 standard

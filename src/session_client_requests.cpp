@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /Gr
-/* SESSION_CLIENT_REQUESTS.CPP: the session host's join-request queue (retail's neighbours 0x6d380, 0x6dc60 and 0x6ddb0
-   are in src/network_session_client.cpp, which has an older draft of this function) */
+/* SESSION_CLIENT_REQUESTS.CPP: the session host's join-request queue (retail's neighbours
+   session_client_remove_machine, session_client_answer_all_requests and join_request_release_memory are in
+   src/network_session_client.cpp, which has an older draft of this function) */
 
 #include "base_definitions.h"
 #include <xtl.h>

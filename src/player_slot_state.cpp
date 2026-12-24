@@ -284,12 +284,10 @@ void player_slot_send_session_record(long index)
 /* player_slots.cpp */
 void player_slot_get_profile(long index, s_player_profile *profile, long *profile_index);
 
-/* not decompiled yet (src/stubs/lane_e.cpp); screen_widgets.h's
-   s_player_profile_settings is the same 0x1e0 profile */
+/* screen_widgets.h's s_player_profile_settings is the same 0x1e0 profile */
 struct s_player_profile_settings;
 void __stdcall player_game_store_profile(long player, long profile_index, s_player_profile_settings *settings, long flags);
 
-/* not decompiled yet (src/stubs/lane_h.cpp) */
 void __stdcall player_slot_change_profile(long controller, s_player_profile *profile, long profile_index);
 void window_manager_dispatch_controller_event(s_controller_event *event);
 bool __stdcall window_manager_is_controller_required(long controller);

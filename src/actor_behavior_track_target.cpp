@@ -93,7 +93,7 @@ short __stdcall actor_behavior_tracking_evaluate(long actor_index, s_slot *slot,
 
 long g_actor_behavior_tracking_mask = 0xffc;
 
-// retail sets mask at start-up (0x377b30) from the constant at 0x46f6d8
+// retail sets mask at start-up from the constant at g_actor_behavior_tracking_mask
 s_slot_handler_2 g_actor_behavior_track_target ={
 	{
 		0x24, 2, 0, -2, 0,

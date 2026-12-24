@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* CACHE_TAG_INSTANCES.CPP: a tag's instance in the loaded cache file. Retail
-   inlines it into every caller (map_tags_and_load_progress.cpp's cache_tag_get_in_group, 0x122c10), so it
-   has no address of its own; it lives in its own file so that LTCG inlines it
+   inlines it into every caller (map_tags_and_load_progress.cpp's cache_tag_get_in_group,
+   cache_tag_get_in_group), so it has no address of its own; it lives in its own file so that LTCG inlines it
    after it is compiled, as retail does. */
 
 #include "base_definitions.h"

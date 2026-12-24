@@ -64,7 +64,7 @@ real real_inverse_lerp_clamped(real a, real b, real c, bool flag)
 	return t;
 }
 
-/* the particle system objects at 0x479868 and 0x479874 are defined in
+/* the particle system objects at g_particle_tag_interface and g_particle_model_tag_interface are defined in
    visual_effects_particle_interfaces.cpp */
 
 // Selects and initializes the particle or particle model interface for a tag, or returns null.

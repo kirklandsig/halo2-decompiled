@@ -125,7 +125,7 @@ bool __stdcall actor_behavior_vehicle_reposition_move(long arg_0, s_slot *arg_1)
 void __stdcall actor_behavior_vehicle_reposition_control(long actor_index, s_slot *slot);
 
 /* the slot state of types 0x2c and 0x2b seen past its header (s_slot_2c's layout from +0xc),
-   as 0x1ac090 and 0x1acda0 read it */
+   as actor_behavior_peek_start and actor_behavior_cover_move read it */
 struct s_actor_cover_state
 {
     bool unknown0c;
@@ -654,7 +654,7 @@ void __stdcall actor_behavior_vehicle_reposition_control(long actor_index, s_slo
 
 long g_actor_behavior_cover_mask = 0xffc;
 
-// retail sets mask at start-up (0x377a20) from the constant at 0x46f3c4
+// retail sets mask at start-up from the constant at g_actor_behavior_cover_mask
 s_slot_handler_2 g_actor_behavior_peek =
 {
 	{
@@ -666,7 +666,7 @@ s_slot_handler_2 g_actor_behavior_peek =
 };
 static c_slot_mask_initializer actor_peek_initialize_mask(g_actor_behavior_peek.head.mask, g_actor_behavior_cover_mask);
 
-// retail sets mask at start-up (0x377a30) from the constant at 0x46f3c4
+// retail sets mask at start-up from the constant at g_actor_behavior_cover_mask
 s_slot_handler_2 g_actor_behavior_cover =
 {
 	{
@@ -680,7 +680,7 @@ static c_slot_mask_initializer actor_take_cover_initialize_mask(g_actor_behavior
 
 long g_actor_behavior_vehicle_reposition_mask = 0xbfc;
 
-// retail sets mask at start-up (0x377a40) from the constant at 0x46f3c8
+// retail sets mask at start-up from the constant at g_actor_behavior_vehicle_reposition_mask
 s_slot_handler_2 g_actor_behavior_vehicle_reposition =
 {
 	{
@@ -1087,7 +1087,7 @@ bool __stdcall actor_find_and_enter_cover(long arg_0, s_slot *arg_1);
 bool __stdcall actor_behavior_cover_move(long actor_index, s_slot *slot)
 {
     s_actor_view *actor = actor_get(actor_index);
-    // the slot is read once at entry, as 0x1acfd0 reads its own
+    // the slot is read once at entry, as actor_behavior_cover_tick reads its own
     s_actor_cover_state *state = (s_actor_cover_state *)((byte *)*(s_slot *volatile *)&slot + sizeof(s_slot_header));
     volatile bool result = true;
     if (actor->is_swarm)

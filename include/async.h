@@ -65,7 +65,7 @@ long async_open_queue_task(char const *path, dword access_flags, long dispositio
 bool async_copy_file(s_file_handle source, s_file_handle destination, long category);
 long async_read_queue_task(s_file_handle file, void *buffer, dword size, dword offset, long category, long priority, dword *bytes_read, bool volatile *done);
 /* the options of a positioned write (bit 0: flush the file once the data is
-   written). 0x1a1050 takes them by value as one object, so every retail caller
+   written). async_write_queue_task takes them by value as one object, so every retail caller
    builds them in a register before pushing them (`xor ecx, ecx; push ecx`,
    `mov eax, 1; push eax`) where a plain dword would be pushed as a constant */
 struct s_file_write_flags

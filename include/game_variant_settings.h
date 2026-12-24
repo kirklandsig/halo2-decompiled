@@ -23,8 +23,8 @@ struct s_game_variant_setting_option
 };
 typedef char assert_game_variant_setting_option_size[(sizeof(s_game_variant_setting_option) == 0xc) ? 1 : -1];
 
-/* a setting (a tag of its own): the variant field it edits (by 0x2374f0
-   and 0x2373be), its strings and its values. Only its first 0x24 bytes are
+/* a setting (a tag of its own): the variant field it edits (by game_variant_read_menu_option
+   and game_variant_set_setting), its strings and its values. Only its first 0x24 bytes are
    known. */
 struct s_game_variant_setting_definition
 {
@@ -53,7 +53,7 @@ struct s_game_variant_setting_category
 typedef char assert_game_variant_setting_category_size[(sizeof(s_game_variant_setting_category) == 0x18) ? 1 : -1];
 
 /* one default setting of a game variant: the setting's index and its value
-   (stored by 0x2373be) */
+   (stored by game_variant_set_setting) */
 struct s_game_variant_default_setting
 {
 	long setting_index;

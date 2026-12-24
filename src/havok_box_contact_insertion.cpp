@@ -140,7 +140,7 @@ public:
 // the corner flips tried in turn (each a bit pattern of the corner nibble)
 extern const unsigned short g_havok_box_corner_flip_table[7];
 
-/* the absolute-value mask (verified at 0x455940) */
+/* the absolute-value mask (verified at g_havok_vector_absolute_value_mask) */
 extern __declspec(align(16)) const unsigned long g_havok_vector_absolute_value_mask[4];
 #define havok_vector_absolute_mask g_havok_vector_absolute_value_mask
 

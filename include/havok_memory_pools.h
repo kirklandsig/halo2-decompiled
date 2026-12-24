@@ -26,7 +26,7 @@ class c_havok_abstract_allocator : public s_havok_refcount_header
 {
 public:
 	/* three zeros, then NONE, in one loop: its stores stay in a block of
-	   their own ahead of the derived constructors' (0x146b80, 0x22c3e0) */
+	   their own ahead of the derived constructors' (havok_scratch_pool_initialize, 0x22c3e0) */
 	c_havok_abstract_allocator()
 	{
 		for (long i = 0; i < 4; i++)
@@ -48,14 +48,14 @@ public:
 	virtual void *method9(long size);
 	virtual void method10(void *block, long size);
 
-	/* drops one reference; the last one deletes the allocator (0x2d6fe0) */
+	/* drops one reference; the last one deletes the allocator (havok_set_memory_allocator) */
 	void drop_reference()
 	{
 		if (--reference_count == 0)
 			delete this;
 	}
 
-	/* sets the first two of m_unknown08 (library code, 0x2d6fc0) */
+	/* sets the first two of m_unknown08 (library code, havok_allocator_set_stack_buffer) */
 	void havok_allocator_set_stack_buffer(void *buffer, long size);
 
 	long scratch_stack_state[4];

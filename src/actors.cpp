@@ -1,7 +1,7 @@
 // @flags /O2 /Gr
 /* ACTORS.CPP: the actor functions built without SSE code (the rest are in
    src/actors_sse.cpp): an actor flag its unit mirrors, and the actor
-   iterator (12 callers, among them the props code's 0x25db60) */
+   iterator (12 callers, among them the props code's prop_tracking_reclaim_inactive) */
 
 #include "base_definitions.h"
 #include "ai_actor.h"

@@ -187,7 +187,7 @@ struct s_message_of_the_day_definition
  } handlers[2];
 };
 
-/* folded with 0xa45d0 in retail */
+/* folded with message_of_the_day_skip_retry in retail */
 static bool __stdcall message_of_the_day_skip_retry(const byte *request)
 {
  return true;

@@ -2,10 +2,10 @@
 /* WINDOW_MANAGER.CPP: the screen windows (0x54d598..), where a newly loaded
    screen is placed.
 
-   The window manager object at 0x54d598 (constructed by 0x147645) holds the
+   The window manager object at g_window_manager (constructed by 0x147645) holds the
    windows of each channel: three per-controller arrays of five (the fifth,
    index 4, is shared by all controllers) and three single windows that only
-   take index 4. 0x148262 maps a channel and an index to one of them. The
+   take index 4. window_manager_get_channel_window maps a channel and an index to one of them. The
    windows are the screen channels of window_channels.h. */
 
 #include "base_definitions.h"
@@ -1072,7 +1072,7 @@ void window_manager_open_postgame_statistics(void)
 
 void window_channel_release_previous_screen(c_window_channel *channel);
 
-/* every window does 0x2352c0 */
+/* every window does window_channel_release_previous_screen */
 // @retail 0x147ebe
 void window_manager_release_previous_screens(void)
 {
@@ -1175,7 +1175,7 @@ bool __stdcall window_manager_can_accept_input(long user_index)
 	return result;
 }
 
-/* the same search with 0x235294 */
+/* the same search with window_channel_is_controller_required */
 // @retail 0x148f36
 bool __stdcall window_manager_is_controller_required(long controller)
 {
@@ -1358,9 +1358,9 @@ bool g_window_manager_legal_screen_shown;
    1. Retail keeps it __stdcall (the reason on the stack, ret 4; case 3 even
       keeps its bool in the reason's stack slot). With the marker this body
       matches byte for byte; without it LTCG passes the reason in ebx or edi.
-   2. No data or code in retail holds its address. Its callers (0x1479c3,
-      0x18e8b0, 0x18f1c0, 0x19ae0f, 0x230c7d, 0x2305e9, 0x236877, 0x2368c1,
-      0x25286d) are all LTCG game code and push the reason.
+   2. No data or code in retail holds its address. Its callers (window_manager_update,
+      main_change_map, main_menu_request, session_lobby_on_state_change, 0x230c7d, 0x2305e9, 0x236877, 0x2368c1,
+      signin_screen_continue_pressed) are all LTCG game code and push the reason.
    3. Tried: taking the reason's address (still a register, and a different
       body), writing three more callers (0x230c7d, 0x236877, 0x2368c1; no
       change), several switch and if shapes. */

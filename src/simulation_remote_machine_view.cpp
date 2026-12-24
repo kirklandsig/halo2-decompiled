@@ -90,7 +90,7 @@ struct s_simulation_view_establishment
 class c_replication_entity_channel;
 long replication_entity_next_uncreated(long handle, c_replication_entity_channel *self);
 
-/* frees a block (not decompiled yet: src/stubs/memory.cpp) */
+/* frees a block */
 void texture_cache_take_back_block(long a);
 
 /* the time source; retail inlines network_clock_now here */
@@ -890,9 +890,10 @@ static __forceinline byte *view_allocate_buffer(long size, long owner, long rele
 }
 
 /* starts sending the world's state to a joining view: allocates the view's ring buffer and a scratch buffer, writes
-   the opening chunk, then the compressed state (0x86800). The ring is filled in through `buffer` and written through
-   its own address expression, as 0x86800 takes the ring just before its write; with one pointer for both, the
-   compiler tells the ring's fields apart and reorders the stores. */
+   the opening chunk, then the compressed state (simulation_view_queue_game_state). The ring is filled in
+   through `buffer` and written through its own address expression, as simulation_view_queue_game_state takes
+   the ring just before its write; with one pointer for both, the compiler tells the ring's fields apart and
+   reorders the stores. */
 // @retail 0x862e0
 bool simulation_view_start_sending_state(c_simulation_view *view)
 {

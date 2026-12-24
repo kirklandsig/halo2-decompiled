@@ -125,7 +125,7 @@ extern real_quaternion_transform const g_real_math_identity_orientation;
 extern transform4x3f const g_matrix4x3_identity_transform;
 extern transform4x3f const g_matrix4x3_negative_identity;
 
-/* retail's table at 0x440b94: for each side (axis * 2 + positive) the three
+/* retail's table at g_projection_axis_order_table: for each side (axis * 2 + positive) the three
    coordinate indices, the projection axes last. Defined in polygon_clip_and_projection.cpp. */
 extern short const g_projection_axis_order_table[6][3];
 /* The inverse coordinate permutation for each axis and side. */
@@ -163,7 +163,7 @@ __inline point3f *real_point3d_set(point3f *point, real x, real y, real z)
 }
 
 /* a vector copied as three dwords (integer moves, not float loads), as retail copies it
-   in 0x33980 and at the start of 0xd37f0 */
+   in shader_external_vector_get and at the start of object_lighting_apply_parameters */
 struct s_dwords3 { dword a, b, c; };
 
 inline void copy_vector(vector3f *dest, vector3f const *src)

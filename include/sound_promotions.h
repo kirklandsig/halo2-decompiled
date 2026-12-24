@@ -1,5 +1,5 @@
 /* SOUND_PROMOTIONS.H: the sound globals' permutation sets and promotions, as
-   the sound source callbacks (sound_source_updates.cpp) and 0x218e50 read them */
+   the sound source callbacks (sound_source_updates.cpp) and sound_permutation_sample_weight read them */
 #ifndef SOUND_PROMOTIONS_H
 #define SOUND_PROMOTIONS_H
 
@@ -66,7 +66,7 @@ struct s_sound_globals_promotion_view
 	s_sound_promotion *promotions;
 };
 
-/* what 0x18ca20 hands 0x10e480: a run of promotion data */
+/* what sound_permutation_apply_unit_curves hands unit_animation_apply_sound_curves: a run of promotion data */
 struct s_sound_promotion_state
 {
 	long count;

@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* SIMULATION_RELEVANCE.CPP: the relevance of simulation entities to the observers
-   (the creation relevance the entity definitions print, 0xaa4d0) and the
-   update relevance and period of an entity (0xabac0) */
+   (the creation relevance the entity definitions print, simulation_entities_get_relevance) and the
+   update relevance and period of an entity (simulation_entity_get_update_relevance) */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -38,7 +38,7 @@ struct s_relevance_observers
 /* the facing thresholds and relevances of the two observer types are
    g_network_configuration.realca8 to realcb4 */
 
-/* the object an entity stands for (0xa58d0, inlined) */
+/* the object an entity stands for (simulation_entity_get_object, inlined) */
 static inline long simulation_entity_get_object_index(long entity_index)
 {
 	long object_index = NONE;

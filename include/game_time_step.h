@@ -4,8 +4,8 @@
 
 #include "globals.h"
 
-/* the game's simulation tick length, shared by 0x1d2280, 0x1d24a0 and
-   0x10b850 */
+/* the game's simulation tick length, shared by havok_phantom_compute_velocity_change,
+   havok_component_apply_phantom_forces and item_update_motion */
 inline real component_time_step(void)
 {
 	return g_game_time_globals->rate;

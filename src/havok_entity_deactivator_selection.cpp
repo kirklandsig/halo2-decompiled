@@ -24,7 +24,7 @@ public:
 	virtual long kind() { return 0; }
 };
 
-// the entity as the game's 0x1d8df0 sees it: it takes a reference to the new
+// the entity as the game's havok_body_set_deactivator sees it: it takes a reference to the new
 // object and drops the old one
 struct s_havok_body_deactivator_slot
 {

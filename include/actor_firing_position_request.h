@@ -66,7 +66,7 @@ struct s_firing_position_request
 	short preferred_flags;
 	bool restricts_default_areas;
 	byte unknown69d[0x6a0 - 0x69d];
-	/* what the search has already visited (0x29db90 adds to it) */
+	/* what the search has already visited (path_collect_area_flight_points adds to it) */
 	byte history[0xb6];
 	byte unknown756[0x758 - 0x756];
 };

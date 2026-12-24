@@ -1,5 +1,5 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): a second copy of 0x2f9f20's query with the first side
+// Havok (third-party physics library): a second copy of havok_reversed_convex_welder_cast's query with the first side
 // replaced by the child of the shape that wraps it, and the two sides the
 // other way round.
 #include "havok_agent_queries.h"

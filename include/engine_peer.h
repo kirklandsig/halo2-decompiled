@@ -1,4 +1,4 @@
-/* ENGINE_PEER.H: the engine objects in the table at 0x55e4d0 (indexed by the
+/* ENGINE_PEER.H: the engine objects in the table at g_game_engine_table (indexed by the
    engine index of g_multiplayer_match_state). Slots 41..43 are wrapped by the game engine
    table of 072c70 and 2bcdd0, slot 39 and slots 44..46 are called by 0a45d0,
    slots 47..49 by the entity definitions of 09a5e0.

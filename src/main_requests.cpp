@@ -70,7 +70,7 @@ void main_perform_level_restart(void)
 	}
 }
 
-/* retail's only caller (0x12b450) ignores the result; 0x12bad0 is near: the
+/* retail's only caller (main_loop_run_frame) ignores the result; main_start_player_revert is near: the
    register pattern matches (bl enregistered for the comparisons and the false
    stores, mov al,1 doubling as result=true), but our build materializes
    result for the return on the false paths (mov al, bl) where retail's
@@ -257,7 +257,7 @@ void bink_playback_open_movie(char const *name, dword flags);
 extern dword g_input_gamepad_change_grace_start_time;
 #endif
 
-/* the name of the map being loaded (0x509344) */
+/* the name of the map being loaded (g_launch_argument_string) */
 char g_launch_argument_string[8];
 
 static inline bool main_bink_playback_active(void)

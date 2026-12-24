@@ -356,8 +356,7 @@ void network_link_close_connections(c_packet_link *link)
 	link->m_route_count = 0;
 }
 
-/* a connection's update (region, not decompiled yet:
-   src/stubs/lane_j.cpp) */
+/* a connection's update */
 void __stdcall link_connection_update(s_link_connection *connection);
 
 /* updates the routes' connections and closes those whose route was dropped */

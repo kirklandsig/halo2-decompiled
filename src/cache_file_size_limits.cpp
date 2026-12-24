@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* CACHE_FILE_SIZE_LIMITS.CPP: the largest cache file of each map type. Decompiled by
-   lane L for the cache header check (map_tags_and_load_progress.cpp). */
+/* CACHE_FILE_SIZE_LIMITS.CPP: the largest cache file of each map type, which the
+   check of a cache file's header uses (map_tags_and_load_progress.cpp). */
 
 #include "base_definitions.h"
 

@@ -377,7 +377,7 @@ s_slot_handler_2 g_actor_behavior_cover_wait =
 
 long g_actor_behavior_support_ally_mask = 0xffe;
 
-// retail sets mask at start-up (0x377dd0) from the constant at 0x46fbd4
+// retail sets mask at start-up from the constant at g_actor_behavior_support_ally_mask
 s_slot_handler_2 g_actor_behavior_support_ally =
 {
 	{

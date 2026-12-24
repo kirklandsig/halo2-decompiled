@@ -17,7 +17,7 @@ void __cdecl havok_body_description_initialize(void *memory)
 }
 
 // the object held at 0x3c: types 6 and 7 own a further object, which the
-// accessor 0x30c180 returns
+// accessor havok_get_saved_dynamic_motion returns
 class c_havok_body_motion_type
 {
 public:

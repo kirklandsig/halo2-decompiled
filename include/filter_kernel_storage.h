@@ -4,7 +4,7 @@
 #include "base_definitions.h"
 
 /* 0x4b9c74-0x4b9da0: the filter's five 14-real rows and the settings that follow
-   them, one object (0x27aa0 fills it in one pass) */
+   them, one object (layered_fog_update fills it in one pass) */
 struct s_filter_kernel_storage
 {
     real rows[5][14];

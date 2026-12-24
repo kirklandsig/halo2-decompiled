@@ -8,7 +8,7 @@ void havok_filter_destroy_bases(c_havok_collision_filter_base *arg_0);
 
 class c_havok_game_filter_view;
 
-/* the object's three bases each reach its deleting destructor (0x1c3410)
+/* the object's three bases each reach its deleting destructor (havok_game_filter_destroy)
    through slot 0 of their vtable: the bases at +0xc and +0x10 through the
    compiler's this-adjustor thunks (0x1c58d0, 0x1c58e0) */
 class c_havok_filter_storage

@@ -151,7 +151,6 @@ bool game_engine_is_round_active();
 short weapon_get_special_kind(long object_index);
 long unit_inventory_weapon_index(long object_index, short index);
 
-/* callees not decompiled yet (stubs in src/stubs/lane_o.cpp) */
 short game_engine_find_team_designator(long team);
 void __stdcall game_engine_globals_mark_changed(dword mask);
 void __stdcall simulation_object_create_entities(long object_index);
@@ -179,7 +178,7 @@ struct s_ctf_query
 	dword flags;
 };
 
-/* Retail stores this engine object at 0x47f788. */
+/* Retail stores this engine object at g_ctf_assault_engine. */
 c_game_engine_markers g_ctf_assault_engine;
 /* the engine pointer that start-up (0x378500) copies into g_game_engine_table */
 c_game_engine *g_game_engine_ctf_assault = &g_ctf_assault_engine;
@@ -698,7 +697,7 @@ struct s_ctf_team_view
 	s_team_entry teams[1];
 };
 
-/* the object placement data of 0xb7930/0xb7b40 */
+/* the object placement data of object_placement_set_defaults/object_new_from_placement */
 struct s_object_placement
 {
 	byte unknown00[0x1c];

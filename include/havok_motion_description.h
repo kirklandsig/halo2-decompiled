@@ -1,10 +1,10 @@
 #ifndef HAVOK_MOTION_DESCRIPTION_H
 #define HAVOK_MOTION_DESCRIPTION_H
-// Havok (third-party physics library): an object built on 0x30bd90's that
+// Havok (third-party physics library): an object built on havok_entity_get_description's that
 // also keeps a motion (its position, rotation and velocities as vectors, an
 // inverse mass in the last lane of one, two counters and the motion's kind
-// through its own table) copies all of it into a description (0x3115a0) and
-// back (0x312260).
+// through its own table) copies all of it into a description (havok_body_get_description) and
+// back (havok_body_set_description).
 #include "havok_world_object_descriptions.h"
 #include <xmmintrin.h>
 
@@ -79,7 +79,7 @@ public:
 	// sets the object from the description
 	void havok_body_set_description(s_havok_body_motion_description const *description);
 	void havok_body_apply_motion_settings(s_havok_body_motion_description const *description);
-	// changes the motion's kind (not decompiled)
+	// changes the motion's kind
 	void havok_body_set_motion_type(int kind);
 };
 

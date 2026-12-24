@@ -1079,7 +1079,7 @@ long prop_tracking_ensure(long actor_index, long prop_ref_index, short unknown)
 	return prop_tracking_allocate(actor_index, prop_ref_index, unknown);
 }
 
-/* the unit as 0x25c050 reads it: the object it sits in and its seat */
+/* the unit as actor_yield_vehicle_seat reads it: the object it sits in and its seat */
 struct s_seated_unit_view
 {
 	byte unknown000[0x14];

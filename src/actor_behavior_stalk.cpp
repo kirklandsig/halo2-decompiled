@@ -235,7 +235,7 @@ done:
 
 long g_actor_behavior_stalk_mask = 0x780;
 
-// retail sets mask at start-up (0x377cd0) from the constant at 0x46fb84
+// retail sets mask at start-up from the constant at g_actor_behavior_stalk_mask
 s_slot_handler_2x g_actor_behavior_stalk =
 {
 	{

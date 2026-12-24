@@ -57,7 +57,7 @@ struct s_message_entry
 	byte flag;
 	byte unknown15[3];
 	long controller_index;
-	byte properties[2][0x90];  /* two player property blocks (written by 0x7c5a0) */
+	byte properties[2][0x90];  /* two player property blocks (written by player_properties_encode) */
 	dword value;
 };
 typedef char assert_message_entry_size[(sizeof(s_message_entry) == 0x140) ? 1 : -1];
@@ -112,7 +112,7 @@ struct s_message_player_add
 	long index;
 	byte point[0xc];
 	long controller_index;
-	byte properties[0x90];     /* the player's properties (written by 0x7c5a0) */
+	byte properties[0x90];     /* the player's properties (written by player_properties_encode) */
 	dword value;
 };
 typedef char assert_message_player_add_size[(sizeof(s_message_player_add) == 0xb0) ? 1 : -1];
@@ -140,7 +140,7 @@ struct s_message_player_properties
 	s_message_header header;
 	long index;
 	long controller_index;
-	byte properties[0x90];     /* the player's properties (written by 0x7c5a0) */
+	byte properties[0x90];     /* the player's properties (written by player_properties_encode) */
 	dword value;
 };
 typedef char assert_message_player_properties_size[(sizeof(s_message_player_properties) == 0xa4) ? 1 : -1];

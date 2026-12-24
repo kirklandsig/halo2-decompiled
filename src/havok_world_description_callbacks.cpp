@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): a free function that copies an
-// object's state out into a flat record (0x30c200).
+// object's state out into a flat record (havok_world_get_description).
 
 struct s_havok_world_collision_input;
 struct s_havok_world_settings_snapshot;

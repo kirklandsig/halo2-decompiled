@@ -169,7 +169,7 @@ public:
 	void update(long value);
 };
 
-// the object as 0x3117b0 sees it
+// the object as havok_motion_compute_bounding_radius sees it
 class c_havok_motion_radius_calculator
 {
 public:
@@ -222,7 +222,7 @@ struct s_scale_holder
 	float get_inverse_scale() const;
 };
 
-// the part a part was made from, if any (0x30c180)
+// the part a part was made from, if any (havok_get_saved_dynamic_motion)
 struct s_havok_saved_motion_slot
 {
 	long havok_get_saved_dynamic_motion() const;

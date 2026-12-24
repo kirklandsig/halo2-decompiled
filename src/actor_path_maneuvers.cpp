@@ -380,7 +380,7 @@ bool __stdcall unit_animation_blocks_new_action(long unit_index);
    0x25), once it is within half a world unit of it; when asked, only while
    it faces within 45 degrees of its prop */
 // The facing is the last parameter: retail's body takes the actor in EAX and the facing in ECX with the
-// other three on the stack, and both callers' argument setup (0x1afb30, 0x1b89d0) matches retail only
+// other three on the stack, and both callers' argument setup (actor_behavior_ranged_attack_tick, actor_behavior_inspect_tick) matches retail only
 // with the facing declared last.
 // @retail 0x1f4f40
 bool actor_request_cover_pose(long actor_index, short unknown, s_path_node_position const *point, bool face_prop, vector3f const *facing)

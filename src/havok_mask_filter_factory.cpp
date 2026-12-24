@@ -1,5 +1,5 @@
 // @flags /O2 /GL- /GX
-// Havok collision-filter descriptor creator (retail descriptor at 0x413090).
+// Havok collision-filter descriptor creator (retail descriptor at g_havok_mask_filter_callback_table).
 #include "pair_filter_class.h"
 
 // Creates a collision filter from the supplied table of enabled pairs.

@@ -61,7 +61,7 @@ struct s_sound_driver_occlusion
 	real offset;
 };
 
-/* the effects processor (vtable 0x457140, instance 0x47f088; its methods
+/* the effects processor (vtable 0x457140, instance g_sound_driver_effects; its methods
    are in src/sound_stream_codecs.cpp) */
 class c_sound_driver_effects
 {

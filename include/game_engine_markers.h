@@ -66,7 +66,7 @@ struct s_slot_table
 
 extern s_slot_table *g_ctf_objective_table;
 
-/* the game engine class whose vtable is at 0x459d18 (its object is at 0x47f788) */
+/* the game engine class whose vtable is at 0x459d18 (its object is at g_ctf_assault_engine) */
 class c_game_engine_markers : public c_game_engine
 {
 public:

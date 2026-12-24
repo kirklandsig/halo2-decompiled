@@ -33,7 +33,7 @@ struct s_swarm
 	short creature_count;
 	short initial_creature_count;
 	long first_creature_index;        /* the chain runs through s_object_ai_data::next_creature_index */
-	short event_count;                /* counted by 0x28fc50, cleared 2 seconds after the last */
+	short event_count;                /* counted by swarm_on_creature_death, cleared 2 seconds after the last */
 	byte unknown1e[2];
 	long last_event_time;             /* game time of the last event */
 	point3f gather_position;
@@ -51,7 +51,7 @@ inline s_swarm *swarm_get(long swarm_handle)
 }
 
 /* a slot of the table at g_swarm_spawn_slots (0x50 bytes): a swarm spawned at a marker
-   of an object (0x2902b0 fills the rest) */
+   of an object (swarm_initialize_spawn_slot fills the rest) */
 struct s_swarm_spawn_slot
 {
 	long object_index;
@@ -68,7 +68,8 @@ enum
 };
 
 /* g_swarm_spawn_slots: the swarm spawn slots (k_maximum_swarm_spawn_slots, in the game
-   state); 0x290250, 0x2902b0 and 0x2909b0 read it as well */
+   state); swarm_request_effect_spawn, swarm_initialize_spawn_slot and swarm_launch_spawned_creature read it as
+   well */
 extern s_swarm_spawn_slot *g_swarm_spawn_slots;
 
 /* the swarm data of a creature, at its object's ai_offset */
@@ -93,7 +94,7 @@ struct s_object_ai_data
 	short target_state;
 	bool is_gathering;
 	bool velocity_pending;
-	point3f pending_velocity;         /* 0x2900b0's launch velocity, taken by swarm_creature_get_pending_velocity */
+	point3f pending_velocity;         /* swarm_creature_solve_launch_velocity's launch velocity, taken by swarm_creature_get_pending_velocity */
 	short wander_duration;
 	short wander_elapsed;
 	byte unknown68[0x74 - 0x68];
@@ -111,7 +112,7 @@ typedef char assert_object_ai_data_pending_velocity[(offsetof(s_object_ai_data, 
 typedef char assert_object_ai_data_forward[(offsetof(s_object_ai_data, forward) == 0x80) ? 1 : -1];
 typedef char assert_object_ai_data_size[(sizeof(s_object_ai_data) == 0xb0) ? 1 : -1];
 
-/* an object's orientation request (0x30 bytes, at object +0x13c; 0x118f90
+/* an object's orientation request (0x30 bytes, at object +0x13c; creature_control_set_defaults
    builds the default one) */
 struct s_object_orientation_request
 {
@@ -208,7 +209,7 @@ inline s_swarm_leader *swarm_leader_get(long actor_index)
 	return &((s_swarm_leader *)g_actors->data)[actor_index & 0xffff];
 }
 
-/* the swarm's iterator (swarm_iterator_new; 0x256bd0 steps it) */
+/* the swarm's iterator (swarm_iterator_new; actor_behavior_release_creature_evaluate steps it) */
 struct s_swarm_iterator
 {
 	long unknown00;

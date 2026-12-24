@@ -12,7 +12,8 @@ struct s_profile_file_location
 	byte unknown3c;
 	char language;
 	byte unknown3e[2];
-	/* four more bytes follow the record in every retail frame that holds one (here, 0x215c00, 0x215e60) */
+	/* four more bytes follow the record in every retail frame that holds one (here,
+   saved_game_file_allocate_disk_slot, saved_game_file_remove_from_storage) */
 	byte unknown40[4];
 };
 

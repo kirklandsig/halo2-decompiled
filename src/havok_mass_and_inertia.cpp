@@ -31,7 +31,7 @@ struct c_transformed_point
 	void transform(const void *matrix, const __m128 *point);
 };
 
-// a 3x3 matrix turned by a rotation: R * M * R^T (0x2da9a0)
+// a 3x3 matrix turned by a rotation: R * M * R^T (havok_tensor_turn_by_rotation)
 struct s_havok_rotation_matrix
 {
 	__m128 columns[3];

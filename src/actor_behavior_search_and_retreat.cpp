@@ -168,7 +168,7 @@ bool __stdcall actor_update_object_knowledge(long actor_index, long object_index
 
 /* joins the slot group 0x1b joint the actor was invited to about its prop,
    or starts one, then sets the slot's timers; retail calls the random range
-   (0x259d0) and the prop view (0x25d740) here instead of inlining them */
+   (random_real_between) and the prop view (prop_view_get_from_node) here instead of inlining them */
 // @retail 0x1b47b0
 long __stdcall actor_behavior_joint_search_join(long actor_index, s_slot *slot)
 {
@@ -639,7 +639,7 @@ s_slot_child g_actor_behavior_joint_search_child_table[6] =
 
 long g_actor_behavior_joint_search_mask = 0x7fc;
 
-// retail sets mask at start-up (0x377ba0) from the constant at 0x46f7d0
+// retail sets mask at start-up from the constant at g_actor_behavior_joint_search_mask
 s_slot_handler_1x g_actor_behavior_joint_search =
 {
 	{
@@ -657,7 +657,7 @@ static c_slot_mask_initializer actor_joint_search_initialize_mask(g_actor_behavi
 
 long g_actor_behavior_retreat_overheat_trigger_mask = 0x780;
 
-// retail sets mask at start-up (0x377bb0) from the constant at 0x46f7d4
+// retail sets mask at start-up from the constant at g_actor_behavior_retreat_overheat_trigger_mask
 s_slot_handler_0 g_actor_behavior_retreat_overheat =
 {
 	0x44, 0, 0, -2, 0, actor_behavior_retreat_overheat_trigger
@@ -671,7 +671,7 @@ s_slot_handler_0 g_actor_behavior_retreat_surprise =
 
 long g_actor_behavior_retreat_outmatched_trigger_mask = 0xff0;
 
-// retail sets mask at start-up (0x377bc0) from the constant at 0x46f7d8
+// retail sets mask at start-up from the constant at g_actor_behavior_retreat_outmatched_trigger_mask
 s_slot_handler_0 g_actor_behavior_retreat_outmatched =
 {
 	0x3d, 0, 0, -2, 0, actor_behavior_retreat_outmatched_trigger
@@ -680,7 +680,7 @@ static c_slot_mask_initializer actor_retreat_outmatched_initialize_mask(g_actor_
 
 long g_actor_behavior_retreat_pressure_trigger_mask = 0xff0;
 
-// retail sets mask at start-up (0x377bd0) from the constant at 0x46f7dc
+// retail sets mask at start-up from the constant at g_actor_behavior_retreat_pressure_trigger_mask
 s_slot_handler_0 g_actor_behavior_retreat_pressure =
 {
 	0x40, 0, 0, -2, 0, actor_behavior_retreat_pressure_trigger
@@ -689,7 +689,7 @@ static c_slot_mask_initializer actor_retreat_pressure_initialize_mask(g_actor_be
 
 long g_actor_behavior_retreat_shield_trigger_mask = 0xff0;
 
-// retail sets mask at start-up (0x377be0) from the constant at 0x46f7e0
+// retail sets mask at start-up from the constant at g_actor_behavior_retreat_shield_trigger_mask
 s_slot_handler_0 g_actor_behavior_retreat_shield =
 {
 	0x3c, 0, 0, -2, 0, actor_behavior_retreat_shield_trigger
@@ -698,7 +698,7 @@ static c_slot_mask_initializer actor_retreat_shield_initialize_mask(g_actor_beha
 
 long g_actor_behavior_retreat_proximity_trigger_mask = 0xff0;
 
-// retail sets mask at start-up (0x377bf0) from the constant at 0x46f7e4
+// retail sets mask at start-up from the constant at g_actor_behavior_retreat_proximity_trigger_mask
 s_slot_handler_0 g_actor_behavior_retreat_proximity =
 {
 	0x41, 0, 0, -2, 0, actor_behavior_retreat_proximity_trigger
@@ -717,7 +717,7 @@ s_slot_handler_0 g_actor_behavior_retreat_casualty =
 
 long g_actor_behavior_retreat_rally_trigger_mask = 0xff0;
 
-// retail sets mask at start-up (0x377c00) from the constant at 0x46f7e8
+// retail sets mask at start-up from the constant at g_actor_behavior_retreat_rally_trigger_mask
 s_slot_handler_0 g_actor_behavior_retreat_rally =
 {
 	0x4a, 0, 0, -2, 0, actor_behavior_retreat_rally_trigger

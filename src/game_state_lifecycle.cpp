@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* GAME_STATE_LIFECYCLE.CPP: the game state's new-map and new-structure-bsp
-   callbacks (its entry in the subsystem table at 0x158530), which fill in the
+   callbacks (its entry in the subsystem table at game_engine_start_game), which fill in the
    header at the start of the game state, and the count of reverts made soon
    after a save, which falls back to the older of the two saves. */
 

@@ -83,7 +83,7 @@ void render_mode_end(void);
 
 #pragma inline_depth(0)
 /* "standard" stops LTCG assuming an 8-aligned entry: it gives retail's frame
-   (0x27c) and late ebx/edi/esi saves, and keeps 0x1917eb matching */
+   (0x27c) and late ebx/edi/esi saves, and keeps hud_draw_for_current_player matching */
 // @retail 0x13954b standard
 void new_hud_render_current_view(void)
 {

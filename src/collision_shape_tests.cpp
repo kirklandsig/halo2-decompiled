@@ -181,7 +181,7 @@ struct s_shapes
 	byte unknown06[2];
 	s_sphere spheres[256];
 	s_capsule capsules[256];
-	s_prism prisms[256]; // as many as 0x16a8e0's frame has room for; verified at 0x16a8e0
+	s_prism prisms[256]; // as many as collision_fit_sphere_in_free_space's frame has room for; verified at collision_fit_sphere_in_free_space
 };
 
 /* the deepest shape a point is in */
@@ -626,7 +626,7 @@ bool collision_trace_shapes(s_shapes const *shapes, point3f const *start,
 	return false;
 }
 
-/* the object at 0x246eb0: clamp(|vector| - 0.5, 0, 1) of the vector at +0x28 */
+/* the object at particle_get_effect_scale: clamp(|vector| - 0.5, 0, 1) of the vector at +0x28 */
 struct s_particle_emitter_offsets
 {
 	byte unknown00[0x9c];

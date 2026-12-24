@@ -198,7 +198,7 @@ struct s_damage_event
 	byte unknown69[3];
 	vector3f cone_direction;
 	real remaining_vitality;
-	c_surface_material_index material_index; /* the material; constructed NONE, the store retail has ahead of each 0xd6660 call */
+	c_surface_material_index material_index; /* the material; constructed NONE, the store retail has ahead of each damage_event_initialize call */
 	short shot_identifier;
 	byte unknown80[4];
 #if GAME_BUILD
@@ -444,9 +444,10 @@ void unit_rider_iterator_begin(s_object_child_iterator *iterator, long object_in
 void object_wake_with_parents(long object_index);
 void __stdcall object_request_deletion(long a);
 void object_refresh_cluster_record(long object_index);
-/* damage_apply_constraint_changes stays declared ahead of damage_apply_default_kill: link-time code generation walks 0xd6800's callees in
-   this order, and 0x1c4040, 0x146bf0 and 0x1c51c0 match only with it (see 0x1c4040's comment). __stdcall is
-   retail's convention for it: every caller pushes the three arguments and it returns with `ret 0xc` */
+/* damage_apply_constraint_changes stays declared ahead of damage_apply_default_kill: link-time code generation
+   walks object_mark_body_depleted's callees in this order, and havok_evict_object,
+   havok_memory_relieve_pressure and havok_enforce_entity_limit match only with it (see havok_evict_object's
+   comment). __stdcall is retail's convention for it: every caller pushes the three arguments and it returns with `ret 0xc` */
 void __stdcall damage_apply_constraint_changes(long object_index, short section_mask_a, short section_mask_b);
 void damage_apply_default_kill(long object_index, s_damage_owner const *owner, bool a, bool b, bool c);
 void __stdcall damage_destroy_region(s_damage_info *info, long object_index, s_damage_owner const *owner, long region_index,
@@ -709,10 +710,12 @@ void object_mark_shield_depleted(long object_index)
 
 /* Retail keeps the standard stack convention here. The body matches only with it: with this marker every byte agrees;
    without it (with or without `__stdcall`) LTCG's custom regime keeps the object index in EBP and reloads g_object_headers at each
-   lookup (172, 600 bytes). Retail holds no reference to the address (no dword 0x000d6800 in the image), and its callers
-   0xc42e0, 0xd5de0, 0xd6bc0, 0xd7b80, 0xd8cb0, 0xda110 (two sites), 0xdc0a0 and 0x11a320 are all LTCG code that pushes
-   all four arguments. Tried without the marker: a volatile read of the index parameter (162-203), a read through its
-   address (184), a local pool pointer (162), the flag writes in byte and word forms (170-190). */
+   lookup (172, 600 bytes). Retail holds no reference to the address (no dword object_mark_body_depleted in the
+   image), and its callers unit_apply_placement, object_advance_timers, damage_destroy_object,
+   damage_apply_to_object, damage_apply_to_body, damage_destroy_region_permutation (two sites),
+   damage_force_object_death and object_set_health_and_shield are all LTCG code that pushes all four arguments.
+   Tried without the marker: a volatile read of the index parameter (162-203), a read through its address (184),
+   a local pool pointer (162), the flag writes in byte and word forms (170-190). */
 // @retail 0xd6800 standard
 void __stdcall object_mark_body_depleted(long object_index, s_damage_owner const *owner, bool notify_parent, bool unknown)
 {
@@ -937,8 +940,8 @@ bool damage_can_instant_kill_creature(long object_index, s_damage_event const *d
 	return result;
 }
 
-/* the root of an object's parents, as 0xbaf80 (which is noinline): retail
-   writes this walk out inline in 0xd6f90's ray loop */
+/* the root of an object's parents, as object_get_root (which is noinline): retail
+   writes this walk out inline in damage_path_is_blocked's ray loop */
 PRIVATE inline long damage_object_root(long object_index)
 {
 	long root = NONE;
@@ -1229,7 +1232,7 @@ void __stdcall damage_apply_area_to_object(s_damage_event *data, long object_ind
 // @retail 0xd8ae0
 short *object_lookup_model_material(long object_index, long region_index, short *material)
 {
-	/* a 16-bit bit-field, as in 0x1886d0: retail loads the default with a
+	/* a 16-bit bit-field, as in object_resolve_damage_material: retail loads the default with a
 	   16-bit move, where a plain short local is loaded as a dword */
 	struct s_default_material { signed short value : 16; };
 	s_default_material result;
@@ -2143,7 +2146,7 @@ void __stdcall object_relink_attached_lights(long object_index, long a, long b, 
 bool weapon_barrel_disable(long weapon_index, long barrel_index);
 bool weapon_barrel_set_damaged(long weapon_index, long barrel_index);
 void item_start_detonation(long object_index);
-void __stdcall projectile_trigger_explosion(long projectile_index, bool detach_contrail, real contrail_time); /* projectiles.cpp, 0xfc330 */
+void __stdcall projectile_trigger_explosion(long projectile_index, bool detach_contrail, real contrail_time); /* projectiles.cpp, projectile_trigger_explosion */
 void damage_choose_weighted_constraint(byte const *owner, byte const *target, word mask, word *bits);
 void damage_select_constraint_group(byte const *owner, byte const *target, word mask, word *bits);
 struct s_time_entry;
@@ -2463,7 +2466,7 @@ PRIVATE inline real damage_random_range(real lower, real upper)
 }
 
 /* whether two teams are enemies in the campaign's allegiance table (the
-   campaign arm of game_is_team_hostile, 0x1df560) */
+   campaign arm of game_is_team_hostile, game_is_team_hostile) */
 PRIVATE inline bool damage_teams_hostile(short team_a, short team_b)
 {
 	bool result = true;
@@ -2596,7 +2599,7 @@ void creature_on_lethal_damage(long object_index, dword flags, s_damage_report c
 #pragma inline_depth(255)
 
 /* reports damage to the object it hit (units and type 12 objects); callers set up its register arguments
-   last to first, and retail's 0xdc0a0 leas the report, then the accumulator, then the data */
+   last to first, and retail's damage_force_object_death leas the report, then the accumulator, then the data */
 // @retail 0xd9490
 void damage_build_object_report(s_damage_event const *data, s_damage_region_accumulator const *accumulator, s_damage_report *report,
 	long object_index)
@@ -2656,7 +2659,7 @@ long unit_inventory_weapon_index(long unit_index, short equipped_slot_index);
 void weapon_add_heat_from_hit(long weapon_index, long unit_index);
 void __stdcall object_apply_impulse(long object_index, long node_index, point3f const *point, vector3f const *impulse,
 	vector3f const *angular_impulse);
-void projectile_apply_impulse(long projectile_index, vector3f const *impulse); /* projectiles.cpp, 0xfa820 */
+void projectile_apply_impulse(long projectile_index, vector3f const *impulse); /* projectiles.cpp, projectile_apply_impulse */
 void item_apply_impulse(vector3f const *impulse, long item_index, bool flag);
 void __stdcall biped_apply_damage_impulse(long biped_object_index, vector3f const *impulse);
 void creature_apply_impulse(long creature_index, vector3f const *impulse);
@@ -3360,7 +3363,7 @@ void camera_start_fall_observer(long unit_index);
 /* kills an object outright with the globals' default damage (falling,
    for one), reporting it as maximum damage */
 // Setting `data.flags |= 4` right after `data.unknown54 = 1.0f` (before the accumulator stores) puts the `or edx, 4`
-// in retail's place. The `lea`s for 0xd9490 come out in retail's order (report, accumulator, data) only with its
+// in retail's place. The `lea`s for damage_build_object_report come out in retail's order (report, accumulator, data) only with its
 // parameters in the order data, accumulator, report.
 // @retail 0xdc0a0
 void damage_force_object_death(long object_index)
@@ -3507,7 +3510,7 @@ bool damage_path_is_blocked(long object_index, point3f const *point, s_damage_ev
 }
 
 /* whether an object's damage section with these two keys is in the first
-   (0xdb4c0) or second (0xdb540) of its section masks */
+   (damage_constraint_is_broken) or second (damage_constraint_is_loosened) of its section masks */
 // @retail 0xdb4c0
 bool damage_constraint_is_broken(long object_index, long key_a, long key_b)
 {

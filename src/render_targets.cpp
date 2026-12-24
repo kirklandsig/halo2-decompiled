@@ -4,7 +4,7 @@
 #include "base_definitions.h"
 #include <xtl.h>
 
-/* 0x98-byte entries starting at 0x4b4b58 */
+/* 0x98-byte entries starting at g_render_targets */
 struct s_render_target
 {
 	byte allocation_kind[4];

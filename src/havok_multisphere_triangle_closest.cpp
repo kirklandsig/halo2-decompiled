@@ -94,7 +94,7 @@ public:
 };
 
 // an agent holding the terms that solve for a point's weights in the
-// triangle's plane (0x308910)
+// triangle's plane (havok_triangle_prepare_barycentric_terms)
 // @retail 0x2f7f10
 void c_havok_multisphere_triangle_agent::get_closest_points(void const *a, void const *b, void const *input, void *collector)
 {

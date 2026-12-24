@@ -56,12 +56,12 @@ bool __stdcall projectile_find_first(long *value);
 bool __stdcall items_find_detonating(long *value);
 bool effects_any_near_player(void);
 bool __stdcall units_find_attacking_or_dying(long *value);
-bool ai_has_checkpoint_threat(long *unit_index); /* lane C's, ai.cpp */
+bool ai_has_checkpoint_threat(long *unit_index); /* ai.cpp */
 bool __stdcall players_find_ungrounded_unit(long *value);
 bool __stdcall players_find_shield_depleted_unit(long *value);
 bool __stdcall vehicle_find_moving_near_player(long *value);
 bool __stdcall vehicle_find_wreck_pending_damage(long *value);
-long ai_find_actor_threatening_player(bool unknown); /* lane C's, ai.cpp */
+long ai_find_actor_threatening_player(bool unknown); /* ai.cpp */
 void main_request_checkpoint_save(void);
 
 PRIVATE inline long game_seconds_to_ticks_round(real seconds)

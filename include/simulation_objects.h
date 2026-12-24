@@ -4,8 +4,8 @@
 /* SIMULATION_OBJECTS.H: the object type definition class hierarchy.
 
    Retail has one 36-slot vtable per object type (turret entity definition at
-   0x452788, vehicle at 0x4520f0, and others at 0x452030 and 0x451f68 that are
-   not decompiled). A slot that several vtables share is a method of the base
+   0x452788, vehicle at 0x4520f0, and others at 0x452030 and 0x451f68).
+   A slot that several vtables share is a method of the base
    class c_object_type_definition; a slot only one vtable holds is an
    override in that type's class. The methods are defined in
    simulation_object_entities.cpp (turret and the shared methods it holds),
@@ -194,7 +194,7 @@ struct s_z_initial_state;
 class c_object_type_definition;
 bool simulation_object_build_initial_state(s_entity_info const *info, s_z_initial_state *state, c_object_type_definition const *definition);
 bool simulation_object_read_update(long a, long b, s_bitstream *stream, c_object_type_definition const *definition);
-/* 0xa6900: the base of the update sizes of the object types, from their
+/* object_minimum_update_bits: the base of the update sizes of the object types, from their
    update flags; the definition asking is passed but unused */
 struct s_object_update_flags
 {
@@ -206,7 +206,7 @@ long simulation_object_collect_changes(long a, long b, long c, c_object_type_def
 long simulation_entity_get_object(long a);
 void simulation_object_state_take_over(c_object_type_definition const *definition, long a, long b, long c);
 struct s_relevance_observers;
-/* 0xaa4d0 (src/simulation_relevance.cpp): how relevant the entities are to the
+/* simulation_entities_get_relevance (src/simulation_relevance.cpp): how relevant the entities are to the
    observers, from their distance and whether an observer faces them */
 real simulation_entities_get_relevance(long count, long const *entity_indices, real maximum_distance,
 	s_relevance_observers const *observers, bool *exact);

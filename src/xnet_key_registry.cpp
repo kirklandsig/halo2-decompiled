@@ -1,7 +1,7 @@
 #include "transport_and_player_cache.h"
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* XNET_KEY_REGISTRY.CPP: the registered XNet keys and the secure addresses
-   they give (outside its regions: the network session and observer
+   they give (the network session and observer
    register and resolve their keys through them). The key registry g_transport_and_bandwidth_globals.key_registry
    is in network_session_codecs.cpp. */
 

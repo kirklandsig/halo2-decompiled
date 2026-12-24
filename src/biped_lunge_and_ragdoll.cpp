@@ -188,7 +188,7 @@ inline void biped_lunge_update_velocity(s_ease_input *input, s_ease_state *state
 	}
 }
 
-/* the text 0xd6c80, 0x120220 and 0x1b3c60 expand from their own files */
+/* the text damage_apply_in_radius, two_bone_chain_reach_target and 0x1b3c60 expand from their own files */
 static inline real distance_squared(point3f const *a, point3f const *b)
 {
 	real dx = a->x - b->x;
@@ -818,13 +818,13 @@ counters_done:
 }
 
 
-// 0x1ec690's probe loop sits in biped_ragdoll_find_clear_sphere below, not in the body: its `__m128` locals, declared in
+// biped_ragdoll_update_motion's probe loop sits in biped_ragdoll_find_clear_sphere below, not in the body: its `__m128` locals, declared in
 // the body, mark the function for the whole-program pass (see "Aligned locals block register arguments" in
-// docs/DECOMPILING.md); the mark passes on through 0x1ed340 (this file, /Ob1) and 0x1c4b00 stops taking an argument in
-// ebx, which is what lost matched 0x2901e0 and 0xfa100 (callers of 0x1c4b00's callers 0x119020 and 0xf8eb0) when the
+// docs/DECOMPILING.md); the mark passes on through 0x1ed340 (this file, /Ob1) and havok_object_set_velocity stops taking an argument in
+// ebx, which is what lost matched 0x2901e0 and projectile_apply_initial_drift (callers of havok_object_set_velocity's callers creature_apply_impulse and projectile_advance_flight) when the
 // body was enabled. With the locals in the inline helper nothing is lost in the full check (body 601, 2049 of 2140 bytes;
-// open 0x1e55d0, its caller, moves 319 -> 348 against the live body's convention). The helper is the marked function now,
-// so what it calls itself cannot take an ebx argument: that is 0x1c5210, whose only register argument in retail is eax,
+// open character_physics_compute_move, its caller, moves 319 -> 348 against the live body's convention). The helper is the marked function now,
+// so what it calls itself cannot take an ebx argument: that is havok_shape_has_contact, whose only register argument in retail is eax,
 // and the sphere's constructor 0x2def90 (Havok, standard convention).
 #include "havok_bsp_surface_keys.h"
 #include "physics_globals.h"

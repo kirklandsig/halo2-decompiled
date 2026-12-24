@@ -335,9 +335,9 @@ PRIVATE void bit_vector_assign_bit(dword *vector, long bit, bool value)
 /* All 213 bytes match with the standard convention. Without this marker,
    the same body takes the pointer in a register and returns ret 8.
    Retail has no absolute reference to this address; its four callers
-   (0x1df500, 0x1df6c0, 0x1df770, 0x1df820) push all three arguments.
-   Direct pointer copies, parameter references and a force-inline helper
-   all used ret 8. Keeping the earlier guard held ret 12 but gave 217 bytes. */
+   (game_allegiances_update, game_allegiance_set, game_allegiance_disband_team_alliance,
+   game_allegiance_apply_team_provocation) push all three arguments. Direct pointer copies, parameter references
+   and a force-inline helper all used ret 8. Keeping the earlier guard held ret 12 but gave 217 bytes. */
 // @retail 0x1df9c0 standard
 PRIVATE void __stdcall game_allegiance_apply_change(s_team_alliance *allegiance, bool broken, bool removed)
 {

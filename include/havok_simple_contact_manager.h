@@ -69,9 +69,9 @@ public:
 	virtual void remove(unsigned short id);
 	virtual void processed(s_havok_contact_entity_body const *, s_havok_contact_entity_body const *, void const *, void const *);
 	virtual void cleanup();
-	// Trivial folded default; canonical 0x11ca70 is marked in src/string_format_and_virtual_memory.cpp.
+	// Trivial folded default; canonical callback_return_zero is marked in src/string_format_and_virtual_memory.cpp.
 	virtual long reserve(void *) { return 0; }
-	// Trivial folded default; canonical 0x11ca70 is marked in src/string_format_and_virtual_memory.cpp.
+	// Trivial folded default; canonical callback_return_zero is marked in src/string_format_and_virtual_memory.cpp.
 	virtual long has_toi(void *) { return 0; }
 	virtual void process_toi(void *) {}
 };

@@ -4,12 +4,12 @@
 #include <stddef.h>
 #include "base_definitions.h"
 
-/* the marks of the cluster flood (0x14a5b0): a flag set while a flood runs,
+/* the marks of the cluster flood (structure_flood_from_sphere): a flag set while a flood runs,
    the current stamp, and each cluster's last stamp. Retail keeps them in one
    block, so LTCG sees the flag's stores as reaching the flood's reads.
    The instance marks of the visibility pass (instance_marks_storage.h) follow
    them in the same block (0x4e7410 to 0x4e8c20): a store to a cluster's mark
-   may then reach the instance stamp above it, which is why 0x16a440 loads that
+   may then reach the instance stamp above it, which is why collision_gather_shapes_in_sphere loads that
    stamp afresh ahead of each cluster's instance walk */
 struct s_cluster_marks_storage
 {

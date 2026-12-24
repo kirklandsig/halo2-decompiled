@@ -45,7 +45,7 @@ static __forceinline s_havok_contact_property *havok_contact_property_at_offset(
 }
 
 // makes room for `count` properties at `index`, the later ones moving up;
-// gives the first of them (the same insertion as 0x2e96a0's: the outer test
+// gives the first of them (the same insertion as havok_tree_agent_update_overlaps's: the outer test
 // against the capacity and the reserve's own test are both kept)
 static __forceinline s_havok_contact_property *havok_contact_properties_insert_space(contact_property_array *elements,
 	long index, long count)
@@ -63,7 +63,7 @@ static __forceinline s_havok_contact_property *havok_contact_properties_insert_s
 	return havok_contact_property_at_offset(elements, offset);
 }
 
-// the property insert is written like 0x2e96a0's (a capacity test around the
+// the property insert is written like havok_tree_agent_update_overlaps's (a capacity test around the
 // reserve helper, which tests again), which keeps the count in ecx across the
 // grow call as in retail; the gap is addressed by its byte offset, which is
 // reloaded after the move loop as in retail.

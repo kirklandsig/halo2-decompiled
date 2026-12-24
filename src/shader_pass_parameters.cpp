@@ -1013,7 +1013,8 @@ void shader_load_animated_pixel_colors(byte *state, s_packed_shader_range const 
    retail stores that pair in ascending order in the tail the two cases share, and written as direct stores to
    out[2] and out[3] the pair is merged with the other cases' stores and comes out reversed (or reverses the
    pairs of cases 10 and 14/18). The helper takes the array itself and an index, not a pointer into it, so the
-   callers still see every write land on out[] (a pointer copy such as `out + 2` costs 0x19ca0 its match). */
+   callers still see every write land on out[] (a pointer copy such as `out + 2` costs
+   shader_load_input_pixel_colors its match). */
 PRIVATE inline void value_pair_clear(real *values, long first)
 {
     values[first] = 0.0f;

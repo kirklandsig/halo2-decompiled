@@ -29,7 +29,7 @@ long g_texture_hardware_format_table[2][24] = {
      -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 0x17, 0x17}
 };
 dword g_texture_usage_flags_table[12] = { 0, 1, 2, 1, 1, 1, 8, 0x208, 8, 1, 0, 1 };
-long g_device_palette_size_table[4] = { 3, 2, 1, 0 };  // verified at 0x43e8d8; g_palette_color_count_table follows it
+long g_device_palette_size_table[4] = { 3, 2, 1, 0 };  // verified at g_device_palette_size_table; g_palette_color_count_table follows it
 
 s_surface_resource_pairs g_surface_resource_pairs;
 D3DResource *g_placeholder_flat_texture;

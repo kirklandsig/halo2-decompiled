@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
 /* GEOMETRY_MATERIALS.CPP: the types of geometry parts, and a material's
-   bitmap (both read by the lightmap sampling of 0xd0690). The names stay
+   bitmap (both read by the lightmap sampling of unit_rider_iterator_next). The names stay
    placeholders: contributors' code calls both functions. */
 
 #include "base_definitions.h"

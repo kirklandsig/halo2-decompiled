@@ -1,5 +1,5 @@
 /* MATCHMAKING_HOPPER.H: a matchmaking hopper, one of the 16 loaded at
-   0x551ae8 from "multiplayer_hopper.dat" (the retail strings beside it name
+   g_matchmaking_hoppers from "multiplayer_hopper.dat" (the retail strings beside it name
    "multiplayer\matchmaking_hopper_descriptions"); the session's value at
    +0x49c8 is the index of its hopper, and the user interface's
    hopper_name and hopper_description tokens read its names and descriptions */
@@ -86,7 +86,7 @@ typedef char assert_matchmaking_hopper_ratings[(offsetof(s_matchmaking_hopper, h
 typedef char assert_matchmaking_hopper_start_delays[(offsetof(s_matchmaking_hopper, start_delays) == 0x5a4) ? 1 : -1];
 typedef char assert_matchmaking_hopper_limits[(offsetof(s_matchmaking_hopper, required_level) == 0x5e4) ? 1 : -1];
 
-/* the globals at 0x47d8f4: the request for the hopper file
+/* the globals at g_matchmaking_hopper_request: the request for the hopper file
    (include/pending_messages.h, 0x2c-byte prefix) and its capacity. Flag 2 =
    the hoppers are loaded. The tag is the one online_logon.cpp and
    online_logon_finish.cpp declare them with */
@@ -127,9 +127,10 @@ static inline bool matchmaking_hopper_valid(long index)
 	return result;
 }
 
-/* the text of 0x192e60: 0x65530, 0x74aa0 (three times), 0x75790 and 0x7e210
-   (inside the text of 0x63220) expand this lookup, while all other code calls
-   matchmaking_hopper_get (src/matchmaking_hopper_get.cpp) */
+/* the text of matchmaking_hopper_get: network_session_interface_update_ratings, matchmaking_statistics_update
+   (three times), matchmaking_hopper_find_by_identifier and matchmaking_session_rate_players (inside the text of
+   0x63220) expand this lookup, while all other code calls matchmaking_hopper_get
+   (src/matchmaking_hopper_get.cpp) */
 static inline s_surface_description *matchmaking_hopper_at(long index)
 {
 	s_surface_description *result = NULL;

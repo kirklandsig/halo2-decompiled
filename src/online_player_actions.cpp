@@ -362,9 +362,9 @@ extern long g_postgame_team_count;
 enum e_join_prompt
 {
 	_join_prompt_none,
-	_join_prompt_unavailable,	/* the OK dialog of 0x23982a (states 6 to 8) */
-	_join_prompt_squad_choice,	/* 0x239843 asks how to join */
-	_join_prompt_session_choice	/* 0x2398a0 asks how the session's squad comes along */
+	_join_prompt_unavailable,	/* the OK dialog of online_friend_show_join_unavailable (states 6 to 8) */
+	_join_prompt_squad_choice,	/* online_friend_prompt_leave_squad asks how to join */
+	_join_prompt_session_choice	/* online_friend_prompt_squad_leader asks how the session's squad comes along */
 };
 
 /* joins the friend's game (mode 1 to 4: how a squad already formed comes
@@ -580,12 +580,13 @@ struct s_clan_task_target
 };
 #pragma pack(pop)
 
-/* the window manager's 12 bytes at +0xe88 (0x54e420), which its constructor 0x1476c7 clears */
+/* the window manager's 12 bytes at +0xe88 (g_clan_invite_sender), which its constructor
+   window_manager_initialize clears */
 
 long online_team_answer_recruit(XUID const *team, long controller_index, long answer);
 
-/* the clan tasks on the target: invite (0x239300), accept (0x23933a) and
-   decline (0x239374) */
+/* the clan tasks on the target: invite (clan_invite_accept), accept (clan_invite_decline) and
+   decline (clan_invite_block) */
 // @retail 0x239300
 void __stdcall clan_invite_accept(long controller_index)
 {

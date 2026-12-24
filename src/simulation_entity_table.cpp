@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* SIMULATION_ENTITY_TABLE.CPP: the simulation entity table (1024 entries of 0x20
    bytes, each owned by one of the entity definitions) and its interface to
-   the replication code, the vtable at 0x450d60 (16 slots); also the link
+   the replication code, the vtable at g_simulation_entity_stub_table (16 slots); also the link
    connection's own client's two packet slots (0x89340, 0x89390) and the
    world watcher's third slot (0x843e0), which sit in the tables on either
    side of it */

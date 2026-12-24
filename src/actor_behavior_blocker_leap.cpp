@@ -194,7 +194,7 @@ void __stdcall actor_behavior_blocker_leap_reset(long actor_index, s_slot *slot)
 
 long g_actor_behavior_blocker_leap_mask = 0x1ff8;
 
-// retail sets mask at start-up (0x377db0) from the constant at 0x46fbcc
+// retail sets mask at start-up from the constant at g_actor_behavior_blocker_leap_mask
 s_slot_handler_2 g_actor_behavior_blocker_leap =
 {
 	{

@@ -2,7 +2,7 @@
 #define HAVOK_COLLECTION_AGENT_H
 // Havok (third-party physics library): a list of child objects, each kept
 // with its key, for a shape that hands out its children by key (constructor
-// 0x2ec680, refresh 0x2ec3d0).
+// 0x2ec680, refresh havok_collection_agent_update_filter).
 #include <xmmintrin.h>
 #include "havok_shape_list_agent.h"
 
@@ -74,7 +74,7 @@ struct s_havok_keyed_agent_array
 	}
 };
 
-// the two sides of a query and what the queries fill in (0x2ebc50's file and
+// the two sides of a query and what the queries fill in (havok_collection_agent_cleanup's file and
 // 0x2ec820's)
 struct s_havok_collection_query_side;
 struct s_havok_early_out_collector;
@@ -83,9 +83,9 @@ struct s_havok_collection_cast_query;
 
 // Retail's table 0x412b60 (verified at 0x412b60): the deleting destructor
 // (0x2eca20), the four queries passed on to the object of every child
-// (0x2ec130, 0x2ebd60, 0x2ebf50, 0x2ebc80), the collection's shared release
-// (0x2ebc50, also slot 5 of the multisphere agents' tables), the shared
-// "not symmetric" answer (0x2fe820) and the refresh (0x2ec3d0).
+// (havok_collection_agent_penetrations, havok_collection_agent_closest_points, havok_collection_agent_linear_cast, havok_collection_agent_collect_contacts), the collection's shared release
+// (havok_collection_agent_cleanup, also slot 5 of the multisphere agents' tables), the shared
+// "not symmetric" answer (0x2fe820) and the refresh (havok_collection_agent_update_filter).
 class c_havok_collection_agent : public c_havok_collection_agent_base
 {
 public:

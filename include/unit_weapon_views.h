@@ -93,7 +93,7 @@ struct s_character_weapon
 
 long unit_find_controlled_weapon(long unit_index);
 /* definitions (actor_unit_management.cpp, character_tag_accessors.cpp; declared
-   in ai_actor.h too): 0x1e5280 returns an s_character_weapon */
+   in ai_actor.h too): actor_get_character_weapon_settings returns an s_character_weapon */
 long actor_find_active_weapon(long actor_index);
 void *actor_get_character_weapon_settings(long actor_index, long key);
 

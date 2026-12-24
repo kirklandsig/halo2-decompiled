@@ -501,7 +501,7 @@ void render_queues_dispose(void)
 	}
 }
 
-// Returns bool: its one caller (0x2bcd0) stores AL straight to a byte slot (0x2c10e) with no 0/1 normalisation.
+// Returns bool: its one caller (render_view_passes) stores AL straight to a byte slot (0x2c10e) with no 0/1 normalisation.
 // @retail 0x3ba90
 bool render_queue_stage_is_empty(long bit, s_record_sources const *data)
 {

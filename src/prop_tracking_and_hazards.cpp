@@ -411,7 +411,8 @@ s_node_view *actor_advance_contact_walk(s_iterator *iterator);
 
 short actor_get_target_threat_level(s_actor_view *actor);
 
-/* what the prop update reads of the actor's character's weapon properties (0x1e5240) */
+/* what the prop update reads of the actor's character's weapon properties (actor_get_current_weapon_settings)
+   */
 struct s_prop_update_weapon_view
 {
 	byte unknown00[0x1c];
@@ -630,7 +631,7 @@ struct s_tracking_candidate
 
 void prop_state_initialize(s_actor_object_observation *state);
 
-/* the walk over an actor's props: 0x26be00 starts it, 0x26be30 returns the
+/* the walk over an actor's props: actor_prop_iterator_begin starts it, actor_advance_contact_walk returns the
    next prop (NULL at the end) */
 struct s_node_view;
 void actor_prop_iterator_begin(long actor_index, s_iterator *iterator);
@@ -765,7 +766,7 @@ real actor_score_prop_interest(long actor_index, long prop_ref_index);
 
 // Updates one actor's view of a prop: the sight result, the awareness levels and the last-seen times.
 // Forms the match depends on: the root lookup is written in both arms of the unit test (retail merges the two
-// calls and keeps the root in memory), `!current` is written at both sight calls, the 0x25c9d0 call has its own
+// calls and keeps the root in memory), `!current` is written at both sight calls, the prop_rate_visibility call has its own
 // unread output flag (it shares the suppression flag's byte once that is dead), the game time is read after the
 // object lookup, and the other unit's actor index is read from its field at both uses.
 // @retail 0x264b50

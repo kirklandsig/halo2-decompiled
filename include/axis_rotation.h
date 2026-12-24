@@ -2,7 +2,8 @@
 #define AXIS_ROTATION_H
 
 /* a vector turned about a unit axis, as the game's callers inline it: vector3d_rotate_about_axis
-   (0x2551f0, 0x117dd0) and vector3f_rotate_about_axis (0x170d70, 0x154df0, 0x29b2e0, 0xd4080) */
+   (actor_behavior_flee_projectile_start, cloth_get_wind) and vector3f_rotate_about_axis (axes_rotate_by_vector,
+   camera_effects_request_kick, actor_flight_turn_toward, object_lighting_build_record) */
 
 #include "real_math_types.h"
 
@@ -21,8 +22,8 @@ static inline void vector3d_rotate_about_axis(vector3f *vector, vector3f const *
 }
 
 /* turns v about a unit axis by the angle whose sine and cosine are given;
-   the same rotation as vector3d_rotate_about_axis without the named k (0x170d70
-   expands it twice, 0x10b850 four times) */
+   the same rotation as vector3d_rotate_about_axis without the named k (axes_rotate_by_vector
+   expands it twice, item_update_motion four times) */
 static inline void vector3f_rotate_about_axis(vector3f *v, vector3f const *axis, real sine, real cosine)
 {
 	real projection = (axis->i * v->i + axis->j * v->j + axis->k * v->k) * (1.f - cosine);

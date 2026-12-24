@@ -271,4 +271,4 @@ void sound_permutation_set_used_mask(s_packed_value *value, s_animation_ref *ref
 	}
 }
 
-/* 0x2195f0 (sound_gain_curves.cpp): decibels to a linear gain */
+/* sound_decibels_to_gain (sound_gain_curves.cpp): decibels to a linear gain */

@@ -1010,7 +1010,7 @@ transform4x3f const *__stdcall object_nodes_complete_for_rendering(long object_i
 }
 
 #include <math.h>
-/* the point and direction 0xbc070 sets in the list at g_object_globals */
+/* the point and direction scripted_lighting_set_secondary_light sets in the list at g_object_globals */
 struct s_scripted_secondary_light
 {
 	byte unknown00[0x54];
@@ -1041,7 +1041,7 @@ void __stdcall scripted_lighting_set_secondary_light(real a, real b, real c, rea
 }
 
 
-/* the second point and direction 0xbbfc0 sets in the same list */
+/* the second point and direction scripted_lighting_set_primary_light sets in the same list */
 struct s_scripted_primary_light
 {
 	byte unknown00[0x28];
@@ -1197,7 +1197,7 @@ void __stdcall object_nodes_build_from_pose(long object_index)
                     point3f position_result;
                     if (simulation_object_get_smoothed_position(object_index, (vector3f *)&position_result)) position = position_result;
                     vector3f forward_result, up_result;
-                    // 0xa9940's first output vector goes to the one read from +0x70
+                    // simulation_object_get_smoothed_orientation's first output vector goes to the one read from +0x70
                     if (simulation_object_get_smoothed_orientation(object_index, &forward_result, &up_result))
                     {
                         forward = forward_result;

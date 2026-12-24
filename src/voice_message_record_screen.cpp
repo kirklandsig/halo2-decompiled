@@ -10,7 +10,7 @@
 #include "timing_counters_and_fixups.h"
 #include "window_channels.h"
 
-/* the user interface's time (the window manager's, 0x54d5b8) */
+/* the user interface's time (the window manager's, g_window_manager_time_ms) */
 #define user_interface_time() ((dword)g_window_manager.m20)
 
 long ui_definition_get_screen_tag(long screen_id);

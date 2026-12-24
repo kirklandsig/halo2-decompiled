@@ -1,5 +1,5 @@
 // @flags /O2 /Gr
-/* ACTOR_BEHAVIOR_RELEASE_CREATURE.CPP: slot handler 0x77 (handler at 0x47f9a8) */
+/* ACTOR_BEHAVIOR_RELEASE_CREATURE.CPP: slot handler 0x77 (handler at g_actor_behavior_release_creature) */
 
 #include "base_definitions.h"
 #include "slot_handler.h"

@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /Gr /arch:SSE
 /* RECORDED_ANIMATION_EVENT_DECODER.CPP: recorded input direction controllers.
-   Existing field readers and recorded_animation_add_byte_angles remain in
-   recorded_animation_control_fields.cpp with their upstream definitions. */
+   The readers of the single fields and recorded_animation_add_byte_angles are in
+   recorded_animation_control_fields.cpp. */
 
 #include "base_definitions.h"
 #include "unit_recording_playback.h"
@@ -170,7 +170,6 @@ PRIVATE void __stdcall recorded_animation_on_short_turn(s_recorded_animation_dir
     *cursor += 4;
 }
 
-// Existing field readers retain their upstream declarations.
 void __stdcall recorded_animation_on_stance(long a, byte *dest, long c, char **cursor);
 void __stdcall recorded_animation_on_aiming_mode(long a, byte *dest, long c, char **cursor);
 void __stdcall recorded_animation_on_control_flags(long a, byte *dest, long c, long **cursor);
@@ -268,7 +267,7 @@ bool __stdcall recorded_animation_apply_due_events(s_recorded_animation_directio
     return true;
 }
 
-// Retail's current-format codec pair; the legacy pair starts at 0x46fd54.
+// Retail's current-format codec pair; the legacy pair starts at g_recorded_animation_legacy_version.
 extern s_recorded_animation_version const g_recorded_animation_current_version =
 {
     recorded_animation_read_initial_state,

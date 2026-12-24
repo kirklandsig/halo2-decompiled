@@ -30,12 +30,13 @@ struct s_transport_and_bandwidth_globals
 	byte field_15d[3];
 	long bandwidth_samples[27];
 	bool is_estimation_enabled;
-	bool is_measuring;  /* A bandwidth probe is pending until the next sample (0x7f260 and 0x7f2a0). */
+	bool is_measuring;  /* A bandwidth probe is pending until the next sample (bandwidth_estimate_begin_measurement and
+   bandwidth_estimate_end_measurement). */
 	byte field_1ce[2];
 	long measurement_start_time;  /* Start time of that sample. */
 	bool has_measured_rate;
 	byte field_1d5[3];
-	long estimated_bandwidth;  /* Estimated bandwidth reported at 0x7f410. */
+	long estimated_bandwidth;  /* Estimated bandwidth reported at bandwidth_estimate_recalculate. */
 	long player_limit;
 };
 
@@ -47,10 +48,10 @@ typedef char assert_4cf790_layout[(
 
 extern s_transport_and_bandwidth_globals g_transport_and_bandwidth_globals;
 
-/* the cache of recently met players at 0x4cf970 (src/recent_players_cache.cpp): its own
-   object, the 0x8e4c bytes that 0x7fa40 reads from its file and 0x7fb50 writes back
-   (a version, the checksum of the 0x8e44 bytes from the count on, the count, four
-   list heads, then the entries) */
+/* the cache of recently met players at g_recent_players_file (src/recent_players_cache.cpp): its own
+   object, the 0x8e4c bytes that player_configuration_cache_load reads from its file and
+   player_configuration_cache_save writes back (a version, the checksum of the 0x8e44 bytes from the count on,
+   the count, four list heads, then the entries) */
 struct s_recent_players_file
 {
 	long format_version;

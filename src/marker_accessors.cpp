@@ -2,7 +2,7 @@
 #include "base_definitions.h"
 #include "globals.h"
 
-// 0x14f2e0 passes a 0x34-byte record; only this prefix is read here.
+// player_spawn_unit passes a 0x34-byte record; only this prefix is read here.
 struct s_marker_position_angle
 {
 	point3f position;

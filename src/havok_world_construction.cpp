@@ -43,7 +43,7 @@ struct s_havok_entity_allocation_header;
 void __cdecl havok_entity_free_block(s_havok_entity_allocation_header *block);
 typedef s_havok_collision_dispatcher s_havok_world_collision_dispatcher;
 
-// the world's settings for the bodies it steps (0x30c770)
+// the world's settings for the bodies it steps (havok_world_register_contact_factories)
 class c_havok_pair_factory_setup
 {
 public:

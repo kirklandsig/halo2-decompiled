@@ -1,5 +1,5 @@
 // @flags /O2 /Gr
-/* NETWORK_MEMORY_INITIALIZE.CPP: builds the network memory (released by 0x81f80): the
+/* NETWORK_MEMORY_INITIALIZE.CPP: builds the network memory (released by network_memory_dispose): the
    connections, their two kinds of stream and the pools, each taken from the
    top of the physical memory map, with the lowest and highest address and the
    total size kept in g_network_memory_start, g_network_memory_end and g_network_memory_size; then the page heap and
@@ -126,7 +126,7 @@ public:
 };
 
 /* the two dispatchers of the 0xa0c4 byte object at g_simulation_distribution (vtables
-   0x450d60 and 0x450cb8) */
+   g_simulation_entity_stub_table and g_simulation_event_dispatcher_stub_table) */
 class c_entity_table_storage : public c_entry_table
 {
 public:
@@ -159,7 +159,7 @@ struct s_simulation_distribution_storage
 	c_event_dispatcher_storage second;
 };
 
-/* library base, not decompiled (src/stubs/memory.cpp) */
+/* the library's base */
 class c_paged_heap_allocator
 {
 public:

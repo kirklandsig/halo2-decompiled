@@ -27,7 +27,7 @@ enum
 	k_hs_type_count = 0x3e,
 
 	/* the function table index of the evaluator that sleeps until a
-	   condition holds ("<boolean> [<short>]", 0x2089b0) */
+	   condition holds ("<boolean> [<short>]", hs_evaluate_wait_for_condition) */
 	k_hs_function_sleep_until_condition = 21
 };
 

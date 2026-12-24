@@ -2,7 +2,7 @@
 #define HAVOK_TREE_AGENT_FILTER_H
 // Havok (third-party physics library): what the object holding an array of
 // 12-byte elements (0x2e9530) works with when it brings the objects it keeps
-// for a shape's children up to date (0x2e9210): the shape is a wrapper whose
+// for a shape's children up to date (havok_tree_agent_update_filter): the shape is a wrapper whose
 // collection hands out children by key, a filter decides which children are
 // wanted, and a table picks the handler that makes a child's object.
 #include <xmmintrin.h>

@@ -61,7 +61,7 @@ __forceinline real point3d_distance_squared(point3f const *arg_0, point3f const 
     real local_2 = arg_0->z - arg_1->z;
     return local_2*local_2 + local_1*local_1 + local_0*local_0;
 }
-/* the point copy 0x210850 makes, which retail inlines at this call site */
+/* the point copy path_point_get_world_position makes, which retail inlines at this call site */
 __forceinline void squad_start_get_world_position(s_path_node_position const *arg_0, point3f *arg_1)
 {
     if (arg_0->output_index != NONE)
@@ -79,7 +79,7 @@ __forceinline void squad_start_get_world_position(s_path_node_position const *ar
 void object_set_position_and_axes(long object_index, point3f const *point, vector3f const *forward, vector3f const *up,
 	s_location const *location, bool unknown);
 
-// matches: the point copy keeps 0x210850's two-store shape, with the point's
+// matches: the point copy keeps path_point_get_world_position's two-store shape, with the point's
 // own copy in the else branch, the way retail inlines that helper here.
 // @retail 0x275380
 void ai_relocate_disabled_units(long arg_0)

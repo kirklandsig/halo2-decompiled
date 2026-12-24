@@ -396,7 +396,7 @@ bool __stdcall object_query_function_value(long object_index, long id, real *out
     return result;
 }
 
-/* the base object type (0x4678e8): its name, group tag, datum size, its
+/* the base object type (g_object_type_base): its name, group tag, datum size, its
    callbacks and its type list, which holds only itself */
 struct s_object_base_type_definition
 {

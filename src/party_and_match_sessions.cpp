@@ -1,5 +1,5 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* PARTY_AND_MATCH_SESSIONS.CPP: the session manager (0x527330): its state
+/* PARTY_AND_MATCH_SESSIONS.CPP: the session manager (g_session_lifecycle_state): its state
    machine (the states at 0x52738c..0x527fd8, the owner at 0x527334), the
    game session (session_a) and the other session (session_b).
    Everything is one struct global, s_session_states (party_and_match_sessions.h). */
@@ -17,8 +17,8 @@ s_session_states g_session_lifecycle_state;
 long matchmaking_get_stage(c_session_state_matchmaking *state);
 bool matchmaking_get_player_counts(c_session_state_matchmaking *state, long *players, long *maximum, long *minimum);
 
-/* the manager state as the matchmaking queries read it (0x59570 is a separate stub:
-   making it real changes how its callers in the menus compile) */
+/* the manager state as the matchmaking queries read it (network_session_manager_matchmaking_stage
+   gives the same to the menus) */
 static __forceinline long network_session_manager_get_state(void)
 {
 	long result = 0;
@@ -606,7 +606,6 @@ void network_session_manager_join_description(const s_session_description *descr
 /* src/network_session_host_and_peers.cpp */
 bool __stdcall network_session_host(c_network_game_session *session, long mode, long local, const XNKID *kid, const XNKEY *key, long count, const dword *identities, const long *values, const s_session_id *id, long timeout);
 
-/* not decompiled yet */
 void network_session_interface_update_session(c_network_game_session *session);
 
 // @retail 0x59890 standard

@@ -540,7 +540,7 @@ void __stdcall actor_behavior_vehicle_flip_reset(long actor_index, s_slot *slot)
 
 long g_actor_behavior_vehicle_flip_mask = 0x7fc;
 
-// retail sets mask at start-up (0x377d80) from the constant at 0x46fbc0
+// retail sets mask at start-up from the constant at g_actor_behavior_vehicle_flip_mask
 s_slot_handler_2x g_actor_behavior_vehicle_flip =
 {
 	{

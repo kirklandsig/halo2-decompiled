@@ -140,7 +140,7 @@ s_simulation_entity *simulation_entity_try_get(s_simulation_entity_table *table,
 	return result;
 }
 
-/* 0xa58d0, kept out of the build: retail takes the index in ecx (the
+/* simulation_entity_get_object, kept out of the build: retail takes the index in ecx (the
    __fastcall the stub in src/stubs/simulation_object_entities.cpp has), our LTCG passes it
    in eax or edx (it depends on the body), which breaks the matched caller
    0xa3a20. With simulation_entity_try_get as it is now, the body is otherwise
@@ -828,7 +828,7 @@ PRIVATE inline bool z_state_real_valid(real value)
 // reproduces retail's register use in the widening and in the final bound test.
 // Long, unsigned long and int first-count locals all match; an unsigned short local gives 37 and a
 // byte second-count local gives 9.
-// Earlier forms (before the 0x195240 argument
+// Earlier forms (before the bitstream_read_forward_and_up argument
 // @retail 0xa6d50
 bool simulation_object_read_update(long flags_address, long state_address, s_bitstream *stream, c_object_type_definition const *definition)
 {

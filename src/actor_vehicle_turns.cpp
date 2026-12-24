@@ -76,9 +76,9 @@ __forceinline real vector2f_normalize_in_place(point2f *arg_0)
 real arccosine_clamped(real cosine);
 __forceinline void point2f_offset_along_vector(point2f const *arg_0, real arg_1, point2f const *arg_2, point2f *arg_3);
 inline void point2f_set(point2f *point, real x, real y);
-/* the planar distance of 0x298d90's loop; retail rounds the root to a real and holds it at long double width
-   before the real it returns (the two differences are popped after the root and the stored distance stays
-   loaded for the radius compare) */
+/* the planar distance of actor_vehicle_generate_turns's loop; retail rounds the root to a real and holds it at
+   long double width before the real it returns (the two differences are popped after the root and the stored
+   distance stays loaded for the radius compare) */
 static __forceinline real point2d_distance(point2f const *a, point2f const *b)
 {
 	double dx = (double)a->x - b->x;

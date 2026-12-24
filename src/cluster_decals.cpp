@@ -29,7 +29,7 @@ struct s_structure_decal_tables
 
 void decals_delete_permanent_in_cluster(short cluster_index);
 
-/* calls 0x17d710 on every cluster that has a value7c and a count */
+/* calls decals_delete_permanent_in_cluster on every cluster that has a value7c and a count */
 // @retail 0x23aa70
 void decals_clear_structure_clusters(void)
 {

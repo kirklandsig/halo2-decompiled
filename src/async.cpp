@@ -2,7 +2,8 @@
 /* ASYNC.CPP: the asynchronous task queue: 150 task nodes on a free list and
    a work list sorted by priority, each list guarded by a mutex, and a worker
    thread that runs the tasks' callbacks. Moved here from polygon_clip_and_projection.cpp
-   (0x1208b0, 0x120a30, 0x120a90, 0x120bf0) and unknown_120ce0.cpp (0x120ce0). */
+   (async_task_node_allocate, async_task_unlink, async_queue_start, async_count_pending_tasks) and
+   unknown_120ce0.cpp (async_task_set_priority). */
 
 #include "base_definitions.h"
 #include "async.h"

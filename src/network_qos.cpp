@@ -161,7 +161,7 @@ void qos_release(long handle)
 	}
 }
 
-/* whether no target of a probe is still pending (inline: 0xb3200 inlines
+/* whether no target of a probe is still pending (inline: online_search_update inlines
    it, its other callers call it) */
 // @retail 0x7b6c0
 inline bool qos_is_complete(long handle)

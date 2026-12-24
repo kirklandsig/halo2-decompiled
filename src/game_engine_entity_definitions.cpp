@@ -171,7 +171,7 @@ public:
 	virtual void v26(long a, dword *flags, long size, char *buffer);
 };
 
-/* the entity definitions of the game engine globals (0x82240 registers them) */
+/* the entity definitions of the game engine globals (simulation_definitions_register registers them) */
 c_slayer_globals_entity_definition g_simulation_entity_slayer_globals;
 c_ctf_globals_entity_definition g_simulation_entity_ctf_globals;
 c_oddball_globals_entity_definition g_simulation_entity_oddball_globals;

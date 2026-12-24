@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* HS_GLOBAL_VALUES.CPP: the script globals' runtime values: refreshing an
-   external global's value and reading a global (outside functions of lane I;
-   retail calls them from the thread code, never inlines them) */
+   external global's value and reading a global (the
+   thread code calls them) */
 
 #include "base_definitions.h"
 #include "globals.h"

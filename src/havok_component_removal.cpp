@@ -41,7 +41,8 @@ extern byte *g_havok_component_listener;
 extern long g_havok_world_entity_count;
 extern s_record_pool *g_impact_arrays;
 /* impact_delete stays declared ahead of havok_recover_pending_islands: link-time code generation walks callees in this
-   order, and 0x1c4040, 0x146bf0 and 0x1c51c0 match only with it (see 0x1c4040's comment) */
+   order, and havok_evict_object, havok_memory_relieve_pressure and havok_enforce_entity_limit match only with
+   it (see havok_evict_object's comment) */
 void impact_delete(long impact_index);
 void havok_recover_pending_islands();
 void __stdcall object_set_physics_at_rest(long object_index, bool disable);

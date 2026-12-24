@@ -1,6 +1,6 @@
 // @flags /O2 /GL- /GX
 // Havok (third-party physics library): building an object in place: its base
-// (0x31bc70), a cleared word, and 128 bytes copied from a default table whose
+// (havok_noop_constructor), a cleared word, and 128 bytes copied from a default table whose
 // first word is -1.
 #include <new>
 #include "havok_growable_array.h"

@@ -10,7 +10,7 @@ void __cdecl havok_motion_free_storage(s_havok_motion_allocation *object);
 
 // a class's own operator new: a block from the allocator with the tag 0x29,
 // its size recorded in the object; operator delete gives it back through
-// 0x3114b0
+// havok_motion_free_storage
 #define OBJECT_NEW_3114B0_ALLOCATE \
 	static __forceinline void *operator new(unsigned int size) \
 	{ \
@@ -61,7 +61,7 @@ union c_motion_inertia_word
 	void operator=(float value) { scalar = value; }
 };
 
-// a rotation matrix set from a quaternion (0x372500)
+// a rotation matrix set from a quaternion (havok_rotation_from_quaternion)
 struct s_havok_motion_rotation_matrix
 {
 	__m128 column[3];

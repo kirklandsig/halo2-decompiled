@@ -355,7 +355,7 @@ void window_manager_reset_windows_except_channels_1_and_5(void)
 	}
 }
 
-/* starts animation 3 of channel 2's screen (0x23538b) */
+/* starts animation 3 of channel 2's screen (window_channel_close_current_screen) */
 // @retail 0x14935c
 void window_manager_window_2_start_animation(void)
 {
@@ -529,7 +529,7 @@ struct s_player_slot_player_view
 typedef char assert_player_slot_player_view_size[(sizeof(s_player_slot_player_view) == 0x8) ? 1 : -1];
 
 /* the campaign's handler of a user's event: event 12 opens the pause screen
-   (0x2320c4) for a user with a player, event 3 the user's online menu */
+   (campaign_pause_screen_create) for a user with a player, event 3 the user's online menu */
 // @retail 0x149366
 void window_manager_handle_campaign_event(s_event const *event)
 {

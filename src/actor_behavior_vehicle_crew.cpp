@@ -383,7 +383,7 @@ void __stdcall actor_behavior_vehicle_combat_control(long actor_index, s_slot *s
 
 long g_actor_behavior_vehicle_exit_trigger_mask = 0x13fe;
 
-// retail sets mask at start-up (0x377d40) from the constant at 0x46fb9c
+// retail sets mask at start-up from the constant at g_actor_behavior_vehicle_exit_trigger_mask
 s_slot_handler_0 g_actor_behavior_vehicle_exit =
 {
 	0x5b, 0, 0, -2, 0, actor_behavior_vehicle_exit_trigger
@@ -392,7 +392,7 @@ static c_slot_mask_initializer actor_vehicle_exit_initialize_mask(g_actor_behavi
 
 long g_actor_behavior_vehicle_escape_trigger_mask = 0x1bfe;
 
-// retail sets mask at start-up (0x377d50) from the constant at 0x46fba0
+// retail sets mask at start-up from the constant at g_actor_behavior_vehicle_escape_trigger_mask
 s_slot_handler_0 g_actor_behavior_vehicle_escape =
 {
 	0x5c, 0, 0, -2, 0, actor_behavior_vehicle_escape_trigger
@@ -421,7 +421,7 @@ s_slot_handler_2 g_actor_behavior_vehicle_collect =
 
 long g_actor_behavior_vehicle_combat_mask = 0xb80;
 
-// retail sets mask at start-up (0x377d60) from the constant at 0x46fba4
+// retail sets mask at start-up from the constant at g_actor_behavior_vehicle_combat_mask
 s_slot_handler_2 g_actor_behavior_vehicle_combat =
 {
 	{

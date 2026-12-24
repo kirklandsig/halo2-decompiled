@@ -10,7 +10,7 @@ struct s_projectile_cleanup_iterator
     s_object_table_cursor iterator;
 };
 
-// Runs 0xb8540 on every projectile unless the game is in mode 4.
+// Runs object_request_deletion on every projectile unless the game is in mode 4.
 // @retail 0xf8190
 void projectile_delete_all(void)
 {

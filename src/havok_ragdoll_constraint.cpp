@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /GL-
 #include "havok_constraint_types.h"
 
-// Serialization callback from retail table 4145f8, not a virtual stub.
+// A callback of the table at g_havok_ragdoll_callback_table that reads the constraint's description.
 // @retail 0x3128e0
 void __cdecl havok_import_ragdoll(c_havok_ragdoll *object, s_havok_ragdoll_description const *d)
 {

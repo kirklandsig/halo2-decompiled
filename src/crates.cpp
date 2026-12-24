@@ -139,7 +139,7 @@ bool __stdcall crate_update(long object_index)
 	return result;
 }
 
-/* Actual crate type definition at 0x468180: callbacks through update, the
+/* Actual crate type definition at g_object_type_crate: callbacks through update, the
    callback it shares with the machine at +0x4c, and the type list (object,
    then crate). */
 struct s_crate_type_definition_view

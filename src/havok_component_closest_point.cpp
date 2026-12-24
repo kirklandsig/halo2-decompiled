@@ -40,8 +40,8 @@ class c_query_array_collector : public c_query_collector
 {
 public:
  virtual ~c_query_array_collector();
- /* retail table 0x453b90 slot 1 (0x2df020): the contact appended to
-    the array at +0x10; empty, every query here found nothing (0x183910
+ /* retail table 0x453b90 slot 1 (havok_contact_array_append): the contact appended to
+    the array at +0x10; empty, every query here found nothing (havok_component_find_closest_point
     gave explosions no closest point, so their damage fell off as if
     from far away) */
  virtual void collect(s_batch_contact const *contact)

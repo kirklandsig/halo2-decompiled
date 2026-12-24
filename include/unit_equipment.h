@@ -1,5 +1,6 @@
-/* UNIT_EQUIPMENT.H: deleting the equipment a unit carries. Retail expands this body in 0xc42e0 and 0xc4880
-   (unit_object_type.cpp) and has an out-of-line copy of it, 0xccd20 (unit_carried_item_removal.cpp) */
+/* UNIT_EQUIPMENT.H: deleting the equipment a unit carries. Retail expands this body in unit_apply_placement and
+   unit_on_removal (unit_object_type.cpp) and has an out-of-line copy of it, unit_remove_carried_item
+   (unit_carried_item_removal.cpp) */
 
 #ifndef UNIT_EQUIPMENT_H
 #define UNIT_EQUIPMENT_H

@@ -525,7 +525,7 @@ struct s_allegiance_view
 	dword peace_bits[8];
 };
 
-/* a copy of game_is_team_hostile (0x1df560): retail inlines it in some
+/* a copy of game_is_team_hostile: retail inlines it in some
    callers, but game_allegiances.cpp is /Ob1 */
 static inline bool team_is_enemy(short team_a, short team_b)
 {
@@ -955,9 +955,10 @@ inline s_actor_view *actor_get(long actor_index)
 	return (s_actor_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_view));
 }
 
-/* walks the actors of an element of 0x502420 from its first_actor_index
+/* walks the actors of an element of g_clumps from its first_actor_index
    through each actor's next_index; retail tests the next index at the loop
-   head (0x1bb3a0) and keeps index below next_index on the stack (0x1b6740) */
+   head (actor_behavior_vehicle_enter_invite) and keeps index below next_index on the stack
+   (actor_behavior_share_sightings_invite) */
 struct s_clump_member_iterator
 {
 	long index;
@@ -980,7 +981,8 @@ inline s_actor_view *element_502420_member_next(s_clump_member_iterator *iterato
 /* clears the actor's state at 0x4ac..0x5b6 (inlined by several start
    callbacks). The movement fields at 0x4ac and 0x504 are cleared through a
    second lookup of the actor, made with the first (one read of the data):
-   retail's stores to them stay after all the others (0x1b3ee0, 0x1c0430) */
+   retail's stores to them stay after all the others (actor_behavior_regroup_start,
+   actor_behavior_vehicle_melee_start) */
 inline void actor_reset_state(long actor_index)
 {
 	s_actor_view *actor = actor_get(actor_index);
@@ -995,8 +997,7 @@ inline void actor_reset_state(long actor_index)
 	movement_actor->route_status = 0;
 }
 
-/* callees of both lane B (0x1b0000..0x1bffff) and lane C (0x1c0000..0x1cffff)
-   not decompiled yet; src/stubs/lane_b.cpp defines them */
+/* functions of the units, the vehicles and the objects that the actors' behaviours call */
 
 long unit_seat_find_seated_child(long unit_index, short seat_index);
 bool __stdcall unit_animation_blocks_new_action(long unit_index);

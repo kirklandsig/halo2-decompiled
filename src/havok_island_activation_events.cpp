@@ -89,7 +89,7 @@ void __cdecl havok_island_notify_activation(s_havok_activation_event_world *worl
 	}
 }
 
-// as 0x318540, through the other slots
+// as havok_island_notify_activation, through the other slots
 // @retail 0x318620
 void __cdecl havok_island_notify_deactivation(s_havok_activation_event_world *world, s_havok_activation_event_island *group)
 {

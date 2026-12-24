@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* OBJECT_VITALITY_FLOOR.CPP: an object state test (an outside function lane A's
-   script evaluator 0x2a2010 needs) */
+/* OBJECT_VITALITY_FLOOR.CPP: an object state test for the script
+   evaluator hs_object_is_at_floor */
 
 #include "base_definitions.h"
 #include "globals.h"

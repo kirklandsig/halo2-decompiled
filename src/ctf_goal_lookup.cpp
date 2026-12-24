@@ -1,4 +1,4 @@
-// the lookup of a marker identifier's slot name, called by 0x242ba0
+// the lookup of a marker identifier's slot name, called by assault_plant_bomb
 #include "game_engine_markers.h"
 #include "globals.h"
 

@@ -76,11 +76,11 @@ void havok_mask_filter_destroy(c_havok_collision_filter_base *arg_0)
 
 struct s_havok_body_observer_list;
 extern s_havok_body_observer_list *g_havok_bsp_rigid_body;
-/* the bsp shape 0x1c2910 makes */
+/* the bsp shape havok_bsp_create_structure_shapes makes */
 c_havok_reference_counted *g_havok_bsp_surface_shape;
 
-/* drops the references to the bsp shape 0x1c2910 makes and to g_havok_bsp_rigid_body and
-   clears both; retail builds it without link-time code generation (with
+/* drops the references to the bsp shape havok_bsp_create_structure_shapes makes and to g_havok_bsp_rigid_body
+   and clears both; retail builds it without link-time code generation (with
    it, the second release folds its count address into the object) */
 // @retail 0x1c2890
 void havok_bsp_release_references(void)

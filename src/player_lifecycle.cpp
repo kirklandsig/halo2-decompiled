@@ -245,7 +245,7 @@ static inline s_player *player_get(long player_index)
 
 PRIVATE bool player_appearance_get_function_value(long name, s_player_appearance const *appearance, real *value);
 
-/* a copy of the game-has-teams test (0x15eaf0), which retail inlines here */
+/* a copy of the game-has-teams test (game_engine_is_team_game), which retail inlines here */
 static inline bool game_has_teams()
 {
 	bool result = false;
@@ -699,8 +699,8 @@ long players_first_active_local_player(void)
 	return result;
 }
 
-/* out of line, as retail calls it from 0x1391ed, 0x219ed0 and 0x240820; the callers retail
-   inlines it into use local_player_next_inline (globals.h) */
+/* out of line, as retail calls it from 0x1391ed, update_listener_doppler and ctf_objective_update; the callers
+   retail inlines it into use local_player_next_inline (globals.h) */
 __declspec(noinline) long players_next_active_local_player(long index);
 
 // Returns the next occupied local user slot, starting at the first for -1, or -1 if there are no more.
@@ -829,8 +829,8 @@ struct s_tag_instance_view
 	byte unknown0c[4];
 };
 
-/* the object of a player's unit; its read of the unit index stays a load of its own in 0x14df40, apart from the
-   walk's read of the same field */
+/* the object of a player's unit; its read of the unit index stays a load of its own in
+   players_find_ungrounded_unit, apart from the walk's read of the same field */
 static inline s_unit_vehicle_view *player_unit_object(s_player *player)
 {
 	return (s_unit_vehicle_view *)object_get_unchecked(player->unit_index);
@@ -1248,7 +1248,7 @@ struct s_player_spawn_view
 	long effect_timers;
 };
 
-/* the creation data of a new object (0xc4 bytes; 0xb7930 fills in the defaults) */
+/* the creation data of a new object (0xc4 bytes; object_placement_set_defaults fills in the defaults) */
 struct s_player_unit_placement
 {
 	byte unknown00[0xc];
@@ -2133,7 +2133,7 @@ struct s_held_weapon
 #define HELD_WEAPON_DEFINITION(object) \
 	((s_weapon_definition_flags_view *)g_tag_instances[((s_held_weapon *)(object))->definition_index & 0xffff].bytes)
 
-/* the unit fields 0x14f820 reads */
+/* the unit fields player_apply_unit_action reads */
 struct s_acting_unit
 {
 	long definition_index;

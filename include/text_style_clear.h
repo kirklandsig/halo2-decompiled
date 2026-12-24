@@ -2,7 +2,7 @@
 #define TEXT_STYLE_CLEAR_H
 
 /* Clearing the text style (g_text_draw_state, src/text_layout.cpp). Retail
-   inlines it into 0x15e530 and calls the out-of-line copy (0x13e8a0)
+   inlines it into 0x15e530 and calls the out-of-line copy (text_style_reset)
    elsewhere. */
 
 #include "globals.h"

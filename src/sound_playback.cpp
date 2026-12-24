@@ -152,7 +152,7 @@ real sound_get_minimum_distance(s_sound const *sound, long definition_index)
 	return sound_globals_class_by_index(definition->class_index)->minimum_distance;
 }
 
-/* inline: callers that keep it out of line (0x21d060) then save their scratch
+/* inline: callers that keep it out of line (looping_sound_inspect_ranges) then save their scratch
    registers around it, as retail does */
 // @retail 0x125010
 inline real sound_get_maximum_distance(s_sound const *sound, long definition_index)
@@ -364,7 +364,7 @@ struct s_sound_reference_holder
 	long reference_index;
 };
 
-/* a playing sound's reference count, in the 0x502104 array */
+/* a playing sound's reference count, in the g_sound_cache_entries array */
 struct s_sound_reference
 {
 	byte unknown00[4];
@@ -422,7 +422,7 @@ class c_wma_codec;
 extern c_wma_codec g_sound_stream_wma_codec;
 
 // The codec stores the packet buffer pointer at offset 0x14.
-// At 0x10 it keeps the bytes of a sound address the driver's buffers take, which 0x21e4b0 also sets.
+// At 0x10 it keeps the bytes of a sound address the driver's buffers take, which sound_driver_initialize also sets.
 
 void sound_cache_destroy_pools(void);
 void sound_driver_dispose(void);
@@ -1189,8 +1189,8 @@ long sound_definition_rate_limited(long definition_index, long *stage_index)
 /* asks a playing sound's source where it is; a sound whose source is gone
    keeps playing only while it may be heard */
 
-/* the third caller of 0x127f10, 0x21d5a0 (sound effects, not decompiled
-   yet), passes the flags as the address of a local: retail passes them on
+/* the third caller of 0x127f10, sound_effect_can_update (sound effects),
+   passes the flags as the address of a local: retail passes them on
    the stack and the source in edi */
 // @retail 0x127f10
 bool sound_playback_update_source(long sound_index, s_sound_source_callbacks const *source, s_sound_playback_flags *flags)
@@ -2241,7 +2241,7 @@ long __stdcall sound_source_find_listener(s_sound_source_location const *source,
 	return listener_index;
 }
 
-/* how far sound travels in a millisecond, inverted (0x547f14) */
+/* how far sound travels in a millisecond, inverted (g_sound_delay_per_unit) */
 extern real const g_45e634;
 real g_sound_delay_per_unit = g_45e634;
 
@@ -2513,7 +2513,7 @@ real sound_listener_get_doppler_pitch(long listener_index, s_sound_position cons
 
 	vector3d_from_points3d(&listener->position, &position->position, &direction);
 	sound_vector_normalize(&direction);
-	/* the listener's scale, axes and position form a transform4x3f, as at the 0x142700 call below */
+	/* the listener's scale, axes and position form a transform4x3f, as at the matrix4x3_unapply_point call below */
 	transform4x3f const *matrix = (transform4x3f const *)&listener->velocity_scale;
 	velocity.i = listener->velocity.i;
 	velocity.j = listener->velocity.j;
@@ -3533,8 +3533,8 @@ PRIVATE inline s_listener_unit *listener_unit_get(long index)
 }
 
 
-/* a local player's view, NULL when no structure bsp is loaded (0x16f3a0 is this out of line; src/impacts.cpp and
-   src/camera_director_and_spectator.cpp have the same inline) */
+/* a local player's view, NULL when no structure bsp is loaded (camera_observer_player_get_view_state is this
+   out of line; src/impacts.cpp and src/camera_director_and_spectator.cpp have the same inline) */
 static inline s_player_state *local_player_state(long local_index)
 {
 	s_player_state *result = NULL;
@@ -3560,8 +3560,9 @@ PRIVATE inline void quaternion_transform_vector(quaternionf const *q, vector3f c
 	out->k += m * v->k;
 }
 
-/* whether a point lies in the zone of its location's cluster (0x11c120's test without the zone index: this one
-   expansion sets the result in both arms, at 0x127999 and 0x12799d, where 0x11c120, 0x178c80 and 0x1e3b60 set it once) */
+/* whether a point lies in the zone of its location's cluster (location_point_is_submerged's test without the
+   zone index: this one expansion sets the result in both arms, at 0x127999 and 0x12799d, where
+   location_point_is_submerged, effect_emit_particle_system and actor_refresh_movement_state set it once) */
 PRIVATE __forceinline bool location_point_in_cluster_zone(s_location const *location, point3f const *point)
 {
 	bool result = false;
@@ -3693,7 +3694,7 @@ void __stdcall sound_listener_test_voice_obstruction(long arg_0, s_voice_positio
 /* the per-voice and per-channel value pointers of one spatialization pass, cleared before use
    (a plain memset of a local this large makes VC realign the frame with `and esp, -8`; retail's
    clears don't, and a clearing member function is the only form found that avoids it; a clearing
-   constructor does too but changes 0x1c4590's registers through link-time code generation) */
+   constructor does too but changes havok_report_statistics's registers through link-time code generation) */
 struct s_voice_value_table
 {
 	vector3f *values[0x40];

@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* NETWORK_VOICE.CPP: the voice chat: the XHV engine and its
-   callbacks (0x476fc8), the voice globals (0x4c9878), the ports' processing
+   callbacks (g_voice_xhv), the voice globals (g_voice_globals), the ports' processing
    modes and voice masks, the remote talkers and the voice mail */
 
 #include "base_definitions.h"
@@ -51,7 +51,8 @@ struct s_voice_session_players
 };
 
 /* the players of a membership, NULL without one. The callers test the membership themselves: the test here leaves no
-   code and retail does not show it, it is there so that 0x54590 matches wherever the linker puts its symbols */
+   code and retail does not show it, it is there so that voice_channels_reset_on_player_change matches wherever
+   the linker puts its symbols */
 static inline s_voice_session_players *voice_membership_get_players(void *membership)
 {
 	if (membership)
@@ -59,7 +60,8 @@ static inline s_voice_session_players *voice_membership_get_players(void *member
 	return NULL;
 }
 
-/* the player records voice_get_players found, NULL when it found none (this test, too, is there for 0x54590's match) */
+/* the player records voice_get_players found, NULL when it found none (this test, too, is there for
+   voice_channels_reset_on_player_change's match) */
 static inline s_network_session_player *voice_player_records(void *players)
 {
 	if (players)
@@ -1172,7 +1174,7 @@ void voice_submit_incoming_packet(long id, void *data, long size)
 	}
 }
 
-/* the per-player values the voice settings keep (0x5259b8) */
+/* the per-player values the voice settings keep (g_voice_recipient_mask_table) */
 struct s_voice_player_values
 {
 	bool enabled;
@@ -1189,7 +1191,7 @@ long voice_player_values_get(s_voice_player_values *values, long index)
 	return result;
 }
 
-/* ---- the voice channels (0x525a00) ---- */
+/* ---- the voice channels (g_voice_channels) ---- */
 
 struct s_voice_channel
 {
@@ -1469,7 +1471,7 @@ long voice_channels_write_packet(byte *output, s_voice_channels *channels, long 
 
 s_voice_player_values g_voice_recipient_mask_table;
 s_voice_channels g_voice_channels;
-/* the routes of the voice packets (0x527104; s_voice_routing is in
+/* the routes of the voice packets (g_voice_routing; s_voice_routing is in
    globals.h) */
 s_voice_routing g_voice_routing;
 
@@ -1650,7 +1652,7 @@ void voice_channels_add_packet(s_voice_channels *channels, long channel_index, c
 
 /* copies of voice_get_players and voice_get_player_mask for the callers
    that retail inlines them into (others call them). The first finds the
-   membership ahead of its test for 0x54590's match; its other nine
+   membership ahead of its test for voice_channels_reset_on_player_change's match; its other nine
    callers do not tell the two orders apart */
 static inline s_network_session_player *voice_get_players_inlined(void)
 {
@@ -2635,7 +2637,8 @@ finish:
 void voice_channels_reset_on_player_change(void)
 {
  void *session_players = voice_get_players_inlined();
- /* the mask is looked up in place, as in 0x56f60 and 0x57360, and the records are taken behind it: for the match */
+ /* the mask is looked up in place, as in voice_observer_play_death_cutoff and
+   voice_observer_update_local_talkers, and the records are taken behind it: for the match */
  dword mask = 0;
  if (voice_available())
  {

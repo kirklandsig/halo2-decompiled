@@ -99,13 +99,13 @@ void c_havok_allocated_capsule::v2(char const *name)
 	heap_capsule_segment(this)->c_part_registry::v2(name);
 }
 
-/* slot 3, retail 0x2df310 */
+/* slot 3, retail havok_capsule_get_type */
 void *c_havok_allocated_capsule::v3()
 {
 	return heap_capsule_segment(this)->c_part_c::v3();
 }
 
-/* slot 4, retail 0x72c70 */
+/* slot 4, retail callback_ignore_argument */
 void c_havok_allocated_capsule::v4(unsigned long value)
 {
 	heap_capsule_segment(this)->c_part_registry::v4(value);
@@ -123,13 +123,13 @@ float c_havok_allocated_capsule::reach(__m128 const *direction) const
 	return heap_capsule_segment(this)->c_radius_part::reach(direction);
 }
 
-/* slot 8, retail 0x2de1b0 */
+/* slot 8, retail havok_capsule_cast_segment */
 s_havok_sphere_cast_answer c_havok_allocated_capsule::cast_ray(s_havok_sphere_cast_segment const *segment, s_havok_sphere_ray_hit *hit) const
 {
 	return heap_capsule_segment(this)->c_part_c::cast_ray(segment, hit);
 }
 
-/* slot 9, retail 0x2df110 */
+/* slot 9, retail havok_shape_report_hit */
 void c_havok_allocated_capsule::collect_hit(void const *query, s_havok_hit_body_view const *body, c_havok_ray_hit_collector *collector) const
 {
 	heap_capsule_segment(this)->c_radius_part::collect_hit(query, body, collector);

@@ -1,5 +1,4 @@
-/* GAME_STATE_MODULE_CALLBACKS.H: callees of batch 18-4 that are not decompiled yet (stubbed
-   in src/stubs/game_state_module_callbacks.cpp) */
+/* What the callbacks of the game's modules call. */
 
 #ifndef GAME_STATE_MODULE_CALLBACKS_H
 #define GAME_STATE_MODULE_CALLBACKS_H

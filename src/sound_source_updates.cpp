@@ -90,7 +90,7 @@ static inline vector3f *cross3f(vector3f const *a, vector3f const *b, vector3f *
 }
 
 /* the axis and the vector are taken into locals in that order: it sets the order of the cross
-   product's operand loads (0x18c250) */
+   product's operand loads (sound_source_update_directional) */
 static inline vector3f *vector3d_rotate_about_axis(vector3f *vector_in, vector3f const *axis_in, real sine, real cosine)
 {
 	vector3f cross;
@@ -315,7 +315,7 @@ void __stdcall sound_source_on_voice_start(long object_index, long tag_index, lo
 	}
 }
 
-/* hands 0x10e480 the promotion data run of a sound permutation's entry */
+/* hands unit_animation_apply_sound_curves the promotion data run of a sound permutation's entry */
 // @retail 0x18ca20
 void __stdcall sound_permutation_apply_unit_curves(long object_index, long tag_index, s_sound_permutation const *permutation, real scale)
 {

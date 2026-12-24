@@ -410,7 +410,8 @@ void cloth_get_wind(long index, vector3f *wind)
 		g_cloth_wind_direction.j = g_cloth_wind_direction.j * cosine + projection * unit->j - cross_j * sine;
 		g_cloth_wind_direction.k = g_cloth_wind_direction.k * cosine + projection * unit->k - cross_k * sine;
 		vector3f_limit_steepness(&g_cloth_wind_direction, &g_cloth_wind_direction, 0.34906584f);
-		/* retail reloads the frame count after the call, as for an address-taken global (0x4a7c0, 0x248620) */
+		/* retail reloads the frame count after the call, as for an address-taken global (fade_list_update_entries,
+   particle_location_create) */
 		g_cloth_wind_last_frame = *(dword const *)&g_render_frame_number;
 	}
 	real wave = (real)((cos((real)(time * 0.001)) * cos(time * 0.0006f) + (real)sin((real)(time * 0.005))) * cos(time * 0.0001f)) * 0.01f;

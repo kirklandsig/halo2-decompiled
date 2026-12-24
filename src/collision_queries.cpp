@@ -419,7 +419,8 @@ static inline vector3f *transform4x3f_apply_normal(transform4x3f const *matrix, 
 	return out;
 }
 
-/* out = -plane, normal and distance; 0x1652e0 (src/frustum_projection.cpp) negates its two clip planes with it as well */
+/* out = -plane, normal and distance; view_clip_and_project_segments (src/frustum_projection.cpp) negates its
+   two clip planes with it as well */
 PRIVATE __forceinline void plane_flip(plane3f const *plane, plane3f *out)
 {
 	out->i = 0.0f - plane->i;
@@ -501,7 +502,7 @@ struct s_collision_test_result
 	short bsp_surface_index;
 };
 
-/* the structure bsp's test of a vector (0x1de630), as read here */
+/* the structure bsp's test of a vector (collision_bsp_trace_segment), as read here */
 struct s_collision_bsp_test_vector_result
 {
 	real t;
@@ -740,7 +741,7 @@ struct s_scenario_fog_palette_view
 	s_scenario_fog_entry_view *materials;
 };
 
-// `inline`: retail's callers keep no XMM value across this call (0xf6670 re-makes its zero after it, where a
+// `inline`: retail's callers keep no XMM value across this call (vehicle_update_suspension re-makes its zero after it, where a
 // plain definition lets the caller hold it in XMM7); the function stays out of line and matches either way.
 // @retail 0x168f40
 inline bool __stdcall collision_point_is_inside_solid(long flags, s_vehicle_ray const *ray,
@@ -1098,7 +1099,8 @@ done:
 bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f const *vector,
 	long ignore_object_index, long ignore_unit_index, s_collision_test_result *result);
 
-/* retail calls this out of line (0xcf040, 0x1c8df0, 0x24da18, 0x24e59f) */
+/* retail calls this out of line (unit_cause_area_damage, ai_rate_line_of_sight, hud_nav_point_get_occlusion,
+   hud_marker_draw_list) */
 __declspec(noinline) bool collision_trace_between_points(long flags, point3f const *point0, point3f const *point1, long ignore_object_index,
 	long ignore_unit_index, s_collision_test_result *result);
 
@@ -1118,7 +1120,7 @@ bool collision_trace_between_points(long flags, point3f const *point0, point3f c
 bool collision_trace_instance(long object_index, dword flags, dword test_flags, point3f const *point, vector3f const *vector,
 	s_collision_test_result *collision);
 
-/* retail calls this out of line from its one caller (0xdf880) */
+/* retail calls this out of line from its one caller (biped_probe_ground) */
 __declspec(noinline) bool collision_test_vector_object(dword flags, s_collision_test_result *collision,
 	long object_index, point3f const *point, vector3f const *vector);
 

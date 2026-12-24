@@ -157,7 +157,7 @@ struct s_havok_turned_direction
 };
 
 // the closest points as the search finds them: a plane through the second
-// shape's point, and the contact made from it (0x3032c0)
+// shape's point, and the contact made from it (havok_convex_extract_contact)
 struct s_havok_separating_plane;
 
 struct s_havok_convex_contact
@@ -264,7 +264,7 @@ struct s_havok_convex_motion_input
 // while the shapes' motion since the last query cannot have used up the
 // distance they were apart: the search's contact, its normal in the world,
 // and its point taken onto the second shape's surface in that shape's frame;
-// a miss may keep the separating direction for next time (0x2ee610, and
+// a miss may keep the separating direction for next time (havok_convex_find_contact, and
 // inlined in the pair's other queries)
 __forceinline s_havok_convex_contact_result havok_convex_query_cached_contact(c_havok_convex_pair_agent *pair, s_havok_convex_query_body const *a, s_havok_convex_query_body const *b, void const *input_, s_havok_convex_contact_candidate *out)
 {

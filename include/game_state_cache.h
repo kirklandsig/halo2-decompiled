@@ -4,7 +4,7 @@
 #include "job_queue.h"
 #include <stddef.h>
 
-/* the game state's cache-file copies (0x5020dc, game_state_cache.cpp): one
+/* the game state's cache-file copies (g_game_state_cache, game_state_cache.cpp): one
    global, so stores into it reload the lock's address */
 struct s_game_state_cache
 {
