@@ -67,8 +67,11 @@ struct HostBiasPass : PassInfoMixin<HostBiasPass> {
         }
     }
 
-    /* Variables of the image that the port's C reads by name: build_host.py lists their addresses (name address, a
-       line each) in the file HALO2_HOST_IMAGE_VARIABLES names, with ~ for @ as the image has them. */
+    /* Names of the image that the port's C uses: build_host.py lists their addresses (name address, a line each) in the
+       file HALO2_HOST_IMAGE_VARIABLES names, with ~ for @ as the image has them. A variable of the game's (?g_) that is
+       only declared becomes the image's. So does anything the port defines weakly and the image has: on Linux and
+       Windows the game's definition takes a weak one's place when the two are linked, but here they are linked apart,
+       and the Mac's program would be left with its own empty variable, or its function that does nothing. */
     static void reach(Module &m) {
         const char *list = getenv("HALO2_HOST_IMAGE_VARIABLES");
         if (!list)
@@ -79,18 +82,32 @@ struct HostBiasPass : PassInfoMixin<HostBiasPass> {
         uint64_t address;
         while (file >> name >> address)
             at[name] = address;
-        for (GlobalVariable &g : make_early_inc_range(m.globals())) {
-            if (!g.isDeclaration())
-                continue;
+        auto there = [&](GlobalValue &g) -> Constant * {
             std::string plain = g.getName().str();
             plain.erase(0, plain.find_first_not_of('\1'));
             std::replace(plain.begin(), plain.end(), '@', '~');
             auto found = at.find(plain);
             if (found == at.end())
+                return nullptr;
+            return ConstantExpr::getIntToPtr(
+                ConstantInt::get(Type::getInt64Ty(m.getContext()), GUEST_BIAS | found->second), g.getType());
+        };
+        for (GlobalVariable &g : make_early_inc_range(m.globals())) {
+            bool declared = g.isDeclaration() && g.getName().contains("?g_");
+            if (!declared && !(!g.isDeclaration() && g.hasWeakLinkage()))
                 continue;
-            g.replaceAllUsesWith(ConstantExpr::getIntToPtr(
-                ConstantInt::get(Type::getInt64Ty(m.getContext()), GUEST_BIAS | found->second), g.getType()));
-            g.eraseFromParent();
+            if (Constant *image = there(g)) {
+                g.replaceAllUsesWith(image);
+                g.eraseFromParent();
+            }
+        }
+        for (Function &f : make_early_inc_range(m)) {
+            if (f.isDeclaration() || !f.hasWeakLinkage())
+                continue;
+            if (Constant *image = there(f)) {
+                f.replaceAllUsesWith(image);
+                f.eraseFromParent();
+            }
         }
     }
 

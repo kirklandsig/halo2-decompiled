@@ -31,7 +31,6 @@ int port_host_unmap_twin(void *first, void *second, unsigned long length)
     (void)first, (void)second, (void)length;
     return 0;
 }
-void port_host_physical_protect_call(void (*call)(void)) { (void)call; }
 /* the window's close button (and whatever else ends the game from outside) */
 void port_host_interrupt(void)
 {

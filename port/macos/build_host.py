@@ -67,12 +67,15 @@ def main():
                      "-Iport/compat/not_x86", "-Iport/macos/host", "-include", "port/compat/not_x86/x86_names.h",
                      "-include", "port/macos/host/compat.h", "-fpass-plugin=" + str(plugin)]
     many = []
-    # the image's variables, for the port's C that reads them by name
+    # the image's C++ names, for the port's C that reads or calls them by name (pass/host_bias.cpp). Not the stand-ins:
+    # those lead back to the Mac's own
     variables = out / "image_variables.txt"
+    stand_ins = set((out / "stand_ins.txt").read_text().split())
     variables.write_text("".join("%s %d\n" % (w[0], int(w[2], 16)) for w in
                                  (line.split() for line in run([LLVM + "llvm-nm", "-P", "--no-demangle",
                                                                 out / "game.elf"]).splitlines())
-                                 if len(w) > 2 and w[0].startswith("?g_") and w[1] in "BbDdRrGgSs"))
+                                 if len(w) > 2 and w[0].startswith("?") and w[1] in "BbDdRrGgSsTtWwVv" and
+                                 w[0] not in stand_ins))
     os.environ["HALO2_HOST_IMAGE_VARIABLES"] = str(variables)
 
     def compile_one(job):
