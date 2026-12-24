@@ -10,10 +10,9 @@
 #include <stdlib.h>
 #include <sys/mman.h>
 
-#define STACKS PORT_STACK_BASE
-#define END (STACKS + PORT_STACK_BYTES)
-#define STEP 0x10000ul
-static char taken[PORT_STACK_BYTES / STEP];
+static size_t stack_bytes;
+size_t port_stack_peak;
+#define STEP PORT_STACK_STEP
 
 struct worker
 {
@@ -31,35 +30,35 @@ static unsigned borrowed;
 static __thread jmp_buf *back;
 int finishing;
 
+/* A stack belongs to its worker until the join. Keeping these out of
+   the game's mapping list also keeps the list lock out of thread start. */
+static int reserve_stack(uintptr_t at, size_t size)
+{
+	void *block = mmap((void *)at, size, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+	if (block == (void *)at && !mprotect((void *)(at + STEP), size - STEP, PROT_READ | PROT_WRITE))
+		return 1;
+	if (block != MAP_FAILED)
+		munmap(block, size);
+	return 0;
+}
+
 static void *stack_take(size_t size)
 {
-	size_t run = 0;
-	for (size_t i = 0; i < sizeof(taken); i++)
-	{
-		run = taken[i] ? 0 : run + 1;
-		/* Leave a guard at the foot of each stack. */
-		if (run == 1 + size / STEP)
-		{
-			void *stack = (void *)(STACKS + (i + 2 - run) * STEP);
-			if (mprotect(stack, size, PROT_READ | PROT_WRITE))
-				break;
-			for (size_t j = 0; j < run; j++)
-				taken[i - j] = 1;
-			session->progress.stacks++;
-			return stack;
-		}
-	}
-	return NULL;
+	uintptr_t base = port_find_space(size + STEP, reserve_stack);
+	if (!base)
+		return NULL;
+	session->progress.stacks++;
+	stack_bytes += size + STEP;
+	if (stack_bytes > port_stack_peak)
+		port_stack_peak = stack_bytes;
+	return (void *)(base + STEP);
 }
 
 static void stack_return(void *stack, size_t size)
 {
-	madvise(stack, size, MADV_DONTNEED);
-	mprotect(stack, size, PROT_NONE);
-	size_t first = ((uintptr_t)stack - STACKS) / STEP - 1;
-	for (size_t i = 0; i <= size / STEP; i++)
-		taken[first + i] = 0;
+	munmap((char *)stack - STEP, size + STEP);
 	session->progress.stacks--;
+	stack_bytes -= size + STEP;
 }
 
 _Noreturn void port_leave(void)
@@ -95,7 +94,7 @@ int port_app_pthread_create(pthread_t *thread, const pthread_attr_t *attr, void 
 		pthread_attr_getstacksize(attr, &size);
 		pthread_attr_getdetachstate(attr, &state);
 	}
-	w->size = size < 0x20000 || size > 0x400000 ? 0x100000 : (size + STEP - 1) & -STEP;
+	w->size = size < PORT_STACK_MIN || size > PORT_STACK_MAX ? PORT_STACK_DEFAULT : (size + STEP - 1) & -STEP;
 	w->start = start;
 	w->data = data;
 	w->detached = state == PTHREAD_CREATE_DETACHED;
@@ -119,7 +118,11 @@ int port_app_pthread_create(pthread_t *thread, const pthread_attr_t *attr, void 
 	}
 	pthread_mutex_unlock(&session->lock);
 	if (error)
+	{
+		if (!w->stack && !port_app_finishing())
+			port_app_no_room("a low thread stack");
 		free(w);
+	}
 	return error;
 }
 
@@ -212,8 +215,8 @@ __asm__(
 
 void port_app_callback(void (*call)(void *), void *argument)
 {
-	const size_t size = 0x100000;
-	if ((uintptr_t)&call >= STACKS && (uintptr_t)&call < END)
+	const size_t size = PORT_STACK_DEFAULT;
+	if (back && (uintptr_t)&call <= UINT32_MAX)
 	{
 		call(argument);
 		return;
@@ -230,6 +233,7 @@ void port_app_callback(void (*call)(void *), void *argument)
 	pthread_mutex_unlock(&session->lock);
 	if (!stack)
 	{
+		port_app_no_room("a low callback stack");
 		port_request_end(125);
 		return;
 	}

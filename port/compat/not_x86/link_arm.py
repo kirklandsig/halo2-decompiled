@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""port/compat/not_x86/link_arm.py: the whole game as a program for ARM Linux.
+"""port/compat/not_x86/link_arm.py: the whole game for ARM Linux or Android.
 
     python3 port/link.py --compiler clang --game-opt 2 --port-opt 3 --tag TAG      # the PC's program first
     python3 port/compat/not_x86/link_arm.py --pc TAG [--arm64] [--tag arm] [--jobs 8] [--keep-game]
     python3 port/compat/not_x86/link_arm.py --pc TAG --arm64 --loader --keep-game arm64
     python3 port/compat/not_x86/link_arm.py --pc TAG --arm64 --app --keep-game arm64
+    python3 port/compat/not_x86/link_arm.py --pc TAG --arm64 --app --android NDK
 
 port/link.py works out what a whole game is made of: the order of the objects, a unit for each file whose inline
 functions other files call, the names that lie inside a larger record, the functions that the port has in the place of the
@@ -17,7 +18,7 @@ game's. This program takes all that from the folder of a PC link (build/port/TAG
 4. the link, with lld.
 
 The program is build/port/arm/game-arm.elf (arm64 with --arm64). With --loader it is build/port/arm64-loader/game-pie.elf.
-With --app the result is build/port/arm64-app/libgame.so. The host includes app.h.
+With --app the result is build/port/arm64-app/libgame.so (arm64-android with --android). The host includes app.h.
 README.md beside this file says how to run it and how far it comes.
 
 --keep-game leaves the game's objects of the last call as they are, for a change in the port's own files alone. --source
@@ -133,7 +134,7 @@ def app_checks(out, target):
     return out / "returns.o"
 
 
-def build_loader(out, native, flags, app):
+def build_loader(out, native, flags, app, android):
     # Keep the ELF and its relocation sections in the PIE's read-only data.
     # The embedded copy needs no line tables. Keep image.elf for the debugger.
     subprocess.run([tool("llvm-objcopy"), "--strip-debug", "image.elf", "image.bin"], cwd=out, check=True)
@@ -146,15 +147,24 @@ def build_loader(out, native, flags, app):
         options = ["-fPIC", "-shared", "-DPORT_APP", "-fvisibility=hidden", "-Wl,-z,defs", HERE + "/app.c"]
     pie = out / ("libgame.so" if app else "game-pie.elf")
     pie.unlink(missing_ok=True)
-    subprocess.run(["clang"] + native + flags + ["-O2", "-Wall", "-Wextra", *options,
+    libraries = ["-ldl", "-lm", "-lgcc_s"]
+    if android:
+        bionic = load("android_link", "port/android/link.py")
+        options += [bionic.table(android, out), "-I" + HERE, "port/android/host/screen.c",
+                    "port/android/host/surface.c", "-lvulkan"]
+        libraries = ["-ldl", "-lm", "-llog", "-landroid", "-laaudio", "-Wl,-soname,libgame.so"]
+    subprocess.run([android or "clang"] + native + flags + ["-O2", "-Wall", "-Wextra", *options,
                    IMAGE_PAGES, "-Wl,--no-as-needed",
                    "-Xassembler", "-I" + str(out), str(embed), HERE + "/loader.c",
-                   "-ldl", "-lm", "-lgcc_s", "-o", str(pie)], check=True)
+                   *libraries, "-o", str(pie)], check=True)
+    if android:
+        bionic.check(android, pie)
     print("%s: %d bytes" % (pie.relative_to(ROOT), pie.stat().st_size))
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--android", type=Path, metavar="NDK", help="Android API 30 library (with --arm64 --app)")
     ap.add_argument("--pc", metavar="TAG", help="the PC link's folder under build/port (default for --app: link)")
     ap.add_argument("--arm64", action="store_true", help="AArch64 with four-byte game addresses")
     mode = ap.add_mutually_exclusive_group()
@@ -171,12 +181,26 @@ def main():
         if not args.app:
             ap.error("the following arguments are required: --pc")
         args.pc = "link"
+    android = None
+    ENV.pop("PORT_ARM64_RESERVE_X18", None)
+    if args.android:
+        ENV["PORT_ARM64_RESERVE_X18"] = "1"
+        if not args.app or not args.arm64:
+            ap.error("--android needs --arm64 --app")
+        android = str(args.android.resolve() / "toolchains/llvm/prebuilt/linux-x86_64/bin/clang")
+        args.tag = args.tag or "arm64-android"
     os.chdir(ROOT)
     target, cc, linker = "arm", PORT_CC, LINK
     if args.arm64:
         target, native, flags, _ = load("answers", HERE + "/same_answers.py").KINDS["arm64-32"]
         cc = native + PORT_CC[3:] + ["-DPORT_LOW_LINK"]
         linker = ["clang++", native[0]] + flags + LINK[3:] + ["-lgcc_s"]
+    if android:
+        native = ["--target=aarch64-linux-android30", "-fsigned-char", "-ffile-prefix-map=%s=." % ROOT]
+        flags = []
+        cc = native + PORT_CC[3:] + ["-DPORT_LOW_LINK", "-mno-outline-atomics"]
+        linker = [android, native[0], "-no-pie", "-Wl,--pack-dyn-relocs=none", "-Wl,--allow-multiple-definition",
+                  "-lm", "-ldl", "-llog", "-laaudio"]
     embedded = args.loader or args.app
     if embedded:
         if not args.arm64:
@@ -188,7 +212,8 @@ def main():
         linker += ["-nostartfiles", "-Wl,-e," + entry + ",--emit-relocs,-z,nocopyreloc", IMAGE_PAGES]
         if args.app:
             cc += ["-DPORT_APP", "-include", HERE + "/app_calls.h"]
-            linker.remove("-Wl,--wrap=pthread_create")
+            if not android:
+                linker.remove("-Wl,--wrap=pthread_create")
             args.tag = args.tag or "arm64-app"
         args.tag = args.tag or "arm64-loader"
     args.tag = args.tag or ("arm64" if args.arm64 else "arm")
@@ -200,13 +225,20 @@ def main():
     pool = concurrent.futures.ThreadPoolExecutor(args.jobs)
     game = ROOT / "build" / "port" / ((args.keep_game or args.tag) + "-game") / "obj"
     instead = dict(pair.split("=", 1) for pair in args.source)
-    if args.keep_game is None or not game.exists():
+    if android and not (game.parent / "reserved-x18").exists():
+        # Never use or overwrite a Linux folder for an Android build.
+        game = out.with_name(args.tag + "-game") / "obj"
+    if args.keep_game is None or not game.exists() or (android and not (game.parent / "reserved-x18").exists()):
+        game = out.with_name(args.tag + "-game") / "obj"
+        (game.parent / "reserved-x18").unlink(missing_ok=True)
         done = subprocess.run([sys.executable, "port/probe.py", "--compiler", "clang", "--target", target, "--objects",
                                "--opt", "2", "--tag", args.tag + "-game", "--jobs", str(args.jobs)],
-                              capture_output=True, text=True)
+                              env=ENV, capture_output=True, text=True)
         print(done.stdout.split("\n")[0])
         if done.returncode:
             sys.exit(done.stdout[-3000:] + done.stderr[-3000:])
+        if android:
+            (game.parent / "reserved-x18").touch()
     for name in ("own", "units", "copies"):
         (out / name).mkdir(parents=True, exist_ok=True)
 
@@ -218,6 +250,15 @@ def main():
         source, obj = job
         original = files.get(obj.stem, source)
         defines = ["-DPORT_ONLINE_NATIVE"] if args.arm64 and original.startswith("port/online/") else []
+        # The PC's inline units include the originals by absolute path.
+        # Keep the build machine's directory out of __FILE__ strings.
+        if android and source.endswith(".cpp"):
+            defines.append("-ffile-prefix-map=%s=." % ROOT)
+        # AArch64 passes the object in x0 before the size in w1. Without
+        # the port's member adapters a relocated allocator would ask for
+        # as many bytes as its own address, and free the wrong address.
+        if args.app and original == link.MEMBER_TABLES_FILE:
+            defines.append(link.MEMBER_TABLES_DEFINE)
         if args.arm64 and original in GAME_C:
             done = game_c(probe, source, obj)
         elif source.endswith(".cpp"):
@@ -225,7 +266,7 @@ def main():
             done = probe.arm_object(cmd[:-1] + defines + ["-O2", cmd[-1]], obj, ENV)
         else:
             words = link.folder_c_command(os.path.dirname(original)) or ["clang"] + link.PORT_C_FLAGS
-            cmd = [words[0]] + cc + defines + [w for w in words[1:] if w not in X86_ONLY and not w.startswith("--target")]
+            cmd = [android or words[0]] + cc + defines + [w for w in words[1:] if w not in X86_ONLY and not w.startswith("--target")]
             if embedded:
                 cmd.append("-fPIC")  # after the folder's -fno-pic
             done = subprocess.run(cmd + ["-I", "port/compat/not_x86", "-include", "port/compat/not_x86/x86_names.h", "-w",
@@ -242,6 +283,12 @@ def main():
         # Process hooks, relaunch and the desktop chooser belong to the executables.
         omit = {"port__link__thread_start", "port__link__time_limit", "port__runtime__arm_faults",
                 "port__runtime__start_beside", "port__link__first_start"}
+        if android:
+            omit.update(("port__runtime__gamepad_evdev", "port__sound__alsa", "port__sound__pulse",
+                         "port__window__window_library"))
+            own["android_window"] = "port/android/host/window.c"
+            own["aaudio"] = "port/sound/android/aaudio.c"
+            own["pads"] = "port/android/host/pads.c"
         for name in omit:
             own.pop(name, None)
         for name in ("app_image", "app_threads"):
@@ -281,13 +328,15 @@ def main():
                              "\t__atomic_fetch_add(&%s, 1, __ATOMIC_RELAXED);\n\t%s();\n}\n" %
                              (work, link.WORK_COUNTER, link.WORK_ENTRY, link.WORK_COUNTER, work))
             objects.append(entry.with_suffix(".o"))
-            subprocess.run(["clang", cc[0], "-O2", "-c", entry, "-o", objects[-1]], check=True)
+            subprocess.run([android or "clang", cc[0], "-O2", "-c", entry, "-o", objects[-1]], check=True)
         elif args.arm64:
             sys.exit("no ARM form of " + path.name)
         else:
             print("no ARM form of %s: left out" % path.name)
     if args.app:
         objects += [out / "own/app_image.o", out / "own/app_threads.o"]
+        if android:
+            objects += [out / "own" / (name + ".o") for name in ("pads", "android_window", "aaudio")]
     else:
         objects += [out / "own" / (stem + ".o") for stem in own if stem not in port_objects and stem == "port__runtime__arm_faults"]
 
@@ -318,6 +367,12 @@ def main():
         joins.append('"%s" = "%s" + %s;' % (row["mangled"], records[row["record"]], row["at"]))
         for obj in where[row["mangled"]]:
             weak.setdefault(obj, []).append(row["mangled"])
+    if args.app:
+        for name, owners in where.items():
+            if name.startswith(("?g_virtual_memory_allocator@@", "?g_null_memory_allocator@@")):
+                for obj in owners:
+                    if obj.stem != "port__link__member_tables":
+                        weak.setdefault(obj, []).append(name)
     for path in (pc / "aside").glob("*.o"):
         # what the PC link set aside in this object for the port's own
         stem = re.sub(r"^\d{5}_", "", path.stem)
@@ -358,7 +413,7 @@ def main():
 
     copies = list(pool.map(copy, enumerate(objects)))
     (out / "stand-ins.c").write_text(STAND_INS)
-    stand_ins = ["clang", cc[0]] + (["-fPIC"] if embedded else [])
+    stand_ins = [android or "clang", cc[0]] + (["-fPIC"] if embedded else [])
     if args.app:
         copies.append(str(app_checks(out, cc[0])))
         stand_ins.append("-Dabort=port_app_abort")
@@ -377,7 +432,7 @@ def main():
         sys.exit("the link failed: build/port/%s/link.log" % args.tag)
     print("%s: %d bytes" % (program.relative_to(ROOT), program.stat().st_size))
     if embedded:
-        build_loader(out, native, flags, args.app)
+        build_loader(out, native, flags, args.app, android)
 
 
 if __name__ == "__main__":

@@ -90,11 +90,15 @@ static const char *load(void)
             dlclose(loaded);
         found |= loaded != NULL;
     }
+#ifdef __ANDROID__
+	return found ? "no suitable decoder in libavcodec" : "no libavcodec in the app";
+#else
     return found ? "the 32-bit libavcodec here cannot play it. On Fedora install libavcodec-freeworld.i686 "
                    "from RPM Fusion, elsewhere your system's full libavcodec, the 32-bit one"
                  : "the 32-bit libavcodec is not installed. Install libavcodec60:i386 on Ubuntu 24.04 and Mint 22 "
                    "(another number on other releases and on Debian), libavcodec-free.i686 on Fedora, "
                    "libavcodec62-32bit on openSUSE, lib32-ffmpeg from the AUR on Arch";
+#endif
 }
 
 struct decoder { void *library; struct library_block *block; struct library_sound *sound; unsigned channels; };

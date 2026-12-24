@@ -4,6 +4,7 @@
 #include <dirent.h>
 #include <dlfcn.h>
 #include <pthread.h>
+#include <malloc.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -79,11 +80,34 @@ int main(int argc, char **argv)
 	CHECK(allocation && release && creation);
 	CHECK(!setenv("HALO2_PORT_ROOT", "host only", 1));
 	char *before = strdup("host");
+	/* The host's break can itself be low on 16 KB qemu. */
+	CHECK(before);
+	int high = (uintptr_t)before > UINT32_MAX;
+	/* A trim of the host heap can remove a mapping of its own
+	   between the counts below. Keep those pages for this test. */
+	if (!high)
+		CHECK(mallopt(M_TRIM_THRESHOLD, -1));
 	unsigned *held = mmap((void *)0x200000, 16384, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
 	CHECK(held == (void *)0x200000);
 	*held = 0x12345678;
-	unsigned *other = mmap((void *)0x40000000, 16384, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-	CHECK(other == (void *)0x40000000);
+	/* The two starting addresses seen for a 1 GB Java heap. Hold code
+	   and scattered pages too, including the image's first choice. */
+	int moved = 0;
+	for (int i = 2; i < argc; i++)
+		if (!strcmp(argv[i], "HALO2_PORT_TEST_OCCUPY=1"))
+			moved = 1;
+	uintptr_t heap = moved ? 0x02000000 : 0x12c00000;
+	CHECK(mmap((void *)heap, 0x40000000, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0) == (void *)heap);
+	CHECK(mmap((void *)0x6f000000, 0x6000000, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0) == (void *)0x6f000000);
+	unsigned *other = mmap((void *)0x84000000, 16384, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+	CHECK(other == (void *)0x84000000);
+	CHECK(mmap((void *)0x8c000000, 16384, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0) == (void *)0x8c000000);
+	/* In one layout no upper gap is wide enough for the image. */
+	if (moved)
+		for (uintptr_t at = 0x88000000; at <= 0xfc000000; at += 0x4000000)
+			if (at != 0x8c000000)
+				CHECK(mmap((void *)at, 16384, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0) == (void *)at);
+	printf("PASS reserved Java heap at %#lx, code and scattered pages before dlopen\n", heap);
 	*other = 17;
 	unsigned initial = low_maps();
 	int files = descriptors();
@@ -155,7 +179,7 @@ int main(int argc, char **argv)
 	CHECK(!pthread_create(&thread, NULL, host_thread, before));
 	CHECK(!pthread_join(thread, NULL));
 	before = strdup("host");
-	CHECK((uintptr_t)before > UINT32_MAX);
+	CHECK(before && ((uintptr_t)before > UINT32_MAX) == high);
 	for (int pass = 0; pass < 2; pass++)
 	{
 		for (unsigned i = 0; i < sizeof(signals) / sizeof(*signals); i++)
@@ -199,9 +223,11 @@ int main(int argc, char **argv)
 			if (!frames)
 				CHECK(port_status().result == 1);
 			puts("PASS game ended itself, host alive");
-			unsigned *fixed = mmap((void *)0x83140000, 16384, PROT_READ | PROT_WRITE,
-				MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-			CHECK(fixed == (void *)0x83140000);
+			int file = memfd_create("occupied-by-host", MFD_CLOEXEC);
+			CHECK(file >= 0 && !ftruncate(file, 16384));
+			unsigned *fixed = mmap((void *)0x83144000, 16384, PROT_READ | PROT_WRITE, MAP_PRIVATE, file, 0);
+			close(file);
+			CHECK(fixed == (void *)0x83144000);
 			*fixed = 42;
 			CHECK(!port_start(settings, argc - 2));
 			while (port_status().state != PORT_ENDED)
@@ -209,6 +235,9 @@ int main(int argc, char **argv)
 			CHECK(!port_stop());
 			port_last(log, sizeof(log));
 			CHECK(port_status().result == 2 && strstr(log, "fixed place") && *fixed == 42);
+			char *map = strstr(log, "low map");
+			CHECK(strstr(log, "occupied-by-host") && map && strstr(map, "83144000+"));
+			CHECK(!strstr(map, "occupied-by-host") && !strstr(map, "rw-"));
 			munmap(fixed, 16384);
 			puts("PASS occupied graphics page preserved, no exec");
 			CHECK(!dlclose(lib));
@@ -220,6 +249,13 @@ int main(int argc, char **argv)
 	CHECK(!strcmp(getenv("HALO2_PORT_ROOT"), "host only"));
 	CHECK(low_maps() == initial && *held == 0x12345678 && descriptors() == files);
 	CHECK(*other == 17);
+	if (moved)
+		for (uintptr_t at = 0x88000000; at <= 0xfc000000; at += 0x4000000)
+			if (at != 0x8c000000)
+				munmap((void *)at, 16384);
+	munmap((void *)heap, 0x40000000);
+	munmap((void *)0x6f000000, 0x6000000);
+	munmap((void *)0x8c000000, 16384);
 	munmap(other, 16384);
 	munmap(held, 16384);
 	puts("PASS host alive, signals, allocator, host thread, environment and adjacent mapping intact");

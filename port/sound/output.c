@@ -137,6 +137,10 @@ void sound_output_open(void)
 {
     const char *path = getenv("HALO2_PORT_SOUND_WAV");
     const char *name = getenv("HALO2_PORT_SOUND_OUTPUT");
+#if defined(__ANDROID__) || defined(PORT_ANDROID_TEST)
+    if (!name)
+        name = "auto";
+#endif
     unsigned asked = channel_setting();
     if (!asked && ((path && *path) || !name || !*name))
         asked = 2;
@@ -176,7 +180,14 @@ struct output_entry {
     unsigned (*speakers)(void);
     const char *unavailable;
 };
-#ifdef _WIN32
+#if defined(__ANDROID__) || defined(PORT_ANDROID_TEST)
+#define OUTPUT_NAMES "auto or aaudio"
+extern const struct sound_host sound_aaudio_host;
+extern int sound_aaudio_open(void);
+static const struct output_entry outputs[] = {
+    {"aaudio", &sound_aaudio_host, sound_aaudio_open, NULL, "sound: AAudio unavailable\n"},
+};
+#elif defined(_WIN32)
 #define OUTPUT_NAMES "auto or windows"
 static const struct output_entry outputs[] = {
     {"windows", &sound_windows_host, sound_windows_open, sound_windows_speakers,

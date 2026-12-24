@@ -28,23 +28,16 @@
 
 #ifdef PORT_APP
 #include "app_internal.h"
-#define HEAP port_app_heap
-#define STACKS PORT_STACK_BASE
+#define BLOCK_LIMIT (PORT_HEAP_BLOCK_MAX - sizeof(struct port_low_block))
 #else
 #define HEAP 0x20000000u
 #define STACKS 0x40000000u
 #define STACKS_END 0x50000000u
+#define BLOCK_LIMIT (STACKS - HEAP)
 #endif
 #define GRAIN 0x100000u /* the heap grows by this much */
 
-#ifdef PORT_APP
-/* The app holds both ranges before the first allocation. A heap that
-   grows into its next megabyte cannot displace a neighbour. */
-static void *port_low_map(uintptr_t at, size_t size)
-{
-	return mprotect((void *)at, size, PROT_READ | PROT_WRITE) ? NULL : (void *)at;
-}
-#else
+#ifndef PORT_APP
 static void *port_low_map(uintptr_t at, size_t size)
 {
 	void *memory = mmap((void *)at, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
@@ -72,11 +65,37 @@ struct port_low_block
 static char port_low_busy;
 #ifdef PORT_APP
 uintptr_t port_app_heap;
+size_t port_heap_bytes;
 static uintptr_t port_low_at, port_low_end;
 
-void port_app_heap_start(uintptr_t base)
+static int reserve_heap(uintptr_t at, size_t size)
 {
-	port_app_heap = port_low_at = port_low_end = base;
+	return port_app_mmap((void *)at, size, PROT_READ | PROT_WRITE,
+		MAP_FIXED_NOREPLACE | MAP_PRIVATE | MAP_ANONYMOUS, -1, 0) != MAP_FAILED;
+}
+
+/* Keep a current piece for small blocks. Larger powers of two have
+   their own mapping and go back on the same free lists. No need to
+   find a whole level's worth in one gap before the first allocation. */
+static void *new_block(size_t bytes)
+{
+	if (bytes > port_low_end - port_low_at)
+	{
+		size_t size = bytes > PORT_HEAP_GRAIN ? bytes : PORT_HEAP_GRAIN;
+		uintptr_t base = port_find_space(size, reserve_heap);
+		if (!base)
+			return NULL;
+		if (!port_app_heap)
+			port_app_heap = base;
+		port_heap_bytes += size;
+		if (bytes >= PORT_HEAP_GRAIN)
+			return (void *)base;
+		port_low_at = base;
+		port_low_end = base + size;
+	}
+	void *result = (void *)port_low_at;
+	port_low_at += bytes;
+	return result;
 }
 #else
 static uintptr_t port_low_at = HEAP, port_low_end = HEAP;
@@ -105,7 +124,7 @@ void *malloc(size_t size)
 {
 	struct port_low_block *block = NULL;
 	size_t power = 5;
-	if (size > STACKS - HEAP)
+	if (size > BLOCK_LIMIT)
 	{
 		errno = ENOMEM;
 		return NULL;
@@ -120,6 +139,9 @@ void *malloc(size_t size)
 	}
 	else
 	{
+#ifdef PORT_APP
+		block = new_block((size_t)1 << power);
+#else
 		uintptr_t end = port_low_at + ((uintptr_t)1 << power);
 		if (end > port_low_end)
 		{
@@ -132,12 +154,18 @@ void *malloc(size_t size)
 			block = (struct port_low_block *)port_low_at;
 			port_low_at = end;
 		}
+#endif
 	}
 	if (block)
 		block->power = power;
 	__atomic_clear(&port_low_busy, __ATOMIC_RELEASE);
 	if (!block)
+	{
+#ifdef PORT_APP
+		port_app_no_room("a low heap block");
+#endif
 		errno = ENOMEM;
+	}
 	return block ? block + 1 : NULL;
 }
 
@@ -180,7 +208,7 @@ void *memalign(size_t place, size_t size)
 	char *memory, *at;
 	if (place <= 16)
 		return malloc(size);
-	if (place > STACKS - HEAP || size > STACKS - HEAP)
+	if (place > BLOCK_LIMIT || size > BLOCK_LIMIT)
 	{
 		errno = ENOMEM;
 		return NULL;
@@ -205,10 +233,17 @@ int posix_memalign(void **memory, size_t place, size_t size)
 	return *memory ? 0 : ENOMEM;
 }
 
+#ifdef __ANDROID__
+size_t malloc_usable_size(const void *pointer)
+{
+	return pointer ? port_low_room((void *)pointer) : 0;
+}
+#else
 size_t malloc_usable_size(void *memory)
 {
 	return memory ? port_low_room(memory) : 0;
 }
+#endif
 
 #endif
 

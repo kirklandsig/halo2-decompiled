@@ -544,6 +544,10 @@ void port_net_host_pause(void)
 
 int PORT_NET_CALL port_net_random(void *buffer, unsigned int count)
 {
+#ifdef __ANDROID__
+	arc4random_buf(buffer, count);
+	return 0;
+#else
 	unsigned char *bytes = (unsigned char *)buffer;
 	int source;
 	if (!count)
@@ -566,6 +570,7 @@ int PORT_NET_CALL port_net_random(void *buffer, unsigned int count)
 	}
 	close(source);
 	return 0;
+#endif
 }
 
 #endif /* not _WIN32: the POSIX host's part */
@@ -1491,8 +1496,15 @@ static void port_net_read_settings(void)
 {
 	static int said; /* the setting is read at each start of the network, and told of once */
 	const char *text = getenv("PORT_ONLINE_ADDRESS");
+#ifdef __ANDROID__
+	if (!text)
+		text = "off";
+#endif
 	int reason = port_net_host_last_reason(), detail = port_net_host_last_detail();
-	port_net_choose_base();
+#ifdef __ANDROID__
+	if (strcmp(text, "off"))
+#endif
+		port_net_choose_base();
 	port_net_host_set_last(reason, detail);
 	port_net_read_broadcast_settings();
 	port_net_read_lag_settings();

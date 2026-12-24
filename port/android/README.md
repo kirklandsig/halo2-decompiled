@@ -1,0 +1,237 @@
+# Android on 64-bit ARM
+
+**Halo 2 (native port)** needs Android 11 or later, Vulkan for the screen,
+a gamepad and your own copy of the game. The package contains the program
+and no game data. It has been built and checked on Linux. Play on a phone
+still needs testing.
+
+## Put the files on the phone
+
+* Open the app and tap **Choose game folder**. In Android's picker choose
+  the folder containing `default.xbe`, the whole `maps` folder including
+  `fonts`, and optionally `bink` for the films. Use unpacked local files.
+  The picker has to provide file sizes and allow continued read access.
+* The game needs files it can seek in. The app checks for the executable,
+  the three shared and menu maps, a level and the font table, then copies
+  the files. It checks names and sizes only. Allow about 4 GB for the
+  copy and another 2 GiB for working maps and saves. **Stop copying**
+  keeps the work so far. The screen stays on while it copies. After
+  leaving the app, use **Continue copying**.
+  Keep the source in place until it finishes.
+* By cable, open the app once, then put the same files straight into
+  `Android/data/io.github.kirklandsig.halo2port/files/game/` on the
+  phone's shared storage. For example, the file at the top is
+  `game/default.xbe`. Return to the app to have it check the folder.
+  If the computer cannot see that folder, use the picker.
+* The first page also replaces or deletes this copy, including a cable
+  install. A replacement needs space for both copies until it finishes.
+  Deleting the copy leaves private saves alone. Uninstalling the app
+  removes its files, including saves.
+
+Connect up to four gamepads and tap **Play**. Turn the phone either way
+in landscape. Home pauses, returning resumes, and the phone's Back action
+ends play. After losing sound to another app for good or unplugging
+headphones, check the volume and tap **Resume**.
+
+The only manifest permission is vibration for gamepads. There is no
+runtime permission prompt. The picker gives read access to the selected
+tree for the copy, released on completion or deletion. There is no
+network permission or analytics. **Share report** opens Android's share
+sheet with the build, phone model, Android version, page size, Vulkan
+details and filtered recent diagnostics. A memory placement failure can
+include low address ranges without file names. Nothing is sent automatically.
+
+There are no touch controls, keyboard controls, network play, disc image
+import or bundled decoders for music and films. Sound effects use AAudio.
+The app can pause a live game. If Android kills its process, play starts
+again from the game's own saves.
+
+## Build
+
+From the repository root on Linux, set `NDK` to the NDK r27d directory.
+Use the [64-bit ARM prerequisites](../compat/not_x86/README.md#64-bit-arm-with-addresses-of-4-bytes)
+and the PC's LLVM 18. The first command supplies the order and names of
+the objects. Skip it if the PC link is current. No PC game needs to run.
+
+    python3 port/link.py --compiler clang --game-opt 2 --port-opt 3 --tag link
+    python3 port/compat/not_x86/link_arm.py --arm64 --app --android "$NDK"
+
+Use `--pc TAG` for another PC link. After a change to host code alone,
+`--keep-game` reuses the Android game objects. Rebuild after changes to
+shared headers. The game's four-byte addresses still come from the PC's
+compiler. Android reserves register x18, so these objects have their own
+folder. The NDK compiles the native C and links both parts against Bionic.
+The link checks the imports against the libraries for API 30 and checks
+the load segments. No shared C++ runtime is needed.
+
+Keep `image.elf` with the build for debugging. The game image inside
+`libgame.so` moves on each load as needed. Subtract the logged slide
+from a game instruction address before looking it up in `image.elf`.
+
+### Build and install the app
+
+Set `ANDROID_HOME` to the SDK directory with platform 35, build-tools
+35.0.1 and NDK 27.3.13750724, and `JAVA_HOME` to JDK 21. Set `NDK` as
+above, or let the packager find that version under the SDK. Use a build
+folder outside the repository. With USB debugging enabled on the phone
+and the SDK platform tools installed, run
+
+    out="$HOME/halo2-android"
+    python3 port/android/build_app.py "$out"
+    "$ANDROID_HOME/platform-tools/adb" install -r "$out/halo2.apk"
+
+Or copy the APK to the phone and open it with the system installer.
+Keep `test.p12` in the build folder to install later tries over this one.
+Its password is public. For distribution use your own keystore with
+`--key FILE`. The signer prompts for its password, or reads it from the
+file given with `--password FILE`. Android requires the
+same signing key for updates.
+
+The script also accepts `--sdk DIR --jdk DIR --ndk DIR` and `--library FILE`
+(default `build/port/arm64-android/libgame.so`). It builds the JNI bridge
+against that library, checks both libraries' dependencies, packages
+only `arm64-v8a`, aligns for 16 KB pages, signs, verifies and reads the
+manifest back. The minimum API is 30 and the target is 35. The version
+name identifies the game library and app sources. Generated Java and
+intermediates stay in a temporary build folder.
+
+## The app's calls
+
+[app.h](../compat/not_x86/app.h) is the C interface. There is one game
+per process. [Play](app/java/Play.java) owns the surface and serializes
+control calls. [Main](app/java/Main.java) owns file selection and reports.
+
+Link the bridge to the library or open it with `RTLD_NOW | RTLD_LOCAL`.
+Use ordinary absolute UTF-8 file names. Give the game a readable directory
+containing the player's `maps` folder and a separate writable private
+directory which persists across launches. A document URI needs a local
+file tree the game can open and seek in. Allow up to 1.5 GB for map
+copies as well as space for saves. Pass `HALO2_PORT_XBE` unchanged when
+supplied. The library makes a private copy of the settings.
+
+A typical sequence in the bridge, with the calls spread over the lifetime
+of the activity, is shown below. Check return values in the caller.
+
+```c
+struct port_setting_pair files[] = {
+	{"HALO2_PORT_DRIVE_D", player_folder},
+	{"HALO2_PORT_ROOT", private_folder}
+};
+if (port_start(files, 2) != 0)
+	return;                       /* read port_last for the reason */
+
+/* Surface available, or replaced. Each window here is a caller-owned reference. */
+port_window(window);
+ANativeWindow_release(window);
+
+port_pad(0, &snapshot);           /* connect and update */
+struct port_motors m = port_rumble(0);
+port_pad(0, NULL);                /* disconnected */
+
+/* Leaving the foreground. Surface loss can also come first. */
+port_pause();
+port_window(NULL);                /* before surfaceDestroyed returns */
+
+/* Returning with another surface. */
+port_window(next);
+ANativeWindow_release(next);
+port_resume();
+
+/* Finish, including when port_status().state reached PORT_ENDED itself. */
+port_stop();
+struct port_progress end = port_status();
+char tail[4096];
+port_last(tail, sizeof tail);
+```
+
+* Serialize start, pause, resume and stop on a control thread. They return
+  zero on success and -1 on failure. A successful start means accepted.
+  Poll `port_status()` for state, frame count, elapsed nanoseconds excluding
+  pauses, live stacks and mapping count. Read `result` at `PORT_ENDED`.
+  Pause waits for a frame and sound writes. Stop wakes a pause and joins
+  the threads. A stuck frame can delay either call. Stop before every
+  restart or unload. End callbacks from the activity before unloading.
+* Call `port_window` after start and on each change of size or surface.
+  The port takes a reference. Passing NULL or replacing the window waits
+  for presentation and drops the old reference, even while paused. With
+  no surface the game continues unseen. Detach synchronously on surface
+  destruction. Keep late attachments from racing a stop. The frame is
+  fitted to the surface with black bars. Presentation uses Vulkan even
+  when drawing in software.
+* Assign Android device IDs to slots 0 through 3. Send a whole state
+  when connected and on changes. Use the bit and byte order in the
+  header, 255 for a pressed face button, and up positive for both
+  vertical axes. Apply the controller's dead zones in the app. State
+  is sampled, so a tap entirely between reads can be missed. Poll
+  both motor strengths, scale them to the available vibrator and
+  cancel vibration on disconnect, pause or stop. There is no keyboard
+  or touch event interface.
+* Read `port_last` at any time. The same diagnostics go to logcat
+  under `halo2-port`. A fixed address in use ends the start with result
+  2. A loader failure gives 125 and a permanent presentation failure
+  gives 126. Save the tail before the next start.
+  Room failures include the low mappings as hexadecimal start+byte
+  counts when the process map is readable. Long maps can be truncated.
+
+## Driver checks
+
+The renderer and the report use the same [drawing limits](host/requirements.h).
+The viewport is 4096 square even for a small picture. Fewer than 96
+components between shaders selects the smaller shader. The descriptor
+layout reserves two input attachments. Ordered reads require driver
+support for both the feature and the image uses. The renderer tries
+24-bit depth with stencil, then floating-point depth with stencil, and
+can work through memory. It uses robust buffer access when available.
+The renderer needs coherent mapped buffers and sampled, blendable BGRA
+targets with transfers. It can fall back to software. The separate
+presenter still needs a graphics queue for the surface, a swapchain
+that takes copies in BGRA8 or RGBA8 and a host-visible upload buffer.
+It flushes the buffer when the memory is noncoherent.
+
+## Settings
+
+Use name and value pairs at start. Settings normally take precedence
+over `settings.txt` in the private folder. Use `HALO2_PORT_SETTINGS_FILE=0`
+to ignore that file. The app need not modify its environment.
+
+| Setting | Effect |
+| --- | --- |
+| `HALO2_PORT_GRAPHICS` | Defaults to `vulkan` with software fallback. Use `software` for comparison. |
+| `HALO2_PORT_WINDOW` | On by default. Use `0` for headless runs. |
+| `HALO2_PORT_RASTER_THREADS` | Limit software drawing workers, for example to `4`. |
+| `HALO2_PORT_SOUND_OUTPUT` | Defaults to `auto` for AAudio. An empty value gives silence. Output retries after a route loss. |
+| `HALO2_PORT_GAMEPADS` | `0` disables physical pads. A gamepad script takes precedence. |
+| `HALO2_PORT_GAMEPAD_SWAP_XY` | `1` exchanges X and Y. |
+| `PORT_ONLINE_ADDRESS` | Defaults to `off`. |
+
+The app needs no desktop window system, input devices in the file system,
+home directory, temporary directory or installed fonts. Use absolute
+paths for optional files too. No film or music decoder library is included.
+
+## Headless checks
+
+With `JAVA_HOME` set, run the plain Java tests, the bridge against a
+stand-in game and the renderer checks against a simulated driver.
+
+    sh port/android/app/test/run.sh
+
+After the Android build, make the Linux comparisons with the same PC link.
+
+    arm=port/compat/not_x86
+    python3 "$arm/link_arm.py" --arm64 --pc link
+    python3 "$arm/link_arm.py" --arm64 --app --keep-game arm64
+    python3 "$arm/family_test.py" --app
+    python3 port/android/test.py "$NDK"
+
+The last command runs the device stand-ins under AArch64 Linux and
+links a static test with Bionic, the real embedded game, its generated
+import table and the outer loader. It starts on an empty drive under
+`qemu-aarch64` with 4 KB and 16 KB pages, compares both disc pictures
+byte for byte with the Linux library, then tests a restart with only the
+folders. Logs and pictures are in `build/port/arm64-android/tests`.
+Use `--devices` to run the stand-ins alone.
+
+The tests cover surface ownership and fitting, sound loss and reopening,
+four pad slots and rumble. A phone is still needed for the system linker,
+runtime address layout, page permissions, graphics driver and display,
+sound routing, real controllers, backgrounding and sustained level play.
