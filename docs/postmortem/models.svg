@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 368" width="760" height="368" role="img" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12">
+<title>Above a score of 320 Opus 5.6 matched 33 functions, the models before it 5</title>
+<rect width="760" height="368" rx="8" fill="#ffffff"/>
+<text x="24.0" y="30.0" fill="#1f2328" font-weight="600" font-size="15">Above a score of 320 Opus 5.6 matched 33 functions, the models before it 5</text>
+<text x="24.0" y="50.0" fill="#59636e">andrewnakas&#x27;s matches by the score they started from. Higher is harder</text>
+<rect x="440.0" y="76.0" width="12.0" height="12.0" fill="#c0bfb5" rx="2"/>
+<text x="458.0" y="86.0" fill="#1f2328">Opus 5.5 and Fable 5.2, 25 days</text>
+<rect x="440.0" y="96.0" width="12.0" height="12.0" fill="#2a78d6" rx="2"/>
+<text x="458.0" y="106.0" fill="#1f2328">Opus 5.6, 2 days</text>
+<path d="M40.0 300.0L720.0 300.0" stroke="#b5b4ab" stroke-width="1" fill="none"/>
+<rect x="62.0" y="96.0" width="44.0" height="204.0" fill="#c0bfb5" rx="2"/>
+<text x="84.0" y="89.0" fill="#1f2328" text-anchor="middle">34</text>
+<rect x="108.0" y="246.0" width="44.0" height="54.0" fill="#2a78d6" rx="2"/>
+<text x="130.0" y="239.0" fill="#1f2328" text-anchor="middle" font-weight="600">9</text>
+<text x="107.0" y="320.0" fill="#1f2328" text-anchor="middle">80 or less</text>
+<rect x="198.0" y="240.0" width="44.0" height="60.0" fill="#c0bfb5" rx="2"/>
+<text x="220.0" y="233.0" fill="#1f2328" text-anchor="middle">10</text>
+<rect x="244.0" y="246.0" width="44.0" height="54.0" fill="#2a78d6" rx="2"/>
+<text x="266.0" y="239.0" fill="#1f2328" text-anchor="middle" font-weight="600">9</text>
+<text x="243.0" y="320.0" fill="#1f2328" text-anchor="middle">81 to 160</text>
+<rect x="334.0" y="228.0" width="44.0" height="72.0" fill="#c0bfb5" rx="2"/>
+<text x="356.0" y="221.0" fill="#1f2328" text-anchor="middle">12</text>
+<rect x="380.0" y="192.0" width="44.0" height="108.0" fill="#2a78d6" rx="2"/>
+<text x="402.0" y="185.0" fill="#1f2328" text-anchor="middle" font-weight="600">18</text>
+<text x="379.0" y="320.0" fill="#1f2328" text-anchor="middle">161 to 320</text>
+<rect x="470.0" y="294.0" width="44.0" height="6.0" fill="#c0bfb5" rx="2"/>
+<text x="492.0" y="287.0" fill="#1f2328" text-anchor="middle">1</text>
+<rect x="516.0" y="180.0" width="44.0" height="120.0" fill="#2a78d6" rx="2"/>
+<text x="538.0" y="173.0" fill="#1f2328" text-anchor="middle" font-weight="600">20</text>
+<text x="515.0" y="320.0" fill="#1f2328" text-anchor="middle">321 to 640</text>
+<rect x="606.0" y="276.0" width="44.0" height="24.0" fill="#c0bfb5" rx="2"/>
+<text x="628.0" y="269.0" fill="#1f2328" text-anchor="middle">4</text>
+<rect x="652.0" y="222.0" width="44.0" height="78.0" fill="#2a78d6" rx="2"/>
+<text x="674.0" y="215.0" fill="#1f2328" text-anchor="middle" font-weight="600">13</text>
+<text x="651.0" y="320.0" fill="#1f2328" text-anchor="middle">more than 640</text>
+<text x="380.0" y="344.0" fill="#59636e" text-anchor="middle">Score at the start: instructions that differ from the original</text>
+</svg>

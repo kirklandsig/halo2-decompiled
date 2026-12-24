@@ -364,6 +364,17 @@ a uniform slot of 1,024 bytes.
   combiners, and blends with the pixel under it. A card's own units round in
   their own ways, and a texel or a blended byte a step off can turn an alpha
   test, and with it a depth.
+- **A depth word is the same number on every card.** The game draws a surface
+  with its depth and then lights it again where the depth is *equal*, with
+  another pixel program. So every program, the clear and the copies from and to
+  the memory have to make the same depth of the same pixel, to the last bit. A
+  card may round a division up to two and a half last steps off, and two
+  programs need not divide alike; the light then misses in stripes. So no depth
+  goes through a division: a floating-point depth buffer holds the word times
+  2 to the power -24, which is exact; a 24-bit one is given the nearest float
+  to the word over the largest, made of two products and a sum
+  (`PORT_DEPTH_STEP` in `graphics.h`); and the one quotient a depth on w needs
+  is put right in whole numbers (`port_divided_ids`).
 - **The card needs no vertex inputs.** A triangle is 160 floats in the corners'
   buffer: three corners of 32, then 64 of the triangle's own numbers. The
   vertex shader finds its corner by the vertex's number; the pixel shader reads
@@ -715,6 +726,8 @@ runs both ways, compares and tells a difference on the standard error.
 | **Finding a fault: the Vulkan backend** | |
 | `HALO2_PORT_VULKAN_HOST_WEIGHING`, `HALO2_PORT_VULKAN_HOST_BLEND` | set to anything: the card weighs, or blends, in its own way (pixels a step apart) |
 | `HALO2_PORT_VULKAN_DEPTH_READ` | the early depth test in the shaders |
+| `HALO2_PORT_VULKAN_DEPTH_FLOAT` | `1`: the floating-point depth buffer also where the card has the 24-bit one (unset: only where it has not) |
+| `HALO2_PORT_VULKAN_DIVISION` | a test: `reciprocal`: the shaders divide as a card without a divider does, times the reciprocal; `reciprocal-some`: only those with an alpha test (pixels a step apart) |
 | `HALO2_PORT_VULKAN_FIXED_STATE`, `HALO2_PORT_VULKAN_TEXTURE_FOURS` | settled shapes; images of fours (which need them) |
 | `HALO2_PORT_VULKAN_TEXTURE_BYTES` | `1`: images of bytes in place of fours |
 | `HALO2_PORT_VULKAN_WHOLE_BITS`, `HALO2_PORT_VULKAN_WIDE_INTEGERS`, `HALO2_PORT_VULKAN_FIRST_LANE` | whole numbers from a float's bits; 64-bit integers in shaders; a triangle's numbers from the first lane (`llvmpipe` alone) |
@@ -737,8 +750,8 @@ runs both ways, compares and tells a difference on the standard error.
 
 Run it from the root of the tree; it needs Python 3, clang and, for the
 backend, any Vulkan driver (`llvmpipe` is taken unless
-`HALO2_PORT_VULKAN_DEVICE` names another). It takes about six minutes on a busy
-computer and exits 0 when everything passed. `build/port/graphics/summary.txt`
+`HALO2_PORT_VULKAN_DEVICE` names another). It takes six to twelve minutes on a
+busy computer and exits 0 when everything passed. `build/port/graphics/summary.txt`
 has the lines it prints, `test.log` what was built.
 
 `test.py` builds the device as host code (`RUNTIME_CC`) and each test program
@@ -753,13 +766,14 @@ pictures and depth words.
 | names | the screens in `test.py` | every name the device defines is one the game uses, with the symbol a game object refers to |
 | calls | `device_test.cpp` | each of the 89 names does what its callers rely on; start-up, reset and shutdown in the game's order; memory level over forty resets |
 | push record | `record_test.cpp` | the recorder's table for each of the five writers |
-| host programs | `host/program_test.c`, `lod_test.c`, `wide_test.c`, `stream_test.c`, `limits_test.c`, `shapes_test.c` | random vertex programs, triangles, streams and lists: every faster form gives the plain one's bits, not-a-number included; the device at its limits; a damaged file of shapes |
-| numbers C leaves open | the same six, on a build that stops at them | no number too large for its whole number, no address past the end |
+| host programs | `host/program_test.c`, `lod_test.c`, `wide_test.c`, `stream_test.c`, `limits_test.c`, `shapes_test.c`, `fraction_test.c` | random vertex programs, triangles, streams and lists: every faster form gives the plain one's bits, not-a-number included; the device at its limits; a damaged file of shapes; every depth word to a depth buffer's fraction and back |
+| numbers C leaves open | the same and `code_test.c`, on a build that stops at them | no number too large for its whole number, no address past the end |
 | the frame's pixels | `frame_test.cpp`, about twenty ways | clears, viewports, locks, the flip, the window on its library's dummy driver, the frame file on its thread, no Vulkan device to be had |
 | geometry | `draw_test.cpp`, the same ways and the vertex settings | primitives, lines, points, push words, streams, reused vertices |
 | the pixel stage | `pixel_test.cpp`, the same ways and the backend's settings | formats, filters, levels, cube maps, volumes, programs, tests and blends, targets read as textures, shared memory, swizzled targets, shadow maps, visibility tests |
 | behind | `behind_test.cpp` | the drawing thread is behind at a present, a lock and a busy test: nothing is handed on or written over too early |
 | stipple | `stipple_test.cpp` | random patterns, with depth, stencil and counts |
+| equal depth | `depth_test.cpp`, eight runs | surfaces drawn, cleared or written through a lock, then drawn again where the depth is equal: no pixel is missed, on both depth formats, also when all shaders or some divide by the reciprocal |
 | two sides, brightness | `twosided_test.cpp`, `gamma_test.cpp` | a colour for each side in every vertex form; the curve on the file and the window, once |
 | water | `water_test.cpp` | texture mode 6 against its rule |
 | reads along a slant | `spread_test.cpp`, seven runs | 360 random slanted draws of two stages: the backend's pixels are the software path's, whichever way its settings are turned |
@@ -806,6 +820,7 @@ the only kind of host this was run on; a graphics card's numbers are not known.
 | the same with five times the computer's work going on beside the game: what it stood still for each shape drawn for the first time | 1.4 s; with the driver's code kept 0.05 s |
 | the driver's code for the menus and the first campaign level | about 5 MB in its own folder |
 | a pipeline kept | 2.5 MB of the program's addresses, 5 once it has drawn |
+| the exact quotient of a depth on w | 6% more processor time a frame in a level; on a card not known |
 | open shapes alone, against settled ones | 2 to 6% more processor time a frame |
 | a level's shapes, before its first frame | up to 4 s behind the loading screen, less when the file knows it |
 | the program's addresses in 25 minutes of short games | 2.2 GB in the mean of 4 |
@@ -828,6 +843,10 @@ could see.
 
 **Known gaps:**
 
+- only the depth is kept from a card's own rounding of a division. A colour, a
+  texel's place, a level of detail and the place a shadow is compared at still
+  go through plain ones, so on a card that does not divide exactly a pixel may
+  be a step from the software path's, or a texel beside it;
 - 32-bit colour targets alone are drawn into; a clear or a draw on another kind
   is counted in the notes and not done;
 - the floating-point depth format (0x2b) is counted and not cleared; the game
