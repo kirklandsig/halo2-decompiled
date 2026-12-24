@@ -98,8 +98,8 @@ def variadic(function):
     head, body = function.split("\n", 1)
     if re.search(r"\.\.\.\)", head):
         head = re.sub(r"(, )?\.\.\.\)", lambda m: (m.group(1) or "") + "ptr noundef %port.values)", head, count=1)
-        body = re.sub(r"call void @llvm\.va_start\(ptr ([^)]*)\)[^\n]*", r"store ptr %port.values, ptr \1, align 4", body)
-        body = re.sub(r"^\s*call void @llvm\.va_end\([^\n]*\n", "", body, flags=re.M)
+        body = re.sub(r"call void @llvm\.va_start(?:\.p0)?\(ptr ([^)]*)\)[^\n]*", r"store ptr %port.values, ptr \1, align 4", body)
+        body = re.sub(r"^\s*call void @llvm\.va_end(?:\.p0)?\([^\n]*\n", "", body, flags=re.M)
     places = []
 
     def call(m):
