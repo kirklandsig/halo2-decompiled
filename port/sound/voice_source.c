@@ -183,16 +183,16 @@ void SOUND_VOICE_CALL sound_voice_route(unsigned talker, const struct port_dsmix
     sound_lock();
     struct voice_settings *voice = &talkers[talker].voice;
     DSMIXBINVOLUMEPAIR pairs[8];
-    DWORD used = 0, at, given = bins && bins->lpMixBinVolumePairs ? bins->dwMixBinCount : 0;
+    DWORD used = 0, at, given = bins && PORT_LOAD(DSMIXBINVOLUMEPAIR *, bins->lpMixBinVolumePairs) ? bins->dwMixBinCount : 0;
     int fits = voice->routed && given > 0 && given <= 8;
     for (DWORD i = 0; fits && i < voice->count; ++i) {
         pairs[used] = voice->pairs[i];
-        pairs[used++].lVolume = listed(bins->lpMixBinVolumePairs, given, voice->pairs[i].dwMixBin, &at)
-                              ? bins->lpMixBinVolumePairs[at].lVolume : voice_silent;
+        pairs[used++].lVolume = listed(PORT_LOAD(DSMIXBINVOLUMEPAIR *, bins->lpMixBinVolumePairs), given, voice->pairs[i].dwMixBin, &at)
+                              ? PORT_LOAD(DSMIXBINVOLUMEPAIR *, bins->lpMixBinVolumePairs)[at].lVolume : voice_silent;
     }
     for (DWORD i = 0; fits && i < given; ++i) {
-        const DSMIXBINVOLUMEPAIR *pair = &bins->lpMixBinVolumePairs[i];
-        if (listed(bins->lpMixBinVolumePairs, i, pair->dwMixBin, &at))
+        const DSMIXBINVOLUMEPAIR *pair = &PORT_LOAD(DSMIXBINVOLUMEPAIR *, bins->lpMixBinVolumePairs)[i];
+        if (listed(PORT_LOAD(DSMIXBINVOLUMEPAIR *, bins->lpMixBinVolumePairs), i, pair->dwMixBin, &at))
             fits = 0;
         else if (!listed(voice->pairs, voice->count, pair->dwMixBin, &at)) {
             if (used == 8) {
@@ -203,7 +203,7 @@ void SOUND_VOICE_CALL sound_voice_route(unsigned talker, const struct port_dsmix
             }
         }
     }
-    DSMIXBINS kept = {used, pairs};
+    DSMIXBINS kept = {used, PORT_STORE(pairs)};
     sound_set_bins(voice, fits ? &kept : bins);
     sound_unlock();
 }

@@ -85,63 +85,66 @@ enum { PORT_WINDOW_ROOM_FITS, PORT_WINDOW_ROOM_HOLD, PORT_WINDOW_ROOM_LET_GO };
    the game's own code is compiled with, say) would hand the loader
    structures it reads wrongly, so such a build stops here. The sizes are
    counted from the specification's member lists, each for its host's
-   rule: PORT_VULKAN_SIZE(type, Linux, Windows). (The 64-bit test program
+   rule: PORT_VULKAN_SIZE(type, Linux, Windows, 64-bit ARM). (The 64-bit test program
    under the loader's checking layer has the 64-bit loader's own rule,
    every member at its natural place, which its compiler follows: the
    layer reads each structure there.) */
 #if defined(__x86_64__)
-#define PORT_VULKAN_SIZE(type, bytes, windows_bytes)
+#define PORT_VULKAN_SIZE(type, bytes, windows_bytes, arm64_bytes)
+#elif defined(__aarch64__)
+#define PORT_VULKAN_SIZE(type, bytes, windows_bytes, arm64_bytes) \
+	typedef char port_vulkan_size_of_##type[sizeof(type) == (arm64_bytes) ? 1 : -1];
 #elif defined(_WIN32) || defined(__arm__)
 /* (32-bit ARM puts a 64-bit number on 8 bytes, as Windows does) */
-#define PORT_VULKAN_SIZE(type, bytes, windows_bytes) \
+#define PORT_VULKAN_SIZE(type, bytes, windows_bytes, arm64_bytes) \
 	typedef char port_vulkan_size_of_##type[sizeof(type) == (windows_bytes) ? 1 : -1];
 #else
-#define PORT_VULKAN_SIZE(type, bytes, windows_bytes) \
+#define PORT_VULKAN_SIZE(type, bytes, windows_bytes, arm64_bytes) \
 	typedef char port_vulkan_size_of_##type[sizeof(type) == (bytes) ? 1 : -1];
 #endif
-PORT_VULKAN_SIZE(VkMemoryHeap, 12, 16)
-PORT_VULKAN_SIZE(VkPhysicalDeviceMemoryProperties, 456, 520)
-PORT_VULKAN_SIZE(VkMemoryRequirements, 20, 24)
-PORT_VULKAN_SIZE(VkMemoryAllocateInfo, 20, 24)
-PORT_VULKAN_SIZE(VkImageCreateInfo, 68, 68)
-PORT_VULKAN_SIZE(VkImageViewCreateInfo, 64, 72)
-PORT_VULKAN_SIZE(VkBufferCreateInfo, 36, 40)
-PORT_VULKAN_SIZE(VkBufferImageCopy, 56, 56)
-PORT_VULKAN_SIZE(VkBufferCopy, 24, 24)
-PORT_VULKAN_SIZE(VkImageCopy, 68, 68)
-PORT_VULKAN_SIZE(VkImageMemoryBarrier, 60, 64)
-PORT_VULKAN_SIZE(VkFramebufferCreateInfo, 40, 48)
-PORT_VULKAN_SIZE(VkRenderPassBeginInfo, 48, 48)
-PORT_VULKAN_SIZE(VkSubmitInfo, 36, 36)
-PORT_VULKAN_SIZE(VkShaderModuleCreateInfo, 20, 20)
-PORT_VULKAN_SIZE(VkPipelineCacheCreateInfo, 20, 20)
-PORT_VULKAN_SIZE(VkPipelineShaderStageCreateInfo, 32, 32)
-PORT_VULKAN_SIZE(VkPipelineVertexInputStateCreateInfo, 28, 28)
-PORT_VULKAN_SIZE(VkPipelineRasterizationStateCreateInfo, 52, 52)
-PORT_VULKAN_SIZE(VkPipelineMultisampleStateCreateInfo, 36, 36)
-PORT_VULKAN_SIZE(VkPipelineColorBlendAttachmentState, 32, 32)
-PORT_VULKAN_SIZE(VkPipelineColorBlendStateCreateInfo, 44, 44)
-PORT_VULKAN_SIZE(VkGraphicsPipelineCreateInfo, 88, 96)
-PORT_VULKAN_SIZE(VkPipelineInputAssemblyStateCreateInfo, 20, 20)
-PORT_VULKAN_SIZE(VkPipelineViewportStateCreateInfo, 28, 28)
-PORT_VULKAN_SIZE(VkPipelineDynamicStateCreateInfo, 20, 20)
-PORT_VULKAN_SIZE(VkPipelineLayoutCreateInfo, 28, 28)
-PORT_VULKAN_SIZE(VkDescriptorSetLayoutBinding, 20, 20)
-PORT_VULKAN_SIZE(VkDescriptorSetLayoutCreateInfo, 20, 20)
-PORT_VULKAN_SIZE(VkViewport, 24, 24)
-PORT_VULKAN_SIZE(VkSamplerCreateInfo, 72, 72)
-PORT_VULKAN_SIZE(VkDescriptorPoolCreateInfo, 24, 24)
-PORT_VULKAN_SIZE(VkDescriptorSetAllocateInfo, 24, 24)
-PORT_VULKAN_SIZE(VkDescriptorImageInfo, 20, 24)
-PORT_VULKAN_SIZE(VkDescriptorBufferInfo, 24, 24)
-PORT_VULKAN_SIZE(VkWriteDescriptorSet, 44, 48)
-PORT_VULKAN_SIZE(VkPipelineDepthStencilStateCreateInfo, 96, 96)
-PORT_VULKAN_SIZE(VkQueryPoolCreateInfo, 24, 24)
-PORT_VULKAN_SIZE(port_vk_physical_device_features, 220, 220)
+PORT_VULKAN_SIZE(VkMemoryHeap, 12, 16, 16)
+PORT_VULKAN_SIZE(VkPhysicalDeviceMemoryProperties, 456, 520, 520)
+PORT_VULKAN_SIZE(VkMemoryRequirements, 20, 24, 24)
+PORT_VULKAN_SIZE(VkMemoryAllocateInfo, 20, 24, 32)
+PORT_VULKAN_SIZE(VkImageCreateInfo, 68, 68, 88)
+PORT_VULKAN_SIZE(VkImageViewCreateInfo, 64, 72, 80)
+PORT_VULKAN_SIZE(VkBufferCreateInfo, 36, 40, 56)
+PORT_VULKAN_SIZE(VkBufferImageCopy, 56, 56, 56)
+PORT_VULKAN_SIZE(VkBufferCopy, 24, 24, 24)
+PORT_VULKAN_SIZE(VkImageCopy, 68, 68, 68)
+PORT_VULKAN_SIZE(VkImageMemoryBarrier, 60, 64, 72)
+PORT_VULKAN_SIZE(VkFramebufferCreateInfo, 40, 48, 64)
+PORT_VULKAN_SIZE(VkRenderPassBeginInfo, 48, 48, 64)
+PORT_VULKAN_SIZE(VkSubmitInfo, 36, 36, 72)
+PORT_VULKAN_SIZE(VkShaderModuleCreateInfo, 20, 20, 40)
+PORT_VULKAN_SIZE(VkPipelineCacheCreateInfo, 20, 20, 40)
+PORT_VULKAN_SIZE(VkPipelineShaderStageCreateInfo, 32, 32, 48)
+PORT_VULKAN_SIZE(VkPipelineVertexInputStateCreateInfo, 28, 28, 48)
+PORT_VULKAN_SIZE(VkPipelineRasterizationStateCreateInfo, 52, 52, 64)
+PORT_VULKAN_SIZE(VkPipelineMultisampleStateCreateInfo, 36, 36, 48)
+PORT_VULKAN_SIZE(VkPipelineColorBlendAttachmentState, 32, 32, 32)
+PORT_VULKAN_SIZE(VkPipelineColorBlendStateCreateInfo, 44, 44, 56)
+PORT_VULKAN_SIZE(VkGraphicsPipelineCreateInfo, 88, 96, 144)
+PORT_VULKAN_SIZE(VkPipelineInputAssemblyStateCreateInfo, 20, 20, 32)
+PORT_VULKAN_SIZE(VkPipelineViewportStateCreateInfo, 28, 28, 48)
+PORT_VULKAN_SIZE(VkPipelineDynamicStateCreateInfo, 20, 20, 32)
+PORT_VULKAN_SIZE(VkPipelineLayoutCreateInfo, 28, 28, 48)
+PORT_VULKAN_SIZE(VkDescriptorSetLayoutBinding, 20, 20, 24)
+PORT_VULKAN_SIZE(VkDescriptorSetLayoutCreateInfo, 20, 20, 32)
+PORT_VULKAN_SIZE(VkViewport, 24, 24, 24)
+PORT_VULKAN_SIZE(VkSamplerCreateInfo, 72, 72, 80)
+PORT_VULKAN_SIZE(VkDescriptorPoolCreateInfo, 24, 24, 40)
+PORT_VULKAN_SIZE(VkDescriptorSetAllocateInfo, 24, 24, 40)
+PORT_VULKAN_SIZE(VkDescriptorImageInfo, 20, 24, 24)
+PORT_VULKAN_SIZE(VkDescriptorBufferInfo, 24, 24, 24)
+PORT_VULKAN_SIZE(VkWriteDescriptorSet, 44, 48, 64)
+PORT_VULKAN_SIZE(VkPipelineDepthStencilStateCreateInfo, 96, 96, 104)
+PORT_VULKAN_SIZE(VkQueryPoolCreateInfo, 24, 24, 32)
+PORT_VULKAN_SIZE(port_vk_physical_device_features, 220, 220, 220)
 /* round 352: the depth buffer's words made by a compute shader */
-PORT_VULKAN_SIZE(VkComputePipelineCreateInfo, 64, 72)
-PORT_VULKAN_SIZE(VkPushConstantRange, 12, 12)
-PORT_VULKAN_SIZE(VkMemoryBarrier, 16, 16)
+PORT_VULKAN_SIZE(VkComputePipelineCreateInfo, 64, 72, 96)
+PORT_VULKAN_SIZE(VkPushConstantRange, 12, 12, 12)
+PORT_VULKAN_SIZE(VkMemoryBarrier, 16, 16, 24)
 #undef PORT_VULKAN_SIZE
 
 /* one pointer per call, filled from the loader by name */

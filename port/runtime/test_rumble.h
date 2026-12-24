@@ -11,6 +11,8 @@
 #ifndef PORT_RUNTIME_TEST_RUMBLE_H
 #define PORT_RUNTIME_TEST_RUMBLE_H
 
+#include "test_event.h"
+
 /* the host's own calls (Linux values) */
 extern "C" int __cdecl socketpair(int domain, int type, int protocol, int fds[2]);
 extern "C" long __cdecl recv(int fd, void *data, unsigned long size, int flags);
@@ -115,11 +117,11 @@ extern "C" int __cdecl TEST_PASTE(__wrap_, HOST_IOCTL)(int fd, unsigned long req
    and value (1 play, 0 stop), or false */
 static bool device_event(bool wait, unsigned short *code, long *value)
 {
-	unsigned char event[16];
+	host_input_event event;
 	unsigned long have = 0;
 	for (long i = 0; i < (wait ? 2000 : 1) && have < sizeof(event); i++)
 	{
-		long count = recv(g_device.other, event + have, sizeof(event) - have, HOST_MSG_DONTWAIT);
+		long count = recv(g_device.other, (unsigned char *)&event + have, sizeof(event) - have, HOST_MSG_DONTWAIT);
 		if (count > 0)
 			have += (unsigned long)count;
 		else if (wait)
@@ -127,9 +129,9 @@ static bool device_event(bool wait, unsigned short *code, long *value)
 	}
 	if (have < sizeof(event))
 		return false;
-	unsigned short type = (unsigned short)(event[8] | event[9] << 8);
-	*code = (unsigned short)(event[10] | event[11] << 8);
-	*value = (long)(event[12] | event[13] << 8 | event[14] << 16 | (unsigned long)event[15] << 24);
+	unsigned short type = event.type;
+	*code = event.code;
+	*value = event.value;
 	return type == HOST_EV_FF;
 }
 

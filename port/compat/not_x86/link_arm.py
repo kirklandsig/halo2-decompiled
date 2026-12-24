@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""port/compat/not_x86/link_arm.py: the whole game as a program for 32-bit ARM Linux.
+"""port/compat/not_x86/link_arm.py: the whole game as a program for ARM Linux.
 
     python3 port/link.py --compiler clang --game-opt 2 --port-opt 3 --tag TAG      # the PC's program first
-    python3 port/compat/not_x86/link_arm.py --pc TAG [--tag arm] [--jobs 8] [--keep-game]
+    python3 port/compat/not_x86/link_arm.py --pc TAG [--arm64] [--tag arm] [--jobs 8] [--keep-game]
 
 port/link.py works out what a whole game is made of: the order of the objects, a unit for each file whose inline
 functions other files call, the names that lie inside a larger record, the functions that the port has in the place of the
@@ -14,7 +14,7 @@ game's. This program takes all that from the folder of a PC link (build/port/TAG
 3. a copy of each object with ~ for @ in its names, since a linker takes @ for a version, and with the joined names weak;
 4. the link, with lld.
 
-The program is build/port/arm/game-arm.elf. README.md beside this file says how to run it and how far it comes.
+The program is build/port/arm/game-arm.elf (arm64 with --arm64). README.md beside this file says how to run it and how far it comes.
 
 --keep-game leaves the game's objects of the last call as they are, for a change in the port's own files alone. --source
 and --link-flag are for a program that measures itself, as port/link.py's options of those names.
@@ -35,6 +35,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 sys.dont_write_bytecode = True
 ENV = dict(os.environ, LC_ALL="C", LANG="C")
+
+# Only the four-byte objects need the other constructor list and the low main.
+GAME_COPY = ["--rename-section=.init_array=game_starts", "--redefine-sym=main=port_low_main"]
 
 # the port's own C files: the folder's command without what names an x86, and this
 PORT_CC = ["--target=arm-linux-gnueabihf", "-mfpu=vfpv3", "-fsigned-char", "-ffp-contract=off", "-O2", "-gline-tables-only",
@@ -68,10 +71,23 @@ def tool(name):
     sys.exit("link_arm.py: no %s found" % name)
 
 
+HERE = "port/compat/not_x86"
+# These four files exchange whole lists and method tables with the game.
+# No system structures cross here. The one mutex stays in low_memory.c.
+GAME_C = {"port/library/" + stem + ".c" for stem in ("blocks", "checksum", "encode", "pages")}
+
+
+def game_c(probe, source, obj):
+    cmd = ["clang", "--target=thumbv7-pc-windows-msvc", "-D__ELF__=1", "-DPORT_ARM64_32=1", "-ffreestanding",
+           "-std=gnu11", "-O2", "-I" + HERE, "-Iport/compat", "-include", HERE + "/game_c.h", source]
+    return probe.arm_object(cmd, obj, ENV)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--pc", required=True, metavar="TAG", help="the PC link's folder under build/port")
-    ap.add_argument("--tag", default="arm", help="this program's folder under build/port (arm)")
+    ap.add_argument("--arm64", action="store_true", help="AArch64 with four-byte game addresses")
+    ap.add_argument("--tag", help="this program's folder under build/port (arm)")
     ap.add_argument("--jobs", type=int, default=8, help="files compiled at once (8)")
     ap.add_argument("--keep-game", metavar="TAG", nargs="?", const="", help="keep the game's objects of the last call, or "
                     "take those of TAG's")
@@ -79,6 +95,12 @@ def main():
     ap.add_argument("--link-flag", action="append", default=[], metavar="FLAG", help="one more word for the link")
     args = ap.parse_args()
     os.chdir(ROOT)
+    target, cc, linker = "arm", PORT_CC, LINK
+    if args.arm64:
+        target, native, flags, _ = load("answers", HERE + "/same_answers.py").KINDS["arm64-32"]
+        cc = native + PORT_CC[3:] + ["-DPORT_LOW_LINK"]
+        linker = ["clang++", native[0]] + flags + LINK[3:] + ["-lgcc_s"]
+    args.tag = args.tag or ("arm64" if args.arm64 else "arm")
     pc, out = ROOT / "build" / "port" / args.pc, ROOT / "build" / "port" / args.tag
     if not (pc / "objects.rsp").exists():
         sys.exit("link_arm.py: build/port/%s has no link of port/link.py's" % args.pc)
@@ -88,7 +110,7 @@ def main():
     game = ROOT / "build" / "port" / ((args.keep_game or args.tag) + "-game") / "obj"
     instead = dict(pair.split("=", 1) for pair in args.source)
     if args.keep_game is None or not game.exists():
-        done = subprocess.run([sys.executable, "port/probe.py", "--compiler", "clang", "--target", "arm", "--objects",
+        done = subprocess.run([sys.executable, "port/probe.py", "--compiler", "clang", "--target", target, "--objects",
                                "--opt", "2", "--tag", args.tag + "-game", "--jobs", str(args.jobs)],
                               capture_output=True, text=True)
         print(done.stdout.split("\n")[0])
@@ -98,23 +120,30 @@ def main():
         (out / name).mkdir(parents=True, exist_ok=True)
 
     # ---- the port's own files and the units
-    settings = argparse.Namespace(compiler="clang", target="arm", std="gnu++11", cc="cdecl", compat="port/compat",
+    settings = argparse.Namespace(compiler="clang", target=target, std="gnu++11", cc="cdecl", compat="port/compat",
                                   platform="port/platform", host_dirs=[], game_build=True, no_game_build=False)
 
     def compile_one(job):
         source, obj = job
-        if source.endswith(".cpp"):
+        original = files.get(obj.stem, source)
+        defines = ["-DPORT_ONLINE_NATIVE"] if args.arm64 and original.startswith("port/online/") else []
+        if args.arm64 and original in GAME_C:
+            done = game_c(probe, source, obj)
+        elif source.endswith(".cpp"):
             cmd = [c for c in probe.command(settings, source, out) if c != "-fsyntax-only"]
-            done = probe.arm_object(cmd[:-1] + ["-O2", cmd[-1]], obj, ENV)
+            done = probe.arm_object(cmd[:-1] + defines + ["-O2", cmd[-1]], obj, ENV)
         else:
-            words = link.folder_c_command(os.path.dirname(source)) or ["clang"] + link.PORT_C_FLAGS
-            cmd = [words[0]] + PORT_CC + [w for w in words[1:] if w not in X86_ONLY and not w.startswith("--target")]
+            words = link.folder_c_command(os.path.dirname(original)) or ["clang"] + link.PORT_C_FLAGS
+            cmd = [words[0]] + cc + defines + [w for w in words[1:] if w not in X86_ONLY and not w.startswith("--target")]
             done = subprocess.run(cmd + ["-I", "port/compat/not_x86", "-include", "port/compat/not_x86/x86_names.h", "-w",
                                          "-c", source, "-o", str(obj)], env=ENV,
                                   capture_output=True, text=True)
         return source, done.returncode, done.stderr
 
-    own = {link.port_object_stem(f): instead.pop(f, f) for f in link.port_link_files()}
+    files = {link.port_object_stem(f): f for f in link.port_link_files()}
+    own = {stem: instead.pop(f, f) for stem, f in files.items()}
+    if args.arm64:
+        own["low_memory"] = HERE + "/low_memory.c"
     if instead:
         sys.exit("link_arm.py: --source: no such file of the port: %s" % ", ".join(instead))
     units = {f.stem: str(f) for f in (pc / "keep").glob("*.cpp")}
@@ -127,6 +156,7 @@ def main():
 
     # ---- the objects in the PC link's order; a unit stands in its file's place
     objects, port_objects = [], set()
+    work = None
     for path in (Path(p) for p in (pc / "objects.rsp").read_text().split()):
         stem = re.sub(r"^\d{5}_", "", path.stem)
         if stem in own:
@@ -136,9 +166,29 @@ def main():
             objects.append(out / "units" / (stem + ".o"))
         elif (game / (stem + ".o")).exists():
             objects.append(game / (stem + ".o"))
+        elif args.arm64 and stem == "work-call":
+            # The PC's assembler entry increments a counter and tail calls
+            # a void function with no arguments. C can do both here.
+            work = link.sound_work_call()
+            if not work:
+                sys.exit("cannot find the sound work call")
+            entry = out / "work-call.c"
+            entry.write_text("void %s(void);\nunsigned %s;\nvoid %s(void)\n{\n"
+                             "\t__atomic_fetch_add(&%s, 1, __ATOMIC_RELAXED);\n\t%s();\n}\n" %
+                             (work, link.WORK_COUNTER, link.WORK_ENTRY, link.WORK_COUNTER, work))
+            objects.append(entry.with_suffix(".o"))
+            subprocess.run(["clang", cc[0], "-O2", "-c", entry, "-o", objects[-1]], check=True)
+        elif args.arm64:
+            sys.exit("no ARM form of " + path.name)
         else:
             print("no ARM form of %s: left out" % path.name)
     objects += [out / "own" / (stem + ".o") for stem in own if stem not in port_objects and stem == "port__runtime__arm_faults"]
+
+    if args.arm64:
+        objects.append(out / "own/low_memory.o")
+        missing = set(own) - {obj.stem for obj in objects}
+        if missing:
+            sys.exit("port objects missing from the PC list: " + ", ".join(sorted(missing)))
 
     # ---- the names: which object defines which, the joins, the functions set aside
     def defined(obj):
@@ -173,7 +223,12 @@ def main():
         new, names = out / "copies" / ("%05d_%s" % (number, obj.name)), out / "copies" / ("%05d.map" % number)
         names.write_text("".join("%s %s\n" % (name, name.replace("@", "~"))
                                  for name in sorted({name for name, _ in tables[obj]}) if "@" in name))
-        done = subprocess.run([objcopy] + ["--weaken-symbol=" + name for name in weak.get(obj, [])] +
+        game_file = obj.parent in (game, out / "units")
+        game_side = game_file or files.get(obj.stem, "").endswith(".cpp") or files.get(obj.stem) in GAME_C
+        flags = GAME_COPY[:] if args.arm64 and game_side else []
+        if work and game_file and (work, "U") in tables[obj]:
+            flags += ["--redefine-sym=" + work + "=" + link.WORK_ENTRY]
+        done = subprocess.run([objcopy] + flags + ["--weaken-symbol=" + name for name in weak.get(obj, [])] +
                               ["--redefine-syms=" + str(names), str(obj), str(new)], capture_output=True, text=True)
         names.unlink()
         if done.returncode:
@@ -182,13 +237,13 @@ def main():
 
     copies = list(pool.map(copy, enumerate(objects)))
     (out / "stand-ins.c").write_text(STAND_INS)
-    subprocess.run(["clang", "--target=arm-linux-gnueabihf", "-c", "-o", str(out / "stand-ins.o"), str(out / "stand-ins.c")],
+    subprocess.run(["clang", cc[0], "-c", "-o", str(out / "stand-ins.o"), str(out / "stand-ins.c")],
                    check=True)
     (out / "objects.rsp").write_text("\n".join(copies + [str(out / "stand-ins.o")]) + "\n")
     (out / "joins.ld").write_text("\n".join(joins).replace("@", "~") + "\n")
     program = out / "game-arm.elf"
     program.unlink(missing_ok=True)
-    done = subprocess.run(LINK + ["@" + str(out / "objects.rsp"), str(out / "joins.ld"), "-o", str(program)] + args.link_flag,
+    done = subprocess.run(linker + ["@" + str(out / "objects.rsp"), str(out / "joins.ld"), "-o", str(program)] + args.link_flag,
                           capture_output=True, text=True)
     (out / "link.log").write_text(done.stdout + done.stderr)
     missing = sorted(set(re.findall(r"undefined symbol: (.*)", done.stderr)))

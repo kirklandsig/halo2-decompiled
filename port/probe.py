@@ -798,7 +798,7 @@ def arm_object(cmd, obj, env):
     level = [f for f in cmd if re.fullmatch(r"-O[0-3]", f)]
     if "-DPORT_ARM64_32=1" in cmd:
         status, messages = port_module("not_x86_arm64", "port/compat/not_x86/arm64.py").make_object(
-            code, obj, level[-1][2:] if level else "0", pc_numbers, env)
+            code, obj, level[-1][2:] if level else "0", pc_numbers, env, sections="-ffunction-sections" in cmd)
         return subprocess.CompletedProcess(cmd, status, "", messages)
     for pattern, line in ARM_ELF_LINES:
         code, count = pattern.subn(line, code, count=1)

@@ -41,6 +41,8 @@
 #include <string.h>
 
 #include "window.h"
+#include "../platform/game_address.h"
+#include "../compat/symbol_names.h"
 #include "window_backend.h"
 
 #ifdef _WIN32
@@ -59,7 +61,7 @@ __declspec(dllimport) int __stdcall VirtualFreeEx(void *process, void *address, 
    script names the game's time (its comment says why): in the game's image
    the game's own take their place, and a program without the game has
    nothing to save. */
-unsigned char *volatile port_room_options __asm__("?g_current_game_options@@3PAUs_game_options_view@@A") __attribute__((weak)) = NULL;
+volatile port_game_address port_room_options __asm__("?g_current_game_options@@3PAUs_game_options_view@@A") __attribute__((weak)) = 0;
 unsigned char port_room_requests[0x54] __asm__("?main_globals@@3Us_main_globals@@A") __attribute__((weak)) = {0};
 #define PORT_ROOM_STATE 8
 #define PORT_ROOM_QUIT 0x49
@@ -71,14 +73,14 @@ unsigned char port_room_requests[0x54] __asm__("?main_globals@@3Us_main_globals@
    definition of its own: two of those are one on Linux, and on Windows an
    error, so there the script's is this one's as well */
 #ifdef _WIN32
-extern unsigned char *volatile port_room_level_time __asm__("?g_game_time_globals@@3PAUs_game_time_globals@@A");
+extern volatile port_game_address port_room_level_time __asm__("?g_game_time_globals@@3PAUs_game_time_globals@@A");
 #else
-unsigned char *volatile port_room_level_time __asm__("?g_game_time_globals@@3PAUs_game_time_globals@@A") __attribute__((weak)) = NULL;
+volatile port_game_address port_room_level_time __asm__("?g_game_time_globals@@3PAUs_game_time_globals@@A") __attribute__((weak)) = 0;
 #endif
 
 int port_window_level_ticks(unsigned *ticks)
 {
-	const unsigned char *time = port_room_level_time;
+	const unsigned char *time = PORT_LOAD(unsigned char *, port_room_level_time);
 	if (!time || !time[0] || time[1])
 		return 0;
 	memcpy(ticks, time + 8, sizeof(*ticks));
@@ -92,12 +94,12 @@ int port_window_level_ticks(unsigned *ticks)
    the session hands it on, over the frames that follow; the session's
    state is 0 when that is done. */
 unsigned char port_room_sessions[0x40] __asm__("?g_session_lifecycle_state@@3Us_session_states@@A") __attribute__((weak)) = {0};
-int __attribute__((fastcall)) port_room_machines(void) __asm__("?session_party_machine_count@@YIJXZ") __attribute__((weak));
+int __attribute__((fastcall)) port_room_machines(void) __asm__("?session_party_machine_count@@Y" PORT_CC("I") "JXZ") __attribute__((weak));
 int __attribute__((fastcall)) port_room_machines(void)
 {
 	return 0;
 }
-void __attribute__((fastcall)) port_room_leave(_Bool at_once) __asm__("?session_lobby_leave_both@@YIX_N@Z") __attribute__((weak));
+void __attribute__((fastcall)) port_room_leave(_Bool at_once) __asm__("?session_lobby_leave_both@@Y" PORT_CC("I") "X_N@Z") __attribute__((weak));
 void __attribute__((fastcall)) port_room_leave(_Bool at_once)
 {
 	(void)at_once;
@@ -214,7 +216,7 @@ static int port_room_state(void)
 {
 	int state = 0;
 	if (port_room_options)
-		memcpy(&state, port_room_options + PORT_ROOM_STATE, sizeof(state));
+		memcpy(&state, PORT_LOAD(unsigned char *, port_room_options) + PORT_ROOM_STATE, sizeof(state));
 	return state;
 }
 
@@ -225,10 +227,10 @@ static int port_room_session(void)
 	int i, state = 0;
 	for (i = 0; i < 2 && port_room_sessions[0] && !state; i++)
 	{
-		const unsigned char *session;
+		port_game_address session;
 		memcpy(&session, port_room_sessions + sessions[i], sizeof(session));
 		if (session)
-			memcpy(&state, session + PORT_ROOM_SESSION_STATE, sizeof(state));
+			memcpy(&state, PORT_LOAD(unsigned char *, session) + PORT_ROOM_SESSION_STATE, sizeof(state));
 	}
 	return state != 0;
 }

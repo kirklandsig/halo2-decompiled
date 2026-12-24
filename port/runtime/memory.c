@@ -17,7 +17,7 @@
      blocks, and compares it as a signed number. Above 0x80000000 that is
      negative and the request is refused: no animation was read ahead of
      its use. Windows gives low addresses by itself; Linux gives high ones,
-     so there the runtime picks the place (port_pages_low).
+     so there the runtime picks the place (port_pages_in).
    - The game keeps its own memory map of the console's physical memory
      (physical_memory_reserve_game_range): XPhysicalAlloc(0x3145000 - 0x61000, 0x61000, 0,
      PAGE_READWRITE) once at startup, after which it uses physical address
@@ -353,23 +353,22 @@ static int port_protection(DWORD protection)
 #define PORT_VIRTUAL_START 0x10000000u
 #define PORT_VIRTUAL_END 0x80000000u
 
-static void *port_pages_low(size_t length, int protection)
+static void *port_pages_in(size_t length, int protection, uintptr_t bottom, uintptr_t top, uintptr_t *last)
 {
-	static uintptr_t last = PORT_VIRTUAL_END;
-	uintptr_t from = __atomic_load_n(&last, __ATOMIC_RELAXED);
+	uintptr_t from = __atomic_load_n(last, __ATOMIC_RELAXED);
 	int turn;
-	if (length < PORT_VIRTUAL_END - PORT_VIRTUAL_START)
+	if (length < top - bottom)
 	{
-		for (turn = 0; turn < 2; turn++, from = PORT_VIRTUAL_END)
+		for (turn = 0; turn < 2; turn++, from = top)
 		{
 			uintptr_t at = (from - length) & ~(uintptr_t)0xffff;
 			/* (at < from: the length may be more than is left below) */
-			for (; at >= PORT_VIRTUAL_START && at < from; at -= 0x100000)
+			for (; at >= bottom && at < from; at -= 0x100000)
 			{
 				void *result = mmap((void *)at, length, protection, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
 				if (result == (void *)at)
 				{
-					__atomic_store_n(&last, at, __ATOMIC_RELAXED);
+					__atomic_store_n(last, at, __ATOMIC_RELAXED);
 					return result;
 				}
 				if (result != MAP_FAILED)
@@ -382,17 +381,36 @@ static void *port_pages_low(size_t length, int protection)
 	return NULL;
 }
 
+static void *port_pages_low(size_t length, int protection)
+{
+	static uintptr_t last = PORT_VIRTUAL_END;
+	return port_pages_in(length, protection, PORT_VIRTUAL_START, PORT_VIRTUAL_END, &last);
+}
+
 static void *port_pages_new(void *address, size_t length, int protection)
 {
 	void *result = address ? NULL : port_pages_low(length, protection);
+#ifdef __aarch64__
+	/* A free choice by the kernel would usually be above 4 GB. Leave
+	   the fixed places to their owners on either side. */
+	if (!address && !result)
+	{
+		static uintptr_t high = 0xf0000000u;
+		return port_pages_in(length, protection, 0x84000000u, 0xf0000000u, &high);
+	}
+#endif
 	if (result)
 		return result;
 	result = mmap(address, length, protection, MAP_PRIVATE | MAP_ANONYMOUS | (address ? MAP_FIXED_NOREPLACE : 0), -1, 0);
 	if (result == MAP_FAILED)
 		return NULL;
+#if defined(__aarch64__)
+	if ((uintptr_t)result > UINT32_MAX || length - 1 > UINT32_MAX - (uintptr_t)result || (address && result != address))
+#else
 	if (address && result != address)
+#endif
 	{
-		/* a kernel without MAP_FIXED_NOREPLACE put it elsewhere */
+		/* The game's last byte must fit too. A kernel without MAP_FIXED_NOREPLACE put it elsewhere */
 		munmap(result, length);
 		errno = ENOMEM;
 		return NULL;

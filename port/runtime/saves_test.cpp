@@ -63,7 +63,13 @@ enum { HOST_READ_ONLY = 0, HOST_NOT_ALLOWED = 1, HOST_FAILS = 5, HOST_REFUSED = 
 #define HOST_MAKE_FOLDER(prefix) prefix##mkdir
 #define HOST_REMOVE_FOLDER(prefix) prefix##rmdir
 #define HOST_DISK(prefix) prefix##statvfs64
+#ifdef PORT_ARM64_32
+struct s_host_disk { unsigned long long block_size, unit, blocks, free_blocks, available, rest[11]; };
+#define HOST_UTIME utime
+#else
+#define HOST_UTIME __utime64
 struct s_host_disk { unsigned long block_size, unit; unsigned long long blocks, free_blocks, available, rest[8]; }; /* glibc's, 32-bit */
+#endif
 #define HOST_PLACE lseek64
 extern "C" long long __cdecl lseek64(int file, long long offset, int origin);
 enum { HOST_NEW_FILE = 0x241, HOST_MAKE = 0x40 }; /* write only, make, empty */
@@ -71,7 +77,7 @@ extern "C" int *__cdecl __errno_location(void);
 extern "C" int __cdecl kill(int process, int signal);
 extern "C" int __cdecl getpid(void);
 extern "C" int __cdecl access(const char *path, int mode);
-extern "C" int __cdecl __utime64(const char *path, const long long *times);
+extern "C" int __cdecl HOST_UTIME(const char *path, const long long *times);
 extern "C" int __cdecl chmod(const char *path, unsigned int mode);
 extern "C" int __cdecl symlink(const char *aim, const char *path);
 extern "C" int __cdecl readlink(const char *path, char *aim, unsigned int size);
@@ -81,7 +87,7 @@ static bool host_there(const char *path) { return access(path, 0) == 0; }
 static void host_age(const char *path, long long seconds)
 {
 	const long long times[2] = {seconds, seconds};
-	__utime64(path, times);
+	HOST_UTIME(path, times);
 }
 #else
 #define HOST_WRITE(prefix) prefix##_write
@@ -203,8 +209,13 @@ static bool ends_so(const char *path, const char *end)
 
 extern "C"
 {
-int __cdecl HOST_WRITE(__real_)(int file, const void *bytes, unsigned int size);
-int __cdecl HOST_WRITE(__wrap_)(int file, const void *bytes, unsigned int size)
+#ifdef PORT_ARM64_32
+typedef long long host_write_result;
+#else
+typedef int host_write_result;
+#endif
+host_write_result __cdecl HOST_WRITE(__real_)(int file, const void *bytes, unsigned int size);
+host_write_result __cdecl HOST_WRITE(__wrap_)(int file, const void *bytes, unsigned int size)
 {
 	if (file >= 0 && file < 4096 && g_saves_file[file])
 	{

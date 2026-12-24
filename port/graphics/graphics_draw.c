@@ -159,7 +159,7 @@ static DWORD *port_push_read;                    /* where the reading goes on */
 static inline void port_push_catch_up(void)
 {
 	struct port_device_words const *device = port_device_words();
-	if (device && device->push != port_push_read)
+	if (device && PORT_LOAD(DWORD *, device->push) != port_push_read)
 		port_push_run();
 }
 
@@ -1099,7 +1099,7 @@ void port_push_run(void)
 	port_target_window_answer();
 	if (!device || !port_graphics.push_start || running)
 		return;
-	end = device->push;
+	end = PORT_LOAD(DWORD *, device->push);
 	word = port_push_read;
 	/* only words inside the buffer, after where the reading stopped */
 	if (!word || word < port_graphics.push_start || end > port_graphics.push_start + port_graphics.push_words ||
@@ -1144,7 +1144,7 @@ void port_push_run(void)
 void port_push_resync(void)
 {
 	struct port_device_words *device = port_device_words();
-	port_push_read = device ? device->push : NULL;
+	port_push_read = device ? PORT_LOAD(DWORD *, device->push) : NULL;
 	port_inline_count = 0;
 }
 

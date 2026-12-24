@@ -62,6 +62,7 @@
 #include "voice_codec.h"
 #include "voice_sound.h"
 #include "../sound/voice_source.h"
+#include "../platform/game_address.h"
 
 /* ---- the last failure, per thread ---- */
 
@@ -1349,7 +1350,7 @@ static unsigned char port_voice_speaker_started[PORT_VOICE_TALKERS];
 static unsigned int port_voice_speaker_frames[PORT_VOICE_TALKERS];
 static unsigned char port_voice_speaker_on[PORT_VOICE_MAIL_EAR];
 /* the game's mix bin list (DSMIXBINS in the platform layer's sound
-   header, 8 bytes on the port's 32-bit build): a count and a pointer to
+   header, 8 bytes on both builds): a count and a pointer to
    that many pairs of a bin and a volume */
 struct port_voice_bin_pair
 {
@@ -1359,7 +1360,7 @@ struct port_voice_bin_pair
 struct port_voice_bin_list
 {
 	uint32_t count;
-	const struct port_voice_bin_pair *pairs;
+	PORT_ADDRESS(const struct port_voice_bin_pair *) pairs;
 };
 static struct
 {
@@ -1399,7 +1400,7 @@ void PORT_NET_CALL port_voice_speakers_route(unsigned int talker, const void *bi
 		unsigned int i;
 		port_voice_speaker_bins[talker].count = list && list->pairs ? list->count : 0;
 		for (i = 0; i < port_voice_speaker_bins[talker].count && i < PORT_VOICE_SPEAKER_BINS; i++)
-			port_voice_speaker_bins[talker].pairs[i] = list->pairs[i];
+			port_voice_speaker_bins[talker].pairs[i] = PORT_LOAD(const struct port_voice_bin_pair *, list->pairs)[i];
 		sound_voice_route(talker, (const struct port_dsmixbins *)bins);
 	}
 }

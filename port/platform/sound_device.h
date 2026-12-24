@@ -79,7 +79,7 @@ typedef struct port_dsmixbinvolumepair
 typedef struct port_dsmixbins
 {
 	DWORD dwMixBinCount;
-	DSMIXBINVOLUMEPAIR *lpMixBinVolumePairs;
+	PORT_ADDRESS(DSMIXBINVOLUMEPAIR *) lpMixBinVolumePairs;
 } DSMIXBINS;
 
 /* ---- buffer and stream descriptions ---- */
@@ -92,8 +92,8 @@ typedef struct port_dsbufferdesc
 	DWORD dwSize;
 	DWORD dwFlags;
 	DWORD dwBufferBytes;
-	LPWAVEFORMATEX lpwfxFormat;
-	DSMIXBINS *lpMixBins;
+	PORT_ADDRESS(LPWAVEFORMATEX) lpwfxFormat;
+	PORT_ADDRESS(DSMIXBINS *) lpMixBins;
 	DWORD dwInputMixBin;
 } DSBUFFERDESC;
 
@@ -113,9 +113,9 @@ typedef struct port_dsstreamdesc
 {
 	DWORD dwFlags;
 	DWORD dwMaxAttachedPackets;
-	LPWAVEFORMATEX lpwfxFormat;
-	port_dsstream_callback lpfnCallback;
-	LPVOID lpvContext;
+	PORT_ADDRESS(LPWAVEFORMATEX) lpwfxFormat;
+	PORT_ADDRESS(port_dsstream_callback) lpfnCallback;
+	PORT_ADDRESS(LPVOID) lpvContext;
 	DWORD port_unknown14;
 } DSSTREAMDESC;
 
@@ -254,7 +254,7 @@ typedef struct port_dseffectimageloc
 typedef struct port_dseffectmap
 {
 	DWORD port_unknown00[3];
-	LPVOID lpvStateSegment;
+	PORT_ADDRESS(LPVOID) lpvStateSegment;
 	DWORD dwStateSize;
 	DWORD port_unknown14[3];
 } port_dseffectmap;
@@ -278,12 +278,12 @@ typedef DSEFFECTIMAGEDESC *LPDSEFFECTIMAGEDESC;
    stamp +0x14 (always null) */
 typedef struct port_xmediapacket
 {
-	LPVOID pvBuffer;
+	PORT_ADDRESS(LPVOID) pvBuffer;
 	DWORD dwMaxSize;
-	DWORD *pdwCompletedSize;
-	DWORD *pdwStatus;
-	HANDLE hCompletionEvent;
-	void *prtTimestamp;
+	PORT_ADDRESS(DWORD *) pdwCompletedSize;
+	PORT_ADDRESS(DWORD *) pdwStatus;
+	PORT_ADDRESS(HANDLE) hCompletionEvent;
+	PORT_ADDRESS(void *) prtTimestamp;
 } XMEDIAPACKET;
 
 #define XMEDIAPACKET_STATUS_SUCCESS 0           /* sound_driver_stream_callback: test edi, edi */
@@ -321,7 +321,7 @@ struct XMediaObject
 
 /* how the decoder reads the compressed data, as wma_codec_read_callback is
    written (context, offset, byte count, where to put the data pointer) */
-typedef DWORD (CALLBACK *port_wma_read_callback)(LPVOID context, DWORD offset, DWORD byte_count, LPVOID *data);
+typedef DWORD (CALLBACK *port_wma_read_callback)(LPVOID context, DWORD offset, DWORD byte_count, PORT_ADDRESS(LPVOID) *data);
 
 /* ---- the calls (C linkage; argument counts as in the game's build) ---- */
 
@@ -329,8 +329,8 @@ typedef DWORD (CALLBACK *port_wma_read_callback)(LPVOID context, DWORD offset, D
 extern "C" {
 #endif
 
-HRESULT WINAPI DirectSoundCreate(void *device, LPDIRECTSOUND *sound, void *outer);
-void WINAPI DirectSoundCreateBuffer(DSBUFFERDESC const *description, LPDIRECTSOUNDBUFFER *buffer);
+HRESULT WINAPI DirectSoundCreate(void *device, PORT_ADDRESS(LPDIRECTSOUND) *sound, void *outer);
+void WINAPI DirectSoundCreateBuffer(DSBUFFERDESC const *description, PORT_ADDRESS(LPDIRECTSOUNDBUFFER) *buffer);
 void WINAPI DirectSoundDoWork(void);
 void WINAPI DirectSoundUseLightHRTF4Channel(void);
 
@@ -344,9 +344,9 @@ void WINAPI IDirectSound_SetPosition(LPDIRECTSOUND sound, float x, float y, floa
 void WINAPI IDirectSound_SetOrientation(LPDIRECTSOUND sound, float forward_x, float forward_y, float forward_z,
 	float up_x, float up_y, float up_z, DWORD apply);
 HRESULT WINAPI IDirectSound_CreateSoundBuffer(LPDIRECTSOUND sound, DSBUFFERDESC const *description,
-	LPDIRECTSOUNDBUFFER *buffer, void *outer);
+	PORT_ADDRESS(LPDIRECTSOUNDBUFFER) *buffer, void *outer);
 HRESULT WINAPI IDirectSound_CreateSoundStream(LPDIRECTSOUND sound, DSSTREAMDESC const *description,
-	LPDIRECTSOUNDSTREAM *stream, void *outer);
+	PORT_ADDRESS(LPDIRECTSOUNDSTREAM) *stream, void *outer);
 void WINAPI IDirectSound_CommitDeferredSettings(LPDIRECTSOUND sound);
 void WINAPI IDirectSound_SynchPlayback(LPDIRECTSOUND sound);
 void WINAPI IDirectSound_GetEffectData(LPDIRECTSOUND sound, DWORD effect, DWORD offset, LPVOID data, DWORD size);
@@ -357,7 +357,7 @@ void WINAPI IDirectSound_Release(LPDIRECTSOUND sound);
 void WINAPI IDirectSoundBuffer_GetStatus(LPDIRECTSOUNDBUFFER buffer, DWORD *status);
 void WINAPI IDirectSoundBuffer_GetVoiceProperties(LPDIRECTSOUNDBUFFER buffer, DSVOICEPROPS *properties);
 void WINAPI IDirectSoundBuffer_Lock(LPDIRECTSOUNDBUFFER buffer, DWORD offset, DWORD byte_count,
-	LPVOID *data1, DWORD *size1, LPVOID *data2, DWORD *size2, DWORD flags);
+	PORT_ADDRESS(LPVOID) *data1, DWORD *size1, PORT_ADDRESS(LPVOID) *data2, DWORD *size2, DWORD flags);
 void WINAPI IDirectSoundBuffer_Play(LPDIRECTSOUNDBUFFER buffer, DWORD value1, DWORD value2, DWORD flags);
 void WINAPI IDirectSoundBuffer_StopEx(LPDIRECTSOUNDBUFFER buffer, __int64 time, DWORD flags);
 void WINAPI IDirectSoundBuffer_Pause(LPDIRECTSOUNDBUFFER buffer, DWORD pause);
@@ -391,11 +391,11 @@ void WINAPI IDirectSoundStream_SetEG(LPDIRECTSOUNDSTREAM stream, DSENVELOPEDESC 
 void WINAPI IDirectSoundStream_SetOutputBuffer(LPDIRECTSOUNDSTREAM stream, LPDIRECTSOUNDBUFFER buffer);
 
 HRESULT WINAPI XAudioDownloadEffectsImage(char const *name, DSEFFECTIMAGELOC const *location, DWORD flags,
-	LPDSEFFECTIMAGEDESC *description);
+	PORT_ADDRESS(LPDSEFFECTIMAGEDESC) *description);
 void WINAPI XAudioSetEffectData(DWORD effect, LPCDSFX_HIGH_LEVEL_EFFECT_DESCRIPTION description, void *reserved);
 
 void WINAPI WmaCreateInMemoryDecoder(port_wma_read_callback callback, LPVOID context, DWORD value,
-	WAVEFORMATEX *format, struct XMediaObject **decoder);
+	WAVEFORMATEX *format, PORT_ADDRESS(struct XMediaObject *) *decoder);
 
 #ifdef __cplusplus
 }
@@ -415,7 +415,7 @@ struct IDirectSound
 	HRESULT SetDopplerFactor(float factor, DWORD apply) { return IDirectSound_SetDopplerFactor(this, factor, apply); }
 	void SetRolloffFactor(float factor, DWORD apply) { IDirectSound_SetRolloffFactor(this, factor, apply); }
 	void SetMixBinHeadroom(DWORD mixbin, DWORD headroom) { IDirectSound_SetMixBinHeadroom(this, mixbin, headroom); }
-	HRESULT CreateSoundBuffer(DSBUFFERDESC const *description, LPDIRECTSOUNDBUFFER *buffer, void *outer)
+	HRESULT CreateSoundBuffer(DSBUFFERDESC const *description, PORT_ADDRESS(LPDIRECTSOUNDBUFFER) *buffer, void *outer)
 	{
 		return IDirectSound_CreateSoundBuffer(this, description, buffer, outer);
 	}

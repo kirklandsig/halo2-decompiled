@@ -54,17 +54,10 @@ extern "C" int __cdecl ptsname_r(int fd, char *buffer, unsigned long size);
 #define HOST_O_CREAT 0100
 #define HOST_O_TRUNC 01000
 
-/* the kernel's input event on a 32-bit host (16 bytes), its device
+/* the kernel's input event, its device
    identity and an axis's information (linux/input.h), and the codes the
    test uses (linux/input-event-codes.h) */
-struct host_input_event
-{
-	unsigned long seconds;
-	unsigned long microseconds;
-	unsigned short type;
-	unsigned short code;
-	long value;
-};
+#include "test_event.h"
 
 struct host_input_id
 {
@@ -179,6 +172,10 @@ static stand_in *pad_of(int fd)
 			return &g_pads[k];
 	if (!file_of(fd, target))
 		return 0;
+	/* A system with a private set of terminals has /dev/ptmx as a link.
+	   The descriptor names the file the link led to. */
+	if (test_same(target, "/dev/pts/ptmx"))
+		test_copy(target, "/dev/ptmx");
 	for (int k = 0; k < g_pad_count; k++)
 		if (g_pads[k].fd < 0 && g_pads[k].file && test_same(g_pads[k].file, target))
 			return &g_pads[k];
@@ -475,8 +472,11 @@ static int run_lines(const char *mode)
 	else
 	{
 		HANDLE first = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL);
+		/* Claiming the port reports its insertion. Reading the held keys
+		   and publishing the first state follow, under another lock. */
+		DWORD counter = 0;
 		TEST_CHECK("XGetDeviceChanges", wide ? "a file of lines in 16-bit letters is read" : "a file of lines with a mark in front is read",
-			changed && insertions == 1 && first && SUCCEEDED(XInputGetState(first, &g_state)) && analog_only(0xff, 0, 0, 0, 0, 0, 0, 0));
+			changed && insertions == 1 && first && next_state(first, &counter) && analog_only(0xff, 0, 0, 0, 0, 0, 0, 0));
 		XInputClose(first);
 	}
 	printf("done %s\n", test_failures ? "with failures" : "ok");

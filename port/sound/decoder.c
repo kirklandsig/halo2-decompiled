@@ -4,7 +4,11 @@
 
 struct decoder_methods;
 struct XMediaObject {
+#ifdef __aarch64__
+	DWORD methods, slots[5];
+#else
     const struct decoder_methods *methods;
+#endif
     struct sound_music *music;
 };
 
@@ -19,16 +23,17 @@ static void METHOD release(struct XMediaObject *decoder)
    tests the signed result and completed length. A short result ends a chunk. */
 static HRESULT METHOD process(struct XMediaObject *decoder, XMEDIAPACKET *input, XMEDIAPACKET *out)
 {
-    if (input || !out || (!out->pvBuffer && out->dwMaxSize))
+    if (input || !out || (!PORT_LOAD(LPVOID, out->pvBuffer) && out->dwMaxSize))
         return E_FAIL;
-    DWORD size = sound_music_read(decoder->music, out->pvBuffer, out->dwMaxSize);
-    if (out->pdwCompletedSize)
-        *out->pdwCompletedSize = size;
-    if (out->pdwStatus)
-        *out->pdwStatus = XMEDIAPACKET_STATUS_SUCCESS;
+    DWORD size = sound_music_read(decoder->music, PORT_LOAD(LPVOID, out->pvBuffer), out->dwMaxSize);
+    if (PORT_LOAD(DWORD *, out->pdwCompletedSize))
+        *PORT_LOAD(DWORD *, out->pdwCompletedSize) = size;
+    if (PORT_LOAD(DWORD *, out->pdwStatus))
+        *PORT_LOAD(DWORD *, out->pdwStatus) = XMEDIAPACKET_STATUS_SUCCESS;
     return S_OK;
 }
 
+#ifndef __aarch64__
 struct decoder_methods {
     void *unused0;
     void (METHOD *release)(struct XMediaObject *);
@@ -36,27 +41,36 @@ struct decoder_methods {
     HRESULT (METHOD *process)(struct XMediaObject *, XMEDIAPACKET *, XMEDIAPACKET *);
 };
 static const struct decoder_methods methods = {NULL, release, NULL, NULL, process};
+#endif
 
 /* c_wma_codec::start passes an uninitialized output format. sound_driver_get_stream_format
    configures the downstream channel for stereo 44100 Hz, 16-bit PCM. */
 ENTRY(WmaCreateInMemoryDecoder, 20);
 void WINAPI WmaCreateInMemoryDecoder(port_wma_read_callback read, void *context, DWORD value,
-                                     WAVEFORMATEX *format, struct XMediaObject **out)
+                                     WAVEFORMATEX *format, PORT_ADDRESS(struct XMediaObject *) *out)
 {
     if (!out)
         return;
-    *out = NULL;
+    *out = PORT_STORE(NULL);
     if (!read || !format)
         return;
     struct XMediaObject *decoder = calloc(1, sizeof(*decoder));
     if (!decoder)
         return;
+#ifdef __aarch64__
+	/* The game reads four bytes per slot. Make the table before
+	   publishing the object so another thread can call it at once. */
+	decoder->methods = PORT_STORE(decoder->slots);
+	decoder->slots[1] = PORT_STORE(release);
+	decoder->slots[4] = PORT_STORE(process);
+#else
     decoder->methods = &methods;
+#endif
     decoder->music = sound_music_start(read, context);
     if (!decoder->music) {
         free(decoder);
         return;
     }
     *format = (WAVEFORMATEX){WAVE_FORMAT_PCM, 2, 44100, 176400, 4, 16, 0};
-    *out = decoder;
+    *out = PORT_STORE(decoder);
 }

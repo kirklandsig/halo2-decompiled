@@ -38,7 +38,7 @@ void __thiscall port_LazySetStateVB(void *device, DWORD value) __asm__("?LazySet
 void __stdcall port_BlockOnResource(struct D3DResource *resource)
 	__asm__("?BlockOnResource@D3D@@Y" PORT_CC("G") "XPAUD3DResource@@@Z");
 void __stdcall port_FindSurfaceWithinTexture(struct D3DPixelContainer *container, DWORD face, UINT level,
-	BYTE **bits, DWORD *pitch, DWORD *width, DWORD *height, DWORD *slice)
+	PORT_ADDRESS(BYTE *) *bits, DWORD *pitch, DWORD *width, DWORD *height, DWORD *slice)
 	__asm__("?FindSurfaceWithinTexture@PixelJar@D3D@@Y" PORT_CC("G") "XPAUD3DPixelContainer@@KIPAPAEPAK222@Z");
 /* the push segment size the game reads (static member of D3D::CDevice) */
 extern DWORD port_push_segment_size __asm__("?m_PushSegmentSize@CDevice@D3D@@2KA");
@@ -64,8 +64,8 @@ void __stdcall port_XGSetPaletteHeader(D3DPALETTESIZE size, IDirect3DPalette8 *p
 
 struct port_device_words
 {
-	DWORD *push;
-	DWORD *push_limit;
+	PORT_ADDRESS(DWORD *) push;
+	PORT_ADDRESS(DWORD *) push_limit;
 	DWORD flags;
 };
 

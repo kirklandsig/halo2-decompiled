@@ -22,7 +22,7 @@
    and the flag word +8 through it (immediate_primitive_end, immediate_draw_line_strip,
    push_buffer_reserve, render_filters_and_visibility.cpp's visibility tests); NULL until the
    device is created */
-void *D3D__pDevice;
+PORT_ADDRESS(void *) D3D__pDevice;
 
 /* the segment size the game reads back when it asks for space itself
    (push_buffer_reserve and render_filters_and_visibility.cpp halve it for the fallback);
@@ -48,8 +48,8 @@ int port_push_create(void)
 	if (!port_graphics.push_start)
 		return 0;
 	port_graphics.push_words = words;
-	device->push = port_graphics.push_start;
-	device->push_limit = port_graphics.push_start + words - 2 * PORT_PUSH_SLACK_WORDS;
+	device->push = PORT_STORE(port_graphics.push_start);
+	device->push_limit = PORT_STORE(port_graphics.push_start + words - 2 * PORT_PUSH_SLACK_WORDS);
 	port_record_open();
 	port_record_start();
 	port_push_resync();
@@ -74,9 +74,9 @@ DWORD *port_push_reserve(DWORD words)
 	if (!device || !port_graphics.push_start)
 		return NULL;
 	end = port_graphics.push_start + port_graphics.push_words - PORT_PUSH_SLACK_WORDS;
-	if (device->push < port_graphics.push_start || device->push > end)
-		device->push = port_graphics.push_start;
-	if (words + 1 > (DWORD)(end - device->push) || device->push >= device->push_limit)
+	if (PORT_LOAD(DWORD *, device->push) < port_graphics.push_start || PORT_LOAD(DWORD *, device->push) > end)
+		device->push = PORT_STORE(port_graphics.push_start);
+	if (words + 1 > (DWORD)(end - PORT_LOAD(DWORD *, device->push)) || PORT_LOAD(DWORD *, device->push) >= PORT_LOAD(DWORD *, device->push_limit))
 	{
 		if (words + 1 + PORT_PUSH_SLACK_WORDS > port_graphics.push_words)
 		{
@@ -89,12 +89,12 @@ DWORD *port_push_reserve(DWORD words)
 			free(port_graphics.push_start);
 			port_graphics.push_start = bigger;
 			port_graphics.push_words = grown;
-			device->push_limit = bigger + grown - 2 * PORT_PUSH_SLACK_WORDS;
+			device->push_limit = PORT_STORE(bigger + grown - 2 * PORT_PUSH_SLACK_WORDS);
 		}
-		device->push = port_graphics.push_start;
+		device->push = PORT_STORE(port_graphics.push_start);
 		port_graphics.push_wraps++;
 	}
-	return device->push;
+	return PORT_LOAD(DWORD *, device->push);
 }
 
 /* Direct3D_SetPushBufferSize(size, segment size): render_device_initialize, once,
@@ -169,7 +169,7 @@ void WINAPI port_D3DDevice_EndPush(DWORD *push)
 {
 	struct port_device_words *device = port_device_words();
 	if (device && push)
-		device->push = push;
+		device->push = PORT_STORE(push);
 	/* the block is whole: its words are run now */
 	port_push_run();
 }

@@ -435,19 +435,19 @@ static void port_lock(struct D3DPixelContainer const *container, DWORD face, UIN
 	port_memory_changes();   /* round 357 (graphics.h) */
 	if (!locked)
 		return;
-	locked->pBits = NULL;
+	locked->pBits = PORT_STORE(NULL);
 	locked->Pitch = 0;
 	if (!port_container_level(container, face, level, &l))
 		return;
 	/* a colour target the drawing backend drew on gets its pixels first */
 	port_target_memory_access(container, PORT_DOWNLOAD_LOCK);
-	locked->pBits = port_container_bits(container, l.offset);
+	locked->pBits = PORT_STORE(port_container_bits(container, l.offset));
 	locked->Pitch = (int)l.pitch;
 	if (rectangle && locked->pBits)
 	{
-		long const *corner = (long const *)rectangle;
-		locked->pBits = (BYTE *)locked->pBits + corner[1] * (long)l.pitch +
-			corner[0] * (port_format_bits((container->Format >> 8) & 0xff) / 8);
+		LONG const *corner = (LONG const *)rectangle;
+		locked->pBits = PORT_STORE(PORT_LOAD(BYTE *, locked->pBits) + corner[1] * (long)l.pitch +
+			corner[0] * (port_format_bits((container->Format >> 8) & 0xff) / 8));
 	}
 }
 
@@ -508,9 +508,9 @@ void WINAPI port_D3DVolumeTexture_LockBox(struct D3DVolumeTexture *texture, UINT
 	port_memory_changes();   /* round 357 (graphics.h) */
 	if (!locked)
 		return;
-	locked->pBits = NULL;
+	locked->pBits = PORT_STORE(NULL);
 	if (port_container_level((struct D3DPixelContainer const *)texture, 0, level, &l))
-		locked->pBits = port_container_bits((struct D3DPixelContainer const *)texture, l.offset);
+		locked->pBits = PORT_STORE(port_container_bits((struct D3DPixelContainer const *)texture, l.offset));
 }
 
 PORT_GFX_EXPORT(D3DVolumeTexture_UnlockBox, "_D3DVolumeTexture_UnlockBox@8");
@@ -579,7 +579,7 @@ struct D3DSurface *WINAPI port_D3DTexture_GetSurfaceLevel2(struct D3DTexture *te
 			(log_height << 24);
 		r->header.surface.Size = 0;
 	}
-	r->header.surface.Parent = texture;
+	r->header.surface.Parent = PORT_STORE(texture);
 	r->parent = container;
 	container->Common++;
 	return &r->header.surface;
@@ -636,7 +636,7 @@ void WINAPI port_D3DSurface_UnlockRect(struct D3DSurface *surface)
    the target so far (the clear), and what the game writes there is part
    of the frame (graphics_target.c). */
 void __stdcall port_FindSurfaceWithinTexture(struct D3DPixelContainer *container, DWORD face, UINT level,
-	BYTE **bits, DWORD *pitch, DWORD *width, DWORD *height, DWORD *slice)
+	PORT_ADDRESS(BYTE *) *bits, DWORD *pitch, DWORD *width, DWORD *height, DWORD *slice)
 {
 	struct port_level l;
 	int known = port_container_level(container, face, level, &l);
@@ -645,7 +645,7 @@ void __stdcall port_FindSurfaceWithinTexture(struct D3DPixelContainer *container
 	if (known)
 		port_target_memory_access(container, PORT_DOWNLOAD_FIND);
 	if (bits)
-		*bits = known ? port_container_bits(container, l.offset) : NULL;
+		*bits = PORT_STORE(known ? port_container_bits(container, l.offset) : NULL);
 	if (pitch)
 		*pitch = known ? l.pitch : 0;
 	if (width)

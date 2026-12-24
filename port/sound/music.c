@@ -82,13 +82,13 @@ static unsigned take(struct sound_music *m, DWORD offset, uint8_t *out, unsigned
 {
     unsigned done = 0;
     while (done < count) {
-        void *data = NULL;
+        PORT_ADDRESS(void *) data = 0;
         DWORD got = m->read(m->context, offset + done, count - done, &data);
         if (!data || !got)
             break;
         if (got > count - done)
             got = count - done;
-        memcpy(out + done, data, got);
+        memcpy(out + done, PORT_LOAD(void *, data), got);
         done += got;
     }
     return done;
@@ -342,7 +342,7 @@ struct sound_music *sound_music_start(port_wma_read_callback read, void *context
    for each byte there is, the last read filled up. */
 static unsigned read_plain(struct sound_music *m, BYTE *out, unsigned bytes)
 {
-    void *source = NULL;
+    PORT_ADDRESS(void *) source = 0;
     DWORD got = m->read(m->context, m->offset, bytes, &source);
     m->ended = !source || got < bytes;
     if (!source || !got)

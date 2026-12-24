@@ -1,6 +1,13 @@
 /* Supply the network allocator table and pack live blocks into the game's page heap. */
 #include <limits.h>
+#ifdef PORT_ARM64_32
+/* The allocator and both method tables have the game's layout. Keep the
+   one host mutex on the other side (low_memory.c). */
+void port_pages_lock(void);
+void port_pages_unlock(void);
+#else
 #include <pthread.h>
+#endif
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -54,7 +61,11 @@ struct c_paged_heap_allocator {
 };
 
 typedef char check_base_size[sizeof(struct c_paged_heap_allocator) <= 0x34 ? 1 : -1];
+#ifndef PORT_ARM64_32
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+#define port_pages_lock() pthread_mutex_lock(&lock)
+#define port_pages_unlock() pthread_mutex_unlock(&lock)
+#endif
 
 struct allocator_methods {
     void (__thiscall *release)(struct c_paged_heap_allocator *, void *, long);
@@ -130,7 +141,7 @@ static void *__thiscall allocate(struct c_paged_heap_allocator *self, long size,
     if (unit > LONG_MAX - 3)
         return NULL;
     long stride = (long)((unit + 3) & ~3ul);
-    pthread_mutex_lock(&lock);
+    port_pages_lock();
     struct span *span = self->spans;
     while (span && (span->stride != stride || span->live == span->slots))
         span = span->next;
@@ -146,7 +157,7 @@ static void *__thiscall allocate(struct c_paged_heap_allocator *self, long size,
         span->next_free = (slot + 1) % span->slots;
         result = span->base + slot * (unsigned long)stride;
     }
-    pthread_mutex_unlock(&lock);
+    port_pages_unlock();
     return result;
 }
 
@@ -168,12 +179,12 @@ static struct span *find_block(struct c_paged_heap_allocator *self, const void *
 static bool __thiscall get_info(struct c_paged_heap_allocator *self, void *block, void *info)
 {
     unsigned slot;
-    pthread_mutex_lock(&lock);
+    port_pages_lock();
     struct span *span = find_block(self, block, &slot);
     long size = span ? span->sizes[slot] : -1;
     if (info)
         memcpy(info, &size, sizeof(size));
-    pthread_mutex_unlock(&lock);
+    port_pages_unlock();
     return size >= 0;
 }
 
@@ -181,14 +192,14 @@ static void __thiscall release(struct c_paged_heap_allocator *self, void *block,
 {
     (void)size;
     unsigned slot;
-    pthread_mutex_lock(&lock);
+    port_pages_lock();
     struct span *span = find_block(self, block, &slot);
     if (span) {
         span->sizes[slot] = -1;
         --span->live;
         span->next_free = slot;
     }
-    pthread_mutex_unlock(&lock);
+    port_pages_unlock();
 }
 
 static void return_spans(struct c_paged_heap_allocator *self, bool all)
@@ -209,9 +220,9 @@ static void return_spans(struct c_paged_heap_allocator *self, bool all)
 static void __thiscall compact(struct c_paged_heap_allocator *self, long size)
 {
     (void)size;
-    pthread_mutex_lock(&lock);
+    port_pages_lock();
     return_spans(self, false);
-    pthread_mutex_unlock(&lock);
+    port_pages_unlock();
 }
 
 /* The Linux-named link defines __thiscall to select the host member call.
@@ -225,9 +236,9 @@ extern void __cdecl port_operator_delete(void *) __asm__(PAGE_DELETE_NAME);
 
 static void __thiscall dispose(struct c_paged_heap_allocator *self, long flags)
 {
-    pthread_mutex_lock(&lock);
+    port_pages_lock();
     return_spans(self, true);
-    pthread_mutex_unlock(&lock);
+    port_pages_unlock();
     if (flags & 1)
         port_operator_delete(self);
 }

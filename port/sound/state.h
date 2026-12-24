@@ -176,7 +176,11 @@ struct IDirectSoundBuffer {
 struct stream_methods;
 struct sound_packet;
 struct IDirectSoundStream {
+#ifdef __aarch64__
+	DWORD methods, slots[7];
+#else
     const struct stream_methods *methods;
+#endif
     struct IDirectSoundStream *next;
     struct sound_format format;
     struct voice_settings voice;

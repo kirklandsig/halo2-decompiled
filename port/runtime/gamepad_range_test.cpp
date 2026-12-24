@@ -151,14 +151,7 @@ extern "C" int __cdecl TEST_PASTE(__wrap_, HOST_IOCTL)(int fd, unsigned long req
 
 /* ---- a number sent, and what the game has of it ---- */
 
-struct host_input_event
-{
-	unsigned long seconds;
-	unsigned long microseconds;
-	unsigned short type;
-	unsigned short code;
-	long value;
-};
+#include "test_event.h"
 
 static DWORD g_counter;
 static HANDLE g_reader;

@@ -399,8 +399,28 @@ FILE *port_fopen(const char *name, const char *mode)
 	if (port_host_fopen)
 		return port_host_fopen(name, mode);
 #endif
+#ifdef __aarch64__
+	/* A stream stays opaque. Even so, the game must be able to give
+	   the whole address back to libc. */
+	FILE *file = fopen(name, mode);
+	if ((__UINTPTR_TYPE__)file > 0xffffffffu)
+	{
+		fclose(file);
+		return NULL;
+	}
+	return file;
+#else
 	return fopen(name, mode);
+#endif
 }
+
+#ifdef __aarch64__
+/* A negative offset needs sign extension to the host's long. */
+int port_fseek(FILE *file, int offset, int origin)
+{
+	return fseek(file, offset, origin);
+}
+#endif
 
 /* ------------------------------------------------------------------------
    qsort, on every host (port_crt.h gives the game's qsort this name

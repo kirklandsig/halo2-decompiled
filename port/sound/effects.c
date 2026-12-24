@@ -17,11 +17,11 @@ void sound_image_dispose(void)
    indices 9 and 10. The voice layer borrows the returned descriptor. */
 ENTRY(XAudioDownloadEffectsImage, 16);
 HRESULT WINAPI XAudioDownloadEffectsImage(const char *name, const DSEFFECTIMAGELOC *location,
-                                          DWORD flags, LPDSEFFECTIMAGEDESC *out)
+                                          DWORD flags, PORT_ADDRESS(LPDSEFFECTIMAGEDESC) *out)
 {
     if (!out)
         return E_FAIL;
-    *out = NULL;
+    *out = PORT_STORE(NULL);
     if (!name || !location)
         return E_FAIL;
     sound_lock();
@@ -47,13 +47,13 @@ HRESULT WINAPI XAudioDownloadEffectsImage(const char *name, const DSEFFECTIMAGEL
     image->descriptor->dwEffectCount = effect_count;
     for (unsigned i = 0; i < effect_count; ++i) {
         port_dseffectmap *map = &image->descriptor->aEffectMaps[i];
-        map->lpvStateSegment = image->state[i];
+        map->lpvStateSegment = PORT_STORE(image->state[i]);
         map->dwStateSize = state_bytes / sizeof(DWORD);
     }
     /* sound_effects_create_input_voices reads word six of effect one as a bin address.
        sound_effect_get_mixbin gives its effect name bin 13. */
     image->state[1][6] = 0xc00 + 13 * 32;
-    *out = image->descriptor;
+    *out = PORT_STORE(image->descriptor);
     sound_unlock();
     return S_OK;
 }

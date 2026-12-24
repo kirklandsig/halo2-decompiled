@@ -115,7 +115,7 @@ typedef struct port_d3dgammaramp
    inline lock keeps the other outputs in separate words) ---- */
 typedef struct port_d3dlocked_box
 {
-	void *pBits;
+	PORT_ADDRESS(void *) pBits;
 } D3DLOCKED_BOX;
 
 /* the sizes read above, checked at compile time */
@@ -150,7 +150,7 @@ extern "C" {
 /* out of line in the game's build: the creation call takes six words, of
    which the build passes three; Reset and SetViewport take one */
 void WINAPI Direct3D_CreateDevice(UINT adapter, port_d3ddevtype type, void *window, DWORD flags,
-	D3DPRESENT_PARAMETERS *parameters, struct D3DDevice **device);
+	D3DPRESENT_PARAMETERS *parameters, PORT_ADDRESS(struct D3DDevice *) *device);
 void WINAPI D3DDevice_Reset(D3DPRESENT_PARAMETERS *parameters);
 void WINAPI D3DDevice_SetViewport(D3DVIEWPORT8 const *viewport);
 struct D3DPalette *WINAPI D3DDevice_CreatePalette2(D3DPALETTESIZE size);
@@ -163,9 +163,9 @@ void WINAPI D3DDevice_SetGammaRamp(DWORD flags, D3DGAMMARAMP const *ramp);
    gives back retail's bytes there (the inline call uploads the ramp at
    once). The port applies every ramp at once and ignores the flags. */
 #define D3DSGR_IMMEDIATE 2
-void WINAPI D3DDevice_GetBackBuffer(int index, DWORD type, struct D3DSurface **out);
+void WINAPI D3DDevice_GetBackBuffer(int index, DWORD type, PORT_ADDRESS(struct D3DSurface *) *out);
 struct D3DSurface *WINAPI D3DDevice_GetBackBuffer2(int index);
-void WINAPI D3DDevice_GetDepthStencilSurface(struct D3DSurface **out);
+void WINAPI D3DDevice_GetDepthStencilSurface(PORT_ADDRESS(struct D3DSurface *) *out);
 void WINAPI D3DSurface_GetDesc(struct D3DSurface *surface, D3DSURFACE_DESC *description);
 struct D3DTexture *WINAPI D3DDevice_CreateTexture2(UINT width, UINT height, UINT depth, UINT levels, DWORD usage,
 	D3DFORMAT format, port_d3dresourcetype type);
@@ -184,7 +184,7 @@ void WINAPI D3DPalette_Unlock(struct D3DPalette *palette);
 
 #ifdef __cplusplus
 
-inline void D3DDevice::GetBackBuffer(int index, DWORD type, struct D3DSurface **out)
+inline void D3DDevice::GetBackBuffer(int index, DWORD type, PORT_ADDRESS(struct D3DSurface *) *out)
 {
 	D3DDevice_GetBackBuffer(index, type, out);
 }

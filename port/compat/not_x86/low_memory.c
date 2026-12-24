@@ -150,6 +150,11 @@ void *memalign(size_t place, size_t size)
 	char *memory, *at;
 	if (place <= 16)
 		return malloc(size);
+	if (place > STACKS - HEAP || size > STACKS - HEAP)
+	{
+		errno = ENOMEM;
+		return NULL;
+	}
 	memory = malloc(size + place + sizeof(struct port_low_block));
 	if (!memory)
 		return NULL;
@@ -175,9 +180,30 @@ size_t malloc_usable_size(void *memory)
 	return memory ? port_low_room(memory) : 0;
 }
 
+/* The game-side page allocator needs one host mutex. */
+static pthread_mutex_t port_pages_mutex = PTHREAD_MUTEX_INITIALIZER;
+
+void port_pages_lock(void)
+{
+	pthread_mutex_lock(&port_pages_mutex);
+}
+
+void port_pages_unlock(void)
+{
+	pthread_mutex_unlock(&port_pages_mutex);
+}
+
 /* ---- the stacks ---- */
 
+#ifdef PORT_LOW_LINK
+/* thread_start.c already wraps both the program's and the libraries'
+   starts. Put the stack just before its call to libc. */
+int port_link_real_thread(pthread_t *, const pthread_attr_t *, void *(*)(void *), void *);
+#define __real_pthread_create port_link_real_thread
+#define __wrap_pthread_create port_low_thread
+#else
 int __real_pthread_create(pthread_t *thread, const pthread_attr_t *attributes, void *(*function)(void *), void *argument);
+#endif
 
 int __wrap_pthread_create(pthread_t *thread, const pthread_attr_t *attributes, void *(*function)(void *), void *argument)
 {
@@ -198,23 +224,37 @@ int __wrap_pthread_create(pthread_t *thread, const pthread_attr_t *attributes, v
 	stack = at + size <= STACKS_END ? port_low_map(at, size) : NULL;
 	if (!stack)
 		return EAGAIN;
-	pthread_attr_init(&own);
-	pthread_attr_setstack(&own, stack, size);
-	pthread_attr_setdetachstate(&own, state);
-	result = __real_pthread_create(thread, &own, function, argument);
-	pthread_attr_destroy(&own);
+	result = pthread_attr_init(&own);
+	if (!result)
+	{
+		result = pthread_attr_setstack(&own, stack, size);
+		if (!result)
+			result = pthread_attr_setdetachstate(&own, state);
+		if (!result)
+			result = __real_pthread_create(thread, &own, function, argument);
+		pthread_attr_destroy(&own);
+	}
+	if (result)
+		munmap(stack, size);
 	return result;
 }
 
 /* ---- the start ---- */
 
-int port_low_main(int count, char **words); /* the program's own main, under this name */
+/* The link's main is game code. Test drivers such as same_answers.c
+   have a native main, so their argv entries are native pointers. */
+#ifdef PORT_LOW_LINK
+typedef uint32_t port_low_word;
+#else
+typedef char *port_low_word;
+#endif
+int port_low_main(int count, port_low_word *words);
 extern char **environ;
 /* the linker's marks of the section; none in a program without one */
 extern const uint32_t __start_game_starts[] __attribute__((weak)), __stop_game_starts[] __attribute__((weak));
 
 static int port_low_count, port_low_status;
-static char **port_low_words;
+static port_low_word *port_low_words;
 
 static char **port_low_copies(char **texts)
 {
@@ -224,7 +264,8 @@ static char **port_low_copies(char **texts)
 		count++;
 	copies = malloc((count + 1) * sizeof *copies);
 	for (i = 0; copies && i < count; i++)
-		copies[i] = strdup(texts[i]);
+		if (!(copies[i] = strdup(texts[i])))
+			return NULL;
 	if (copies)
 		copies[count] = NULL;
 	return copies;
@@ -245,7 +286,14 @@ int main(int count, char **words)
 {
 	pthread_t thread;
 	port_low_count = count;
+#ifdef PORT_LOW_LINK
+	port_low_words = calloc((size_t)count + 1, sizeof(*port_low_words));
+	for (int i = 0; port_low_words && i < count; i++)
+		if (!(port_low_words[i] = (uint32_t)(uintptr_t)strdup(words[i])))
+			port_low_words = NULL;
+#else
 	port_low_words = port_low_copies(words);
+#endif
 	environ = port_low_copies(environ);
 	if (!port_low_words || !environ || __wrap_pthread_create(&thread, NULL, port_low_start, NULL))
 	{

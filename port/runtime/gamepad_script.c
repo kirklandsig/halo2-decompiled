@@ -859,7 +859,7 @@ volatile port_game_address port_script_game_time __asm__("?g_game_time_globals@@
    globals above: a program without the game has no screen and no session. */
 unsigned char port_script_windows[PORT_GAME_WINDOWS_SIZE] __asm__("?g_window_manager@@3Vc_window_manager@@A")
 	__attribute__((weak)) = {0};
-long __attribute__((fastcall)) port_script_players(void) __asm__("?session_party_player_count@@YIJXZ")
+long __attribute__((fastcall)) port_script_players(void) __asm__("?session_party_player_count@@Y" PORT_CC("I") "JXZ")
 	__attribute__((weak));
 long __attribute__((fastcall)) port_script_players(void)
 {
@@ -876,7 +876,7 @@ struct port_script_front
 
 static const unsigned char *port_script_pointer(const unsigned char *record, unsigned offset)
 {
-	return *(const unsigned char *const volatile *)(record + offset);
+	return (const unsigned char *)(uintptr_t)*(const volatile port_game_address *)(record + offset);
 }
 
 static int port_script_long(const unsigned char *record, unsigned offset)

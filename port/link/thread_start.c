@@ -206,6 +206,16 @@ static port_link_create port_link_real_create(void)
 	return real;
 }
 
+#ifdef PORT_LOW_LINK
+int port_low_thread(pthread_t *, const pthread_attr_t *, void *(*)(void *), void *);
+
+int port_link_real_thread(pthread_t *thread, const pthread_attr_t *attributes, void *(*routine)(void *), void *argument)
+{
+	port_link_create real = port_link_real_create();
+	return real ? real(thread, attributes, routine, argument) : EAGAIN;
+}
+#endif
+
 static void *port_link_thread_begin(void *data)
 {
 	struct port_link_thread_start start = *(struct port_link_thread_start *)data;
@@ -227,7 +237,11 @@ static void *port_link_thread_begin(void *data)
 static int port_link_thread_create(int library, pthread_t *thread, const pthread_attr_t *attributes,
 	void *(*routine)(void *), void *argument)
 {
+#ifdef PORT_LOW_LINK
+	port_link_create real = port_low_thread;
+#else
 	port_link_create real = port_link_real_create();
+#endif
 	struct port_link_thread_start *start;
 	pthread_attr_t kept;
 	int result;
