@@ -935,11 +935,13 @@ int port_net_host_hardware(unsigned char *addresses, int room)
 	}
 	for (entry = result == 0 ? (const unsigned char *)list : NULL; entry && count < room;)
 	{
+		const unsigned char *next;        /* a row begins with the next one's address */
 		unsigned int length;
 		memcpy(&length, entry + WS_ADAPTER_LENGTH, 4);
 		if (length == 6)
 			memcpy(addresses + 6 * count++, entry + WS_ADAPTER_ADDRESS, 6);
-		memcpy(&entry, entry, sizeof(entry));
+		memcpy(&next, entry, sizeof(next));
+		entry = next;
 	}
 	free(list);
 	dlclose(library);
