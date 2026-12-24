@@ -5000,7 +5000,7 @@ def check_version_resource(link):
     loaded as the link loads them and read back block by block: every length
     must fit in the one around it. The number of failures (0 or 1)."""
     import struct
-    data = link.load_version_resource().version_resource("test build 12", "game.exe")
+    data = link.load_version_resource().version_info("test build 12", "game.exe")
     fails, seen = [], {}
 
     def walk(at, end, path):
@@ -5017,15 +5017,10 @@ def check_version_resource(link):
             walk((body + value + 3) & ~3, at + size, path + key + "/")
             at = (at + size + 3) & ~3
 
-    # the empty resource first, then the one with its own head of 32 bytes
-    empty, head = struct.unpack_from("<II", data, 0)
-    length, head2 = struct.unpack_from("<II", data, 32)
-    walk(64, 64 + length, "")
+    walk(0, len(data), "")
     names = "VS_VERSION_INFO/StringFileInfo/040904b0/"
     texts = {k[len(names):]: v.decode("utf-16-le").rstrip("\0") for k, v in seen.items() if k.startswith(names)}
     fixed = struct.unpack("<4I", seen.get("VS_VERSION_INFO", b"").ljust(16, b"\0")[:16])
-    if (empty, head, head2, len(data) % 4) != (0, 32, 32, 0) or len(data) < 64 + length:
-        fails.append("the file's two heads are wrong: %s" % ((empty, head, length, head2, len(data)),))
     if (texts.get("ProductVersion"), texts.get("OriginalFilename")) != ("test build 12", "game.exe"):
         fails.append("the texts are %s" % texts)
     if fixed[0] != 0xFEEF04BD or fixed[2] != 12:

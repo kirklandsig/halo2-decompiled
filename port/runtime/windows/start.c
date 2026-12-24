@@ -486,8 +486,32 @@ __asm__(".globl __tls_array\n.set __tls_array, 0x2c\n");
    the top bit set, or the data's); then the data's own entry: its address
    from the image's base, its bytes, its code page and a zero. The linker
    puts .rsrc$01 before .rsrc$02 and gives the image's header the tree's
-   place ---- */
+   place. A build with a name (port/link.py) has its details before it, a
+   resource of type 16, from the file PORT_VERSION_FILE
+   (port/link/version_resource.py): the linker takes the resources of one
+   object only, so they are here too ---- */
 
+#ifdef PORT_VERSION_FILE
+__asm__(
+	".section .rsrc$01,\"dr\"\n"
+	".p2align 2\n"
+	".long 0, 0, 0\n.short 0, 2\n.long 16, 0x80000020, 24, 0x80000060\n"
+	".long 0, 0, 0\n.short 0, 1\n.long 1, 0x80000038\n"
+	".long 0, 0, 0\n.short 0, 1\n.long 1033, 0x50\n"
+	".rva port_version_details\n"
+	".long port_version_end - port_version_details, 0, 0\n"
+	".long 0, 0, 0\n.short 0, 1\n.long 1, 0x80000078\n"
+	".long 0, 0, 0\n.short 0, 1\n.long 1033, 0x90\n"
+	".rva port_manifest_text\n"
+	".long port_manifest_end - port_manifest_text, 0, 0\n"
+	".section .rsrc$02,\"dr\"\n"
+	".p2align 2\n"
+	"port_version_details:\n"
+	".incbin \"" PORT_VERSION_FILE "\"\n"
+	"port_version_end:\n"
+	".p2align 2\n"
+	".text\n");
+#else
 __asm__(
 	".section .rsrc$01,\"dr\"\n"
 	".p2align 2\n"
@@ -496,6 +520,9 @@ __asm__(
 	".long 0, 0, 0\n.short 0, 1\n.long 1033, 0x48\n"
 	".rva port_manifest_text\n"
 	".long port_manifest_end - port_manifest_text, 0, 0\n"
+	".text\n");
+#endif
+__asm__(
 	".section .rsrc$02,\"dr\"\n"
 	".p2align 2\n"
 	"port_manifest_text:\n"

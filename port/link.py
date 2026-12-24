@@ -9956,11 +9956,17 @@ def windows_link(args, probe, out, built, tables, obj_src, port_objs, group_of):
 
     # 3. the start-up: its entry file and the part for each C library DLL
     start = {}
+    # a build with a name says it under Properties, Details (demo.py --build-name)
+    named, details = [d.split("=", 1)[1].strip('"') for d in args.define if d.startswith("PORT_BUILD_NAME=")], []
+    if named:
+        (win / "version.bin").write_bytes(load_version_resource().version_info(named[-1], "halo2-port.exe"))
+        details = ['-DPORT_VERSION_FILE="%s"' % (win / "version.bin").as_posix()]
     for key, name in [("start", rt.WINDOWS_START)] + sorted(rt.WINDOWS_START_LIBRARY.items()):
         src = name if name.startswith("port/") else "port/runtime/" + name
         obj = win / ("start_" + key + ".obj")
         # --windows-source may name these too
-        if wrun(wcc["runtime"] + source_args(src) + ["-o", str(obj)]).returncode != 0:
+        if wrun(wcc["runtime"] + (details if key == "start" else []) + source_args(src) +
+                ["-o", str(obj)]).returncode != 0:
             (win / "link.log").write_text("\n".join(log))
             return ["windows link: not made: the start-up's %s does not compile (windows/link.log)" % src]
         start[key] = obj
@@ -10034,17 +10040,10 @@ def windows_link(args, probe, out, built, tables, obj_src, port_objs, group_of):
     link_flags, link_flags_from = windows_link_flags(probe)
     log.append("# lld-link's flags: %s (%s)" % (" ".join(link_flags), link_flags_from))
 
-    # a build with a name says it under Properties, Details (demo.py --build-name)
-    named = [d.split("=", 1)[1].strip('"') for d in args.define if d.startswith("PORT_BUILD_NAME=")]
-    details = []
-    if named:
-        details = [win / "version.res"]
-        details[0].write_bytes(load_version_resource().version_resource(named[-1], "halo2-port.exe"))
-
     def link(library, image, extra=(), more=()):
         rsp = win / (image.stem + ".rsp")
         rsp.write_text("\n".join('"%s"' % o for o in link_ports + work_entry + link_games +
-                                 [start["start"], start[library]] + details + list(more)) + "\n")
+                                 [start["start"], start[library]] + list(more)) + "\n")
         return wrun([tools["lld"]] + link_flags + ["/ENTRY:" + rt.WINDOWS_ENTRY,
                                                            "/MAP:" + str(image.with_suffix(".map")),
                                                            "/OUT:" + str(image)] + list(extra) +
