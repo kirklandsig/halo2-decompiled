@@ -14,6 +14,7 @@ prints the way from a place to a trigger volume (or to another place), as the dr
 """
 
 import argparse
+import fcntl
 import heapq
 import json
 import math
@@ -23,6 +24,7 @@ import struct
 import subprocess
 import sys
 import threading
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 GRIDS = os.path.join(os.path.dirname(os.path.dirname(HERE)), "build", "play", "grids")
@@ -48,7 +50,8 @@ GRIDS = os.path.join(os.path.dirname(os.path.dirname(HERE)), "build", "play", "g
 #   ("above", z)  the unit stands higher than that      ("lost", z)  it stands lower: from the first step again
 #   ("presses", n)  the button was held before the control so often: where nothing else tells that it has answered
 #   ("inside", n)  the unit is in the level's volume n  ("near", (x, y, z), r)  it is so near a place
-# "carried": from where to where a column carries whoever stands in it, by structure.
+# "carried": from where to where a column carries whoever stands in it, by structure. "at once": volumes that count as soon as the
+# unit is in them. "middle": the line a car goes along, by the goal that is a stand on it: which of x and y stays, and at what.
 # "machines": what is not in a structure's floors and does not move while the unit is on it, by script object, where it was
 # placed or so far from there. "switches": the volumes in which the level goes over from a structure to another.
 def plug(control, device, hole):
@@ -142,6 +145,8 @@ LEVELS = {
     },
     79: {
         "name": "eleventh", "thousand": 8000, "friends": (3, 7),
+        "at once": (8017,),                     # (its scene puts the unit on the car some 40 ticks after it has come in)
+        "middle": {"car11": (1, -39.3)},
         "goals": (8000, 8005, 8030, 8031, 8032, 8033, 8006, 8029, 8066, 8067, 8034, 8035, 8036, 8072, 8016, 8078, 8071,
                   8007, 8012, 8037, 8038, 8039, 8040, 8013, 8075, 8042, 8045, 8043, 8044, 8046, 8014, 8017, "car11",
                   "land11", 8015, "over11"),
@@ -258,6 +263,7 @@ MARGIN, UNDER, OVER = 25.0, 60.0, 60.0      # what a grid takes in round the lev
 MOST = 900000           # the places one plan looks at
 STEEP = 1.0             # a floor that rises more than this for each step along it does not carry a unit up
 HELD = 30.0             # what a place that held the unit costs more
+AHEAD_FREE = 16         # GB of memory that must be free before floors are laid out ahead: the largest structure takes 7
 
 
 def level_of(goal):
@@ -303,15 +309,29 @@ class Floors:
 
     carried = {}            # place -> the places a column there carries to, for the question asked
 
-    def region(self, st):
+    def region(self, st, extent=None):
         """What the level's volumes take up, or a structure's own where the level names them, with a margin; the few that
-        lie far off do not count."""
-        at, own = [[], [], []], LEVELS.get(self.volumes, {}).get("near", {}).get(st)
-        for i, b in self.boxes.items():
-            if b and self.memory.carrier(i) < 0 and (own is None or i in own):
-                for n in range(8):
-                    for k in range(3):
-                        at[k].append(b[3][k] + sum(b[j][k] * b[4][j] * (n >> j & 1) for j in range(3)))
+        lie far off do not count. With the structure's extent only the volumes inside that, where the box gets smaller by it: nobody
+        comes to the others in it (one level's lie 1,700 apart and 1,100 one over the other, and its second structure took 4 GB
+        and some minutes)."""
+        free = [i for i, b in self.boxes.items() if b and self.memory.carrier(i) < 0]
+        own = LEVELS.get(self.volumes, {}).get("near", {}).get(st)
+        whole = self.box_round(free if own is None else [i for i in free if i in own])
+        if own is None and extent:
+            there = [i for i in free if all(extent[2 * k] <= v <= extent[2 * k + 1] for k, v in enumerate(self.w.drive.centre(self.boxes[i])))]
+            if len(there) > 2:
+                size = lambda r: (r[1] - r[0]) * (r[3] - r[2]) * (r[5] - r[4])
+                return min(whole, self.box_round(there), key=size)
+        return whole
+
+    def box_round(self, volumes):
+        """The box round those volumes, with the margin."""
+        at = [[], [], []]
+        for i in volumes:
+            b = self.boxes[i]
+            for n in range(8):
+                for k in range(3):
+                    at[k].append(b[3][k] + sum(b[j][k] * b[4][j] * (n >> j & 1) for j in range(3)))
         ends = [(q[len(q) // 200], q[-1 - len(q) // 200]) for q in map(sorted, at)]
         return (ends[0][0] - MARGIN, ends[0][1] + MARGIN, ends[1][0] - MARGIN, ends[1][1] + MARGIN,
                 ends[2][0] - UNDER, ends[2][1] + OVER)
@@ -323,33 +343,42 @@ class Floors:
                 return g[1]
         path = os.path.join(self.kept, "%d.%d.pickle" % (self.volumes, st)) if self.kept else None
         mesh = self.f.Mesh()
-        if path and os.path.exists(path):
+        if path:
+            self.keep(st, path)
             with open(path, "rb") as f:
                 got = pickle.load(f)
-            mesh.floors, mesh.solid, mesh.low = got["floors"], got["solid"], got["low"]
         else:
-            self.memory.structure(st)
-            region, frame = self.region(st), self.w.Frame((0.0, 0.0, 0.0), 0.0)
-            # (and the level's own machines that are floors as they are placed)
-            also = LEVELS.get(self.volumes, {}).get("machines", {}).get(st, ())
-            more = [([[p[k] + off[k] for k in range(3)] for p in corners], up) for n, off in [
-                        a if isinstance(a, tuple) else (a, (0.0, 0.0, 0.0)) for a in also]
-                    for i in range(self.memory.list(self.memory.scenario + self.w.MACHINES)[0]) if self.memory.machine(i)[1] == n
-                    for corners, up in self.memory.shape(i)]
-            laid = self.w.Part(self.memory, frame, region, more)
-            mesh.floors, mesh.solid = laid.floors, laid.solid
-            # (the layers begin at the region's own floor: far shorter numbers)
-            cut = max(0, int((region[4] - 5.0 - laid.low) / self.f.LAYER))
-            mesh.low = laid.low + cut * self.f.LAYER
-            mesh.solid = dict((k, v >> cut) for k, v in laid.solid.items() if v >> cut)
-            if path:
-                os.makedirs(self.kept, exist_ok=True)
-                part = "%s.%d" % (path, os.getpid())
-                with open(part, "wb") as f:
-                    pickle.dump({"floors": mesh.floors, "solid": mesh.solid, "low": mesh.low}, f, 4)
-                os.replace(part, path)
+            got = self.lay(st)
+        mesh.floors, mesh.solid, mesh.low = got["floors"], got["solid"], got["low"]
         self.grids = [(st, self.f.Ways(mesh))] + self.grids[:1]
         return self.grids[0][1]
+
+    def keep(self, st, path):
+        """Lays a structure's floors out into its file, if they are not there yet. Two processes may want the same ones (the planner, and the
+        one that lays them out ahead of it): the second waits for the first one's file."""
+        os.makedirs(self.kept, exist_ok=True)
+        with open(path + ".lock", "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            if not os.path.exists(path):
+                part = "%s.%d" % (path, os.getpid())
+                with open(part, "wb") as f:
+                    pickle.dump(self.lay(st), f, 4)
+                os.replace(part, path)
+
+    def lay(self, st):
+        """A structure's floors, laid out from the level's map file: {"floors", "solid", "low"}."""
+        self.memory.structure(st)
+        frame = self.w.Frame((0.0, 0.0, 0.0), 0.0)
+        # (and the level's own machines that are floors as they are placed)
+        also = LEVELS.get(self.volumes, {}).get("machines", {}).get(st, ())
+        more = [([[p[k] + off[k] for k in range(3)] for p in corners], up) for n, off in [
+                    a if isinstance(a, tuple) else (a, (0.0, 0.0, 0.0)) for a in also]
+                for i in range(self.memory.list(self.memory.scenario + self.w.MACHINES)[0]) if self.memory.machine(i)[1] == n
+                for corners, up in self.memory.shape(i)]
+        laid = self.w.Part(self.memory, frame, lambda extent: self.region(st, extent), more)
+        # (the layers begin at the region's own floor: far shorter numbers)
+        cut = max(0, int((laid.region[4] - 5.0 - laid.low) / self.f.LAYER))
+        return {"floors": laid.floors, "solid": dict((k, v >> cut) for k, v in laid.solid.items() if v >> cut), "low": laid.low + cut * self.f.LAYER}
 
     def machines(self, at, reach):
         """The machines placed within reach of a place: (how far, number, script object, place)."""
@@ -391,7 +420,14 @@ class Floors:
         goals = [(q["volume"], self.boxes[q["volume"]], "there")] if "volume" in q else [(None, None, "there")]
         goals += [(v, self.boxes[v], "switch") for v in q.get("switches", ())]
         near = None
-        for volume, box, end in goals:
+        # (no floor near the goal's own volume: it lies in another structure, and the search for it would go over every floor of this
+        # one, a minute on a large level. The switches first then; its search is made where they lead nowhere)
+        away = len(goals) > 1 and goals[0][1] is not None and not self.floor_near(ways, goals[0][1])
+        for volume, box, end in goals[1:] if away else ():
+            found, whole, _ = self.way(ways, start, box, None, 0.5, shut)
+            if whole:
+                return {"way": self.smooth(ways, found), "end": end, "to": volume}
+        for volume, box, end in goals[:1] if away else goals:
             found, whole, short = self.way(ways, start, box, q.get("point"), q.get("near", 0.5), shut)
             if whole:
                 return {"way": self.smooth(ways, found), "end": end, "to": volume}
@@ -415,18 +451,31 @@ class Floors:
                 "rows": ["".join("#" if rows[i][j] == "o" and (i, j) not in wide else rows[i][j] for j in range(2, 2 * n + 3))
                          for i in range(2, 2 * n + 3)]}
 
+    def off_box(self, box):
+        """A function that tells of a place how far it is from standing in a volume, and whether it is in there."""
+        local, size = self.w.drive.local, box[4]
+        pad = [min(0.3, size[0] / 4.0), min(0.3, size[1] / 4.0)]
+
+        def left(p):
+            a = local(p, box)
+            out = [max(pad[k] - a[k], a[k] - size[k] + pad[k], 0.0) for k in (0, 1)]
+            up = max(-0.01 - a[2], a[2] - size[2] + 0.1, 0.0)
+            return math.hypot(*out) + up, not out[0] and not out[1] and not up
+        return left
+
+    def floor_near(self, ways, box, reach=4.0):
+        """Whether any floor of the structure is nearer to a volume than that."""
+        left, size, cell = self.off_box(box), box[4], self.f.CELL
+        ends = [[box[3][k] + box[0][k] * a * size[0] + box[1][k] * b * size[1] + box[2][k] * c * size[2] for a in (0, 1) for b in (0, 1) for c in (0, 1)]
+                for k in (0, 1)]
+        spans = [range(int((min(e) - reach) // cell), int((max(e) + reach) // cell) + 1) for e in ends]
+        floors = ways.mesh.floors
+        return any(left(((x + 0.5) * cell, (y + 0.5) * cell, h))[0] < reach for x in spans[0] for y in spans[1] for h in floors.get((x, y), ()))
+
     def way(self, ways, start, box, point, near, shut):
         """([(place, how)] to the first place found in the box, or near the point, whether it got there, how far it is from it)."""
-        local = self.w.drive.local
         if box is not None:
-            size = box[4]
-            pad = [min(0.3, size[0] / 4.0), min(0.3, size[1] / 4.0)]
-
-            def left(p):
-                a = local(p, box)
-                out = [max(pad[k] - a[k], a[k] - size[k] + pad[k], 0.0) for k in (0, 1)]
-                up = max(-0.01 - a[2], a[2] - size[2] + 0.1, 0.0)
-                return math.hypot(*out) + up, not out[0] and not out[1] and not up
+            left = self.off_box(box)
         else:
             def left(p):
                 d = math.hypot(p[0] - point[0], p[1] - point[1])
@@ -552,11 +601,31 @@ def serve(folder, volumes, kept):
         sys.stdout.flush()
 
 
+def end_with_parent(parent, kept, every=1.0):
+    """Ends this process, and clears away its unfinished file, once the one that began it is gone: an interrupted run closes nothing."""
+    while os.getppid() == parent:
+        time.sleep(every)
+    for name in os.listdir(kept) if os.path.isdir(kept) else ():
+        if name.endswith(".pickle.%d" % os.getpid()):
+            os.remove(os.path.join(kept, name))
+    os._exit(1)
+
+
+def memory_free():
+    """GB of memory that a new process can have, as the system says; 0 where it does not."""
+    try:
+        with open("/proc/meminfo") as f:
+            return next(int(l.split()[1]) for l in f if l.startswith("MemAvailable:")) / 2.0 ** 20
+    except (OSError, StopIteration, ValueError, IndexError):
+        return 0.0
+
+
 class Planner:
     """The driver's end of it: ask() gives a number at once, got() the answer once there is one."""
 
     def __init__(self, folder, volumes, kept=GRIDS):
         self.volumes, self.last, self.answers = volumes, 0, {}
+        self.folder, self.kept, self.before, self.laying = folder, kept, set(), None
         self.process = subprocess.Popen(
             [sys.executable, os.path.join(HERE, "later.py"), "--planner", "--data", folder, "--volumes", str(volumes), "--grids", kept or ""],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
@@ -579,7 +648,20 @@ class Planner:
     def got(self, number):
         return self.answers.pop(number, None)
 
+    def ahead(self, structures):
+        """Structures the unit may come to next, laid out before it is there, by a process that gives way to every other: a large one takes a
+        minute, and the unit stands for as long as the planner does it. One such process at a time, and none where memory is short; what it
+        cannot take now is asked again."""
+        wanted = [st for st in structures if st not in self.before]
+        if not self.kept or not wanted or self.laying is not None and self.laying.poll() is None or memory_free() < AHEAD_FREE:
+            return
+        self.before.update(wanted)
+        self.laying = subprocess.Popen([sys.executable, os.path.join(HERE, "later.py"), "--lay", ",".join(map(str, wanted)), "--data", self.folder,
+                                        "--volumes", str(self.volumes), "--grids", self.kept], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
+
     def close(self):
+        if self.laying is not None and self.laying.poll() is None:
+            self.laying.terminate()
         try:
             self.process.stdin.close()
         except OSError:
@@ -740,6 +822,16 @@ class Later:
                 self.log("%.1f s t%d: the level's own last script has what it waits for: its scene is watched, nothing pressed" % (seconds, tick))
             return
         if isinstance(goal, int):
+            last = goal == lv["goals"][-2]
+            if self.scene_plays(reads):
+                # (nothing is pressed in a scene: a jump at what seems to hold the unit there skips it. A level's last volume has
+                # done its part with it: its script takes the unit away in the tick it comes in, before it is seen inside)
+                if last:
+                    self.passed(seconds, tick, pos, "its scene plays")
+                elif s.get("later_way"):
+                    self.later_stop()
+                    s.pop("later_way", None)
+                return
             b = self.box_of(reads, goal % 1000)
             if b is None:
                 self.passed(seconds, tick, pos, "volume not read")
@@ -751,8 +843,7 @@ class Later:
                     self.log("%.1f s t%d: inside volume %s at %s" % (seconds, tick, goal, self.where(pos)))
                     self.later_stop()
                 # (the level's last script looks at its last volume every tick, and a press in the scene it starts skips that)
-                last = self.goals[s["goal"] + 1:s["goal"] + 2] == [lv["goals"][-1]]
-                if tick - since >= INSIDE or last:
+                if tick - since >= INSIDE or last or goal in lv.get("at once", ()):
                     s.pop("later_way", None)
                     self.passed(seconds, tick, pos, "inside %d ticks" % (tick - since))
                 return
@@ -882,6 +973,17 @@ class Later:
                 self.log("t%d %s: the action button before the control, from %s" % (tick, goal, self.where(pos)))
                 self.send(["+0 drop", "+0 stick left 0 0", "+0 stick right 0 0", "+0 press x-button 30t"])
             return
+        middle = lv.get("middle", {}).get(goal) if what == "hold" else None
+        if middle and abs(pos[middle[0]] - middle[1]) > 0.5:
+            # (pushed aside by those who ride along: a step back toward the middle, or the next ones push it over the side)
+            if tick - s.get("middle_at", -1000) >= 14 or tick < s.get("middle_at", 0):
+                back = list(pos)
+                back[middle[0]] = middle[1]
+                s["middle_at"] = tick
+                self.push(pos, fw, tuple(back), max(3, min(12, int(self.flat(pos, back) / 0.05))), tick, "later", pace=0.6)
+                s.pop("pending", None)
+                s["later_moves"] = True
+            return
         if what == "hold" or not self.later_hunt(seconds, tick, reads, pos, fw):
             self.later_stop()
 
@@ -994,6 +1096,11 @@ class Later:
             self.log("t%d no way can be planned: HALO2_PORT_DRIVE_D is not set" % tick)
         return s.get("planner")
 
+    def scene_plays(self, reads):
+        """Whether a scene of the level's own plays."""
+        v = reads.get(self.SCENE)
+        return isinstance(v, int) and bool(v >> 8 & 0xff)
+
     def later_go(self, seconds, tick, reads, pos, fw, key, to):
         """The walk over the planned way to a volume or a place: asked for, then followed sample by sample."""
         s, lv = self.s, self.later_level()
@@ -1032,6 +1139,7 @@ class Later:
                 seconds, tick, "one at %s" % self.where(w["aim"]) if isinstance(key, tuple) and w.get("aim") else key, len(w["way"]), sum(math.dist(a[:3], b[:3]) for a, b in zip(w["way"], w["way"][1:])), w["end"],
                 " to volume %s" % got["to"] if got.get("to") is not None and w["end"] != "there" else "", seconds - w["asked"], self.where(pos), st,
                 " (%s)" % got["why"] if got.get("why") else ""))
+            s["planner"].ahead([b for _, a, b in lv["switches"] if a == st])
         if w["end"] == "no floor":
             # (a scene holds the unit somewhere off the level's floors, or it is in the air: asked again later)
             if tick - w.get("asked_at", 0) > 90:
@@ -1120,7 +1228,9 @@ class Later:
             return
         if jump:
             w["tried"] += held >= 35
-            if to[3] != "jump" and not self.later_safe(pos, to, 1.2):
+            # (over a rim that the way itself goes down behind there is a fall too, and the hop up on it is the way)
+            down = any(q[3] == "drop" and self.flat(q, to) < 2.0 for q in way[w["i"]:w["i"] + 2])
+            if to[3] != "jump" and not down and not self.later_safe(pos, to, 1.2):
                 return
             self.push(pos, fw, to, max(14, int(d / 0.066) + 4), tick, "later", jump="crouched")
             s.pop("pending", None)
@@ -1262,12 +1372,22 @@ def main(argv):
     ap.add_argument("--structure", type=int, default=0)
     ap.add_argument("--grids", default=GRIDS, help="where the floor grids are kept (empty: nowhere)")
     ap.add_argument("--planner", action="store_true", help="answer the driver's questions")
+    ap.add_argument("--lay", metavar="N[,N...]", help="lay these structures' floors out into --grids and stop, behind every other process")
     ap.add_argument("places", nargs="*", help="x,y,z, or a trigger volume's number")
     a = ap.parse_args(argv)
     if not a.data:
         ap.error("--data, or HALO2_PORT_DRIVE_D")
     if a.planner:
         serve(a.data, a.volumes, a.grids or None)
+        return 0
+    if a.lay:
+        if not a.grids:
+            ap.error("--lay needs --grids")
+        os.nice(10)
+        threading.Thread(target=end_with_parent, args=(os.getppid(), a.grids), daemon=True).start()
+        floors = Floors(a.data, a.volumes, a.grids)
+        for st in map(int, a.lay.split(",")):
+            floors.keep(st, os.path.join(a.grids, "%d.%d.pickle" % (a.volumes, st)))
         return 0
     floors, bad = Floors(a.data, a.volumes, a.grids or None), 0
     at = None

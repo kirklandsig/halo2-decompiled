@@ -9,7 +9,8 @@ checkers and plays it under them, to find faults in the game's code that a PC sh
   of its page caches or past a block of its heaps, and one of a level's data that is not loaded;
 - the **undefined-behaviour checker**: a shift by the type's width or more, a signed sum that does not fit, a division
   by zero, a use of a null pointer, an index past the end of an array, a float too large for the whole number it is
-  turned into, a bool that holds neither 0 nor 1; and, by name, a value at an address its type does not allow.
+  turned into, a bool that holds neither 0 nor 1; and, by name, a value at an address its type does not allow. With it
+  go the promises of the game's own source (`__assume`), which no compiler checks.
 
 Each checker is an option of one command and is off unless asked for. With none the program is the port's own.
 
@@ -25,7 +26,7 @@ executable). The exit status is 0 when every finding is in the list of known one
 | Setting | What it does |
 | --- | --- |
 | `--address` | the address checker, and the game's own pools, page caches, heaps and level data marked for it |
-| `--undefined[=LIST]` | the undefined-behaviour checker: `shift`, `overflow`, `divide`, `null`, `bounds`, `float`, `bool`, or the list given. Three more by name only: `alignment` and `shift-base` (a value at an odd address, a negative number shifted left: every x86 does both as the console did, so in the game's files they go to a table by function and not to the list, below) and `return` (a function that ends without a value: the checker stops the program there) |
+| `--undefined[=LIST]` | the undefined-behaviour checker: `shift`, `overflow`, `divide`, `null`, `bounds`, `float`, `bool`, `promises`, or the list given. Three more by name only: `alignment` and `shift-base` (a value at an odd address, a negative number shifted left: every x86 does both as the console did, so in the game's files they go to a table by function and not to the list, below) and `return` (a function that ends without a value: the checker stops the program there) |
 | `--no-pools` | with `--address`: none of the game's own memory is marked, and the link stays as it is |
 | `--game-opt L` | the game files' optimisation level (1 with a checker; see below) |
 | `--tag T`, `--name N`, `--jobs J` | the build's folder under `build/port`, the run's under `build/checks` and `build/play`, files compiled at once (6). Two runs at once need a tag each |
@@ -36,6 +37,7 @@ executable). The exit status is 0 when every finding is in the list of known one
 | `HALO2_PORT_CHECKS_HEAPS` | read by a checked game. `0`: the game's heaps of blocks stay unmarked |
 | `HALO2_PORT_CHECKS_LEVEL` | read by a checked game. `0`: a level's own data stays unmarked |
 | `HALO2_PORT_CHECKS_STATES`, `HALO2_PORT_CHECKS_STATES_DUMP` | read by a game that `states.py` built ("Two builds compared"): the file a line of the game's state goes to after every tick, and the tick after which the whole state is written once, to that name with `.state` behind it. Unset: neither is written |
+| `HALO2_PORT_CHECKS_STATES_PLAY` | read by the same game, set by `states.py --play PADS`: how many gamepads play in a level by the tick, 0 to 4 (unset: none) |
 
 ## How the checked game is made
 
@@ -53,6 +55,11 @@ so every compiler call and the link get them, and the link gets the checkers' li
 - The game's files are built at the first optimisation level with no function put into its callers. Unoptimised,
   the address checker drops the functions written in the processor's own instructions; with inlining one function
   that exists only inline is lost.
+
+The promises are asked by the port itself. The game's source says `__assume(e)` where it promises Microsoft's compiler
+that e holds, most often `__assume(0)` in a switch's default. Where that is not so the console runs one of the cases all
+the same, and the port goes on behind the switch. With `promises` the macro in `port/compat/msvc.h` asks each one while
+the game runs, and `promises.c` writes a report beside the checkers' own for each place where one is broken, once a place.
 
 ## The game's own memory
 
@@ -190,6 +197,7 @@ states part. What the language leaves open, a compiler may answer another way wh
 
     python3 port/checks/states.py --data DIR                             # builds, plays, compares
     python3 port/checks/states.py --game-opt 0 --flag=-ftrivial-auto-var-init=zero --data DIR
+    python3 port/checks/states.py --play 2 --data DIR -- --script FILE    # two gamepads play; FILE: the menus' presses
     python3 port/checks/states.py --compare FIRST.tsv OTHER.tsv [AGAIN.tsv]
 
 The game is built with `host/states.cpp` beside its start-up, which writes a line after every tick: the random seed,
@@ -207,19 +215,30 @@ The second command compares the usual build with one in which every variable tha
 cleared: what differs then was made from whatever the stack held.
 
 What it shows today, the usual build against `-O2`: the first map's opening, 5,732 ticks, is the same on both in every
-table that is the same in two runs of one build. On the second map crates at rest part at the third tick, from one
-cause: `havok_weld_entry_append` (`src/havok_weld_entry_append.cpp`) makes a contact block of which it sets two flags and nothing else,
-and `havok_convex_welder_update_contacts` reads the block's distance also for a part that has no contact, to order the contacts and to
-choose which kept ones stay. The number is whatever the stack held. Built with that one block cleared, the usual
-program moves the crates as the `-O2` one does. The console's code is the same and reads what its own stack holds
-there, so at no level is the port's answer sure to be the console's; nothing is mended.
+table that is the same in two runs of one build. So is a split-screen game that two gamepads play for 10,846 ticks, but
+for crates that settle on each other: three of its 129 objects lie up to 0.08 units apart, and the player who touched
+one. On the second map such crates part at the third tick. All of it has one cause: `havok_weld_entry_append`
+(`src/havok_weld_entry_append.cpp`) makes a contact block of which it sets two flags and nothing else, and `havok_convex_welder_update_contacts`
+reads the block's distance also for a part that has no contact, to order the contacts and to choose which kept ones
+stay. The number is whatever the stack held, and which build it moves changes with the source around it. With that one
+block cleared no table of the split-screen game differs between the two builds. The console's code is the same, and its
+functions' frames say what its stack holds there: the call just before is the pair's own search, and in the game's
+(`c_havok_swept_pair_agent::find_contact`) the word is its count of sides that move by themselves, 0 to 3, which read as a
+distance is 0. The cleared block is therefore the console's answer for such a pair. The game's source does not clear it
+yet.
+
+A campaign's opening scene draws random numbers by the clock, so two runs of one build part in it, and `--play` tells
+nothing about a campaign level that begins with one.
 
 On that map the actors' table parts too, at the eleventh tick, in the two bytes behind the last number of a path's
 points: a point is copied whole, with two bytes that nobody sets, and nothing reads them.
 
 Two runs of one build can agree by chance where the clock decides: the points of the trails did, and looked like the
 compiler's doing until more runs were played. Play the pair again before believing a small difference that comes late.
-Buttons are the same: a press is read a frame earlier or later, and from there two runs go their own ways.
+A person's or a script's press is chance too: it is read a frame earlier or later, and from there two runs go their own
+ways. With `--play` nobody presses in the level. What each gamepad holds on a tick is worked out from the tick alone
+(`host/states_play.h`: walks, turns, fire, grenades, blows, jumps, seats, a new choice every 24 ticks), so every run
+has the same buttons on the same ticks, and a game with two players on one screen can be compared to its end.
 
 ## Tests
 
@@ -247,14 +266,19 @@ and each fault that was mended, from the game's own file. It needs no game data.
   menu's focus: a script for these runs makes each move a tap, and begins on a cache no run has used (on a used
   one the main menu was seen to open on another entry than the first).
 - Played under both checkers: the menus; the first of the game's films, to its end; the campaign from its first map's
-  opening to its last map: each map's start, a checkpoint, and the change to the next, the player's unit put from
-  trigger volume to trigger volume by a test's hand and not played by the level's own way, so most fights and many
-  scripts have not run; a saved game loaded and saved again; a split-screen game; system link games of two and three
-  copies on twelve multiplayer maps in the seven kinds of game: fire on foot with both weapons, grenades and blows, a
-  third player who joins a game in progress, a host that vanishes and one that leaves by its pause list, a game that
-  ends by its score, by its time limit and by its host, the results, and a second game after it; and two players in
-  one vehicle, a driver with a gunner and a driver with a passenger, in split screen and over system link, driven,
-  fired from and blown up with both aboard. Never played: the other two films.
+  opening to its last map, each map's start, a checkpoint, and the change to the next, with the player's unit put from
+  trigger volume to trigger volume by a test's hand; stretches of the third to the fifteenth level along their own way,
+  walked, driven and fought by the driver of `play/` with a unit that nothing harms, so that their scripts, fights,
+  lifts, doors and checkpoints run as in play, and of five of them with one that can be killed, four on the hardest
+  difficulty; the campaign with two players on one screen, who are killed one at a time and together and come back
+  beside each other or at the last checkpoint; a saved game loaded and saved again; a split-screen game; system link
+  games of two and three copies on twelve multiplayer maps in the seven kinds of game: fire on foot with both weapons,
+  grenades and blows, a third player who joins a game in progress, a host that vanishes and one that leaves by its
+  pause list, a game that ends by its score, by its time limit and by its host, the results, and a second game after
+  it; and vehicles in split screen and over system link: a driver with a gunner, with a passenger and with both,
+  driven, fired from and blown up with all aboard, and a vehicle whose driver, gunner or passenger is thrown out by
+  another player, who may be thrown out in turn. Never played: the other two films, and the parts of the levels between
+  those stretches, where only the places a test's hand put the unit have run.
 - Checked copies on a loaded machine can be too slow for one check of the online part's test, that a client has the
   players where the host has them: it fails in some runs and passes when the same game is played again. The checkers
   found nothing in either.

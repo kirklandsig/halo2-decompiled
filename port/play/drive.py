@@ -35,6 +35,7 @@ import traceback
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import later            # noqa: E402  (the eighth to the fifteenth level)
+import second           # noqa: E402  (the second player of a campaign for two)
 
 
 # The reads, as port/link.py --watch places (link.py's own form: NAME=
@@ -128,25 +129,42 @@ GAME_STATE, MENU_STATE, CAMPAIGN_STATE = "g_current_game_options->0x8", 3, 1
 # what each screen on the way to a level gets: a button, and the row its list's focus is moved to first, by the way asked for
 # (MENU_WAYS: a new profile's first level, the saved game of a kept profile, or the level its level list opens on; "easy" and
 # the others: the difficulty's row; None: the row it opens on). A dialog gets A
-MENU_WAYS = ("new", "saved", "levels")
+MENU_WAYS = ("new", "saved", "levels", "shared")
 MENUS = {0x9: ("title screen", "start-button", None), 0xa: ("choose profile", "a-button", (0, 1, 1)),
          0xa7: ("profile name keyboard", "start-button", None), 0x6: ("main menu", "a-button", (0, 0, 0)),
          0xda: ("campaign options", "a-button", (0, 0, 1)), 0xb: ("select level", "a-button", None),
          0xc: ("choose difficulty", "a-button", "difficulty"), 0xd1: ("the campaign's wait", "a-button", None),
          0x7: ("a dialog", "a-button", None), 0x8: ("a dialog", "a-button", None), 0xf0: ("a dialog", "a-button", None)}
 MENU_LEVELS = ("easy", "normal", "heroic", "legendary")
+# the way "shared", two new players' campaign on one copy: the lobby of the main menu's split screen entry, switched to the
+# campaign. (screen, gamepad, button, the row its list's focus is moved to first), in their order; "difficulty": the row of the one
+# asked for, which with none asked for leaves its screens out. The lobby's two entries stand side by side and are no list: a d-pad
+# press there is answered by the focus going to another widget
+MENU_COUNT = 45.0       # seconds the lobby's countdown and the level's loading are given before its start is pressed again
+SHARED_NAMES = {0x1e: "sign-in", 0x26: "the new profile", 0xe: "lobby", 0x17: "lobby's settings"}
+SHARED = ((0x9, 1, "start-button", None), (0xa, 1, "a-button", 0), (0xa7, 1, "start-button", None), (0x6, 1, "a-button", 2),
+          (0x1e, 2, "a-button", None), (0xa, 2, "a-button", 0), (0xa7, 2, "start-button", None), (0x26, 2, "b-button", None),
+          (0x1e, 1, "a-button", None), (0xe, 1, "dpad-right", None), (0xe, 1, "a-button", None), (0x17, 1, "a-button", 3),
+          (0xe, 1, "a-button", "difficulty"), (0x17, 1, "a-button", "difficulty 1"), (0xc, 1, "a-button", "difficulty"),
+          (0xe, 1, "dpad-left", None), (0xe, 1, "a-button", None))
 # seconds a screen is up before its press, and from a press that changed nothing to the next one; the title takes no start
 # before tick 215
 MENU_SHOWN, MENU_AGAIN, MENU_TITLE = 1.5, 15.0, 215
 # the profile list can be filled anew between the look at its focus and the press, on a busy machine: the press then falls on
 # its first row, a new profile, which has no saved game, and the name keyboard comes up. On the way of a kept profile that
-# keyboard gets B, back to the list, which is then left up for so many seconds before the next press
+# keyboard gets B, which leads back to the title; the list behind that is then left up for so many seconds before the press
 MENU_LATE = 8.0
+# ticks after which a press the game has read shows on the screen at any frame rate, and seconds after which one that the
+# runtime never reports is given up (Driver.menu_taken)
+MENU_PASS, MENU_LOST = 25, 60.0
 DIFFICULTY = "g_current_game_options->0x132:2"
 # the film in front of the screens (g_movie_player_state, include/globals.h: whether films can play, whether this one takes a button
 # yet, its flags, and its handle, null when none plays), and the seconds from one press that is to end it to the next
 FILM_READS = ("g_movie_player_state", "g_movie_player_state+0x8", "g_movie_player_state+0xc")
 FILM_AGAIN = 2.0
+# whether a scene of the level plays: the byte at +5 of the game's record of it (as port/longrun/evening.py reads it)
+SCENE = "g_cutscene_globals->0x4"
+SCENE_OVER = 4.0        # seconds without one after the button that skips the third level's opening scene: the play is on
 # the game's tick of its last checkpoint (the saved states' record, src/game_state_memory.cpp 0x123e20): a quit writes
 # that state, and a unit killed goes back to it
 CHECKPOINT = "g_allocator_storage+0x2518"
@@ -375,8 +393,8 @@ WATCHES = ([UNIT_INDEX, PLACE, FACING, UNIT + "0x30:float3", VOLUMES,
            + [HELD, GRENADES] + [w for i in range(4) for w in weapon_specs(i) + magazine_specs(i)] + RIDE_READS + [POOL, VEHICLE_TYPES, MACHINE_TYPES, BLADE_TYPE]
            + [VITALITY, STRUCTURE] + [global_spec(n) for n in sorted(GLOBALS)]
            + [FLAGS[k] for k in sorted(FLAGS)] + ["g_scenario->0x1e0", SWITCHES]
-           + [switch_spec(i) for i in range(SWITCH_RECORDS)] + [DIFFICULTY, CHECKPOINT] + LOOK_READS + [GAME_STATE] + MENU_READS + list(FILM_READS)
-           + [w for n in DEVICES_WATCHED for w in device_specs(n)]
+           + [switch_spec(i) for i in range(SWITCH_RECORDS)] + [DIFFICULTY, CHECKPOINT] + LOOK_READS + [GAME_STATE, SCENE] + MENU_READS + list(FILM_READS)
+           + [w for n in DEVICES_WATCHED for w in device_specs(n)] + second.READS
            + [TEAM] + [w for i in range(ACTORS_WATCHED) for w in actor_specs(i)]
            + [w for i in range(ACTORS_WATCHED) for w in sight_specs(i)])
 
@@ -418,6 +436,9 @@ GOALS = (27, 28, "device", 12, 13, 7, 8, 9, 10, 0, 15, 45, 16, 46, 2, 43, 42, 17
 DWELL = {27: 120, 28: 30, 12: 90, 13: 12, 7: 30, 8: 30, 9: 5, 10: 5, 0: 300, 15: 5, 45: 5, 16: 5, 46: 5, 2: 5,
          43: 5, 42: 5, 17: 5, 41: 5, 40: 5, 39: 5, 18: 5, 24: 5, 19: 5, 20: 5, 32: 5, 34: 5, 35: 5, 4: 5, 29: 5,
          21: 60, 31: 5, 26: 300, 22: 5}
+# the volumes of that level in which its scripts wait for all players, not for one (scripts 365, 369, 372, 373, 376 and 380; 22 lies under
+# the lift of 26, which does not go down before): in a campaign for two the second one comes right up to the first there
+FOR_BOTH = (21, 22, 23, 24, 26, 32)
 # The ways found before, as places of the next level's start frame (x
 # forward, y left from the play's start) to push at in turn: a push that arrives within 0.45 takes the next,
 # three pushes in a row that move under 0.3 give the way up for the search.
@@ -1389,6 +1410,11 @@ HINTS.update(dict((g, [(q[0], q[1], round(q[2] - START6[2], 2)) + tuple(q[3:]) f
 DWELL.update(dict((g, 5) for g in GOALS7 if isinstance(g, int)))
 # (from the core's lower floor east of the ramp, under it: a run pushed at the ramp's side for 700 ticks and searched after that)
 LEADS[4035] = [([(x, y, round(z - START6[2], 2)) for x, y, z in ((8.3, -0.5, 25.0), (7.1, -1.5, 25.0), (5.7, -2.5, 25.0), (1.3, -3.3, 24.65))], 3)]
+# to the core's north door from the floor 5.5 above it: a walk held by the curb before the drop beside the ramp had gone up that ramp
+# instead. Down the ramp again and off its inner side at its upper end, as a run came down (its outer side, planned with ways.py over
+# the mesh, let nobody over)
+LEADS["core8"] = [([(x, y, round(z - START6[2], 2)) for x, y, z in ((-1.3, 6.9, 30.0), (-2.0, 6.05, 28.65), (-2.3, 5.45, 24.9), (-1.4, 5.8, 24.5))],
+                   len(HINTS["core8"]) - 1)]
 # up from the lower room's plateau to the ring round it, 2.3 over its floor, by the ramps beside the two controls: the ways to
 # an enemy that stands there (HUNTS6; a run pushed at the wall under one). Down again is over the rail anywhere
 _RING6 = [(144.5, 6.4, 42.0), (141.4, 6.2, 42.3), (140.1, 7.5, 42.3), (138.9, 8.3, 42.3), (133.5, 8.3, 42.3), (132.5, 7.5, 42.3),
@@ -1634,8 +1660,8 @@ DEFAULTS = {
     "face": 46,             # from this goal on the view is turned the way the walk goes (-1: never)
     "face_off": 50.0,       # when it is this many degrees or more off it
     "resume": -1,           # a run that begins from a kept save: the goal the save stands before (-1: none)
-    "menus": "",            # the way through the menus, each press made once its screen is up: new, saved or levels
-                            # (MENU_WAYS), with a difficulty after a colon ("": the script's own presses)
+    "menus": "",            # the way through the menus, each press made once its screen is up: new, saved, levels
+                            # or shared (MENU_WAYS), with a difficulty after a colon ("": the script's own presses)
     "save_at": "",          # once each of these goals' ways is open: pause, quit (which writes the state to the
                             # profile) and go on from the save, once a goal ("": never)
     "save_by": 0.0,         # and at this many seconds of the run wherever it is (0: never)
@@ -1932,7 +1958,7 @@ class Driver(later.Later):
     cannot."""
 
     # (what later.py needs of this file, which it cannot load itself)
-    VOLUMES, STRUCTURE = VOLUMES, STRUCTURE
+    VOLUMES, STRUCTURE, SCENE = VOLUMES, STRUCTURE, SCENE
     WATCHED, BOXES = VOLUME_COUNT_WATCHED, BOX_FIELDS
     box_of, inside_of, flat, device_places = (staticmethod(f) for f in (box, inside, dxy, device_specs))
     middle_of, box_place, place_of, actor_places = (staticmethod(f) for f in (centre, box_spec, f3, actor_specs))
@@ -2956,6 +2982,12 @@ class Driver(later.Later):
                 self.goals[s["goal"]] if "goal" in s else "-", self.made_line, self.script().count("\n"), self.held_still()))
         if not self.pass_film(seconds, reads) and self.o["menus"] and not s.get("menus_done"):
             self.menus(seconds, game_time, reads)
+        if self.o["menus"].partition(":")[0] == "shared" and reads.get(GAME_STATE) == CAMPAIGN_STATE:
+            other = self.beside_me()
+            other.look(seconds, game_time, reads, pos, plays=not self.scene_plays(reads),
+                       close=not s.get("search") or "goal" in s and self.goals[s["goal"]] in FOR_BOTH)
+            if s["last_log"] == seconds:
+                self.log("%.1f s: %s" % (seconds, other.words()))
         d = reads.get(DIFFICULTY)
         if isinstance(d, int) and game_time is not None and s.get("difficulty") != d & 0xffff:
             s["difficulty"] = d & 0xffff
@@ -3118,7 +3150,14 @@ class Driver(later.Later):
                     seconds, prev_tick, game_time))
                 s["lvl_tick"] = game_time
                 return
-            if prev_tick is not None and game_time < prev_tick - 50 and seconds > s["lvl"] + 1:
+            # (skipped in its first ticks, the scene leaves a tick that has gone back by less than that, or none that a look a second
+            # apart can tell from one that went on: then the play is on once the A button was pressed and no scene has played since)
+            if s.get("skip_of") != count or s.get("scene_seen") is None or self.scene_plays(reads):
+                s["scene_seen"], s["scene_looks"] = seconds, 0
+            else:
+                s["scene_looks"] += 1
+            over = seconds - s["scene_seen"] >= SCENE_OVER and s["scene_looks"] >= 3
+            if prev_tick is not None and (game_time < prev_tick - 50 and seconds > s["lvl"] + 1 or over):
                 s["play"] = seconds
                 s["max_tick"] = game_time
                 s["goal"] = 0
@@ -3164,6 +3203,12 @@ class Driver(later.Later):
         new = held[since:]
         return "; held still by %d samples for %.2f s, the longest %.2f" % (len(new), sum(new), max(new)) if new else ""
 
+    def beside_me(self):
+        """The second player of a campaign for two (second.py). It lives beside what a level's beginning clears."""
+        if getattr(self, "other", None) is None:
+            self.other = second.Second(self.send, self.log)
+        return self.other
+
     def pass_film(self, seconds, reads):
         """True while a film plays in front of the screens: no menu press is made then, and a button of the driver's own
         ends it where the game takes one. A screen under it counts as up from the film's end."""
@@ -3181,9 +3226,11 @@ class Driver(later.Later):
             was = s["film"] = {"since": was["since"] if was else seconds, "how": film, "at": -1e9, "presses": was["presses"] if was else 0}
             self.log("%.1f s: a film plays and %s" % (seconds, "a button may end it" if film == "may end" else "no button ends it"))
         # (only on the way through the menus: the film at the campaign's end is the player's to watch, and takes no button)
-        if film == "may end" and self.o["menus"] and not s.get("menus_done") and seconds - was["at"] >= FILM_AGAIN:
+        # (one at a time, as in the menus: what the game has not read yet would land on the screens behind the film)
+        read = self.made_line is None or was.get("line") is None or self.made_line >= was["line"] or seconds - was["at"] >= MENU_LOST
+        if film == "may end" and self.o["menus"] and not s.get("menus_done") and seconds - was["at"] >= FILM_AGAIN and read:
             was["at"], was["presses"] = seconds, was["presses"] + 1
-            self.send(["+0 tap x-button"])
+            was["line"] = self.send(["+0 tap x-button"])
         return True
 
     def menus(self, seconds, tick, reads):
@@ -3191,6 +3238,9 @@ class Driver(later.Later):
         list's focus on the row wanted first, one step at a time. (A run made all of its script's 14 presses at
         their seconds and no level loaded; presses were lost to a busy machine's profile list the same way.)"""
         s, (way, _, level) = self.s, self.o["menus"].partition(":")
+        if way == "shared":
+            self.menus_shared(seconds, tick, reads, level)
+            return
         m = s.setdefault("menu", {"screen": None, "since": seconds, "at": -1e9, "tries": 0, "row_at": -1e9, "presses": 0})
         state = reads.get(GAME_STATE)
         if state == CAMPAIGN_STATE and m["presses"]:
@@ -3205,6 +3255,8 @@ class Driver(later.Later):
         past = way != "new" and screen == 0xa7
         if past:
             button, m["late"] = "b-button", True
+        if not self.menu_taken(m, seconds, tick):
+            return
         shown = 20.0 if screen == 0xd1 else MENU_LATE if screen == 0xa and m.get("late") else MENU_SHOWN
         if name is None or state != MENU_STATE or seconds - m["since"] < shown or \
                 screen == 0x9 and (tick or 0) < MENU_TITLE or seconds - m["at"] < MENU_AGAIN or seconds - m["row_at"] < 1.0:
@@ -3214,7 +3266,7 @@ class Driver(later.Later):
         if want is not None and row != want and m["steps"] < 12 and not (row is None and seconds - m["since"] < 8.0):
             m["steps"], m["row_at"] = m["steps"] + 1 if row is not None else 12, seconds
             if row is not None or want and screen == 0xa:       # (no row read: the profile list's one step down all the same)
-                self.send(["+0 tap %s" % ("dpad-down" if row is None or row < want else "dpad-up")])
+                m["line"] = self.send(["+0 tap %s" % ("dpad-down" if row is None or row < want else "dpad-up")])
             return
         if row is None and want is not None and m["steps"] < 12:
             return
@@ -3222,7 +3274,87 @@ class Driver(later.Later):
         self.log("%.1f s: %s (screen 0x%x, row %s): %s%s%s" % (
             seconds, name, screen, row, button, "" if m["tries"] == 1 else ", again (%d)" % m["tries"],
             ", back: the press made a new profile" if past else ""))
-        self.send(["+0 tap %s" % button])       # (a tap: one press, however slow a frame is)
+        m["line"] = self.send(["+0 tap %s" % button])       # (a tap: one press, however slow a frame is)
+
+    def menus_shared(self, seconds, tick, reads, level):
+        """The same for SHARED: the steps in their order. A step is made when its screen is in front, and is over when another screen is
+        there, or the focus on another widget; one whose screen has gone already is left out."""
+        s, steps = self.s, [k for k in SHARED if level or not str(k[3]).startswith("difficulty")]
+        m = s.setdefault("menu", {"front": None, "since": seconds, "at": -1e9, "row_at": -1e9, "presses": 0, "step": 0, "made_on": None, "moves": 0})
+        state = reads.get(GAME_STATE)
+        if state == CAMPAIGN_STATE and m["presses"]:
+            s["menus_done"] = True
+            self.log("%.1f s: the campaign for two is on after %d presses by their screens" % (seconds, m["presses"]))
+            return
+        front = next((i for i in range(len(MENU_WINDOWS)) if isinstance(reads.get(MENU_READS[2 * i]), int)), None)
+        screen = None if front is None else reads[MENU_READS[2 * front]] & 0xffffffff
+        focus = None if front is None else reads.get(MENU_READS[2 * front + 1])
+        if screen != m["front"]:
+            m.update(front=screen, since=seconds, row_at=-1e9, moves=0)
+        if not self.menu_taken(m, seconds, tick):
+            return
+        if m["made_on"] is not None and m["step"] < len(steps):
+            was, button = m["made_on"], steps[m["step"]][2]
+            if was[0] != screen or button.startswith("dpad") and was[1] != focus:
+                m.update(step=m["step"] + 1, made_on=None, at=-1e9)
+        if state == MENU_STATE and screen in MENUS and all(screen != step[0] for step in SHARED):
+            # (a dialog, or what else MENUS knows: the online sign-in, where the program has one)
+            if seconds - m["since"] >= MENU_SHOWN and seconds - m["row_at"] >= MENU_AGAIN:
+                name, button, _ = MENUS[screen]
+                m["row_at"] = seconds
+                self.log("%.1f s: %s (screen 0x%x): %s" % (seconds, name, screen, button))
+                m["line"] = self.send(["+0 tap %s" % button])
+            return
+        # (a screen that is a step further on: what should have led to it did, unseen; the lobby and the lists come more than once)
+        k = m["step"]
+        if m["made_on"] is None and k < len(steps) and steps[k][0] != screen and seconds - m["since"] >= MENU_SHOWN:
+            k = next((i for i in range(k, len(steps)) if steps[i][0] == screen), k)
+        if screen is None or state != MENU_STATE or k >= len(steps) or steps[k][0] != screen or seconds - m["since"] < MENU_SHOWN or \
+                screen == 0x9 and (tick or 0) < MENU_TITLE or seconds - m["row_at"] < 1.0 or \
+                seconds - m["at"] < (MENU_COUNT if k == len(steps) - 1 else MENU_AGAIN):
+            return
+        m["step"] = k
+        _, pad, button, want = steps[k]
+        want = 1 if want == "difficulty 1" else (MENU_LEVELS.index(level) if screen == 0xc else None) if want == "difficulty" else want
+        word, row = "pad 2 " if pad == 2 else "", self.menu_row(focus) if want is not None else None
+        if want is not None and row != want and m["moves"] < 12:
+            if row is not None:
+                m["moves"], m["row_at"] = m["moves"] + 1, seconds
+                m["line"] = self.send(["+0 %stap %s" % (word, "dpad-down" if row < want else "dpad-up")])
+                return
+            if seconds - m["since"] < 8.0:
+                return
+        again = m["made_on"] is not None
+        m.update(at=seconds, presses=m["presses"] + 1, made_on=(screen, focus))
+        name = SHARED_NAMES.get(screen) or MENUS[screen][0]
+        self.log("%.1f s: %s (screen 0x%x, row %s): gamepad %d, %s%s" % (seconds, name, screen, row, pad, button, ", again" if again else ""))
+        m["line"] = self.send(["+0 %stap %s" % (word, button)])
+
+    def menu_taken(self, m, seconds, tick):
+        """Whether the last press the menus sent has been read by the game and its answer can be seen: the runtime has made
+        its line, and the game's tick was then seen to change twice (one whole pass of the main loop) or went on by MENU_PASS.
+        At 2.6 s a frame a tap a second was sent all the same: ten lines waited, and the late ones moved the next screen's
+        focus under its press. A press waited for longer than MENU_LOST counts as taken."""
+        if m.get("line") is None or self.made_line is None:
+            return True
+        if self.made_line < m["line"]:
+            m.setdefault("waits", seconds)
+            if seconds - m["waits"] < MENU_LOST:
+                return False
+        elif "made" not in m:
+            m["made"], m["seen"] = (tick, tick), 0
+            if m["at"] > -1e9:
+                m["at"] = seconds       # (the time to the same press again counts from here)
+            return tick is None
+        elif tick is not None and m["made"][0] is not None:
+            first, last = m["made"]
+            m["seen"] += tick != last
+            m["made"] = (first, tick)
+            if m["seen"] < 2 and 0 <= tick - first < MENU_PASS:
+                return False
+        for k in ("line", "made", "seen", "waits"):
+            m.pop(k, None)
+        return True
 
     def menu_row(self, widget):
         """The row of a list the focus is on: the focused widget, or the first one over it that is a list's item (type 2 at
@@ -3532,7 +3664,11 @@ class Driver(later.Later):
             if (dxy(pos, STAND8) <= 1.2 or 7.5 < pos[1] < 15.5 and abs(pos[0]) < 3.0) and abs(pos[2] - STAND8[2]) < 1.5:
                 self.passed(seconds, tick, pos, "at the core's north door")
             else:
-                self.stand_at(goal, (STAND8[0], STAND8[1], STAND8[2] - START6[2]), seconds, tick, pos, fw, 1.0)
+                if dxy(pos, STAND8) <= 1.2 and pos[2] > STAND8[2] + 1.5 and not 0 <= tick - s.get("above8", -10000) < 1200:
+                    s["above8"] = tick
+                    self.log("t%d a floor above the core's north door, at %s: down again by the ramp's side" % (tick, self.where(pos)))
+                    self.reset_walk()
+                self.stand_at(goal, (STAND8[0], STAND8[1], STAND8[2] - START6[2]), seconds, tick, pos, fw, 1.0, 1.5)
             return True
         if goal == "fall7":
             if here[2] + START6[2] < 17.0:
@@ -3934,8 +4070,9 @@ class Driver(later.Later):
             return
         self.rest(fw, tick)
 
-    def stand_at(self, goal, place, seconds, tick, pos, fw, near=1.0):
-        """The walk to a place of the start's frame by the known way of that name, and the stand there, this near."""
+    def stand_at(self, goal, place, seconds, tick, pos, fw, near=1.0, floor=None):
+        """The walk to a place of the start's frame by the known way of that name, and the stand there, this near; with floor
+        given, not where the unit is farther than that above or below it."""
         s = self.s
         x, y = self.unframe(place)
         z = START4[2] + place[2]
@@ -3948,7 +4085,7 @@ class Driver(later.Later):
             return
         if pend.get("why") == "curb":
             s.pop("pending")
-        if dxy(pos, (x, y)) <= near:
+        if dxy(pos, (x, y)) <= near and (floor is None or abs(pos[2] - z) <= floor):
             self.rest(fw, tick)
         elif self.approach(goal, ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), (x - 0.8 * near, y - 0.8 * near, z - 1.0),
                                   (1.6 * near, 1.6 * near, 2.0)),
@@ -7698,13 +7835,14 @@ class Beside:
 
     def get(self):
         try:
-            mtime = [os.stat(p).st_mtime for p in (self.path, later.__file__)]
+            mtime = [os.stat(p).st_mtime for p in (self.path, later.__file__, second.__file__)]
         except OSError:
             return self.driver
         if mtime != self.mtime:
             self.mtime = mtime
             try:
-                sys.modules.pop("later", None)          # (loaded afresh with it)
+                for name in ("later", "second"):        # (loaded afresh with it)
+                    sys.modules.pop(name, None)
                 spec = importlib.util.spec_from_file_location("play_drive", self.path)
                 mod = importlib.util.module_from_spec(spec)
                 spec.loader.exec_module(mod)
@@ -7712,6 +7850,10 @@ class Beside:
                                  self.driver.held if self.driver else self.held, mod.parse_opts(self.own["--opt"]))
                 if self.driver is not None:
                     new.s, new.sent = self.driver.s, self.driver.sent
+                    other = getattr(self.driver, "other", None)
+                    if other is not None:       # (and the second player's trail)
+                        now = new.beside_me()
+                        now.__dict__.update((k, v) for k, v in vars(other).items() if k in vars(now) and k not in ("send", "log"))
                 self.log.write("beside: drive.py %s\n" % ("loaded again" if self.driver else "loaded"))
                 self.wanted = tuple(mod.WATCHES) if self.driver else None
                 self.driver = new

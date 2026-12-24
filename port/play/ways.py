@@ -182,13 +182,24 @@ def turned(q, v):
 
 
 class Part(menu_fight.Mesh):
-    """The grid of the surfaces that touch a region of the start's frame, with more surfaces added."""
+    """The grid of the surfaces that touch a region of the start's frame, with more surfaces added. The region may be a
+    function: it is given what the structure's own surfaces take up (x0, x1, y0, y1, z0, z1)."""
 
     def __init__(self, memory, frame, region, more=()):
         self.frame, self.region, self.more = frame, region, list(more)
         menu_fight.Mesh.__init__(self, memory)
 
     def share(self, lots):
+        if callable(self.region):
+            ends = [[], [], []]
+            for polygons, matrix in lots:
+                for corners, _ in polygons:
+                    for c in corners:
+                        if matrix is not None:
+                            c = [matrix[10 + k] + matrix[0] * sum(matrix[1 + 3 * j + k] * c[j] for j in range(3)) for k in range(3)]
+                        for k, v in enumerate(self.frame.into(c)):
+                            ends[k].append(v)
+            self.region = self.region(tuple(f(e) for e in ends for f in (min, max)) if ends[0] else None)
         x0, x1, y0, y1, z0, z1 = self.region
         keep = []
         for polygons, matrix in lots + [(self.more, None)]:
