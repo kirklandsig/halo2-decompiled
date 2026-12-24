@@ -108,10 +108,9 @@ void __cdecl function_2d7dd0()
 	}
 }
 #if GAME_BUILD
-// The registrations retail links into g_480174 at startup, for the game build only: each record holds its create
-// function, the next record (0 until linked) and the global the created object is stored in. Retail's initialisers
-// 0x378ad0, 0x378af0, 0x378b10, 0x378ba0 and 0x378c00 each do `record.next = g_480174; g_480174 = &record;` in this
-// order, so the records are defined (and linked) in ascending address order.
+// The physics' shared objects are made from the list at g_480174, which only retail's start-up fills; without it none
+// of them would exist. Each record holds its create function, the next record and the global the object is stored in,
+// and is linked in the order of retail's initialisers 0x378ad0, 0x378af0, 0x378b10, 0x378ba0 and 0x378c00.
 class c_reference_name_registry;
 class class_2da270;
 class scratch_owner_2d88a0;

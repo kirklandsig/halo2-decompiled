@@ -213,7 +213,7 @@ drives, the gamepads and everything else are in [port/README.md](../README.md),
 | --- | --- | --- |
 | `HALO2_PORT_LANGUAGE` | the game's language, 1 to 9, in the game's order | the system's: on Linux `LANGUAGE`, then `LC_ALL`, `LC_MESSAGES`, `LANG`; on Windows the language of its own windows; else 1, English |
 | `HALO2_PORT_VIDEO_STANDARD` | the television standard; 3 is the 50 Hz one | 1 |
-| `HALO2_PORT_VIDEO_FLAGS` | the console's video settings, as bits | 0 |
+| `HALO2_PORT_VIDEO_FLAGS` | the console's video settings, as bits: 1 wide, 8 progressive, 0x10 kept and never read, 0x40 60 Hz on the 50 Hz standard | 0 |
 | `HALO2_PORT_GAME_REGION` | 1, 2, 4 or 0x80000000 | 1, North America |
 | `HALO2_PORT_LAUNCH_DATA` | the text a title is launched with | none |
 | `HALO2_PORT_AUTO_LOGON` | 1: sign in automatically | 0 |

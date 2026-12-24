@@ -4,9 +4,6 @@
    unknown_*.cpp, which keeps 0x73360 matching) */
 
 #include "unknown_11c920.h"
-#if GAME_BUILD
-#include "unknown_234c64.h"
-#endif
 #include "globals.h"
 #include "unknown_0259d0.h"
 #include "unknown_234c64.h"
@@ -19,7 +16,7 @@ void function_156090(char const *name, dword flags);
 bool function_155f60(void);
 
 extern dword g_51ebec;
-#if !GAME_BUILD
+#if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
 extern dword g_54d5b8;
 #endif
 

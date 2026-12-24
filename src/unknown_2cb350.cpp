@@ -3,9 +3,6 @@
    apart from its neighbours in unknown_2c4e9c.cpp) */
 
 #include <string.h>
-#if GAME_BUILD
-#include "unknown_234c64.h"
-#endif
 #include "unknown_11c920.h"
 #include "globals.h"
 #include <xtl.h>

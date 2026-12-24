@@ -179,6 +179,23 @@ long __stdcall function_2cb510(unsigned char *destination, long *destination_siz
 	void (__stdcall *release)(void *, void *), void *opaque) __attribute__((weak));
 #endif
 
+/* `new T()` for a class without a constructor of its own. The C++ standard
+   has the whole object cleared first; Microsoft's compiler of the console's
+   era only stores the table and runs the members' constructors. The physics
+   library's operator new writes the block's size into the object before that,
+   and the block is given back by it, so there the size must stay. The
+   network's shutdown (function_81f80) puts two tables back into an object in
+   use, whose other fields must stay as well. The macros read `T()` as plain
+   `T`, which clears nothing. These five classes are the only ones where the
+   clearing shows: the game's few others have every field set right after. */
+#ifdef __cplusplus
+#define empty_2da2a0() empty_2da2a0
+#define array_owner_2dc150() array_owner_2dc150
+#define last_object_3101c0() last_object_3101c0
+#define c_vtable_450cb8() c_vtable_450cb8
+#define c_entry_table() c_entry_table
+#endif
+
 /* The console's headers give every game file the two-argument min and max
    macros, and the game source calls them (min in src/unknown_01cf50.cpp).
    The host's headers have no such macros, so the port gives them here, in the

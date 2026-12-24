@@ -1,8 +1,5 @@
 // @flags /O1 /Oi /arch:SSE /Gr
 #include "view_context_storage.h"
-#if GAME_BUILD
-#include "unknown_234c64.h"
-#endif
 /* USER_INTERFACE_TEXT_PARSER.CPP: the user interface's text parser. A
    string's private use characters (0xe000..0xf8ff) are either glyphs (the
    controller buttons) or stand for a value the parser fills in: the map
@@ -157,7 +154,7 @@ extern bool g_51055d;
 /* the system time the clock strings show: the window manager's 16 bytes at +0x1236 (0x54e7ce) */
 #define g_54e7ce (*(SYSTEMTIME *)g_54d598.m1236)
 
-#if !GAME_BUILD
+#if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
 extern dword g_54d5b8;
 #endif
 
@@ -1160,7 +1157,8 @@ unchanged:
 void __stdcall parse_live_ui_driver_gamertag(long string_handle, word *buffer)
 {
 #if GAME_BUILD
-	/* the name in the player record the window manager keeps at its +0xe94 (0x54e42c); only retail has it at 0x54e438 */
+	/* the name in the player record the window manager keeps at its +0xe94 (0x54e42c); only in retail's image is that
+	   0x54e438, which in another program is some other memory */
 	ascii_string_to_unicode((const char *)&g_54d598.me94.data[3], buffer, k_parse_buffer_length);
 #else
 	ascii_string_to_unicode((const char *)0x54e438, buffer, k_parse_buffer_length);

@@ -19,7 +19,7 @@ void __stdcall function_1c710(void *arg_0);
 void function_15180(D3DPIXELSHADERDEF const *arg_0);
 extern long g_4858b8;
 extern D3DPIXELSHADERDEF g_484f68;
-#if !GAME_BUILD
+#if !GAME_BUILD // entries of the render state table in the whole game (render_state_cache.h)
 extern dword g_4b8448, g_4b8308, g_4b82e8, g_4b82f4, g_4b82f8;
 extern dword g_4b8324, g_4b82ec, g_4b82e0, g_4b8450;
 #endif

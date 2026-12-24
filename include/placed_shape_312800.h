@@ -157,7 +157,7 @@ public:
 	virtual ~overlapped_312800();
 	virtual void *v3();
 	REFERENCED_NEW_2D88A0(0x2c)
-#if GAME_BUILD
+#if GAME_BUILD // the world calls a volume through these slots, which the checker's view of the class leaves out
 	virtual long kind() = 0;
 	virtual void get_bounds(__m128 *out) const = 0;
 	virtual void add_body(void *body, bool check) = 0;
@@ -191,7 +191,8 @@ public:
 	virtual ~placed_shape_312800();
 	virtual void *v3();
 #if GAME_BUILD
-	// 0x4144fc. Only the placed bounds operation is concrete here.
+	// The slots of retail's table 0x4144fc, through which the world asks a
+	// placed shape; only the placed bounds operation is concrete here.
 	virtual void get_bounds(__m128 *out) const;
 	virtual void cast_bodies(__m128 const *start, cast_30b810 const *cast, void *collector, void *start_collector) = 0;
 	virtual void query_second(long collector) = 0;

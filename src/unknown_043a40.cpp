@@ -10,7 +10,7 @@
 #include <new.h>
 #include "shader_cache.h"
 
-// The startup entry at 0x4612b0 calls 0x3762f0 to construct the shader cache in place.
+// Retail's start-up (0x4612b0, by 0x3762f0) constructs the shader cache in place, and nothing later does.
 typedef char assert_shader_cache_storage[sizeof(s_shader_cache) == sizeof(g_51f0f0) ? 1 : -1];
 
 struct c_shader_cache_initializer

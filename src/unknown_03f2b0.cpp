@@ -1456,7 +1456,7 @@ void __stdcall function_43a40(long mode);
 
 struct s_masked_list;
 typedef void (__stdcall *masked_list_proc)(long value, short mask);
-#if !GAME_BUILD
+#if !GAME_BUILD // an entry of the render state table in the whole game (render_state_cache.h)
 extern dword g_4b8340;
 #endif
 void masked_list_iterate(s_masked_list const *list, long mask, masked_list_proc proc);

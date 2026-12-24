@@ -56,7 +56,7 @@ void function_12b450(void);
 extern long g_4ed294;
 extern bool g_4ed39d;
 extern void *g_51ea14;
-#if GAME_BUILD
+#if GAME_BUILD // a field of the saved preferences in the whole game
 #include "unknown_120d80.h"
 #else
 extern bool g_510819;

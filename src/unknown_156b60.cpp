@@ -40,7 +40,7 @@ struct s_shader_cache;
 struct s_cache_record;
 struct s_sort_record;
 
-#if !GAME_BUILD
+#if !GAME_BUILD // an entry of the render state table in the whole game (render_state_cache.h)
 extern dword g_4b8348;
 #endif
 #define g_43f78f (g_43f408[43])

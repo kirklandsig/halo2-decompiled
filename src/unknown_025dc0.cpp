@@ -21,7 +21,7 @@ bool __stdcall function_27520(long mode, real const *bounds, real const *t, real
 bool __stdcall function_276d0(void *context);
 bool __stdcall function_27960(long mode, real const *bounds, real const *t, real *out, long unused);
 extern byte g_5093fd, g_5093fe;
-#if !GAME_BUILD
+#if !GAME_BUILD // an entry of the render state table in the whole game (render_state_cache.h)
 extern dword g_4b8344;
 #endif
 

@@ -3,9 +3,6 @@
    and the intrusive lists the widgets keep their delegates in */
 
 #include "unknown_11c920.h"
-#if GAME_BUILD
-#include "unknown_234c64.h"
-#endif
 #include <string.h>
 #include <wchar.h>
 #include "screen_widgets.h"
@@ -67,7 +64,7 @@ void function_22d13d(c_class_22cc8e *text, short_rectangle2d const *bounds,
 	output->bottom = measured.bottom;
 }
 
-#if !GAME_BUILD
+#if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
 extern dword g_54d5b8;
 #endif
 

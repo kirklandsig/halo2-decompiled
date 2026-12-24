@@ -91,7 +91,7 @@ char const *g_4e9bb8;
 
 extern bool g_4d8ba0;
 extern c_class_93590 *g_510560;
-#if !GAME_BUILD
+#if !GAME_BUILD // a field of the input record in the whole game (globals.h)
 extern dword g_51ebc8;
 #endif
 

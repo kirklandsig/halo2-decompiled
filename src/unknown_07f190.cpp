@@ -113,7 +113,7 @@ struct s_estimate_configuration
 	long step;
 };
 
-#if !GAME_BUILD
+#if !GAME_BUILD // a field of the saved preferences in the whole game (unknown_120d80.h)
 extern bool g_510819;
 #endif
 void function_7f410(void);

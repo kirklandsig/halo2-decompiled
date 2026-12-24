@@ -30,7 +30,7 @@ void __stdcall function_116a80(void);
 void function_c3ab0(void);
 
 /* in retail, g_4674ac is the unknown14 column of g_467498 (0x467498 + 0x14, stride 0x38) */
-#if GAME_BUILD
+#if GAME_BUILD // the column of the table itself (unknown_0d4830.cpp), so that no second copy can differ from it
 struct s_widget_type;
 extern s_widget_type g_467498[3];
 #define g_4674ac ((s_callback_entry *)((byte *)g_467498 + 0x14))

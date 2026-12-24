@@ -128,7 +128,7 @@ struct s_light_shape_ab
 
 extern s_cache_record_state g_4b6280;
 extern s_record_pool *g_4e030c;
-#if !GAME_BUILD
+#if !GAME_BUILD // an entry of the render state table in the whole game (render_state_cache.h)
 extern dword g_4b843c;
 #endif
 extern long g_50943c, g_509440;

@@ -4296,7 +4296,7 @@ void __stdcall function_423c0(void *payload)
 void function_48ee0(byte const *state, byte const *matrix, byte const *tag);
 void __stdcall function_15720(real x, real y);
 
-#if !GAME_BUILD
+#if !GAME_BUILD // an entry of the render state table in the whole game (render_state_cache.h)
 extern dword g_4b843c;
 #endif
 

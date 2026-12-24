@@ -14,7 +14,7 @@ public:
 	bounded_2fb0f0(long value_) : bounded_2e9530(value_) {}
 
 #if GAME_BUILD
-	// The game build's table: retail's table for this object (0x412fb0)
+	// The whole game calls this object through its table. Retail's (0x412fb0)
 	// holds, after the destructor, 0x2fab30, 0x2fabb0, 0x2f9740, 0x2fb150,
 	// 0x2e90b0, 0x2fe820 and 0x2fac30. The fifth and sixth are the base's.
 	virtual void get_penetrations(void const *a, void const *b, void const *input, void *collector)

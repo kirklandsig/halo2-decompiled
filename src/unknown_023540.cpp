@@ -1447,7 +1447,7 @@ bool __stdcall function_276d0(void *context)
     return true;
 }
 
-#if !GAME_BUILD
+#if !GAME_BUILD // an entry of the render state table in the whole game (render_state_cache.h)
 extern dword g_4b8438;
 #endif
 
@@ -1855,7 +1855,7 @@ void function_249f0(void)
 }
 
 extern byte g_485a75;
-#if !GAME_BUILD
+#if !GAME_BUILD // an entry of the render state table in the whole game (render_state_cache.h)
 extern dword g_4b8344;
 #endif
 bool __stdcall function_25e50(void *context);
@@ -2050,7 +2050,7 @@ void function_24ee0(s_24ee0_state const *state, short mode)
 }
 
 #include "texture_stage_dimensions.h"
-#if !GAME_BUILD
+#if !GAME_BUILD // entries of the render state table in the whole game (render_state_cache.h)
 extern dword g_4b8308, g_4b8438, g_4b8450, g_4b82ec, g_4b8448, g_4b843c;
 extern dword g_4b82e0, g_4b82fc;
 #endif
@@ -2733,7 +2733,7 @@ struct s_type_7ba8e9;
 D3DTexture *function_12310(s_bitmap_view *bitmap, real priority);
 bool function_14390(short stage, s_type_7ba8e9 *bitmap, real priority);
 #include "texture_stage_storage.h"
-#if !GAME_BUILD
+#if !GAME_BUILD // entries of the render state table in the whole game (render_state_cache.h)
 extern dword g_4b82e8, g_4b82f4, g_4b82f8, g_4b8324;
 #endif
 
@@ -2879,7 +2879,7 @@ void __stdcall function_2a2f0(long tag, real alpha)
     }
 }
 
-#if !GAME_BUILD
+#if !GAME_BUILD // an entry of the render state table in the whole game (render_state_cache.h)
 extern dword g_4b82e8;
 #endif
 __declspec(noinline) double __stdcall function_2b480(real value);
@@ -3221,7 +3221,7 @@ failure:
     return result;
 }
 
-#if !GAME_BUILD
+#if !GAME_BUILD // an entry of the render state table in the whole game (render_state_cache.h)
 dword g_4b8424;
 #endif
 void function_27aa0();
@@ -3268,7 +3268,7 @@ void function_25a10(byte const *state, point3f const *position, vector3f const *
     function_27aa0();
 }
 
-#if !GAME_BUILD
+#if !GAME_BUILD // entries of the render state table in the whole game (render_state_cache.h)
 extern dword g_4b8308, g_4b82e8, g_4b82f4, g_4b82f8, g_4b8324, g_4b82ec, g_4b8448, g_4b843c, g_4b8438, g_4b8450;
 #endif
 dword __cdecl pack_color4f(color4f const *color);
@@ -3378,7 +3378,7 @@ bool __stdcall function_25e50(void *context)
     return true;
 }
 
-#if !GAME_BUILD
+#if !GAME_BUILD // entries of the render state table in the whole game (render_state_cache.h)
 extern dword g_4b8308, g_4b82e8, g_4b82f4, g_4b8448, g_4b843c, g_4b8438, g_4b8450;
 #endif
 dword __cdecl pack_color4f(color4f const *color);

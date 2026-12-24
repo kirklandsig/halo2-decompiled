@@ -4,9 +4,6 @@
    (lane H) */
 
 #include "unknown_11c920.h"
-#if GAME_BUILD
-#include "unknown_234c64.h"
-#endif
 #include "data_array.h"
 #include <xtl.h>
 #include <xonline.h>
@@ -423,7 +420,7 @@ struct s_presence_scenario_view
 	short type;
 };
 
-#if !GAME_BUILD
+#if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
 extern dword g_54d5b8;
 #endif
 bool network_session_manager_session_unready(void);
@@ -2360,7 +2357,7 @@ void function_19a942(void)
 long function_1910d9(void);
 s_record_pool *function_19c670();
 void function_148d42(long value);
-#if !GAME_BUILD
+#if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
 bool g_54e7cc;
 #endif
 

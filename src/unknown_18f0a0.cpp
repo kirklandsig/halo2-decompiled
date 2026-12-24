@@ -1,8 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
 #include "unknown_11c920.h"
-#if GAME_BUILD
-#include "unknown_234c64.h"
-#endif
 #include "globals.h"
 
 struct s_18f0a0
@@ -22,7 +19,7 @@ struct s_18f0a1
 	byte field_1fc[0xc70 - 0x1fc];
 };
 
-#if !GAME_BUILD
+#if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
 extern bool g_54e7cc;
 #endif
 void function_19040d(long arg_0);

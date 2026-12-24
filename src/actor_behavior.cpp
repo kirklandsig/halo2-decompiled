@@ -137,7 +137,7 @@ extern s_slot_handler_2 g_47e7f8;
 extern s_slot_handler_2 g_47eff8;
 extern s_slot_handler_2 g_47ef58;
 
-#if GAME_BUILD
+#if GAME_BUILD // retail's list of this behavior's 26 children; without it the actors would never try them
 // verified at 0x46f848..0x46fa4f
 s_slot_child g_46f848[26] =
 {
@@ -177,7 +177,7 @@ s_slot_handler_1 g_47e548 =
 		actor_behavior_priority_minimum, function_1bced0, 0, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-#if GAME_BUILD
+#if GAME_BUILD // the list above, which the checker's build leaves out
 	function_1a79e0, 26, g_46f848 // verified at 0x47e588..0x47e590
 #else
 	0, 0, 0

@@ -227,7 +227,8 @@ void __stdcall function_1bed40(long actor_index, s_slot *slot, s_slot_target_lis
 	s_actor_view *actor = actor_get(actor_index);
 #if GAME_BUILD
 	// Retail looks the prop up without this test. An actor with no prop then
-	// reads outside the arrays, which a PC does not always have mapped.
+	// reads outside the arrays, which a PC does not always have mapped, so the
+	// port would end there.
 	if (actor->prop_index == NONE)
 	{
 		actor->unknown41c = 3;

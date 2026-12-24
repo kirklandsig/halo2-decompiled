@@ -141,7 +141,7 @@ s_player_4e9bd4 g_4e9bd4[4];
 /* the game results object as one global; the names of its pieces are macros (include/game_results_object.h); g_511000 is
    its `input` field in the game build and its own symbol in the check build */
 s_game_results g_game_results;
-#if !GAME_BUILD
+#if !GAME_BUILD // a field of the game's results in the whole game (game_results_object.h)
 s_input_device_globals g_511000;
 #endif
 s_sound_globals *g_51ebd4;
@@ -192,6 +192,6 @@ long g_47ff38 = NONE;
 s_record_pool *g_502418;
 s_record_pool *g_50241c;
 
-#if GAME_BUILD
+#if GAME_BUILD // the checker's build has this constant in src/stubs/lane_a.cpp, which the whole game leaves out
 extern long const g_444ae0 = 0;
 #endif

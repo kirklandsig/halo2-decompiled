@@ -19,7 +19,8 @@ struct name { \
 	} \
 }
 #if GAME_BUILD
-// States 1 and 2 of the unwind table at 0x460a60 release these arrays.
+// For the console's own whole program, whose unwind table (0x460a60) names
+// these types' destructors; the port frees the same arrays with either form.
 #include "contact_array_storage.h"
 typedef c_contact_id_storage contact_ids_315510;
 typedef c_contact_point_storage contact_points_315510;

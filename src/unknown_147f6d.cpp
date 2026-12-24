@@ -9,9 +9,6 @@
    windows are the screen channels of unknown_234c64.h. */
 
 #include "unknown_11c920.h"
-#if GAME_BUILD
-#include "unknown_234c64.h"
-#endif
 #include "screen_widgets.h"
 #include "unknown_030290.h"
 #include "unknown_19b510.h"
@@ -35,7 +32,7 @@ struct s_user_interface_shared_globals *ui_mode_definition_get(void);
 
 void function_236299(long sound);
 
-#if !GAME_BUILD
+#if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
 s_profile_edit g_54e5d0;
 #endif
 
@@ -1285,7 +1282,7 @@ c_class_1473c9 *__stdcall press_start_screen_open(s_screen_parameters *parameter
 c_class_1473c9 *__stdcall legalese_open(s_screen_parameters *parameters);
 c_class_1473c9 *__stdcall main_menu_open(s_screen_parameters *parameters);
 c_class_1473c9 *__stdcall function_2310b7(s_screen_parameters *parameters);
-#if !GAME_BUILD
+#if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
 extern dword g_54d5b8;
 #endif
 
@@ -1339,9 +1336,7 @@ void function_147dbe(s_controller_event *event)
 }
 
 /* main_menu.cpp */
-#if GAME_BUILD
-#define g_main_menu_campaign_chosen (*(bool *)&g_54d598.unknown1235)
-#else
+#if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
 extern bool g_main_menu_campaign_chosen;
 #endif
 /* the legal screen shows once */
@@ -1430,7 +1425,7 @@ done:
 	g_main_menu_campaign_chosen = false;
 }
 
-#if !GAME_BUILD
+#if !GAME_BUILD // fields of the window manager in the whole game (globals.h)
 extern char g_54d5a8;
 extern real g_54d5ac, g_54d5b0, g_54d5b4;
 #endif

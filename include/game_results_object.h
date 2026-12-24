@@ -101,7 +101,7 @@ extern s_game_results g_game_results;
 #define g_510de4 (g_game_results.id_b)
 #define g_510e2c (g_game_results.game_type)
 #define g_510e30 (g_game_results.unknown0190)
-#if GAME_BUILD
+#if GAME_BUILD // the game clears its results as one block, so this must be a part of them and no second copy
 #define g_511000 (g_game_results.input)
 #else
 extern s_input_device_globals g_511000; /* its own symbol in the check build: folding it in loses 0x196470 */

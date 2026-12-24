@@ -1,7 +1,4 @@
 #include <string.h>
-#if GAME_BUILD
-#include "unknown_234c64.h"
-#endif
 #include "unknown_11c920.h"
 #include "globals.h"
 #include <xtl.h>
@@ -3347,7 +3344,7 @@ bool function_19a76d(short index);
 void function_1210c0(long value);
 void function_121060(long value);
 c_class_1473c9 *__stdcall function_2b1467(s_screen_parameters *parameters);
-#if !GAME_BUILD
+#if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
 extern bool g_54e7cc;
 #endif
 bool function_592f0(void);

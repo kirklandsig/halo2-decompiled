@@ -24,7 +24,7 @@ struct s_gamepad_preferences
 	bool unknown1b;
 };
 void input_preferences_set_defaults(s_gamepad_preferences *preferences);
-#if !GAME_BUILD
+#if !GAME_BUILD // a field of the input record in the whole game (globals.h)
 extern dword g_51ebc8;
 #endif
 

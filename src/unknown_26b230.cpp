@@ -2110,8 +2110,8 @@ void function_269870(long clump_index)
     {
         short cluster = *(short *)((byte *)object + 0x2c);
 #if GAME_BUILD
-        /* an object in no cluster (-1) reads the word in front of the table: in retail that is the iterator's
-           signature, whose top bit is set, so such an object is always taken */
+        /* an object in no cluster (-1) reads the word in front of the table: on the console that is the iterator's
+           signature, whose top bit is set, so such an object is always taken; another compiler may put anything there */
         if (cluster == NONE || clusters[cluster >> 5] & (1 << (cluster & 31)))
 #else
         if (clusters[cluster >> 5] & (1 << (cluster & 31)))

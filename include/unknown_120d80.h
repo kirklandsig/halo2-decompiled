@@ -57,8 +57,8 @@ typedef char assert_current_preferences[(offsetof(s_global_preferences_globals, 
 
 extern s_global_preferences_globals global_preferences_globals;
 #if GAME_BUILD
-/* Fields the screens set by their own address. Only the game build reaches them here: in the checker's
-   build four symbols fewer cost 0x24cf66, which depends on the layout of the whole program, its match. */
+/* Fields the screens set by their own address: as separate globals they would be second copies that are never saved.
+   In the checker's build four symbols fewer cost 0x24cf66, which depends on the whole program's layout, its match. */
 #define g_510819 (global_preferences_globals.dirty)
 #define g_510a08 (global_preferences_globals.current.unknown1e8)
 #define g_main_menu_last_item (*(long *)&global_preferences_globals.current.unknown1f4[0])

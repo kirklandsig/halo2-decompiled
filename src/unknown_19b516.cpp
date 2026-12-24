@@ -3,9 +3,6 @@
    0x4594e0 */
 
 #include "unknown_11c920.h"
-#if GAME_BUILD
-#include "unknown_234c64.h"
-#endif
 #include <xtl.h>
 #include <xonline.h>
 #include "globals.h"
@@ -14,7 +11,7 @@
 
 bool xuid_equal(XUID const *a, XUID const *b, bool compare_guest_number);
 
-#if !GAME_BUILD
+#if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
 dword g_54d5b8;
 #endif
 

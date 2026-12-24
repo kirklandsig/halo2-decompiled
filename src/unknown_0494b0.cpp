@@ -19,7 +19,7 @@ extern dword g_4b81fc[];
 #define g_4b8464 (g_4b81fc[D3DRS_MULTISAMPLEMODE])
 #define g_4b846c (g_4b81fc[D3DRS_SHADOWFUNC])
 
-#if !GAME_BUILD
+#if !GAME_BUILD // entries of the render state table in the whole game (render_state_cache.h)
 dword g_4b8344;
 dword g_4b8340;
 dword g_4b8450;
@@ -28,7 +28,7 @@ dword g_4b8308;
 #endif
 dword g_5093b4;
 byte g_47fe84 = 1;
-#if !GAME_BUILD
+#if !GAME_BUILD // an entry of the render state table in the whole game (render_state_cache.h)
 dword g_4b8348;
 #endif
 long g_4c1a14;
@@ -57,7 +57,7 @@ void function_35aa0(void)
     D3DDevice_SetRenderState(D3DRS_STIPPLEENABLE, 1);
 }
 
-#if !GAME_BUILD
+#if !GAME_BUILD // entries of the render state table in the whole game (render_state_cache.h)
 dword g_4b82e8, g_4b82f4, g_4b82f8, g_4b8324;
 #endif
 dword const g_4506b8[12] = {32774,32774,32774,32774,32779,32775,32776,32774,32774,32774,0xffffffff,0xffffffff};
@@ -93,7 +93,7 @@ void function_48010(real const *color)
 #pragma auto_inline(on)
 
 
-#if !GAME_BUILD
+#if !GAME_BUILD // entries of the render state table in the whole game (render_state_cache.h)
 dword g_4b8334;
 dword g_4b8330;
 #endif

@@ -12,8 +12,8 @@ public:
 	part_a_30d250() : reference_count(1) {}
 	virtual listeners_30d1b0 *function_30d250(unsigned int flags) = 0;
 #if GAME_BUILD
-	/* Retail's table 0x4138dc goes on with the four slots every reference-counted object has. The checker's build
-	   leaves them out, so nothing it compiles changes. verified at 0x4138dc */
+	/* The four slots every reference-counted object has: the whole game calls them through retail's table 0x4138dc.
+	   verified at 0x4138dc */
 	virtual unsigned int v1(char *buffer, unsigned int size);
 	virtual void v2(char const *name);
 	virtual void *v3();

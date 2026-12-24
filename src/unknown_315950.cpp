@@ -27,7 +27,7 @@ void *class_315950::v3()
 	return function_315b70();
 }
 
-#if GAME_BUILD
+#if GAME_BUILD // the slot listened_object_315950.h declares for the whole game
 void function_175f40();
 
 void class_315950::slot_9()

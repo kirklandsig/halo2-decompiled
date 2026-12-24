@@ -1,15 +1,15 @@
-// port/compat/game_build_blocks_test.cpp: places where the game's source has a part of its own for the port (#if
-// GAME_BUILD), because its other part does something else here than on the console. Each is compiled from the game's own
-// file and compared with what the console's code does. game_build_blocks_test.py builds it once for each value of
-// PORT_BLOCK_TEST and each build level, and runs it.
+// port/compat/game_build_blocks_test.cpp: places where a newer compiler would do something else with the game's source than
+// the console's did. Two have a part of their own for the port in the source (#if GAME_BUILD: 1 and 5), the others are
+// answered by msvc.h. Each is compiled from the game's own file and compared with what the console's code does.
+// game_build_blocks_test.py builds it once for each value of PORT_BLOCK_TEST and each build level, and runs it.
 //   1  the Live player's name in a line of text (src/user_interface_text_parser.cpp)
 //   2  the physics library's clock keeps its block's size (src/unknown_2da2a0.cpp)
 //   3  so does its object with an empty array (src/unknown_2dc150.cpp)
 //   4  so does the pair filter a new physics world makes (src/unknown_3101c0.cpp)
 //   5  a script's behaviour hands the slot to fill in on to the behaviour below it (src/actor_behavior_x87.cpp)
-// Parts 2 to 4 are one difference: the size of a block is written into it before its constructor runs, and a newer
-// compiler clears an object made with `new T()`, size and all. The console's compiler does not, and the size is what the
-// block is given back with.
+//   6  the network's shutdown puts two tables back and leaves the rest of the object alone (src/unknown_081f80.cpp)
+// Parts 2 to 4 and 6 are one difference: a newer compiler clears an object made with `new T()`, the console's does not. The
+// size of a block is written into it before its constructor runs, and the block is given back with that size.
 
 #if PORT_BLOCK_TEST == 1
 #include "../../src/user_interface_text_parser.cpp"
@@ -19,8 +19,10 @@
 #include "../../src/unknown_2dc150.cpp"
 #elif PORT_BLOCK_TEST == 4
 #include "../../src/unknown_3101c0.cpp"
-#else
+#elif PORT_BLOCK_TEST == 5
 #include "../../src/actor_behavior_x87.cpp"
+#else
+#include "../../src/unknown_081f80.cpp"
 #endif
 
 extern "C" int __cdecl printf(char const *, ...);
@@ -189,6 +191,33 @@ static void port_test(void)
 	}
 	printf("%d of 100000 slots arrive as another value\n", wrong);
 	port_check(!wrong, "the behaviour below gets the slot it is to fill in");
+}
+
+#elif PORT_BLOCK_TEST == 6
+static unsigned char port_room[0x10000];
+char port_network[sizeof(c_lifecycle_network)] __asm__("?g_528000@@3Vc_lifecycle_network@@A");
+char port_heap[sizeof(s_network_heap_globals)] __asm__("?g_network_heap@@3Us_network_heap_globals@@A");
+
+void __stdcall function_78880(void *) {}
+
+static void port_test(void)
+{
+	int changed = 0;
+
+	for (int i = 0; i < (int)sizeof(port_room); i++)
+	{
+		port_room[i] = 0xcd;
+	}
+	g_4d87e8 = (s_a0c4_object *)port_room;
+	function_81f80();
+	for (int i = 0; i < (int)sizeof(port_room); i++)
+	{
+		changed += port_room[i] != 0xcd && !(i >= 0x2098 && i < 0x209c) && !(i >= 0xa0ac && i < 0xa0b0);
+	}
+	printf("%d bytes changed beside the two tables\n", changed);
+	port_check(*(long *)&port_room[0x2098] != (long)0xcdcdcdcd && *(long *)&port_room[0xa0ac] != (long)0xcdcdcdcd &&
+		!g_4d87e8, "both tables are put back and the object is let go");
+	port_check(!changed, "and nothing else in it changes");
 }
 #endif
 

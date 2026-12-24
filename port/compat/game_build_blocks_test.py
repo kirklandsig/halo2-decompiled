@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """port/compat/game_build_blocks_test.py: builds and runs
-game_build_blocks_test.cpp, places where the game's source has a part of its
-own for the port because the other part does something else here than on the
-console. Each is built from the game's own file at both build levels: -O0, as
-port/link.py builds the game by default, and -O2 with the flags of the
-player's build (link.py's --game-opt 2).
+game_build_blocks_test.cpp, places where a newer compiler would do something
+else with the game's source than the console's did: the source has a part of
+its own for the port there, or msvc.h answers it. Each is built from the game's
+own file at both build levels: -O0, as port/link.py builds the game by default,
+and -O2 with the flags of the player's build (link.py's --game-opt 2).
 
     python3 port/compat/game_build_blocks_test.py
 
@@ -24,7 +24,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 TESTS = ((1, "the Live player's name"), (2, "the clock's block"), (3, "the empty array's block"),
-         (4, "the pair filter's block"), (5, "the slot a script's behaviour hands on"))
+         (4, "the pair filter's block"), (5, "the slot a script's behaviour hands on"),
+         (6, "the network's shutdown"))
 
 
 def load(name, path):
@@ -56,14 +57,15 @@ def rename(path):
     path.write_bytes(data)
 
 
-def build_and_run(command, stem):
-    """Builds one test at one level, links it for the host and runs it; the last program run, with its output."""
+def build_and_run(command, stem, text=True):
+    """Builds one test at one level, links it for the host and runs it; the last program run, with its output (as bytes
+    with text=False)."""
     join = ["clang", "--target=i686-linux-gnu", "-no-pie", "-Wl,--unresolved-symbols=ignore-all", stem + ".o",
             "-o", stem, "-lm"]
     for step in (command + ["-c", "-o", stem + ".o"], join, [stem]):
         if step is join:
             rename(Path(stem + ".o"))
-        done = subprocess.run(step, capture_output=True, text=True, errors="replace")
+        done = subprocess.run(step, capture_output=True, **({"text": True, "errors": "replace"} if text else {}))
         if done.returncode:
             break
     return done
