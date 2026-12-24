@@ -728,6 +728,12 @@ static int run_console_event(bool twice, void *library)
 
 /* ---- the stand-in library's gamepads ---- */
 
+/* the first 30 of a trigger's places are its rest (input.c) */
+static int trigger_place(long place)
+{
+	return place > 30 ? (int)place : 0;
+}
+
 int main()
 {
 	test_own_root();
@@ -825,18 +831,18 @@ int main()
 	set_buttons(1, 0);
 	TEST_CHECK("XInputGetState", "all buttons up again", read_state(first) && buttons_are(0, -1, 0));
 
-	/* triggers and sticks go as they are (up and right positive) */
-	g_fake[1].left_trigger = 1;
+	/* triggers (past 30, input.c) and sticks go as they are (up and right positive) */
+	g_fake[1].left_trigger = 31;
 	g_fake[1].right_trigger = 254;
 	g_fake[1].left_x = -32768;
 	g_fake[1].left_y = 32767;
 	g_fake[1].right_x = 1234;
 	g_fake[1].right_y = -4321;
-	TEST_CHECK("XInputGetState", "triggers 0 to 255 and sticks as the library gives them",
-		read_state(first) && g_state.Gamepad.bAnalogButtons[6] == 1 && g_state.Gamepad.bAnalogButtons[7] == 254 &&
+	TEST_CHECK("XInputGetState", "triggers past their rest and sticks as the library gives them",
+		read_state(first) && g_state.Gamepad.bAnalogButtons[6] == 31 && g_state.Gamepad.bAnalogButtons[7] == 254 &&
 		g_state.Gamepad.sThumbLX == -32768 && g_state.Gamepad.sThumbLY == 32767 &&
 		g_state.Gamepad.sThumbRX == 1234 && g_state.Gamepad.sThumbRY == -4321);
-	/* and so at every place: the console's pad has the same numbers */
+	/* and so at every place past a trigger's rest: the console's pad has the same numbers */
 	bool every = true;
 	for (long value = -32768; value <= 32767 && every; value++)
 	{
@@ -848,9 +854,10 @@ int main()
 		g_fake[1].right_trigger = (unsigned char)(255 - (value & 0xff));
 		every = read_state(first) && g_state.Gamepad.sThumbLX == value && g_state.Gamepad.sThumbLY == -1 - value &&
 			g_state.Gamepad.sThumbRX == (short)(value ^ 0x5555) && g_state.Gamepad.sThumbRY == (short)(value ^ -0x5556) &&
-			g_state.Gamepad.bAnalogButtons[6] == (value & 0xff) && g_state.Gamepad.bAnalogButtons[7] == 255 - (value & 0xff);
+			g_state.Gamepad.bAnalogButtons[6] == trigger_place(value & 0xff) &&
+			g_state.Gamepad.bAnalogButtons[7] == trigger_place(255 - (value & 0xff));
 	}
-	TEST_CHECK("XInputGetState", "every place of the sticks and of the triggers, one by one, is the library's number", every);
+	TEST_CHECK("XInputGetState", "every place of the sticks and, past their rest, of the triggers, one by one, is the library's number", every);
 	g_fake[1].right_x = 1234;
 	g_fake[1].left_trigger = 0;
 	g_fake[1].right_trigger = 0;

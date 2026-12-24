@@ -21,13 +21,15 @@
 #include "../platform/sound_device.h"
 #include "../runtime/host_faults.h"
 #include "../sound/output.h"
+#include "../runtime/host_input.h"
 #include "film_file.h"
 #include "movie_decoder.h"
 
 /* The sound device's four calls for a film's stream, by the names the
    game's own files call them by, the device's word for how much later than
-   it is mixed a sound is heard, and the runtime's call for a thread the
-   port starts. In an ELF program they are taken as they come: one without
+   it is mixed a sound is heard, and the runtime's calls: for a thread the
+   port starts, and for the buttons that end a film. In an ELF program
+   they are taken as they come: one without
    them (this folder's tests) still links, and a film is then silent and
    its sound's thread has no stack of the runtime's for a fault. A Windows
    object has no such reference that leaves its list of names as it is, so
@@ -46,6 +48,8 @@ FILM_DEVICE_CALL(IDirectSoundStream_SetMixBins, 8);
 FILM_DEVICE_CALL(IDirectSoundStream_SetMixBinVolumes, 8);
 extern __typeof__(port_host_fault_stack) port_host_fault_stack FILM_OPTIONAL;
 extern __typeof__(sound_output_behind) sound_output_behind FILM_OPTIONAL;
+extern __typeof__(port_gamepad_film) port_gamepad_film FILM_OPTIONAL;
+extern __typeof__(port_gamepad_down) port_gamepad_down FILM_OPTIONAL;
 
 /* A stream's own calls: the object begins with its table, and each call
    takes the object in ecx, at the places the game's own build calls. */
@@ -102,7 +106,7 @@ struct film {
 
     /* the clock, the game's thread's alone */
     int running, lost;
-    double time, heard, seen, period, moved;
+    double time, heard, seen, period, moved, opened;
     uint64_t played_seen;
 
     /* the sound */
@@ -209,6 +213,25 @@ static double film_host_seconds(void)
     struct timespec now;
     clock_gettime(CLOCK_MONOTONIC, &now);
     return (double)now.tv_sec + (double)now.tv_nsec * 1e-9;
+}
+
+/* The game closes a film before its last picture: at a button, or because
+   it goes on to something else. One line says when, and which buttons the
+   game's last look had down: a player who saw no film has pressed nothing
+   that they know of. The film behind the menu comes again and again, so
+   the lines end after a while. */
+static void film_say_closed(const struct film *film)
+{
+    static unsigned said;
+    char down[200] = "";
+    int count = 0;
+    if (film->ended || film->wrapped || __atomic_fetch_add(&said, 1, __ATOMIC_RELAXED) >= 20)
+        return;
+    if (film_has(port_gamepad_down))
+        count = port_gamepad_down(down, sizeof(down));
+    fprintf(stderr, "film: %s: the game closed it at picture %u of %u, %.1f s after it opened it; buttons down: %s\n",
+            film->name, film->record.number, film->record.frames, film_host_seconds() - film->opened,
+            count ? down : "none");
 }
 
 /* ---- the sound ---- */
@@ -689,6 +712,9 @@ void *__stdcall function_3e0af0(const char *name, unsigned long flags)
     why = "too many films are open";
     if (!film_listed(NULL, film))
         goto bad;
+    film->opened = film_host_seconds();
+    if (film_has(port_gamepad_film))
+        port_gamepad_film(1);
     film_sound_start(film);
     return film;
 bad:
@@ -874,6 +900,10 @@ int __stdcall function_3e2830(void *movie, void *destination, long pitch, long h
 void __stdcall function_3e2ff0(void *movie) __asm__("?function_3e2ff0@@YGXPAX@Z");
 void __stdcall function_3e2ff0(void *movie)
 {
-    if (movie && film_listed(movie, NULL))
+    if (movie && film_listed(movie, NULL)) {
+        film_say_closed(movie);
+        if (film_has(port_gamepad_film))
+            port_gamepad_film(0);
         film_end(movie);
+    }
 }

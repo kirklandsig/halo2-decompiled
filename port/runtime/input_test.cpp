@@ -197,6 +197,75 @@ static void check_two_taps(HANDLE pad)
 	reads(pad, found, 4);
 	TEST_CHECK("XInputGetState", "of the presses made while the game read nothing for over a second one is left",
 		!strcmp(found, "D..."));
+
+	/* a trigger that does not rest at 0 */
+	for (i = 0; i < 3; i++)
+	{
+		static const BYTE rests[3] = {1, 30, 31};
+		XINPUT_STATE state;
+		change(0, 0, rests[i]);
+		XInputGetState(pad, &state);
+		const BYTE first = state.Gamepad.bAnalogButtons[6];
+		XInputGetState(pad, &state);
+		TEST_CHECK("XInputGetState", i < 2 ? "a trigger that rests a little above 0 reads as let go" :
+			"and one pulled further reads where it is", first == (i < 2 ? 0 : 31) && state.Gamepad.bAnalogButtons[6] == first);
+	}
+	change(0, let_go, 0);
+	reads(pad, found, 2);
+
+	/* a film, which ends at any button that is down */
+	change(1, let_go, 0);
+	change(0, 5, 0);
+	const unsigned forgotten = port_gamepad_forgotten();
+	port_gamepad_film(1);
+	reads(pad, found, 3);
+	TEST_CHECK("port_gamepad_film", "a press that was over before a film began is none, as on the console",
+		!strcmp(found, "...") && port_gamepad_forgotten() == forgotten + 1);
+	change(1, let_go, 0);
+	change(0, 5, 0);
+	reads(pad, found, 3);
+	TEST_CHECK("port_gamepad_film", "one made while the film is shown is a press, however quick",
+		!strcmp(found, "D..") && port_gamepad_forgotten() == forgotten + 1);
+	change(1, let_go, 0);
+	port_gamepad_film(1);
+	reads(pad, found, 2);
+	TEST_CHECK("port_gamepad_film", "a button that is still held as the film begins is down", !strcmp(found, "DD"));
+	char words[100];
+	int count = port_gamepad_down(words, sizeof(words));
+	TEST_CHECK("port_gamepad_down", "says what the last read had down", count == 3 &&
+		!strcmp(words, "gamepad 3: a (255), gamepad 3: left trigger (200), gamepad 3: start"));
+	count = port_gamepad_down(words, 12);
+	TEST_CHECK("port_gamepad_down", "and as much of it as there is room for", count == 3 && !strcmp(words, "gamepad 3: "));
+	change(0, let_go, 0);
+	reads(pad, found, 2);
+	count = port_gamepad_down(words, sizeof(words));
+	TEST_CHECK("port_gamepad_down", "and nothing once all are up", !strcmp(found, "..") && count == 0 && !words[0]);
+	change(1, let_go, 0);
+	reads(pad, found, 1);
+	change(0, let_go, 0);
+	reads(pad, found, 1);
+	count = port_gamepad_down(words, sizeof(words));
+	TEST_CHECK("port_gamepad_down", "an analog button counts one read longer, as the game takes it from the read before", count == 2 &&
+		!strcmp(words, "gamepad 3: a (255), gamepad 3: left trigger (200)"));
+	reads(pad, found, 2);
+	change(1, let_go, 0);
+	change(0, 5, 0);
+	Sleep(1100);
+	reads(pad, found, 3);
+	TEST_CHECK("port_gamepad_film", "a press made while the film hid a loading, in which the game read nothing, is none",
+		!strcmp(found, "..."));
+	change(1, let_go, 0);
+	Sleep(1100);
+	reads(pad, found, 2);
+	TEST_CHECK("port_gamepad_film", "and one that is still held then is down", !strcmp(found, "DD"));
+	change(0, let_go, 0);
+	reads(pad, found, 1);
+	port_gamepad_film(0);
+	change(1, let_go, 0);
+	change(0, 5, 0);
+	Sleep(1100);
+	reads(pad, found, 2);
+	TEST_CHECK("port_gamepad_film", "with no film such a press is kept as before", !strcmp(found, "D."));
 }
 
 /* the runtime's own call (runtime.h): a state with the moment it began, in

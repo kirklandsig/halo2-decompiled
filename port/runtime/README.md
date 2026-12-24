@@ -756,6 +756,14 @@ their presses counts, so none is lost in a slow picture. Of many between two rea
 and one of those made while the game read nothing for a second. A keyboard that plays in a
 gamepad's port (`port_gamepad_beside`) has presses of its own.
 
+A film ends at any button that is down. So a press of any kind that was over before the film began,
+or that came and went while a film hid a loading in which the game read nothing, is none, as on the
+console (`port_gamepad_film`, which the film player calls). A button still held is down.
+
+A trigger that reads 30 of 255 or less is let go. After each map's start the game takes any value
+above 0 for a pull until the trigger has been pulled well down once. The console's gamepads rest at
+0, but a PC's may rest a little above, and the game then saw the trigger held from the start.
+
 ### Maps for pads with another layout
 
 On Linux a pad that does not follow the kernel's layout is read through a line in the form of

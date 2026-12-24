@@ -17,6 +17,7 @@
 #include <unistd.h>
 #include "../platform/sound_device.h"
 #include "movie_clock_test.h"
+#include "../runtime/host_input.h"
 
 /* ---- the game's calls ---- */
 
@@ -63,6 +64,19 @@ FILE *port_fopen(const char *name, const char *mode);
 FILE *port_fopen(const char *name, const char *mode)
 {
     return fopen(name, mode);
+}
+
+/* The runtime's side of the buttons that end a film: what it is told is
+   printed, and a button is down. */
+void port_gamepad_film(int shown)
+{
+    printf("shown now=%d\n", shown);
+}
+
+int port_gamepad_down(char *text, unsigned size)
+{
+    snprintf(text, size, "gamepad 1: a (255)");
+    return 1;
 }
 
 /* ---- a made-up sound device ---- */

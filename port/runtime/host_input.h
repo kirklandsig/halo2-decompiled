@@ -55,6 +55,21 @@ void PORT_HOST_CALL port_gamepad_set_state(int port, unsigned short buttons, con
    the next read, is up at the one after and down again at the third; a
    stick's push is not kept */
 int PORT_HOST_CALL port_gamepad_state_read(int port);
+/* The film player's word that a film is shown from now on (1) or no more
+   (0). A film ends at any button that is down, and on the console a press
+   that was over before the film began, or while the game read no gamepad
+   behind it (a map being copied), was never seen. The runtime keeps such a
+   press for the game's next read (port_gamepad_set_state), so here it is
+   forgotten; a button that is still held counts, as on the console.
+   port_gamepad_forgotten says how often that has been done, for a source
+   that keeps presses of its own (port/window/window.c). */
+void PORT_HOST_CALL port_gamepad_film(int shown);
+unsigned PORT_HOST_CALL port_gamepad_forgotten(void);
+/* what the game has down by its last reads, in words ("gamepad 1: a (255)",
+   the keyboard and mouse as the gamepad of their port), into SIZE bytes:
+   how many buttons. It takes an analog button from the read before the last
+   (function_124c00), so both count for those eight */
+int PORT_HOST_CALL port_gamepad_down(char *text, unsigned size);
 /* the motor speeds the game last asked for (function_124ee0) */
 void PORT_HOST_CALL port_gamepad_rumble(int port, unsigned short *left, unsigned short *right);
 

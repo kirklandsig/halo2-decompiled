@@ -296,7 +296,7 @@ class Cases:
                              errors="replace", timeout=GUARD, env=dict(test_settings.fresh(), **(environment or {})))
         if show:
             self.log.write("$ movie_film_test %s %s\n%s%s" % (Path(path).name, " ".join(words), run.stdout, run.stderr))
-        said = {"status": run.returncode, "errors": run.stderr, "pictures": [], "notes": [], "holds": {},
+        said = {"status": run.returncode, "errors": run.stderr, "pictures": [], "notes": [], "told": [], "holds": {},
                 "done": run.stdout.rstrip().endswith("DONE"), "rounds": [], "played": played}
         for line in run.stdout.splitlines():
             parts = line.split()
@@ -306,6 +306,8 @@ class Cases:
             if parts[0] == "picture":
                 pairs["pixels"] = parts[parts.index("pixels") + 1:] if "pixels" in parts else []
                 said["pictures"].append(pairs)
+            elif parts[0] == "shown":
+                said["told"].append(int(pairs["now"]))
             elif parts[0] == "round":
                 said["rounds"].append(len(said["pictures"]))
             elif parts[0] == "holds":
@@ -726,6 +728,16 @@ def run_cases(cases, check, play, films, drive):
     check("a sound packet the decoder refuses: the film plays on, with silence as long as the packet says",
           not in_order(said, count, squares=False) and said["device"]["frames"] == str(count * BLOCK) and
           not any(quiet) and len(quiet) > 1000)
+
+    # ---- the buttons that end a film ----
+    said = play(plain, "speed=-1", "skip=3")
+    check("the runtime is told as a film begins and as it is closed, so that a press from before it is none",
+          said["told"] == [1, 0])
+    check("a film the game closes before its end: one line says at which picture, and which buttons were down",
+          said["errors"].count("\n") == 1 and "the game closed it at picture " in said["errors"] and
+          " of %d, " % count in said["errors"] and said["errors"].endswith("buttons down: gamepad 1: a (255)\n"))
+    said = play(plain, "speed=-1")
+    check("and none about a film that played to its end", said["done"] and not said["errors"])
 
     # ---- where the decoder is looked for, and a machine without it ----
     here = str(Path(cases.binary).resolve().parent)
