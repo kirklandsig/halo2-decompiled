@@ -2,7 +2,7 @@
 /* PLAYER_SLOT_GET.CPP: the slot of g_player_slots at an index. Retail compiled it
    without LTCG: its only caller (0x18fc44) does not inline it and keeps the
    profile index it needs after the call in ebx, as it must around a
-   standard __fastcall callee that may clobber edx (lane H) */
+   standard __fastcall callee that may clobber edx */
 
 #include "base_definitions.h"
 #include "globals.h"

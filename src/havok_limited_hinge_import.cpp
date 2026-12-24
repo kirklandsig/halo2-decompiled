@@ -1,5 +1,5 @@
 // @flags /O2 /Ob1 /GL-
-#include "lane_a_constraints.h"
+#include "havok_constraint_types.h"
 // @retail 0x3137f0
 void c_havok_limited_hinge::import_description(s_havok_limited_hinge_description const *d)
 {

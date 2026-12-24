@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
 /* BUNGIENET_USER_SETTINGS.CPP: the settings bungie.net keeps for a signed-in
-   user; each handler applies one to the user's controller (lane D) */
+   user; each handler applies one to the user's controller */
 
 #include "base_definitions.h"
 #include "globals.h"

@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-#include "lane_a_constraints.h"
+#include "havok_constraint_types.h"
 #include <math.h>
 
 static __forceinline float havok_dot3(__m128 a, __m128 b)

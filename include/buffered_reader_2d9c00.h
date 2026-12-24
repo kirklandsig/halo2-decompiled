@@ -1,5 +1,5 @@
-#ifndef LANE_A_BUFFERED_READER_H
-#define LANE_A_BUFFERED_READER_H
+#ifndef BUFFERED_READER_2D9C00_H
+#define BUFFERED_READER_2D9C00_H
 #include "stream_reader_2d9c80.h"
 
 // Shared declaration of the existing 36-byte buffered reader. Its method

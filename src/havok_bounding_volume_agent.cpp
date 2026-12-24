@@ -6,7 +6,7 @@
 // the two bodies the other way round turns what it finds back.
 // Child-agent lifetime follows the bounding query: create on entry, reuse
 // while overlapping, and release when the bounding query stops reporting hits.
-#include "lane_b_bv_agents.h"
+#include "havok_bounding_volume_agents.h"
 
 // These query bodies establish the parent before taking its placement.
 // Keep this construction local: other wrapped-body callers use the opposite order.

@@ -1,5 +1,5 @@
 // @flags /O1 /Oi /Gr
-/* HUD.CPP: the hud's game state and its per-map setup (lane H) */
+/* HUD.CPP: the hud's game state and its per-map setup */
 
 #include "base_definitions.h"
 #include "globals.h"

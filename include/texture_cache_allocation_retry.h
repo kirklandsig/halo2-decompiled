@@ -1,5 +1,5 @@
 /* TEXTURE_CACHE_ALLOCATION_RETRY.H: texture_cache_borrow_memory retried until it succeeds or a time
-   limit passes, as 0x80e10, 0x862e0 and 0x8c790 expand it inline (lane D) */
+   limit passes, as 0x80e10, 0x862e0 and 0x8c790 expand it inline */
 
 #ifndef TEXTURE_CACHE_ALLOCATION_RETRY_H
 #define TEXTURE_CACHE_ALLOCATION_RETRY_H

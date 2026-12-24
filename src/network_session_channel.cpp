@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /Gr
 /* NETWORK_SESSION_CHANNEL.CPP: the member of a session that a channel belongs to.
-   Retail never inlines it, so it has its own /Ob1 file (lane D) */
+   Retail never inlines it, so it has its own /Ob1 file */
 
 #include "base_definitions.h"
 #include "network_session_records.h"

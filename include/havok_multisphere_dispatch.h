@@ -1,6 +1,6 @@
-#ifndef LANE_A_MULTISPHERE_DISPATCH_H
-#define LANE_A_MULTISPHERE_DISPATCH_H
-#include "lane_a_multisphere_query.h"
+#ifndef HAVOK_MULTISPHERE_DISPATCH_H
+#define HAVOK_MULTISPHERE_DISPATCH_H
+#include "havok_multisphere_query.h"
 
 // Dispatcher offsets and 32-wide type indexing are observed in the retail
 // calls. These are function tables, not additional object fields.

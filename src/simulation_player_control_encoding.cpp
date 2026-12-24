@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* SIMULATION_PLAYER_CONTROL_ENCODING.CPP: the writing of a scenario object name into a simulation
-   event as its index in the scenario's sorted block (outside lane J's region;
+   event as its index in the scenario's sorted block (outside region;
    the event encodings of src/simulation_unit_events.cpp call it, and inline the
    reading back) */
 

@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /Gr
 /* ONLINE_MESSAGES.CPP: the Live messages: enumerating a user's messages,
    their details (task type 38), attachments (type 39) and deleting them
-   (lane D) */
+   */
 
 #include "base_definitions.h"
 #include <xtl.h>

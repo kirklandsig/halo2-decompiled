@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
 /* ONLINE_MATCHMAKING.CPP: the Live matchmaking tasks: searches (task type
-   6), session create, update and info (types 7 and 10) (lane D) */
+   6), session create, update and info (types 7 and 10) */
 
 #include "base_definitions.h"
 #include <xtl.h>

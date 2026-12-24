@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /Gr
 /* UNIT_DUAL_WIELDING.CPP: whether a unit holds weapons in both of its slots.
-   Moved out of unit_weapon_queries.cpp (lane T) into its own /Ob1 file: retail
+   Moved out of unit_weapon_queries.cpp into its own /Ob1 file: retail
    calls it out of line from 0x101690. */
 
 #include "base_definitions.h"

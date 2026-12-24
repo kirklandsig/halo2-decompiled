@@ -1,6 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-/* LOCATION_QUERIES.CPP: queries on the cluster of a location (s_location).
-   Decompiled by lane R for the effects (0x178020, 0x179730). */
+/* LOCATION_QUERIES.CPP: queries on the cluster of a location (s_location). */
 
 #include "base_definitions.h"
 #include "globals.h"

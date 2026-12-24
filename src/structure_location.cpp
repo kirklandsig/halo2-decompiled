@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
 /* STRUCTURE_LOCATION.CPP: the location (leaf and cluster of the structure bsp) of
-   a point. Decompiled by lane F for 0x18c3b0. */
+   a point. */
 
 #include "base_definitions.h"
 #include "globals.h"

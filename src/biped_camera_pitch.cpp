@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* BIPED_CAMERA_PITCH.CPP: a unit's camera, moved towards its definition's offset
-   as the unit looks down (lane M, for 0xcafc0) */
+   as the unit looks down (for 0xcafc0) */
 
 #include "base_definitions.h"
 #include "globals.h"

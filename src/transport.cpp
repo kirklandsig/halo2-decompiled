@@ -2,7 +2,7 @@
 // @flags /O2 /Gr
 /* TRANSPORT.CPP: the transport layer's startup and shutdown: XNet, Winsock and
    Xbox Live start when the Ethernet link comes up, and the network modules'
-   registered transition functions follow them (lane D) */
+   registered transition functions follow them */
 
 #include "base_definitions.h"
 #include <xtl.h>

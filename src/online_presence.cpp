@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
 /* ONLINE_PRESENCE.CPP: the Live presence task (online task type 33): the
-   users it watches and the state they publish (lane D) */
+   users it watches and the state they publish */
 
 #include "base_definitions.h"
 #include <xtl.h>

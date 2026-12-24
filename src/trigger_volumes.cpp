@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* TRIGGER_VOLUMES.CPP: the scenario's trigger volumes, as boxes placed in the
-   world or on an object's node (outside functions lane A's script functions
+   world or on an object's node (outside functions script functions
    need) */
 
 #include "base_definitions.h"

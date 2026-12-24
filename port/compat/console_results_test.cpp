@@ -16,7 +16,7 @@
 //  11  a direction's two angles (src/quaternion_and_segment_math.cpp)
 //  12  a unit's aim turned toward the direction it wants (src/unit_object_type.cpp)
 //  13  the angle a rigid body turned in a physics step (src/havok_mean_velocity_integration.cpp);
-//     23 and 24 the same for two other kinds of motion (src/havok_motion_leaves.cpp,
+//     23 and 24 the same for two other kinds of motion (src/havok_motion_accessors.cpp,
 //     src/havok_sphere_solver_results.cpp)
 //  14  a player's movement held to full speed (src/player_interaction.cpp)
 //  15-22  a direction from two angles, in the other places that write it out: the
@@ -82,7 +82,7 @@
 #elif PORT_RESULT_TEST == 13
 #include "../../src/havok_mean_velocity_integration.cpp"
 #elif PORT_RESULT_TEST == 23
-#include "../../src/havok_motion_leaves.cpp"
+#include "../../src/havok_motion_accessors.cpp"
 #elif PORT_RESULT_TEST == 24
 #include "../../src/havok_sphere_solver_results.cpp"
 #elif PORT_RESULT_TEST == 26
@@ -331,7 +331,7 @@ static void port_test(void)
 	bool same = true;
 
 	port_tags[1].bytes = port_definition;
-	g_fog_sheets_tag_index = 1;
+	g_frame_storage.tag_index = 1;
 	for (int i = 0; i < 100; i++)
 	{
 		port_random.seed = port_seed = 277 + i;

@@ -22,7 +22,7 @@ struct s_list_item_iterator
 
 bool list_item_iterator_next(s_list_item_iterator *iterator);
 
-/* the last variant saved (lane L, not decompiled yet) */
+/* the last variant saved (not decompiled yet) */
 long __stdcall global_preferences_get_game_variant(byte *buffer);
 /* a variant's name (not decompiled yet) */
 word *saved_game_copy_file_title(long variant, word *buffer);

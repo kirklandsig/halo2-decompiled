@@ -492,7 +492,7 @@ void port_eye_counts(unsigned long counts[2])
 /* the depth range on z. With the depth test on the window z (D3DRS_ZENABLE
    1) and D3DRS_DEPTHCLIPCONTROL's bit 0 set, which the light passes that
    draw the casters into the shadow map set (shadow_map_states_begin: 1, or 0x10
-   when g_render_light_flags's bit 4 is set), a pixel whose depth lies before 0 or past
+   when g_render_view_storage.flags's bit 4 is set), a pixel whose depth lies before 0 or past
    the largest is left out, not held at the end. The cut is made on the
    triangle, before the division, as the near plane's: a corner's window z
    times its w, z w, is a sum of its place before the division (x, y, z, w)

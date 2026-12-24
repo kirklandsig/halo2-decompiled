@@ -1,7 +1,7 @@
 #include "transport_and_player_cache.h"
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* ONLINE_TASKS.CPP: the online tasks (the data array g_online_tasks, 24 tasks of
-   0x14 bytes) (lane D) */
+   0x14 bytes) */
 
 #include "base_definitions.h"
 #include <xtl.h>

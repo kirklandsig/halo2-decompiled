@@ -9,7 +9,7 @@
 #include "timer_mark_2ebc80.h"
 #include "keyed_list_2ec680.h"
 #if GAME_BUILD // for the two slots below
-#include "lane_b_flip_collectors.h"
+#include "havok_flip_collectors.h"
 #endif
 
 class c_havok_collection_shape_view;

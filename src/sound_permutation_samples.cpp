@@ -1,6 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-/* SOUND_PERMUTATION_SAMPLES.CPP: a sample of a sound permutation's promotion data.
-   Decompiled by lane F for 0x18c720. */
+/* SOUND_PERMUTATION_SAMPLES.CPP: a sample of a sound permutation's promotion data. */
 
 #include "base_definitions.h"
 #include "globals.h"

@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-/* VOICE_RADIO_EFFECTS.CPP: the voice observer (lane D): the radio sounds played
+/* VOICE_RADIO_EFFECTS.CPP: the voice observer: the radio sounds played
    when a player starts or stops talking, and the players' talking times */
 
 #include "base_definitions.h"

@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-#include "lane_a_contact_manager.h"
+#include "havok_simple_contact_manager.h"
 // @retail 0x318980
 void c_havok_simple_contact_manager::remove(unsigned short id)
 {

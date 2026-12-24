@@ -44,7 +44,8 @@ Sources that are acceptable, where appropriate:
 Name things by what they do. If you don't know a function's purpose yet, use
 the `function_<address>` placeholder form. (On 2026-12-24 nearly every function,
 file and type that still had such a name got a real one:
-[docs/RENAMES.tsv](docs/RENAMES.tsv) lists the old and the new names.) If an
+[docs/RENAMES.tsv](docs/RENAMES.tsv) lists the old and the new names, and
+[docs/READING_THE_SOURCE.md](docs/READING_THE_SOURCE.md) says how to find your way.) If an
 important lead came from an external source, say which one in your pull
 request. This is the repository's contribution policy, not legal advice; you
 are responsible for complying with the law that applies to you.

@@ -1,5 +1,5 @@
-#ifndef LANE_A_MOTION_LEAVES_H
-#define LANE_A_MOTION_LEAVES_H
+#ifndef HAVOK_MOTION_ACCESSORS_H
+#define HAVOK_MOTION_ACCESSORS_H
 #include "motion_dispatch.h"
 
 class c_havok_keyframed_motion : public c_motion_dispatch

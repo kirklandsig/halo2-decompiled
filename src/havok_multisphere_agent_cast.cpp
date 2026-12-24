@@ -1,5 +1,5 @@
 // @flags /O2 /GL- /GX
-#include "lane_a_multisphere_query.h"
+#include "havok_multisphere_query.h"
 
 // The sphere's virtual shape type, folded with the retail return-four body.
 long c_havok_sphere_shape::type()

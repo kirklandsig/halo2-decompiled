@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
 /* UNIT_FIRING_WEAPON.CPP: the weapon a unit fires: the weapon of the vehicle it
-   drives, else its own (an outside function lane I's firing position
+   drives, else its own (an outside function firing position
    evaluators call) */
 
 #include "base_definitions.h"

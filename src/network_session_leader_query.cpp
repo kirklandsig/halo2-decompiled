@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
 /* NETWORK_SESSION_LEADER_QUERY.CPP: the current and the other session (the session
-   manager's session_a and session_b) as the menus query them (outside lane H's region, decompiled
+   manager's session_a and session_b) as the menus query them (outside region, decompiled
    by lane H because its menus call these with register arguments) */
 
 #include "base_definitions.h"

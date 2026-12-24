@@ -1,6 +1,6 @@
 // @flags /O1 /Gr
 /* FIRST_PERSON_WEAPON_LOOKUP.CPP: lookups in the per player groups at g_first_person_users (the file
-   of first_person_weapon_slot.cpp). Decompiled by lane R for the effects. */
+   of first_person_weapon_slot.cpp). */
 
 #include "base_definitions.h"
 #include "first_person_storage.h"

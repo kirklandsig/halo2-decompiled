@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /GL-
 #include "joint_descriptions_312920.h"
-#include "lane_b_constraint_leaves.h"
+#include "havok_constraint_aggregate.h"
 
 // Mutable registration records are initially zero; neighbouring records are
 // 0x28 bytes apart. These accessors do not inspect their internal fields.

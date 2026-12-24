@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /Gr
 /* MATCHMAKING_HOPPER_DEFAULTS.CPP: building the built-in game variants: a variant's
    names and descriptions from the user interface's string list, its
-   place-to-points table and its settings (lane H) */
+   place-to-points table and its settings */
 
 #include "base_definitions.h"
 #include <xtl.h>

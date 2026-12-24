@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* AI_DIALOGUE_PLAYBACK.CPP: the ai dialogue vocalizations an actor or an object
-   speaks (outside functions lane A's script functions need) */
+   speaks (outside functions script functions need) */
 
 #include "base_definitions.h"
 #include "globals.h"

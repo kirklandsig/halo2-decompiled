@@ -501,7 +501,7 @@ struct s_collision_test_result
 	short bsp_surface_index;
 };
 
-/* the structure bsp's test of a vector (lane C's 0x1de630), as read here */
+/* the structure bsp's test of a vector (0x1de630), as read here */
 struct s_collision_bsp_test_vector_result
 {
 	real t;

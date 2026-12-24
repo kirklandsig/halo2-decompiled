@@ -1,9 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* ASYNC_FILE_TASKS.CPP: file operations queued on the asynchronous task queue
    (async.cpp): create, read, write, copy, size, flush and close, each a task
-   callback and the function that queues it. Decompiled by lane L: the
-   preferences and font code in 0x120000-0x12ffff call them with register
-   arguments. */
+   callback and the function that queues it. */
 
 #include "base_definitions.h"
 #include "async.h"

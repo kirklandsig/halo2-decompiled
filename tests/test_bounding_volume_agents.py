@@ -255,7 +255,7 @@ class Run:
 def configurations(solver_images):
     retail, compiled, symbols = solver_images
     entries = {va: symbol(symbols, name) for va, name in ENTRIES.items()}
-    table = next(s.va for s in symbols.symbols if s.name == '??_7lane_b_bv_agent@@6B@')
+    table = next(s.va for s in symbols.symbols if s.name == '??_7c_havok_bounding_volume_agent@@6B@')
     return [(retail, {va: va for va in ENTRIES}, 0x480154, 0x480158, 0x4129dc),
             (compiled, entries, symbol(symbols, 'g_havok_timing_buffer_cursor'), symbol(symbols, 'g_havok_timing_buffer_limit'), table)]
 
@@ -302,7 +302,7 @@ def test_bounding_agent_free_queries(solver_images, precision, va):
                     run.uc.mem_write(TABLES + 128 + 4, struct.pack('<I', TYPE))
                     # Use the real flag collector operation, not a synthetic implementation.
                     actual_flag_table = 0x4129cc if config[0] is solver_images[0] else next(
-                        s.va for s in solver_images[2].symbols if s.name == '??_7lane_b_flag_body_pair_collector@@6B@')
+                        s.va for s in solver_images[2].symbols if s.name == '??_7c_havok_flag_body_pair_collector@@6B@')
                     run.uc.mem_write(OUTPUT, struct.pack('<I', actual_flag_table))
                 if va == 0x2e71f0:
                     args.append(START_OUTPUT if seed % 2 else 0)

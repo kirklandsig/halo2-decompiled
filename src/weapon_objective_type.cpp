@@ -4,8 +4,7 @@
 // @flags /O2 /Gr
 
 /* An object's type, read from its definition (the word at +0x290 of the
-   definition tag). Decompiled by lane O because the engine at 0x459d18
-   (ctf_assault.cpp) calls it with a register argument. */
+   definition tag). */
 
 struct s_typed_object
 {

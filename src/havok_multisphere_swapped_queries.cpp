@@ -2,7 +2,7 @@
 // Havok (third-party physics library): the multisphere queries against
 // another shape, run the other way round with the collector flipped so that
 // what they find is seen from the original side.
-#include "lane_b_multisphere_agents.h"
+#include "havok_multisphere_agents.h"
 
 extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4];
 

@@ -1,7 +1,6 @@
 // @flags /O2 /Gr
 /* DISC_ERROR_OVERLAY.CPP: queue an asynchronous read from one of the cache files.
-   The top two bits of a location pick the file. Decompiled by lane F for
-   0x12e3a0. */
+   The top two bits of a location pick the file. */
 
 #include "base_definitions.h"
 #include <xtl.h>

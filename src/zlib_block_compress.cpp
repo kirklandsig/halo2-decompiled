@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-/* ZLIB_BLOCK_COMPRESS.CPP: compressed data blocks (lane H) */
+/* ZLIB_BLOCK_COMPRESS.CPP: compressed data blocks */
 
 #include "base_definitions.h"
 #include "physical_memory.h"

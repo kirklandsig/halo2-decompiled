@@ -7,7 +7,7 @@
 #include "keyed_list_2ec680.h"
 #include "agent_table_2e5d50.h"
 #if GAME_BUILD // for the three slots below
-#include "lane_b_flip_collectors.h"
+#include "havok_flip_collectors.h"
 #endif
 
 // the keyed list's destructor and deleting destructor (slot 0 of retail's

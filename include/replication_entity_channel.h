@@ -112,7 +112,7 @@ struct s_handle_peer
 class c_replication_entity_channel;
 
 /* the replicated handles and the (up to 15) tables that send them
-   (lane D's replication_entity_table.cpp manages it) */
+   (replication_entity_table.cpp manages it) */
 struct s_handle_peers
 {
 	c_handle_owner *owner;

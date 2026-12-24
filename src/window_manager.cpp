@@ -817,7 +817,7 @@ void profile_edit_end()
 	g_profile_edit_state.profile_index = NONE;
 }
 
-/* the screen that waits for an online task (lane M's friends_and_clan_lists.cpp) */
+/* the screen that waits for an online task (friends_and_clan_lists.cpp) */
 struct s_online_task_screen_view
 {
 	byte unknown000[0x610];

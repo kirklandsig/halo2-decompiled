@@ -1,5 +1,5 @@
-#ifndef __UNKNOWN_20FE20_H__
-#define __UNKNOWN_20FE20_H__
+#ifndef PATH_POINT_POSITIONS_H
+#define PATH_POINT_POSITIONS_H
 
 #include "real_math_types.h"
 

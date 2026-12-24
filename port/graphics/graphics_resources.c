@@ -109,7 +109,7 @@ struct D3DPalette *WINAPI port_D3DDevice_CreatePalette2(D3DPALETTESIZE size)
 }
 
 /* XGSetPaletteHeader(size, palette, data): lightmap_palettes_load fills
-   g_lightmap_palettes's 32 headers (0xc bytes each) over the palettes in the map's
+   g_palette_cache_storage.palettes's 32 headers (0xc bytes each) over the palettes in the map's
    tag data, passing D3DPALETTE_256 and the colours' address with bit 31
    cleared; lightmap_palette_get_color then reads the colours at data | 0x80000000.
    So: the common word of a palette with one reference (0x30001, the
@@ -545,7 +545,7 @@ void WINAPI port_D3DPalette_Unlock(struct D3DPalette *palette)
 /* ---- surfaces ---- */
 
 /* D3DTexture_GetSurfaceLevel2(texture, level): small_render_targets_create takes level
-   0 of its two 64 x 64 render textures (g_small_render_target_surface, g_small_render_target_blur_surface), tests each
+   0 of its two 64 x 64 render textures (g_surface_resource_pairs.pairs[0].surface, g_surface_resource_pairs.pairs[1].surface), tests each
    for null and releases them before the textures (small_render_targets_dispose). So:
    a surface header (0x18 bytes) over the level's memory, with the
    texture as its parent, holding a reference on the texture. */

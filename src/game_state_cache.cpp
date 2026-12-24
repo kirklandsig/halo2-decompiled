@@ -2,8 +2,7 @@
 /* GAME_STATE_CACHE.CPP: the game state's memory and its two copies on the
    utility drive: game_state_memory.cpp allocates the memory here, and saves it to
    (and reads it back from) the cache file of one of two slots, through a
-   block of the texture cache when one is free. Decompiled by lane L for
-   game_state_memory.cpp (0x123b30..0x123e20). */
+   block of the texture cache when one is free. */
 
 #include "base_definitions.h"
 #include "async.h"

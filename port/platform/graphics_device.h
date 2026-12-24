@@ -78,8 +78,8 @@ typedef enum port_d3drenderstatetype
 	D3DRS_CULLMODE = 0x93,
 	D3DRS_ZBIAS = 0x95,
 	D3DRS_LOGICOP = 0x96,
-	D3DRS_MULTISAMPLEMODE = 0x9a,           /* also the game's g_render_state_multisample_mode */
-	D3DRS_SHADOWFUNC = 0x9c,                /* also the game's g_render_state_shadow_function */
+	D3DRS_MULTISAMPLEMODE = 0x9a,           /* also in the game's own table of states */
+	D3DRS_SHADOWFUNC = 0x9c,                /* also in the game's own table of states */
 	D3DRS_LINEWIDTH = 0x9d,
 	D3DRS_SAMPLEALPHA = 0x9e,
 	D3DRS_DXT1NOISEENABLE = 0x9f

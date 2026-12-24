@@ -1,6 +1,6 @@
 #ifndef CONTACT_CONSTRAINT_315510_H
 #define CONTACT_CONSTRAINT_315510_H
-#include "lane_b_constraint_leaves.h"
+#include "havok_constraint_aggregate.h"
 
 // Owned contact arrays use allocator tag 0x12; the capacity's sign bit means
 // that storage belongs to someone else and must not be released here.

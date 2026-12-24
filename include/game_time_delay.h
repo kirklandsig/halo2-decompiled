@@ -1,5 +1,5 @@
-#ifndef __UNKNOWN_20F1A3_H__
-#define __UNKNOWN_20F1A3_H__
+#ifndef GAME_TIME_DELAY_H
+#define GAME_TIME_DELAY_H
 
 #include "base_definitions.h"
 

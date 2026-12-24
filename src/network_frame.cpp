@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
 /* NETWORK_FRAME.CPP: opening and closing the network link and the
-   observer's activity with the network (lane D). Nothing in retail calls
+   observer's activity with the network. Nothing in retail calls
    these or holds their addresses. */
 
 #include "base_definitions.h"

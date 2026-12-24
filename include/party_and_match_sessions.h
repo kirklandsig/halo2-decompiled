@@ -1,5 +1,5 @@
 /* PARTY_AND_MATCH_SESSIONS.H: the session manager's owner (0x527334) and its
-   states as the manager's functions see them (lane D) */
+   states as the manager's functions see them */
 
 #ifndef PARTY_AND_MATCH_SESSIONS_H
 #define PARTY_AND_MATCH_SESSIONS_H

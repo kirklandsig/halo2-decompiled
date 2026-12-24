@@ -185,7 +185,7 @@ int __fastcall matrix4x3_concatenate(transform4x3f const *, transform4x3f const 
 static void port_test(void)
 {
 	port_tags[1].bytes = port_definition;
-	g_fog_sheets_tag_index = 1;
+	g_frame_storage.tag_index = 1;
 	for (int i = 0; i < 1000; i++)
 	{
 		port_random.seed = port_seed = 277 + i;

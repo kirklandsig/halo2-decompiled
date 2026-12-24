@@ -2,8 +2,7 @@
 #include "allocator_storage.h"
 /* GEOMETRY_CACHE_BLOCKS.CPP: geometry blocks streamed from the cache file: a request
    queues a read job for the block, and the block is linked (its fixups
-   applied) once the read is done. Decompiled by lane F for the sound
-   promotions (0x18c630, 0x18c720). */
+   applied) once the read is done. */
 
 #include "base_definitions.h"
 #include <xtl.h>

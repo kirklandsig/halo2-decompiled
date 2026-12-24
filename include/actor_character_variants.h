@@ -1,5 +1,5 @@
-#ifndef __UNKNOWN_2729B0_H__
-#define __UNKNOWN_2729B0_H__
+#ifndef ACTOR_CHARACTER_VARIANTS_H
+#define ACTOR_CHARACTER_VARIANTS_H
 
 /* a starting location of the scenario (0x7c bytes) */
 struct s_scenario_starting_location_variant

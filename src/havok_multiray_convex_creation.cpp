@@ -1,7 +1,7 @@
 // @flags /O2 /GL- /GX
 // Havok (third-party physics library): makes a new object for a pair of
 // shapes whose first holds a number of parts (0x2f8ff0).
-#include "lane_b_flip_collectors.h"
+#include "havok_flip_collectors.h"
 #include "parts_agent_2f8ff0.h"
 
 // Creates the agent of a multiray shape and a convex shape.

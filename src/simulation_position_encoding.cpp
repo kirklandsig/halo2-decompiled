@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* SIMULATION_POSITION_ENCODING.CPP: positions in the simulation's messages, quantized to
    a number of bits per axis over the world's bounds (or over -10..10) and
-   written to or read from a bitstream (lane D) */
+   written to or read from a bitstream */
 
 #include "base_definitions.h"
 #include "globals.h"

@@ -1,6 +1,6 @@
 #ifndef JOINT_DESCRIPTIONS_312920_H
 #define JOINT_DESCRIPTIONS_312920_H
-#include "lane_a_constraints.h"
+#include "havok_constraint_types.h"
 
 // The game's joint snapshots have the same description layouts as the
 // corresponding constraints; their constructors establish the defaults.

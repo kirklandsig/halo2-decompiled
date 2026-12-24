@@ -1,5 +1,5 @@
-#ifndef LANE_A_CONTACT_MANAGER_H
-#define LANE_A_CONTACT_MANAGER_H
+#ifndef HAVOK_SIMPLE_CONTACT_MANAGER_H
+#define HAVOK_SIMPLE_CONTACT_MANAGER_H
 #include "reference_base_318970.h"
 #include "listener_world_315d20.h"
 #include <string.h>

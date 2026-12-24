@@ -1,5 +1,5 @@
-#ifndef LANE_B_FLIP_COLLECTORS_H
-#define LANE_B_FLIP_COLLECTORS_H
+#ifndef HAVOK_FLIP_COLLECTORS_H
+#define HAVOK_FLIP_COLLECTORS_H
 // Havok (third-party physics library): the collectors a query reports to,
 // and the "flip" collectors that pass on what a query of two bodies taken the
 // other way round finds, seen from the original side.

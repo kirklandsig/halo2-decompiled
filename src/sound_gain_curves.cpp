@@ -1,6 +1,5 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* SOUND_GAIN_CURVES.CPP: converting a linear gain to decibels.
-   Decompiled by lane F: 0x188cd0 and 0x188d60 call it with the gain in xmm0.
    The result comes back as the bits of a real, in eax. */
 
 #include "base_definitions.h"

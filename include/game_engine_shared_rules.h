@@ -1,4 +1,4 @@
-/* GAME_ENGINE_SHARED_RULES.H: lane Q's view of the game engine globals (g_multiplayer_match_state,
+/* GAME_ENGINE_SHARED_RULES.H: a view of the game engine globals (g_multiplayer_match_state,
    0xc9c bytes) and the small inline helpers the game engine files share.
    globals.h's s_mp_globals is the same data; this view adds the fields the
    game engine code reads. */

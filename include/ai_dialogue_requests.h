@@ -1,5 +1,5 @@
-#ifndef __UNKNOWN_1FB7E0_H__
-#define __UNKNOWN_1FB7E0_H__
+#ifndef AI_DIALOGUE_REQUESTS_H
+#define AI_DIALOGUE_REQUESTS_H
 
 /* what an actor's unit says or does when ai_dialogue_request_actor_line has no type
    (0x14 bytes, copied into the event ai_event_dispatch takes) */

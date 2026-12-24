@@ -1,7 +1,7 @@
 #include "transport_and_player_cache.h"
 // @flags /O2 /Ob1 /Gr
 /* SESSION_LOCAL_USERS.CPP: the session interface globals (0x4cd868)
-   and the queries on the current game session (the manager's session_a) (lane D) */
+   and the queries on the current game session (the manager's session_a) */
 
 #include "base_definitions.h"
 #include <xtl.h>

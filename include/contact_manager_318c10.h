@@ -1,7 +1,7 @@
 #ifndef CONTACT_MANAGER_318C10_H
 #define CONTACT_MANAGER_318C10_H
-#include "lane_a_contact_manager.h"
-#include "lane_b_constraint_leaves.h"
+#include "havok_simple_contact_manager.h"
+#include "havok_constraint_aggregate.h"
 #include "contact_constraint_315510.h"
 #include "contact_storage_318f10.h"
 

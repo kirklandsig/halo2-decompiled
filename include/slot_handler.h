@@ -1,4 +1,4 @@
-/* SLOT_HANDLER.H: the actor slot handlers of 0x1b0000..0x1bffff (lane B).
+/* SLOT_HANDLER.H: the actor slot handlers of 0x1b0000..0x1bffff.
 
    g_actor_behavior_handler_table (actor_behavior.cpp) points at one handler per slot type. Each
    handler is a static struct in the data of its own source file, next to
@@ -629,7 +629,7 @@ struct s_actor_flags314
 	dword unknown : 30;
 };
 
-/* an entry of the actor's points at +0x53c (lane M's 1ada70) */
+/* an entry of the actor's points at +0x53c (1ada70) */
 struct s_actor_point_entry
 {
 	byte unknown00[0xc];
@@ -673,7 +673,7 @@ struct s_actor_view
 	byte unknown192[0x194 - 0x192];
 	s_slot_memory_entry memory[4];
 	byte unknown1c4[0x1e8 - 0x1c4];
-	long times[14];            /* +0x1f4 (times[3]) and +0x1f8 (times[4]): lane M's 1f4 and 1f8 */
+	long times[14];            /* +0x1f4 (times[3]) and +0x1f8 (times[4]): 1f4 and 1f8 */
 	bool unknown220;
 	bool unknown221;
 	byte unknown222;
@@ -852,7 +852,7 @@ struct s_actor_view
 	byte unknown520[0x524 - 0x520];
 	real unknown524;
 	byte unknown528[0x539 - 0x528];
-	char unknown539;          /* the count of unknown53c (lane M's 1ada70) */
+	char unknown539;          /* the count of unknown53c (1ada70) */
 	char unknown53a;
 	byte unknown53b;
 	s_actor_point_entry unknown53c[4];

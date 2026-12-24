@@ -694,7 +694,7 @@ long camera_scripting_cluster_get(void)
 	return result;
 }
 
-/* the observer's command a camera director fills in (lane R's observer.cpp),
+/* the observer's command a camera director fills in (observer.cpp),
    as written here */
 struct s_observer_command
 {

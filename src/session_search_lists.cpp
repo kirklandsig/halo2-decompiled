@@ -1,7 +1,7 @@
 // @flags /O2 /Gr
 /* SESSION_SEARCH_LISTS.CPP: the reference counted start and stop of the session
    search list of unknown_0b35e0.cpp (its entries are allocated through the
-   allocator given at the first start) (lane H) */
+   allocator given at the first start) */
 
 #include "base_definitions.h"
 #include "data_array.h"

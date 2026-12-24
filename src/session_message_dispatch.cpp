@@ -4,7 +4,7 @@
    passes each incoming session message to. Every session message begins
    with the identifier of the session it is for; the handler looks the
    session up in the session manager and passes the message on to the
-   session code (src/network_session_host_and_peers.cpp, lane D). */
+   session code (src/network_session_host_and_peers.cpp). */
 
 #include "base_definitions.h"
 #include <string.h>
@@ -57,7 +57,7 @@ bool __stdcall network_message_of_band_queue(void *x, long a, long ten, long twe
 /* src/link_connection.cpp */
 void link_connection_close(s_link_connection *connection, long reason);
 
-/* lane D's session handlers, not decompiled yet (src/stubs/lane_j.cpp) */
+/* session handlers, not decompiled yet (src/stubs/lane_j.cpp) */
 void __stdcall network_session_become_host(c_network_game_session *session, bool flag);
 bool __stdcall network_session_handle_host_reestablish(c_network_game_session *session, const s_network_address_and_port *address);
 bool __stdcall network_session_handle_membership_update(c_network_game_session *session, const void *message);
@@ -74,7 +74,7 @@ class c_session_message_dispatcher;
 inline __declspec(noinline) bool link_connection_get_address(s_link_connection *connection, s_network_address_and_port *address);
 void link_connection_establish(s_link_connection *connection, long remote_sequence);
 
-/* lane D's region: a connection's reconnect (src/stubs/lane_j.cpp) */
+/* region: a connection's reconnect (src/stubs/lane_j.cpp) */
 void link_connection_connect(const s_network_address_and_port *address, s_link_connection *connection, bool initiator);
 
 struct s_connection_identifier_pair
@@ -686,7 +686,7 @@ void c_session_message_dispatcher::handle_player_acknowledge(const s_view_player
 		view->update_player_mask(message->player_mask, message->valid_mask, message->keys);
 }
 
-/* not matched: our simulation_world_queue_block (0x698e0, lane D) takes the
+/* not matched: our simulation_world_queue_block (0x698e0) takes the
    world in another register than retail's esi */
 // @retail 0x94990
 void c_session_message_dispatcher::handle_synchronous_update(const s_simulation_block_data *message, long channel_index)
@@ -708,7 +708,7 @@ void c_session_message_dispatcher::handle_player_update(const s_network_message_
 		view->handle_player_update(message->failed, message->a, message->b, message->controller_mask, message->states);
 }
 
-/* not matched: retail's join_data_begin (0x85dc0, lane D) takes the update
+/* not matched: retail's join_data_begin (0x85dc0) takes the update
    number on the stack, ours in a register */
 // @retail 0x94a10
 void c_session_message_dispatcher::handle_join_data_begin(const s_network_message_join_data_begin *message, long channel_index)

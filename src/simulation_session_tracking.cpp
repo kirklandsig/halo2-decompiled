@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* SIMULATION_SESSION_TRACKING.CPP: the simulation watcher (g_simulation_session_tracker), which tracks the
-   game's players for the simulation world (lane D) */
+   game's players for the simulation world */
 
 #include "base_definitions.h"
 #include <string.h>

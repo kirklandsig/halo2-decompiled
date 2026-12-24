@@ -895,7 +895,7 @@ long c_network_reliable_stream::allocate_sequence(long time)
 	return sequence;
 }
 
-/* lane M's 0x1a4840: the out-of-line copy of the window advance */
+/* 0x1a4840: the out-of-line copy of the window advance */
 void sequence_window_advance_to(s_sequence_window *window, long sequence);
 long network_clock_elapsed(long time);
 

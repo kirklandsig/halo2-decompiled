@@ -1,5 +1,5 @@
-#ifndef __UNKNOWN_1F4460_H__
-#define __UNKNOWN_1F4460_H__
+#ifndef ACTOR_MOVEMENT_GOALS_H
+#define ACTOR_MOVEMENT_GOALS_H
 
 #include "path_point_positions.h"
 

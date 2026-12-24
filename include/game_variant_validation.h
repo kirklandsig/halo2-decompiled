@@ -1,6 +1,6 @@
 #pragma once
 /* the game variant as the variant menus and the session pass it, its
-   defaults and its checks (game_variant_validation.cpp, lane H) */
+   defaults and its checks (game_variant_validation.cpp) */
 
 #include "base_definitions.h"
 #include <stddef.h>

@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* SIMULATION_CONTROL_PACKETS.CPP: object queries of the simulation's entity code
-   (lane D) */
+   */
 
 #include "base_definitions.h"
 #include "globals.h"

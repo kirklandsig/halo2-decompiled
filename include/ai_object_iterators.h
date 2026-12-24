@@ -1,4 +1,4 @@
-/* AI_OBJECT_ITERATORS.H: what the slot handlers of 0x2551c0..0x257cb0 (lane I)
+/* AI_OBJECT_ITERATORS.H: what the slot handlers of 0x2551c0..0x257cb0
    share: their view of the objects and the data array they read */
 
 #ifndef AI_OBJECT_ITERATORS_H

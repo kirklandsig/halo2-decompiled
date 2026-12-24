@@ -105,9 +105,9 @@ int main()
 			destination[i] = 0xff000000 | i;
 		D3DPalette_Unlock(palette);
 		TEST_CHECK("device_palette_new", "its 256 colours (g_palette_color_count_table[3]) take palette_create_from_colors's copy", filled);
-		g_render_default_palette = palette;
+		g_palette_storage.palette = palette;
 		for (int stage = 0; stage < 4; stage++)
-			D3DDevice_SetPalette(stage, g_render_default_palette);
+			D3DDevice_SetPalette(stage, g_palette_storage.palette);
 		D3DPalette *small = NULL;
 		TEST_CHECK("device_palette_new", "index 0 gives the 32-colour palette",
 			device_palette_new(0, &small) && small != NULL);
@@ -117,13 +117,13 @@ int main()
 	/* ---- small_render_targets_create: the two 64 x 64 render textures and their surfaces ---- */
 	{
 		bool first = texture_create_2d(11, 0, 64, 64, 0, 1, &g_surface_resource_pairs.pairs[0].texture);
-		g_small_render_target_surface = D3DTexture_GetSurfaceLevel2(g_small_render_target_texture, 0);
+		g_surface_resource_pairs.pairs[0].surface = D3DTexture_GetSurfaceLevel2(g_surface_resource_pairs.pairs[0].texture, 0);
 		bool second = texture_create_2d(11, 0, 64, 64, 0, 1, &g_surface_resource_pairs.pairs[1].texture);
-		g_small_render_target_blur_surface = D3DTexture_GetSurfaceLevel2(g_small_render_target_blur_texture, 0);
-		TEST_CHECK("texture_create_2d", "two 64 x 64 textures (format 11 of row 0)", first && second && g_small_render_target_texture && g_small_render_target_blur_texture);
-		TEST_CHECK("texture_create_2d", "level 0 surfaces over them", g_small_render_target_surface && g_small_render_target_blur_surface && g_small_render_target_surface->Data == g_small_render_target_texture->Data);
+		g_surface_resource_pairs.pairs[1].surface = D3DTexture_GetSurfaceLevel2(g_surface_resource_pairs.pairs[1].texture, 0);
+		TEST_CHECK("texture_create_2d", "two 64 x 64 textures (format 11 of row 0)", first && second && g_surface_resource_pairs.pairs[0].texture && g_surface_resource_pairs.pairs[1].texture);
+		TEST_CHECK("texture_create_2d", "level 0 surfaces over them", g_surface_resource_pairs.pairs[0].surface && g_surface_resource_pairs.pairs[1].surface && g_surface_resource_pairs.pairs[0].surface->Data == g_surface_resource_pairs.pairs[0].texture->Data);
 		D3DSURFACE_DESC description;
-		D3DSurface_GetDesc(g_small_render_target_surface, &description);
+		D3DSurface_GetDesc(g_surface_resource_pairs.pairs[0].surface, &description);
 		TEST_CHECK("texture_create_2d", "the surface reads 64 x 64 of g_texture_hardware_format_table[0][11]",
 			description.Width == 64 && description.Height == 64 && description.Format == 6);
 		D3DTexture *linear = NULL;
@@ -192,7 +192,7 @@ int main()
 		g_scenario = &globals;
 		g_tag_instances = instances;
 		lightmap_palettes_load();
-		TEST_CHECK("lightmap_palettes_load", "three palette headers (XGSetPaletteHeader)", g_lightmap_palette_count == 3 && g_lightmap_palettes[2].Common == 0x30001);
+		TEST_CHECK("lightmap_palettes_load", "three palette headers (XGSetPaletteHeader)", g_lightmap_palette_count == 3 && g_palette_cache_storage.palettes[2].Common == 0x30001);
 		TEST_CHECK("lightmap_palette_get_color", "palette 1, entry 5, read at data | 0x80000000", lightmap_palette_get_color(1, 5) == 0x10005);
 		TEST_CHECK("lightmap_palette_get_color", "palette 2, entry 255", lightmap_palette_get_color(2, 0x1ff) == 0x200ff);
 		lightmap_palette_select(2, 1);
@@ -235,12 +235,12 @@ int main()
 		small_render_targets_dispose();
 		placeholder_textures_dispose();
 		TEST_CHECK("small_render_targets_dispose", "surfaces and textures released, the globals cleared",
-			!g_small_render_target_texture && !g_small_render_target_surface && !g_small_render_target_blur_texture && !g_small_render_target_blur_surface);
+			!g_surface_resource_pairs.pairs[0].texture && !g_surface_resource_pairs.pairs[0].surface && !g_surface_resource_pairs.pairs[1].texture && !g_surface_resource_pairs.pairs[1].surface);
 		TEST_CHECK("placeholder_textures_dispose", "the 4 x 4 resources released", !g_placeholder_flat_texture && !g_placeholder_volume_texture && !g_placeholder_cube_texture);
 		/* round 348 (lane 7): stages 0, 1 and 3 still have the palette
 		   render_device_initialize sets on all four: its last release leaves it
 		   there, and it goes when no stage has it any more */
-		D3DResource_Release(g_render_default_palette);
+		D3DResource_Release(g_palette_storage.palette);
 		unsigned int held = video_used();
 		for (DWORD stage = 0; stage < 4; stage++)
 		{

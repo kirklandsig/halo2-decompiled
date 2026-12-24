@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* UNIT_SCRIPT_QUERIES.CPP: whether a point is within a cone around a unit's
-   facing, seen from its head (units.cpp; an outside function lane A's script
+   facing, seen from its head (units.cpp; an outside function script
    functions need) */
 
 #include "base_definitions.h"

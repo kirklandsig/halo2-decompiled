@@ -301,7 +301,7 @@ static void streams_after_load(void);
 /* the end of a frame, as render_draw_and_present_frame 0x223240 ends it: the vertical
    blank the frame asked for (main_time_advance_frame 0x12b0e0 keeps it, one more
    than the wait's target, in g_main_time_last_frame_vblank_count); sleeps until the blank count
-   (g_vblank_count, which the port's graphics device advances) is that close,
+   (g_counters_storage.current, which the port's graphics device advances) is that close,
    then waits as the game does (main_time_wait_for_vblank 0x12b2e0, which
    spins); at most 100 ms, after which it does not wait */
 void main_time_wait_for_vblank(void);
@@ -310,7 +310,7 @@ static void pace(void)
 {
 	for (int i = 0; i < 50; i++)
 	{
-		__int64 now = *(__int64 volatile *)&g_vblank_count;
+		__int64 now = *(__int64 volatile *)&g_counters_storage.current;
 		__int64 asked = *(__int64 volatile *)&g_main_time_last_frame_vblank_count;
 		if (now >= asked - 1)
 		{

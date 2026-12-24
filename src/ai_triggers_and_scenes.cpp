@@ -2,7 +2,7 @@
 /* AI_TRIGGERS_AND_SCENES.CPP: the scenario's named ai triggers (0x30 bytes each at
    +0x248 of g_scenario): a lookup by name and the test whether enough of a
    trigger's conditions hold for a squad or squad group (outside functions
-   lane A's ai script query 0x275d10 needs) */
+   ai script query 0x275d10 needs) */
 
 #include "base_definitions.h"
 #include "globals.h"

@@ -1,7 +1,6 @@
 // @flags /O2 /Gr
 /* GAME_ENGINE_MATCH_SIZE.CPP: whether the game engine flag at +0xc10 of the
-   multiplayer globals is set. Decompiled by lane R for the effects
-   (0x175fa0). */
+   multiplayer globals is set. */
 
 #include "base_definitions.h"
 #include "globals.h"

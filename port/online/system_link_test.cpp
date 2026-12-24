@@ -465,7 +465,7 @@ static int client(const char *directory, bool alone)
 	check(alone || got == summary_size, "the host's summary arrives within 30 s");
 	user_interface_memory_pool_create(1);
 	session_search_menu_open(false);
-	check(g_system_link_search.active, "the system link list starts (session_search_menu_open 0x199b33, system_link_search_start 0xb2e30)");
+	check(g_network_link_globals.system_link.active, "the system link list starts (session_search_menu_open 0x199b33, system_link_search_start 0xb2e30)");
 	long index = NONE;
 	start = port_link_test_milliseconds();
 	unsigned int limit = alone ? 4000 : 10000;
@@ -479,7 +479,7 @@ static int client(const char *directory, bool alone)
 	if (alone)
 	{
 		check(index == NONE, "with no host in reach, the list stays empty for 4 s (two queries and more)");
-		check(g_system_link_search.unknown01[0] == 0, "and nothing changed it");
+		check(g_network_link_globals.system_link.unknown01[0] == 0, "and nothing changed it");
 	}
 	else
 	{
@@ -512,7 +512,7 @@ static int client(const char *directory, bool alone)
 		}
 	}
 	session_search_menu_close();
-	check(!g_system_link_search.active, "the system link list stops (session_search_menu_close 0x199b45)");
+	check(!g_network_link_globals.system_link.active, "the system link list stops (session_search_menu_close 0x199b45)");
 	if (!alone)
 	{
 		path(file, directory, "done");

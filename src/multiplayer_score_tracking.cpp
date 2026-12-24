@@ -3,7 +3,7 @@
 struct short_rectangle2d;
 void text_draw_string(short_rectangle2d const *bounds, word const *text, void const *clip, void const *position, long line_gap, real scale, long color, void const *shadow);
 /* MULTIPLAYER_SCORE_TRACKING.CPP: a value of the difficulty table for the current
-   campaign difficulty (lane M; called by the behaviors of 0x1a8000..0x1affff) */
+   campaign difficulty (called by the behaviors of 0x1a8000..0x1affff) */
 
 #include "base_definitions.h"
 #include "camera_storage.h"

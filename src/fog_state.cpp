@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-/* FOG_STATE.CPP: the fog state blended each tick (lane L's 0x12e5e0
+/* FOG_STATE.CPP: the fog state blended each tick (0x12e5e0
    updates it through these) */
 
 #include "base_definitions.h"

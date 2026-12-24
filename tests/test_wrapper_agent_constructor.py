@@ -35,7 +35,7 @@ def entries(symbols):
 def test_wrapper_constructor_and_forwarding(solver_images, precision):
     retail, compiled, symbols = solver_images
     compiled_entries = entries(symbols)
-    compiled_table = next(s.va for s in symbols.symbols if s.name == '??_7lane_b_wrapper_agent@@6B@')
+    compiled_table = next(s.va for s in symbols.symbols if s.name == '??_7c_havok_wrapper_agent@@6B@')
     for seed in range(96):
         rng = random.Random(seed)
         data = bytearray(b'\xcd' * 65536)

@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* NETWORK_SOCKET.CPP: the winsock transport endpoint (Bungie's
    socket_endpoint_part.cpp): its socket and options, binding,
-   connecting, and reading and writing packets (outside lane J's region;
+   connecting, and reading and writing packets (outside region;
    decompiled for src/link_endpoints_and_routes.cpp, which calls it). The endpoint itself
    is created by 0xb4d50 (src/unknown_0b49a0.cpp). */
 

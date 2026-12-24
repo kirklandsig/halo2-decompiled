@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* PARTY_AND_MATCH_SESSIONS.CPP: the session manager (0x527330): its state
    machine (the states at 0x52738c..0x527fd8, the owner at 0x527334), the
-   game session (session_a) and the other session (session_b) (lane D).
+   game session (session_a) and the other session (session_b).
    Everything is one struct global, s_session_states (party_and_match_sessions.h). */
 
 #include "base_definitions.h"

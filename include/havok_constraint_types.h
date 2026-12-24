@@ -1,5 +1,5 @@
-#ifndef LANE_A_CONSTRAINTS_H
-#define LANE_A_CONSTRAINTS_H
+#ifndef HAVOK_CONSTRAINT_TYPES_H
+#define HAVOK_CONSTRAINT_TYPES_H
 #include "havok_bsp_surface_keys.h"
 #include "registry_reference_31b9e0.h"
 #include "reference_counted_2d88a0.h"

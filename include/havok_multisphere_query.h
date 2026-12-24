@@ -1,5 +1,5 @@
-#ifndef LANE_A_MULTISPHERE_QUERY_H
-#define LANE_A_MULTISPHERE_QUERY_H
+#ifndef HAVOK_MULTISPHERE_QUERY_H
+#define HAVOK_MULTISPHERE_QUERY_H
 #include "havok_bsp_surface_keys.h"
 #include "child_query_2f9950.h"
 #include "pair_agent_2ed170.h"

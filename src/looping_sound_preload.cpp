@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* LOOPING_SOUND_PRELOAD.CPP: requests the first chunks of every sound a looping
-   sound's tracks play (an outside function lane A's script functions need) */
+   sound's tracks play (an outside function script functions need) */
 
 #include "base_definitions.h"
 #include "globals.h"

@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
 /* UNIT_SEAT_FILTERS.CPP: listing the seats of a unit that pass a filter (outside
-   functions lane A's AI script functions need) */
+   functions AI script functions need) */
 
 #include "base_definitions.h"
 #include "globals.h"

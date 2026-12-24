@@ -1,5 +1,5 @@
-#ifndef __UNKNOWN_2626B0_H__
-#define __UNKNOWN_2626B0_H__
+#ifndef FIRING_POSITION_OWNERSHIP_H
+#define FIRING_POSITION_OWNERSHIP_H
 
 /* what a reference names (0x20 bytes) */
 struct s_firing_position_definition_view

@@ -3,7 +3,7 @@
    hopper type (kept apart with /Ob1 because retail calls them out of line;
    the hopper's check that picks one is in matchmaking_hopper_list.cpp), and the
    tables of start delays by player count that the built-in hoppers
-   (matchmaking_hopper_defaults.cpp) are filled with (lane H) */
+   (matchmaking_hopper_defaults.cpp) are filled with */
 
 #include "base_definitions.h"
 #include "matchmaking_hopper.h"

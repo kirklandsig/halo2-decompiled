@@ -1,7 +1,7 @@
 // @flags /O2 /GL- /GX
 // Havok (third-party physics library): destroying and creating the
 // multisphere agent, and its kind used with the two bodies the other way round.
-#include "lane_b_multisphere_agents.h"
+#include "havok_multisphere_agents.h"
 #include <stddef.h>
 
 extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4];

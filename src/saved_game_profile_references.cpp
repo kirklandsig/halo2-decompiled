@@ -1,7 +1,7 @@
 // @flags /O2 /Gr
 /* SAVED_GAME_PROFILE_REFERENCES.CPP: removes an entry from the table of saved_game_locations.cpp
    (g_saved_game_retained_profiles, g_saved_game_retained_profile_count entries of 0x44 bytes, keyed by the handle at +0) by
-   moving the last entry into its place (lane H) */
+   moving the last entry into its place */
 
 #include "base_definitions.h"
 #include "saved_game_storage.h"

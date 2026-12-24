@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* LIQUIDS.CPP: setting a value on the data (g_liquids) an object keeps
-   for a tag. Decompiled by lane R for the effects (0x1771a0). */
+   for a tag. */
 
 #include "base_definitions.h"
 #include "globals.h"

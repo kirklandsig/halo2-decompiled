@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): registering an agent's handlers for
 // shape type 0x11 against any shape type, both ways round.
-#include "lane_b_bv_agents.h"
+#include "havok_bounding_volume_agents.h"
 
 // Registers the collision routines for a shape inside a bounding volume against any shape, both ways round.
 // @retail 0x2e7d10

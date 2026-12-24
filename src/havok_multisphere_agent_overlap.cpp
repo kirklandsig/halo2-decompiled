@@ -1,6 +1,6 @@
 // @flags /O2 /GL- /GX
 // Penetration query, stopping when the collector requests early out.
-#include "lane_a_multisphere_query.h"
+#include "havok_multisphere_query.h"
 
 // Tests each sphere for overlap through the agent kept for it until the collector has enough.
 // @retail 0x2e8560

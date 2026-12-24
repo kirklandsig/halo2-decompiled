@@ -25,7 +25,7 @@ struct s_havok_impact
 
 struct s_havok_impact_contact;
 
-/* lane K's impacts (impacts.cpp) */
+/* impacts (impacts.cpp) */
 struct s_impact;
 struct s_impact_data;
 bool impact_matches_data(s_impact *impact, s_impact_data const *data, bool check_position);

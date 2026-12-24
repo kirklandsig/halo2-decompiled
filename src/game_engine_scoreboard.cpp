@@ -464,7 +464,7 @@ long voice_get_recent_talker(long index)
 	return result;
 }
 
-/* the voice state (lane D's network code): whether it runs, and per player
+/* the voice state (network code): whether it runs, and per player
    the masks of the players heard */
 /* the voice object's initialized flag at 0x476fcc (g_voice_xhv + 4, after its interface's table pointer;
    include/network_voice.h) */

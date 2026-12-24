@@ -1,5 +1,5 @@
-#ifndef __UNKNOWN_1E46C0_H__
-#define __UNKNOWN_1E46C0_H__
+#ifndef AI_ACTOR_TRAVERSAL_H
+#define AI_ACTOR_TRAVERSAL_H
 
 /* AI_ACTOR_TRAVERSAL.H: iterating the actors (g_actors); actor_iterator_advance is
    0x1e46c0 (actors.cpp), actor_iterator_initialize is inlined everywhere */

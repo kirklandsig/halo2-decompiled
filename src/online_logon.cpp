@@ -1,7 +1,7 @@
 #include "transport_and_player_cache.h"
 // @flags /O2 /arch:SSE /Gr
 /* ONLINE_LOGON.CPP: Xbox Live logon users, services and passcodes
-   (lane D) */
+   */
 
 #include "base_definitions.h"
 #include <xtl.h>

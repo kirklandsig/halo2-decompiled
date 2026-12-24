@@ -5,7 +5,7 @@
 // placement; the kind used with the two bodies the other way round turns what
 // it finds back.
 // Construction resolves the child pair once; later queries reuse that agent.
-#include "lane_b_wrapper_agents.h"
+#include "havok_wrapper_agents.h"
 
 // Construction establishes the parent before copying its placement. Query
 // forwarding below retains the shared body's placement-first construction.

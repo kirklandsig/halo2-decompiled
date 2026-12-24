@@ -469,8 +469,8 @@ that marker recreates (`??_H` for `vector_constructor_iterator`); otherwise
 both sides' names (the map symbol, the `name` column) must agree when both
 are known. The check also follows each address field that leaves a function
 (the `targets` of its entry in `build/report.json`, and a summary line): a
-field that points at a marked function, a global named for its retail
-address (`g_<address>`) or a string or floating-point constant is verified
+field that points at a marked function, a global whose address
+`config/globals.csv` or its own name (`g_<address>`) gives, or a string or floating-point constant is verified
 against retail or found to differ; anything else, and a call between
 functions neither side names, is unverified. The linker map gives no sizes,
 so a field far into a global is only judged when its size is known or another
@@ -503,9 +503,10 @@ must still match.
 - **Types:** `s_name` for structs, `c_name` for classes, `e_name` for enums with
   `_name_value` members, `k_name` for constants and counts. Grep `src/` and
   `include/` for a name before adding it to a shared header.
-- **Globals:** `g_name`. Rename a global only when the code you are working on
-  is its only user; otherwise keep `g_<address>` and describe it in a comment
-  beside its declaration.
+- **Globals:** `g_name`, with a row in `config/globals.csv` that has its
+  address and says what it holds. One whose purpose the code does not tell
+  is `g_<address>` and needs no row. `tools/address_fields.py --found` finds
+  the address of a named one from the functions that match.
 - **Data layouts:** put a subsystem's structs in a header named after it.
   Check every struct's size, and any offset you are unsure of, with
   `typedef char assert_x[(cond) ? 1 : -1];` (the compiler has no

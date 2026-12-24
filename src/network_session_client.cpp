@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /Gr
 /* NETWORK_SESSION_CLIENT.CPP: the session client's request queue, the
-   session owner and the joining state's helpers (lane D) */
+   session owner and the joining state's helpers */
 
 #include "base_definitions.h"
 #include <xtl.h>

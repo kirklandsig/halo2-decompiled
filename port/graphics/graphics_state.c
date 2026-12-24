@@ -268,7 +268,7 @@ void WINAPI port_D3DDevice_SetVertexShaderInputDirect(D3DVERTEXATTRIBUTEFORMAT *
 }
 
 /* D3DDevice_SetStipple(pattern): the game passes one of its own patterns
-   (opacity_mask_for_value's, g_stipple_patterns's), which stay; kept. */
+   (opacity_mask_for_value's, g_reset_storage.layout.texture_masks's), which stay; kept. */
 PORT_GFX_EXPORT(D3DDevice_SetStipple, "_D3DDevice_SetStipple@4");
 void WINAPI port_D3DDevice_SetStipple(DWORD *pattern)
 {
@@ -307,7 +307,7 @@ void WINAPI port_D3DDevice_SetDepthClipPlanes(float near_plane, float far_plane,
 
 /* D3DDevice_SetTexture(stage, texture) and D3DDevice_SetPalette(stage,
    palette): stages 0 to 3 (texture_stages_apply and texture_stages_apply_all set
-   textures; render_device_initialize sets g_render_default_palette on all four palettes,
+   textures; render_device_initialize sets g_palette_storage.palette on all four palettes,
    lightmap_palette_select and lightmap_palettes_load a map's); nothing read back. Kept,
    without a reference (the game keeps its own; one it releases while it
    is set stays until the stage gets another, port_resource_unset of

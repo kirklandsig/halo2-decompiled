@@ -2,7 +2,7 @@
 // Havok (third-party physics library): an object that keeps the object it
 // was made for, with one reference.
 #include "owned_reference_318b90.h"
-#include "lane_a_contact_manager.h"
+#include "havok_simple_contact_manager.h"
 #include "contact_manager_318c10.h"
 
 // Creates a manager that reports contact events for two entities to the world and their listeners.
@@ -12,8 +12,8 @@ c_havok_simple_contact_factory::c_havok_simple_contact_factory(void *owner)
 {
 }
 
-#include "lane_b_constraint_leaves.h"
-#include "lane_a_contact_manager.h"
+#include "havok_constraint_aggregate.h"
+#include "havok_simple_contact_manager.h"
 
 // @retail 0x318e60
 void c_havok_contact_constraint_manager::remove(unsigned short id)

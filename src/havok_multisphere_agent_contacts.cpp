@@ -1,6 +1,6 @@
 // @flags /O2 /GL- /GX
 // Each child agent queries a temporary sphere at its world-space centre.
-#include "lane_a_multisphere_query.h"
+#include "havok_multisphere_query.h"
 
 // Collects the contacts of each sphere through the agent kept for it.
 // @retail 0x2e7dc0

@@ -1,5 +1,5 @@
-#ifndef LANE_A_OVERLAP_LISTENER_H
-#define LANE_A_OVERLAP_LISTENER_H
+#ifndef HAVOK_VOLUME_OVERLAP_LISTENERS_H
+#define HAVOK_VOLUME_OVERLAP_LISTENERS_H
 #include "world_object_30b340.h"
 #include "growable_array_2d91d0.h"
 // Prefix needed by listener append. Avoid importing unrelated description

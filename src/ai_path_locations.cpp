@@ -1,5 +1,5 @@
 // @flags /O2 /Gr
-/* AI_PATH_LOCATIONS.CPP: the locations of objects and actors (lane I's outside
+/* AI_PATH_LOCATIONS.CPP: the locations of objects and actors (outside
    functions; 0x26c180 has about 30 callers among the slot handlers) */
 
 #include "base_definitions.h"

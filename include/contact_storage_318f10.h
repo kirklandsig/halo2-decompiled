@@ -2,7 +2,7 @@
 #define CONTACT_STORAGE_318F10_H
 #include <xmmintrin.h>
 #include "growable_array_2d91d0.h"
-#include "lane_a_contact_manager.h"
+#include "havok_simple_contact_manager.h"
 
 // Accessed storage prefix only; this does not reconstruct the virtual interface.
 struct s_havok_stored_contact_point { __m128 position, normal; };

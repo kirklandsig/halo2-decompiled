@@ -22,7 +22,7 @@ struct port_graphics_state port_graphics;
 /* ---- the vertical blank ---- */
 
 /* main_frame_timing_reset hands the device main_vblank_callback (a C call),
-   which counts the blanks in g_vblank_count (render_device_count_vblanks) and compares the
+   which counts the blanks in g_counters_storage.current (render_device_count_vblanks) and compares the
    data's word +4 with the one it saw last, counting the blanks between
    presented frames. main_time_wait_for_vblank spins on that count, so the
    game cannot start a frame unless the callback runs. The device's thread
@@ -587,8 +587,8 @@ void WINAPI port_D3DDevice_PersistDisplay(void)
 }
 
 /* D3DDevice_SetFlickerFilter(filter) and D3DDevice_SetSoftDisplayFilter
-   (enable): back_buffer_swap when the settings change (g_render_device_flicker_filter, 0 to 5,
-   and g_render_device_soft_display_filter's byte). Kept. */
+   (enable): back_buffer_swap when the settings change (g_runtime_device_configuration.quality, 0 to 5,
+   and g_runtime_device_configuration.extra's byte). Kept. */
 PORT_GFX_EXPORT(D3DDevice_SetFlickerFilter, "_D3DDevice_SetFlickerFilter@4");
 void WINAPI port_D3DDevice_SetFlickerFilter(DWORD filter)
 {

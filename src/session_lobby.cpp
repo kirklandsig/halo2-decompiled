@@ -1,7 +1,7 @@
 // @flags /O1 /Oi /arch:SSE /Gr
 /* SESSION_LOBBY.CPP: the menus' view of the network session: the network
    state the interface shows, the session members and the session queries
-   (lane H) */
+   */
 
 #include "base_definitions.h"
 #include "data_array.h"

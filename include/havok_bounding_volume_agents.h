@@ -1,9 +1,9 @@
-#ifndef LANE_B_BV_AGENTS_H
-#define LANE_B_BV_AGENTS_H
+#ifndef HAVOK_BOUNDING_VOLUME_AGENTS_H
+#define HAVOK_BOUNDING_VOLUME_AGENTS_H
 // Havok (third-party physics library): the agent for a shape with a bounding
 // volume (shape type 0x11). It keeps an agent for the bounding volume and,
 // while that volume overlaps the other side, one for the shape inside it.
-#include "lane_b_wrapper_agents.h"
+#include "havok_wrapper_agents.h"
 #include "timer_mark_2ebc80.h"
 
 // a shape inside a bounding volume: the volume at +0xc, the shape at +0x10

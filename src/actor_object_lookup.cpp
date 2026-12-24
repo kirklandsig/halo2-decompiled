@@ -1,5 +1,5 @@
 // @flags /O2 /Gr
-/* ACTOR_OBJECT_LOOKUP.CPP: the actor of an object (lane I's outside function,
+/* ACTOR_OBJECT_LOOKUP.CPP: the actor of an object (outside function,
    called by the props) */
 
 #include "base_definitions.h"

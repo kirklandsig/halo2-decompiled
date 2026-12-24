@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* SIMULATION_UPDATE_ENCODING.CPP: whether an update of the simulation's state is within
-   one quantum of the state it would replace (lane D) */
+   one quantum of the state it would replace */
 
 #include "base_definitions.h"
 #include <math.h>

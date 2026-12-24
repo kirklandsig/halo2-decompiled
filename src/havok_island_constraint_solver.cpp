@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // Assemble solver workspace, export motions, build rows, solve and import.
-#include "lane_a_motion_leaves.h"
-#include "lane_a_constraints.h"
+#include "havok_motion_accessors.h"
+#include "havok_constraint_types.h"
 #include "solver_rows_31e7b0.h"
 #include <string.h>
 #include "stack_array_30d740.h"

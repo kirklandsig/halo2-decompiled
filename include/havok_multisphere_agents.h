@@ -1,10 +1,10 @@
-#ifndef LANE_B_MULTISPHERE_AGENTS_H
-#define LANE_B_MULTISPHERE_AGENTS_H
+#ifndef HAVOK_MULTISPHERE_AGENTS_H
+#define HAVOK_MULTISPHERE_AGENTS_H
 // Havok (third-party physics library): the multisphere agent used with the
 // two bodies the other way round. It is built with the bodies swapped, and
 // the contacts its collision step adds have their normals flipped back.
-#include "lane_a_multisphere_dispatch.h"
-#include "lane_b_flip_collectors.h"
+#include "havok_multisphere_dispatch.h"
+#include "havok_flip_collectors.h"
 
 // the input of a query: the dispatcher first
 struct s_havok_collision_input

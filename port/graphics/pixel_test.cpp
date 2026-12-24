@@ -3104,7 +3104,7 @@ int main()
 				   writes off, through a colour target over the depth
 				   surface's memory (64 x 32 here, entry 9's headers as
 				   above). shadow_map_states_begin sets D3DRS_DEPTHCLIPCONTROL to 1
-				   (0x10 when g_render_light_flags's bit 4 is set) and the depth offset:
+				   (0x10 when g_render_view_storage.flags's bit 4 is set) and the depth offset:
 				   D3DRS_SOLIDOFFSETENABLE 1, the offset 550.0 and the slope
 				   2.0 */
 				D3DTexture *memory = D3DDevice_CreateTexture2(64, 32, 1, 1, 0, (D3DFORMAT)0x12, D3DRTYPE_TEXTURE);

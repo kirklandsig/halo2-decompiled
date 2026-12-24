@@ -1,5 +1,5 @@
 /* LINK_CONNECTION.H: the connections (0xf8 bytes each, at 0x4d87d4) and
-   the two kinds of stream they own (lane D, src/link_connection.cpp) */
+   the two kinds of stream they own (src/link_connection.cpp) */
 
 #ifndef LINK_CONNECTION_H
 #define LINK_CONNECTION_H

@@ -3,7 +3,7 @@
 // seen from the other side: its point moved along its normal by its distance,
 // the normal flipped and its two bodies swapped; then the collector's early-out
 // value is copied; and the same for a hit cast along a direction.
-#include "lane_b_flip_collectors.h"
+#include "havok_flip_collectors.h"
 
 extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4];
 

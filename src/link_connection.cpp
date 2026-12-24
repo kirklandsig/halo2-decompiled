@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* LINK_CONNECTION.CPP: the connections (0xf8 bytes each, at 0x4d87d4)
    between this machine and another over a link, and the two kinds of stream
-   they own (lane D). A connection handshakes (connecting, establishing,
+   they own. A connection handshakes (connecting, establishing,
    established), hands each packet it reads to its clients, builds packets
    from what its clients write, and closes on a timeout or a client's
    request. */
@@ -356,11 +356,11 @@ public:
 		bool *send_reliable, bool *pad, long *capacity, long *extra_size, long maximum_extra, void *extra) { return false; }
 };
 
-/* src/network_streams.cpp (lane J) */
+/* src/network_streams.cpp */
 bool __stdcall reliable_stream_retire_oldest(c_network_reliable_stream *stream, bool force, long *type, long *sequence);
 bool __stdcall unreliable_stream_read_message(s_network_stream_header *stream, long *message_type, long *message_size, void *message);
 
-/* src/session_message_dispatch.cpp (lane J) */
+/* src/session_message_dispatch.cpp */
 class c_session_message_dispatcher
 {
 public:
@@ -634,7 +634,7 @@ bool link_connection_read_packet(s_link_connection *connection, s_bitstream *str
 	return result;
 }
 
-/* src/link_endpoints_and_routes.cpp (lane J) */
+/* src/link_endpoints_and_routes.cpp */
 class c_packet_link;
 bool network_link_add_route(c_packet_link *link, long connection_index, long kind, s_network_address_and_port const *address);
 

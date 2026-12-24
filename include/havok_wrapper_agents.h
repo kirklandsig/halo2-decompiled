@@ -1,10 +1,10 @@
-#ifndef LANE_B_WRAPPER_AGENTS_H
-#define LANE_B_WRAPPER_AGENTS_H
+#ifndef HAVOK_WRAPPER_AGENTS_H
+#define HAVOK_WRAPPER_AGENTS_H
 // Havok (third-party physics library): the agent for a shape that wraps a
 // child shape (shape type 0x14). It keeps one agent, made for the wrapped
 // child against the other side, and passes every query on to it with the
 // wrapped side replaced by its child at the same key and placement.
-#include "lane_b_multisphere_agents.h"
+#include "havok_multisphere_agents.h"
 #include "agent_table_2e5d50.h"
 #include "pair_query_2f4380.h"
 

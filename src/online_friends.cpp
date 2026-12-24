@@ -1,7 +1,7 @@
 // @flags /O2 /Gr
 /* ONLINE_FRIENDS.CPP: the Live friends list (online task types 2 and 3),
    friend requests and game invites, and the friend state as the game's
-   flags (lane D) */
+   flags */
 
 #include "base_definitions.h"
 #include <xtl.h>

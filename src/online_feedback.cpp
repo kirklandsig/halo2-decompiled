@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /Gr
 /* ONLINE_FEEDBACK.CPP: player feedback (online task type 22) and the new
-   content check (type 13) (lane D) */
+   content check (type 13) */
 
 #include "base_definitions.h"
 #if GAME_BUILD // for the window manager, of which the whole game has g_main_menu_content_error_pending as a field

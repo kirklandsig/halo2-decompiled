@@ -15,7 +15,7 @@ dword g_sound_cache_memory;
 s_sound_cache_allocator *g_sound_cache_allocator;
 
 /* the cache page allocator is a physical memory allocator (physical_memory_allocator_reserve is
-   lane F's stub, src/stubs/lane_f.cpp) */
+   stub, src/stubs/lane_f.cpp) */
 long cache_file_queue_location_read(dword location, long size, void *buffer, dword *bytes_read, bool *done, long type, long priority);
 
 void sound_cache_load_chunk(s_sound_chunk *chunk, long owner);

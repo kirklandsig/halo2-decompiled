@@ -1,7 +1,7 @@
 // @flags /O1 /Oi /arch:SSE /Gr
 /* PLAYER_SLOT_STATE.CPP: the four local controllers (g_player_slots, 0xc70 bytes
    each): their sign-in state, profiles, online users, presence and the menu
-   input they generate (lane H) */
+   input they generate */
 
 #include "saved_preferences.h"
 #include "base_definitions.h"

@@ -5,8 +5,7 @@
 
 /* The team helpers of the multiplayer globals (g_multiplayer_match_state): the mask of the
    active teams at +0xc and the team table at +0xc18 (a count, then entries of
-   16 bytes). Decompiled by lane O because the engine at 0x459d18
-   (ctf_assault.cpp) calls them with register arguments. Retail never
+   16 bytes). Retail never
    inlines them, hence /Ob1. */
 
 struct s_team_entry

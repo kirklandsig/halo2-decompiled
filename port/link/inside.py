@@ -2,9 +2,9 @@
 """Names that lie inside another object, for port/link.py.
 
 The game's source says where each global is in retail: config/globals.csv, or
-its name while it has no other (g_interface_draw_inputs). Where one
+its name while it has no other (g_4e6950). Where one
 file defines a record at that address and another file defines a variable of
-its own at an address inside the record (g_widget_shader_texture_group, 0x28 bytes on), the game
+its own at an address inside the record (g_4e6978, 0x28 bytes on), the game
 has one piece of memory and a link of the two objects has two: what is
 written through the record is never seen through the name. This module finds
 every such pair by the names' addresses and the objects' own sizes (plan),
@@ -17,7 +17,7 @@ It reads and writes 32-bit ELF and COFF objects itself (Elf, Coff), so the
 Linux and the Windows image are treated alike and no tool's options matter.
 A record named without an address (g_frame_storage) has one all the same
 where a file defines a name with an address as a field of it ("#define
-g_fog_mode (g_frame_storage.field_14c.value)"): the compiler says how far into
+g_48574c (g_frame_storage.field_14c.value)"): the compiler says how far into
 the record the field lies (field_text, field_places), so the record begins
 that much before the name's address (bases_of).
 port/link/README.md ("Names inside another object") says how a record is
@@ -441,11 +441,15 @@ def ident_of(name):
 
 
 def listed_globals():
-    """{name: retail address} of config/globals.csv."""
+    """{name: retail address} of config/globals.csv, empty in a tree without
+    one (a test's)."""
     if LISTED is None:
         path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "config", "globals.csv")
-        with open(path, newline="") as f:
-            globals()["LISTED"] = dict((r["name"], int(r["address"], 16)) for r in csv.DictReader(f))
+        table = {}
+        if os.path.exists(path):
+            with open(path, newline="") as f:
+                table = dict((r["name"], int(r["address"], 16)) for r in csv.DictReader(f))
+        globals()["LISTED"] = table
     return LISTED
 
 

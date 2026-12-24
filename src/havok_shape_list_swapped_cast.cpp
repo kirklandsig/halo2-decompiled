@@ -3,7 +3,7 @@
 // the other way round: the query's direction is flipped, and the collectors
 // (the second one optional) are wrapped in ones that keep the original
 // direction.
-#include "lane_b_flip_collectors.h"
+#include "havok_flip_collectors.h"
 #include <xmmintrin.h>
 
 extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4];

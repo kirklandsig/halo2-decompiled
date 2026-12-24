@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* PENDING_MESSAGE_REQUESTS.CPP: the requests that send and receive messages through
-   the pending messages (lane D) */
+   the pending messages */
 
 #include "base_definitions.h"
 #include "pending_messages.h"

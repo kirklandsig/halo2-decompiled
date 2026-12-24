@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
 /* SIMULATION_PLAYER_UPDATES.CPP: the player collections the simulation watcher keeps
-   (lane D) */
+   */
 
 #include "base_definitions.h"
 #include <string.h>

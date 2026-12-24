@@ -1,4 +1,4 @@
-/* AI_ACTOR.H: the actor's unit object as lane M's behavior code
+/* AI_ACTOR.H: the actor's unit object as behavior code
    (0x1a8000..0x1affff) and the actor helpers it calls (0x1e1f20..0x1e9700)
    see it, and those helpers. The actor itself is s_actor_view
    (slot_handler.h). */

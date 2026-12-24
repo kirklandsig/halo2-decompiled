@@ -11904,7 +11904,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 002e5ce0,98,third:havok,speed,a16 pad,,,002e5ce0,src/havok_agent_table_install.cpp,matched
 002e5d50,274,third:havok,speed,a16 pad,,,002d91d0 002e5a90,src/havok_agent_table_register.cpp,matched
 002e5e70,294,third:havok,speed,a16 pad,,,002d91d0 002e5990 002e5ce0 002e5d50,src/havok_dispatcher_alternate_types.cpp,matched
-002e5fa0,37,third:havok,speed,a16 pad,,,,src/lane_a_registration_cleanup.cpp,matched
+002e5fa0,37,third:havok,speed,a16 pad,,,,src/havok_registration_cleanup.cpp,matched
 002e5fd0,162,third:havok,speed,a16 pad,,,002e5990,src/havok_collision_dispatcher_setup.cpp,matched
 002e6080,209,third:havok,speed,a16 pad,,,,src/havok_dispatcher_type_hierarchy.cpp,matched
 002e6160,40,third:havok,speed,a16 pad,,,002e6080,src/havok_dispatcher_type_hierarchy.cpp,matched
@@ -12667,48 +12667,48 @@ va,size,owner,style,evidence,name,object,calls,source,status
 003127d0,40,third:havok,speed,a16 pad,,,0030b700,src/havok_query_shape_description.cpp,matched
 00312800,198,third:havok,speed,a16 pad ebp,,,0030b340,src/havok_query_shape_construction.cpp,matched
 003128d0,15,third:havok,speed,a16 pad,,,00312ab0,src/havok_joint_description_export.cpp,matched
-003128e0,15,third:havok,speed,a16 pad,,,00312de0,src/lane_a_constraints_3128d0.cpp,matched
+003128e0,15,third:havok,speed,a16 pad,,,00312de0,src/havok_ragdoll_constraint.cpp,matched
 003128f0,6,third:havok,speed,a16 pad,,,,src/havok_joint_description_export.cpp,matched
 00312900,26,third:havok,speed,a16 pad,,,,src/havok_joint_description_export.cpp,matched
 00312920,87,third:havok,speed,a16 pad,,,0031b950,src/havok_joint_description_factories.cpp,matched
 00312980,84,third:havok,speed,a16 pad,,,00312d50,src/havok_joint_description_factories.cpp,matched
 003129e0,61,third:havok,speed,a16 pad,,,00312920,src/havok_joint_description_factories.cpp,matched
-00312a20,7,third:havok,speed,a16 pad,,,,src/lane_a_constraints_3128d0.cpp,matched
-00312a30,115,third:havok,speed,a16 pad,,,,src/lane_a_constraints_3128d0.cpp,matched
+00312a20,7,third:havok,speed,a16 pad,,,,src/havok_ragdoll_constraint.cpp,matched
+00312a30,115,third:havok,speed,a16 pad,,,,src/havok_ragdoll_constraint.cpp,matched
 00312ab0,127,third:havok,speed,a16 pad,,,0031b970,src/havok_joint_description_export.cpp,matched
-00312b30,76,third:havok,speed,a16 pad,,,,src/lane_a_constraints_3128d0.cpp,matched
+00312b30,76,third:havok,speed,a16 pad,,,,src/havok_ragdoll_constraint.cpp,matched
 00312b80,99,third:havok,speed,a16 pad,,,,src/havok_joint_description_export.cpp,matched
-00312bf0,348,third:havok,speed,a16 pad ebp,,,,src/lane_a_constraint_valid_312bf0.cpp,matched
+00312bf0,348,third:havok,speed,a16 pad ebp,,,,src/havok_constraint_validity.cpp,matched
 00312d50,130,third:havok,speed,a16 pad,,,00312a30 0031bbd0,src/havok_ragdoll_construction.cpp,matched
-00312de0,27,third:havok,speed,a16 pad,,,00312a30 0031b960,src/lane_a_constraints_3128d0.cpp,matched
+00312de0,27,third:havok,speed,a16 pad,,,00312a30 0031b960,src/havok_ragdoll_constraint.cpp,matched
 00312e00,469,third:havok,speed,a16 pad ebp,,,0031f000,src/havok_ragdoll_solver.cpp,matched
 00312fe0,775,third:havok,speed,a16 pad ebp,,,00312e00 0031e770 0031e900 0031f000 0031f3e0 003725e0,src/havok_ragdoll_solver.cpp,matched
 003132f0,15,third:havok,speed,a16 pad,,,003134a0,src/havok_joint_description_export.cpp,matched
-00313300,15,third:havok,speed,a16 pad,,,003137f0,src/lane_a_imports_313300.cpp,matched
+00313300,15,third:havok,speed,a16 pad,,,003137f0,src/havok_limited_hinge_import.cpp,matched
 00313310,6,third:havok,speed,a16 pad,,,,src/havok_joint_description_export.cpp,matched
 00313320,73,other:library,speed,a16 pad,,,0031b950,src/havok_joint_description_factories.cpp,matched
 00313370,84,third:havok,speed,a16 pad,,,00313550,src/havok_joint_description_factories.cpp,matched
 003133d0,61,third:havok,speed,a16 pad,,,00313320,src/havok_joint_description_factories.cpp,matched
-00313410,7,third:havok,speed,a16 pad,,,,src/lane_a_constraints_3128d0.cpp,matched
-00313420,122,third:havok,speed,a16 pad,,,,src/lane_a_import_fields_313420.cpp,matched
+00313410,7,third:havok,speed,a16 pad,,,,src/havok_ragdoll_constraint.cpp,matched
+00313420,122,third:havok,speed,a16 pad,,,,src/havok_constraint_field_import.cpp,matched
 003134a0,114,third:havok,speed,a16 pad,,,0031b970,src/havok_joint_description_export.cpp,matched
-00313520,34,third:havok,speed,a16 pad,,,,src/lane_a_constraints_3128d0.cpp,matched
+00313520,34,third:havok,speed,a16 pad,,,,src/havok_ragdoll_constraint.cpp,matched
 00313550,156,third:havok,speed,a16 pad,,,00313420 0031bbd0,src/havok_hinge_construction.cpp,matched
-003135f0,499,third:havok,speed,a16 pad ebp,,,,src/lane_a_constraint_valid_312bf0.cpp,matched
-003137f0,27,third:havok,speed,a16 pad,,,00313420 0031b960,src/lane_a_imports_313300.cpp,matched
+003135f0,499,third:havok,speed,a16 pad ebp,,,,src/havok_constraint_validity.cpp,matched
+003137f0,27,third:havok,speed,a16 pad,,,00313420 0031b960,src/havok_limited_hinge_import.cpp,matched
 00313810,746,third:havok,speed,a16 pad ebp,,,0031e770 0031e7b0 0031e900 0031f000 0031f3e0 003725e0,src/havok_limited_hinge_solver.cpp,matched
 00313b00,15,third:havok,speed,a16 pad,,,00313c50,src/havok_joint_description_export.cpp,matched
-00313b10,15,third:havok,speed,a16 pad,,,00313ea0,src/lane_a_imports_313300.cpp,matched
+00313b10,15,third:havok,speed,a16 pad,,,00313ea0,src/havok_limited_hinge_import.cpp,matched
 00313b20,6,third:havok,speed,a16 pad,,,,src/havok_joint_description_export.cpp,matched
 00313b30,35,third:havok,speed,a16 pad,,,0031b950,src/havok_joint_description_factories.cpp,matched
 00313b60,84,third:havok,speed,a16 pad,,,00313de0,src/havok_joint_description_factories.cpp,matched
 00313bc0,113,third:havok,speed,a16 pad,,,0031b950,src/havok_joint_description_factories.cpp,matched
-00313c40,4,third:havok,speed,a16 pad,,,,src/lane_a_constraints_3128d0.cpp,matched
+00313c40,4,third:havok,speed,a16 pad,,,,src/havok_ragdoll_constraint.cpp,matched
 00313c50,59,third:havok,speed,a16 pad,,,0031b970,src/havok_joint_description_export.cpp,matched
-00313c90,34,third:havok,speed,a16 pad,,,,src/lane_a_constraints_3128d0.cpp,matched
-00313cc0,281,third:havok,speed,a16 pad ebp,,,,src/lane_a_constraint_valid_312bf0.cpp,matched
+00313c90,34,third:havok,speed,a16 pad,,,,src/havok_ragdoll_constraint.cpp,matched
+00313cc0,281,third:havok,speed,a16 pad ebp,,,,src/havok_constraint_validity.cpp,matched
 00313de0,177,third:havok,speed,a16 pad,,,0031bbd0,src/havok_hinge_construction.cpp,matched
-00313ea0,71,third:havok,speed,a16 pad,,,0031b960,src/lane_a_import_fields_313420.cpp,matched
+00313ea0,71,third:havok,speed,a16 pad,,,0031b960,src/havok_constraint_field_import.cpp,matched
 00313ef0,413,third:havok,speed,a16 pad ebp,,,0031e770 0031e7b0 0031f3e0,src/havok_hinge_solver.cpp,matched
 00314090,15,third:havok,speed,a16 pad,,,003141c0,src/havok_joint_and_deactivator_settings.cpp,matched
 003140a0,15,third:havok,speed,a16 pad,,,003142f0,src/havok_joint_and_deactivator_settings.cpp,matched
@@ -12782,7 +12782,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 00315720,22,third:havok,speed,a16 pad,,,0031bd90,src/havok_joint_and_deactivator_settings.cpp,matched
 00315740,388,third:havok,speed,a16 pad ebp,,,0031bdf0 0031f5e0 00320290,src/havok_contact_mass_solver.cpp,matched
 003158d0,57,third:havok,speed,a16 pad,,,,src/havok_volume_overlap_update.cpp,matched
-00315910,49,third:havok,speed,a16 pad,,,002d91d0,src/lane_a_overlap_listener.cpp,matched
+00315910,49,third:havok,speed,a16 pad,,,002d91d0,src/havok_volume_overlap_listeners.cpp,matched
 00315950,180,third:havok,speed,a16 pad,,,0030b3a0,src/havok_query_volume_destruction.cpp,matched
 00315a10,302,third:havok,speed,a16 pad,,,0030d870 0030d900 003158d0 003728c0 00372b50,src/havok_volume_overlap_update.cpp,matched
 00315b40,6,third:havok,speed,a16 pad,,,,src/havok_class_descriptors.cpp,matched
@@ -12849,9 +12849,9 @@ va,size,owner,style,evidence,name,object,calls,source,status
 003188c0,131,third:havok,speed,a16 pad,,,,src/havok_island_step_events.cpp,matched
 00318950,26,third:havok,speed,a16 pad,,,,src/havok_contact_manager_release.cpp,matched
 00318970,7,third:havok,speed,a16 pad,,,,src/havok_contact_reference_destruction.cpp,matched
-00318980,100,third:havok,speed,a16 pad,,,00315d90 003183b0,src/lane_a_contact_manager.cpp,matched
-003189f0,143,third:havok,speed,a16 pad,,,00315e00 00318440,src/lane_a_contact_manager.cpp,matched
-00318a80,11,third:havok,speed,a16 pad,,,,src/lane_a_contact_manager.cpp,matched
+00318980,100,third:havok,speed,a16 pad,,,00315d90 003183b0,src/havok_simple_contact_manager.cpp,matched
+003189f0,143,third:havok,speed,a16 pad,,,00315e00 00318440,src/havok_simple_contact_manager.cpp,matched
+00318a80,11,third:havok,speed,a16 pad,,,,src/havok_simple_contact_manager.cpp,matched
 00318a90,255,third:havok,speed,a16 pad ebp,,,00315d20 00318320,src/havok_simple_contact_addition.cpp,matched
 00318b90,24,third:havok,speed,a16 pad,,,,src/havok_contact_manager_operations.cpp,matched
 00318bb0,88,third:havok,speed,a16 pad,,,,src/havok_contact_manager_operations.cpp,matched
@@ -12868,25 +12868,25 @@ va,size,owner,style,evidence,name,object,calls,source,status
 00319190,40,third:havok,speed,a16 pad,,,003190a0,src/havok_contact_constraint_lifetime.cpp,matched
 003191c0,109,third:havok,speed,a16 pad,,,00319110,src/havok_contact_constraint_lifetime.cpp,matched
 00319230,79,third:havok,speed,a16 pad,,,,src/havok_pair_motion_filter.cpp,matched
-00319280,13,third:havok,speed,a16 pad,,,,src/lane_a_constraint_base_312de0.cpp,matched
-00319290,6,third:havok,speed,a16 pad,,,,src/lane_b_rigid_constraint.cpp,matched
+00319280,13,third:havok,speed,a16 pad,,,,src/havok_constraint_base.cpp,matched
+00319290,6,third:havok,speed,a16 pad,,,,src/havok_rigid_constraint.cpp,matched
 003192a0,10,third:havok,speed,a16 pad,,,,src/havok_shared_deactivator_queries.cpp,matched
 003192b0,5,third:havok,speed,a16 pad,,,000dc370,src/havok_shared_deactivator_lifetime.cpp,matched
 003192c0,15,third:havok,speed,a16 pad,,,,src/havok_shared_deactivator_lifetime.cpp,matched
 003192d0,40,third:havok,speed,a16 pad,,,003192b0,src/havok_shared_deactivator_lifetime.cpp,matched
 00319300,185,third:havok,speed,a16 pad ebp,,,,src/havok_quaternion_product.cpp,matched
-003193c0,102,third:havok,speed,a16 pad,,,003114d0 00319740,src/lane_a_motion_constructor.cpp,matched
-00319430,84,third:havok,speed,a16 pad ebp,,,,src/lane_a_motion_leaves.cpp,matched
-00319490,307,third:havok,speed,a16 pad ebp,,,001d8d60 002db7a0 00319300 00372500,src/lane_a_motion_leaves.cpp,matched
-003195d0,299,third:havok,speed,a16 pad ebp,,,001d8d60 002db7a0 00319300 00372500,src/lane_a_motion_leaves.cpp,matched
-00319700,56,third:havok,speed,a16 pad,,,,src/lane_a_motion_leaves.cpp,matched
-00319740,10,xdk:xonlines,speed,a16 pad,?SetCbRecvBuf@CSocket@@QAEXI@Z,,,src/lane_a_motion_leaves.cpp,matched
-00319750,68,third:havok,speed,a16 pad,,,002da610,src/lane_a_motion_leaves.cpp,matched
-003197a0,70,third:havok,speed,a16 pad,,,002da610,src/lane_a_motion_leaves.cpp,matched
-003197f0,79,third:havok,speed,a16 pad,,,002da610 00372500,src/lane_a_motion_leaves.cpp,matched
-00319840,79,third:havok,speed,a16 pad,,,002da610 00372500,src/lane_a_motion_leaves.cpp,matched
-00319890,14,third:havok,speed,a16 pad,,,,src/lane_a_motion_leaves.cpp,matched
-003198a0,14,third:havok,speed,a16 pad,,,,src/lane_a_motion_leaves.cpp,matched
+003193c0,102,third:havok,speed,a16 pad,,,003114d0 00319740,src/havok_keyframed_motion.cpp,matched
+00319430,84,third:havok,speed,a16 pad ebp,,,,src/havok_motion_accessors.cpp,matched
+00319490,307,third:havok,speed,a16 pad ebp,,,001d8d60 002db7a0 00319300 00372500,src/havok_motion_accessors.cpp,matched
+003195d0,299,third:havok,speed,a16 pad ebp,,,001d8d60 002db7a0 00319300 00372500,src/havok_motion_accessors.cpp,matched
+00319700,56,third:havok,speed,a16 pad,,,,src/havok_motion_accessors.cpp,matched
+00319740,10,xdk:xonlines,speed,a16 pad,?SetCbRecvBuf@CSocket@@QAEXI@Z,,,src/havok_motion_accessors.cpp,matched
+00319750,68,third:havok,speed,a16 pad,,,002da610,src/havok_motion_accessors.cpp,matched
+003197a0,70,third:havok,speed,a16 pad,,,002da610,src/havok_motion_accessors.cpp,matched
+003197f0,79,third:havok,speed,a16 pad,,,002da610 00372500,src/havok_motion_accessors.cpp,matched
+00319840,79,third:havok,speed,a16 pad,,,002da610 00372500,src/havok_motion_accessors.cpp,matched
+00319890,14,third:havok,speed,a16 pad,,,,src/havok_motion_accessors.cpp,matched
+003198a0,14,third:havok,speed,a16 pad,,,,src/havok_motion_accessors.cpp,matched
 003198b0,82,third:havok,speed,a16 pad ebp,,,,src/havok_motion_point_velocity.cpp,matched
 00319910,55,third:havok,speed,a16 pad ebp,,,,src/havok_motion_linear_impulse.cpp,matched
 00319950,103,third:havok,speed,a16 pad,,,,src/havok_motion_state_copy.cpp,matched
@@ -12936,34 +12936,34 @@ va,size,owner,style,evidence,name,object,calls,source,status
 0031b060,351,third:havok,speed,a16 pad ebp,,,001d8d60 00319300 00372500,src/havok_diagonal_pose_integration.cpp,matched
 0031b1c0,314,third:havok,speed,a16 pad ebp,,,0031af90,src/havok_diagonal_motion_impulses.cpp,matched
 0031b300,439,third:havok,speed,a16 pad ebp,,,002da7a0 0031af90,src/havok_diagonal_motion_impulses.cpp,matched
-0031b4c0,568,third:havok,speed,a16 pad ebp,,,001d8d60 00319300 00372500,src/lane_b_motion.cpp,matched
+0031b4c0,568,third:havok,speed,a16 pad ebp,,,001d8d60 00319300 00372500,src/havok_diagonal_motion.cpp,matched
 0031b700,587,third:havok,speed,a16 pad ebp,,,001d8d60 002db7a0 00319300 00372500,src/havok_diagonal_motion_sweep.cpp,matched
-0031b950,12,third:havok,speed,a16 pad,,,00319280,src/lane_b_constraint_description.cpp,matched
-0031b960,13,third:havok,speed,a16 pad,,,,src/lane_a_constraint_base_312de0.cpp,matched
-0031b970,24,third:havok,speed,a16 pad,,,,src/lane_a_constraint_base_312de0.cpp,matched
-0031b990,24,third:havok,speed,a16 pad,,,,src/lane_b_rigid_constraint.cpp,matched
-0031b9b0,7,third:havok,speed,a16 pad,,,,src/lane_b_entity_listener.cpp,matched
-0031b9c0,31,third:havok,speed,a16 pad,,,00321379,src/lane_b_entity_listener.cpp,matched
-0031b9e0,204,third:havok,speed,a16 pad,,,000dc370 00279740 0030bcc0,src/lane_b_rigid_constraint.cpp,matched
-0031bab0,8,third:havok,speed,a16 pad,,,0031bba0,src/lane_b_rigid_constraint.cpp,matched
-0031bac0,97,third:havok,speed,a16 pad,,,00279740 0030bcc0 0030bdc0,src/lane_b_rigid_constraint.cpp,matched
-0031bb30,97,third:havok,speed,a16 pad,,,00279740 0030bcc0 0030bdc0,src/lane_b_rigid_constraint.cpp,matched
-0031bba0,40,third:havok,speed,a16 pad,,,0031b9e0,src/lane_b_rigid_constraint.cpp,matched
-0031bbd0,130,third:havok,speed,a16 pad,,,0031bac0 0031bb30,src/lane_b_rigid_constraint.cpp,matched
-0031bc60,12,third:havok,speed,a16 pad,,,0031bc70,src/lane_b_constraint_leaves.cpp,matched
+0031b950,12,third:havok,speed,a16 pad,,,00319280,src/havok_rigid_constraint_description.cpp,matched
+0031b960,13,third:havok,speed,a16 pad,,,,src/havok_constraint_base.cpp,matched
+0031b970,24,third:havok,speed,a16 pad,,,,src/havok_constraint_base.cpp,matched
+0031b990,24,third:havok,speed,a16 pad,,,,src/havok_rigid_constraint.cpp,matched
+0031b9b0,7,third:havok,speed,a16 pad,,,,src/havok_entity_listeners.cpp,matched
+0031b9c0,31,third:havok,speed,a16 pad,,,00321379,src/havok_entity_listeners.cpp,matched
+0031b9e0,204,third:havok,speed,a16 pad,,,000dc370 00279740 0030bcc0,src/havok_rigid_constraint.cpp,matched
+0031bab0,8,third:havok,speed,a16 pad,,,0031bba0,src/havok_rigid_constraint.cpp,matched
+0031bac0,97,third:havok,speed,a16 pad,,,00279740 0030bcc0 0030bdc0,src/havok_rigid_constraint.cpp,matched
+0031bb30,97,third:havok,speed,a16 pad,,,00279740 0030bcc0 0030bdc0,src/havok_rigid_constraint.cpp,matched
+0031bba0,40,third:havok,speed,a16 pad,,,0031b9e0,src/havok_rigid_constraint.cpp,matched
+0031bbd0,130,third:havok,speed,a16 pad,,,0031bac0 0031bb30,src/havok_rigid_constraint.cpp,matched
+0031bc60,12,third:havok,speed,a16 pad,,,0031bc70,src/havok_constraint_aggregate.cpp,matched
 0031bc70,3,third:havok,speed,a16 pad,,,,src/havok_contact_constraint_removal.cpp,matched
 0031bc80,10,third:havok,speed,a16 pad,,,,src/havok_contact_constraint_removal.cpp,matched
 0031bc90,248,third:havok,speed,a16 pad,,,,src/havok_contact_constraint_removal.cpp,matched
-0031bd90,94,third:havok,speed,a16 pad,,,,src/lane_b_constraint_leaves.cpp,matched
-0031bdf0,40,third:havok,speed,a16 pad,,,0031f620,src/lane_b_contact_constraint.cpp,matched
-0031be20,87,third:havok,speed,a16 pad,,,002d91d0,src/lane_b_constraint_leaves.cpp,matched
+0031bd90,94,third:havok,speed,a16 pad,,,,src/havok_constraint_aggregate.cpp,matched
+0031bdf0,40,third:havok,speed,a16 pad,,,0031f620,src/havok_contact_constraint_build.cpp,matched
+0031be20,87,third:havok,speed,a16 pad,,,002d91d0,src/havok_constraint_aggregate.cpp,matched
 0031be80,377,third:havok,speed,a16 pad,,,002d9160 0031be20,src/havok_contact_constraint_insertion.cpp,matched
 0031c000,178,third:havok,speed,a16 pad,,,,src/havok_contact_constraint_lifetime.cpp,matched
 0031c0c0,8,third:havok,speed,a16 pad,,,0031c0d0,src/havok_contact_constraint_lifetime.cpp,matched
 0031c0d0,40,third:havok,speed,a16 pad,,,00315510,src/havok_contact_constraint_lifetime.cpp,matched
 0031c100,925,third:havok,speed,a16 pad ebp,,,0031c940,src/havok_island_constraint_solver.cpp,matched
 0031c4a0,6,third:havok,speed,a16 pad,,,,src/havok_shared_deactivator_descriptor.cpp,matched
-0031c4b0,61,third:havok,speed,a16 pad,,,0031bc60,src/lane_a_constraint_placement.cpp,matched
+0031c4b0,61,third:havok,speed,a16 pad,,,0031bc60,src/havok_constraint_aggregate_placement.cpp,matched
 0031c4f0,34,third:havok,speed,a16 pad,,,,src/havok_shared_deactivator_lifetime.cpp,matched
 0031c520,12,third:havok,speed,a16 pad,,,,src/havok_solver_operation_writers.cpp,matched
 0031c530,15,third:havok,speed,a16 pad,,,,src/havok_solver_operation_writers.cpp,matched

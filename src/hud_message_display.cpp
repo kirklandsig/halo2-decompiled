@@ -259,7 +259,7 @@ void hud_prompt_set_visible(long index, bool flag)
 	player->flag_44f = flag;
 }
 
-/* ---- the messages of the HUD (lane O) ---- */
+/* ---- the messages of the HUD ---- */
 
 void hud_get_message_text(long string_handle, word *buffer);
 bool cutscene_is_playing();
@@ -516,7 +516,7 @@ bool __stdcall hud_prompt_on_quad_draw(real *vertices, long parameter)
 	return true;
 }
 
-/* ---- drawing the messages of the HUD (lane O) ---- */
+/* ---- drawing the messages of the HUD ---- */
 
 struct s_local_player_table_view
 {

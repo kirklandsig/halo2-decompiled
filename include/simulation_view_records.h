@@ -1,6 +1,6 @@
 /* SIMULATION_VIEW_RECORDS.H: the simulation world (g_simulation_shared_game, 0x1220 bytes at
    0x544b20): its views, the 16 players and 16 actors it tracks, and the
-   queue of 0x404c-byte blocks it buffers (lane D) */
+   queue of 0x404c-byte blocks it buffers */
 
 #ifndef SIMULATION_VIEW_RECORDS_H
 #define SIMULATION_VIEW_RECORDS_H

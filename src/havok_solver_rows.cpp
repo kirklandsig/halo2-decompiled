@@ -2,7 +2,7 @@
 // Havok solver row construction: transform constraint axes into each body's
 // space, compute inverse effective mass, and append Jacobians and operations.
 #include "solver_rows_31e7b0.h"
-#include "lane_b_constraint_dependencies.h"
+#include "havok_constraint_dependencies.h"
 #include <math.h>
 
 __declspec(align(16)) static unsigned long const solver_sign_bits[4] =

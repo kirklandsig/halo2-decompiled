@@ -2,7 +2,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* RECENT_PLAYERS_CACHE.CPP: the cache of the configurations of the
    players met recently (entries of 0x68 bytes at 0x4cf98c, chained through
-   their next index). Most of the file is outside lane D's region
+   their next index). Most of the file is outside region
    (0x7fb50..0x80be7); lane D has the recent-player iterator. */
 
 #include "base_definitions.h"

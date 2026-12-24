@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* LIQUID_DRAW.CPP: random seeds drawn from the game's random generator
-   (lane D) */
+   */
 
 #include "base_definitions.h"
 #include "globals.h"

@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* SIMULATION_WORLD_AND_UPDATES.CPP: the simulation world (g_simulation_shared_game) and the simulation
-   globals' queries (lane D) */
+   globals' queries */
 
 #include "base_definitions.h"
 #include <xtl.h>

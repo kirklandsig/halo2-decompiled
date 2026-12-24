@@ -115,12 +115,12 @@ with the picture's own shape there, the view would lose height in place of gaini
 |---|---|---|---|
 | 0x187130 | player_control_view.cpp | the player's angle: the unit's from the maps, else `g_camera_default_fov`; divided by the scope's magnification. **The place for a setting of the player's angle** (before the magnification, so that the scope keeps its own) | - |
 | 0x170fd0 | camera_observer_motion.cpp | holds a camera's angle between `g_camera_minimum_fov` and `g_camera_maximum_fov`; 4:3 as a number | the limit cuts the angle |
-| 0x1726d0, 0x171d90 | camera_observer_motion.cpp | the width's angle into the height's, with 4:3 as a number; the angle over `g_camera_default_fov`, by which distances count (`g_4b9dcc`) | - |
+| 0x1726d0, 0x171d90 | camera_observer_motion.cpp | the width's angle into the height's, with 4:3 as a number; the angle over `g_camera_default_fov`, by which distances count (`g_camera_storage.scale`) | - |
 | 0x23bd70, 0x23c110, 0x23cbb0, 0x23d260, 0x23d790, 0x23da00, 0x23de50, 0x16c840 | unit_cameras.cpp, camera_free_and_orbit.cpp, camera_director_and_spectator.cpp, cutscene_camera_motion.cpp | the angles of the other cameras (free, following, dead, cutscene) | leave the cutscene's as it is: the scenes are made for it |
 | 0x2f800 | view_projection_and_weather.cpp | the angle where there is no camera, `g_view_default_horizontal_fov` with 3/4 as a number; the windows' factors | - |
 | 0x27aa0, 0x37260 | view_projection_and_weather.cpp, render_lights_shadows_sky.cpp | layers of weather and fog sized by the angle's tangent | - (they follow) |
 | 0x3ca90 | render_queue.cpp | the sheet of water; half the angle counts up to 0.78 (44.7 degrees) | above it the sheet ends inside the picture |
-| 0x4bcc0, 0x4c450 | object_render_setup.cpp, render_lights_shadows_sky.cpp | which model by distance times `g_4b9dcc`, the angle's scale | a wider angle takes coarser models nearer, as it should |
+| 0x4bcc0, 0x4c450 | object_render_setup.cpp, render_lights_shadows_sky.cpp | which model by distance times `g_camera_storage.scale`, the angle's scale | a wider angle takes coarser models nearer, as it should |
 
 The hand and weapon in the player's view go through the same projection, so a wider angle makes them smaller and shows
 where the arms end. They need an angle of their own.
@@ -129,7 +129,7 @@ where the arms end. They need an angle of their own.
 
 | Address | File | What it does | 16:9 | Three times | Wider view |
 |---|---|---|---|---|---|
-| 0x133790, 0x133520 | visible_object_submit.cpp, visibility_query.cpp | an object's size in dots, by half the window's height (`g_4b9ed0`). Small scenery comes in between 25 and 32 dots | - | scenery stays to three times the distance: right for the picture, more to draw | scenery goes sooner |
+| 0x133790, 0x133520 | visible_object_submit.cpp, visibility_query.cpp | an object's size in dots, by half the window's height (`g_projection_storage.scale.y`). Small scenery comes in between 25 and 32 dots | - | scenery stays to three times the distance: right for the picture, more to draw | scenery goes sooner |
 | 0x4baf0 | render_lights_shadows_sky.cpp | fades objects by distance times the angle's scale | - | they go where they did, and it shows more | they go sooner |
 | 0x1bf50, 0x41490 | render_queue.cpp | the shader's detail by size in dots (`g_material_detail_scales`). Some callers give 640 for "large": 0xd4cf0, 0x244630, 0x2be670, 0x4b2d0, 0x1bbf0 | - | finer shaders farther away: more to draw | - |
 | 0x2cbf0 | visible_geometry_add.cpp | keeps the size in dots, a quarter of it, in one byte | - | everything over 1,020 dots counts as equal | - |

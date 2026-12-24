@@ -5,7 +5,7 @@
 #include "hud_messages.h"
 /* FIRST_PERSON_USERS.CPP: the first person weapons of the four local
    users (0x165ce5..0x1689a6, built for size; the same object as
-   first_person_memory.cpp, first_person_weapon_slot.cpp and lane R's first_person_weapon_lookup.cpp).
+   first_person_memory.cpp, first_person_weapon_slot.cpp and first_person_weapon_lookup.cpp).
    Each user holds the unit it views from and two weapons (the second for
    dual wielding); each weapon has its own animation state, two more
    channels, the node maps of the weapon and of the arms, and the node
@@ -314,7 +314,7 @@ void animation_blend_counter_set(s_blend_counter *p, char flag, real x);
 long first_person_user_find_weapon_slot(long group_index, long key);
 real animation_blend_seconds_remaining(s_blend_counter const *p);
 long unit_get_player_index(long unit_index);
-/* lane R's first_person_weapon_lookup.cpp */
+/* first_person_weapon_lookup.cpp */
 long first_person_find_user_of_weapon(long key);
 
 /* 0x1d9430 is in animation_blend_counter.cpp and 0x14de90 in player_lifecycle.cpp; 0x1cba80 is in

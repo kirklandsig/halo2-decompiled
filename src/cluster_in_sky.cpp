@@ -1,7 +1,6 @@
 // @flags /O2 /Gr
 #include "view_context_storage.h"
-/* CLUSTER_IN_SKY.CPP: whether a cluster is the one the current zone is in.
-   Decompiled by lane R for the effects (0x178bc0, 0x1785c0, 0x179730). */
+/* CLUSTER_IN_SKY.CPP: whether a cluster is the one the current zone is in. */
 
 #include "base_definitions.h"
 #include "globals.h"

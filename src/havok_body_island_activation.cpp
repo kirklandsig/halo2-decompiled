@@ -61,7 +61,7 @@ public:
 	void activate(void);
 };
 
-#include "lane_b_constraint_entities.h"
+#include "havok_constraint_entities.h"
 
 
 // @retail 0x30bc60

@@ -1,14 +1,14 @@
-#ifndef LANE_B_CONSTRAINT_LEAVES_H
-#define LANE_B_CONSTRAINT_LEAVES_H
+#ifndef HAVOK_CONSTRAINT_AGGREGATE_H
+#define HAVOK_CONSTRAINT_AGGREGATE_H
 #include "growable_array_2d91d0.h"
 #include <xmmintrin.h>
 #include "havok_bsp_surface_keys.h"
-#include "lane_b_entity_listener.h"
+#include "havok_entity_listeners.h"
 
 struct s_havok_constraint_owner;
 struct s_havok_event_listener_groups;
 
-#include "lane_a_constraints.h"
+#include "havok_constraint_types.h"
 typedef s_havok_constraint_description s_havok_constraint_parameters;
 typedef c_havok_constraint s_havok_constraint_prefix;
 struct s_havok_constraint_class;

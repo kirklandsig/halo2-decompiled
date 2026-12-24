@@ -1,5 +1,5 @@
-#ifndef __UNKNOWN_2605D0_H__
-#define __UNKNOWN_2605D0_H__
+#ifndef ACTOR_FIRING_POSITION_REQUEST_H
+#define ACTOR_FIRING_POSITION_REQUEST_H
 
 #include <string.h>
 

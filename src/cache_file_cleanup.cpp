@@ -1,7 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* CACHE_FILE_CLEANUP.CPP: waits for the cache file reads queued on the
-   asynchronous task queue to finish. Decompiled by lane L for the cache file
-   code (map_tags_and_load_progress.cpp). */
+   asynchronous task queue to finish. */
 
 #include "base_definitions.h"
 #include "async.h"

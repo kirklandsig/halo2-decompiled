@@ -1,5 +1,5 @@
-#ifndef LANE_B_ERROR_2D8030_H
-#define LANE_B_ERROR_2D8030_H
+#ifndef ERROR_HANDLER_2D8030_H
+#define ERROR_HANDLER_2D8030_H
 // Havok (third-party physics library): the bookkeeping of its default error
 // handler (vtable 0x411da4): counts of reports per source location, and the
 // report ids switched off.

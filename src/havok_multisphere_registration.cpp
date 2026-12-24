@@ -4,7 +4,7 @@
 // round; the flag the bounded agents read; and creating the agent for a pair
 // of bodies through the dispatcher's table.
 #include "agent_table_2e5d50.h"
-#include "lane_b_multisphere_agents.h"
+#include "havok_multisphere_agents.h"
 #include "pair_agents_2eab70.h"
 #include "breakable_surface_destruction.h"
 

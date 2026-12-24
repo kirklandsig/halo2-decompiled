@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-#include "lane_a_contact_manager.h"
-#include "lane_a_motion_leaves.h"
+#include "havok_simple_contact_manager.h"
+#include "havok_motion_accessors.h"
 
 struct s_havok_contact_point_plane { __m128 position, normal; };
 struct s_havok_simple_contact_event : s_havok_contact_event_header

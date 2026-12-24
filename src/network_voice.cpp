@@ -1,5 +1,5 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* NETWORK_VOICE.CPP: the voice chat (lane D): the XHV engine and its
+/* NETWORK_VOICE.CPP: the voice chat: the XHV engine and its
    callbacks (0x476fc8), the voice globals (0x4c9878), the ports' processing
    modes and voice masks, the remote talkers and the voice mail */
 

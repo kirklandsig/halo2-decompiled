@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
 /* OBJECT_NODES_ACCESS.CPP: an object's node matrices and their count (objects.cpp
-   in the original). Decompiled by lane T for the first person weapons. */
+   in the original). */
 
 #include "base_definitions.h"
 #include "globals.h"

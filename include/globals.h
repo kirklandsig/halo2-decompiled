@@ -1121,7 +1121,7 @@ extern bool g_havok_components_enabled;
    XGetLanguage's value) */
 extern long g_game_language;
 
-/* shared with lane D's network and simulation code (simulation_world_and_updates.cpp,
+/* shared with the network and simulation code (simulation_world_and_updates.cpp,
    online_tasks.cpp, session_local_users.cpp) */
 extern byte g_simulation_halt_requested; /* defined in game_state_module_callbacks.cpp */
 extern byte g_simulation_halted; /* defined in game_state_module_callbacks.cpp */

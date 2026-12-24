@@ -1,7 +1,6 @@
 // @flags /O2 /Ob1 /Gr
 /* OBJECT_QUERIES.CPP: object queries: a node matrix, whether an object or one
-   of its parents is hidden, the location of an object's ultimate parent.
-   Decompiled by lane F: 0x18c3b0 calls them with register arguments. */
+   of its parents is hidden, the location of an object's ultimate parent. */
 
 #include "base_definitions.h"
 #include "globals.h"

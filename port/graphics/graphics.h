@@ -1236,7 +1236,7 @@ struct port_target
 };
 
 /* the depth and stencil format the device works on: 0x2a, the one
-   render_device_create_basic asks for and render_device_configure asks for unless g_render_device_mode_flags is
+   render_device_create_basic asks for and render_device_configure asks for unless g_runtime_device_configuration.flags is
    set (then 0x2b, the floating-point depth, which the device counts only) */
 #define PORT_DEPTH_FORMAT 0x2a
 /* round 344: the depth surface the game makes itself, 0x2e:

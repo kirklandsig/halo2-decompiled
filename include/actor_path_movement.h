@@ -1,5 +1,5 @@
 /* ACTOR_PATH_MOVEMENT.H: the actor (0x888 bytes, g_actors) as the movement code of
-   0x1f0000..0x1fffff sees it (lane B). slot_handler.h's s_actor_view is the
+   0x1f0000..0x1fffff sees it. slot_handler.h's s_actor_view is the
    slot handlers' view of the same element; the two are not folded together
    yet because they disagree at two places: path[3] (0x59c..0x5b8) here covers
    s_actor_view's unknown5ac..unknown5b6, and unknown6fe here lies inside

@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /GL- /GX
-#include "lane_b_constraint_leaves.h"
-#include "lane_b_constraint_entities.h"
+#include "havok_constraint_aggregate.h"
+#include "havok_constraint_entities.h"
 bool __cdecl havok_object_is_cache_resident(long value);
 
 inline void havok_release_entity(void *entity)

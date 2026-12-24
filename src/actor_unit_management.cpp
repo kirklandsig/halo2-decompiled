@@ -1,5 +1,5 @@
 // @flags /O2 /Gr
-/* ACTOR_UNIT_MANAGEMENT.CPP: the actor's weapon (lane M; called by the behaviors of
+/* ACTOR_UNIT_MANAGEMENT.CPP: the actor's weapon (called by the behaviors of
    0x1a8000..0x1affff) */
 
 #include "base_definitions.h"

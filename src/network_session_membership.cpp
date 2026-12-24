@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
 /* NETWORK_SESSION_MEMBERSHIP.CPP: the players, members and reservations of a
-   network session (lane D) */
+   network session */
 
 #include "base_definitions.h"
 #include <xtl.h>

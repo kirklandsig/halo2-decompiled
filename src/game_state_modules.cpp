@@ -2,7 +2,7 @@
 /* GAME_STATE_MODULES.CPP: the two passes over the game module table
    (g_game_state_module_callback_table, game_state_module_callbacks.cpp) around a load of the game state: entries
    5..9 before the game state is read or decompressed, entries 10..29 after
-   it (simulation_world_and_updates.cpp, game_state_memory.cpp) (lane H) */
+   it (simulation_world_and_updates.cpp, game_state_memory.cpp) */
 
 #include "base_definitions.h"
 #include "globals.h"

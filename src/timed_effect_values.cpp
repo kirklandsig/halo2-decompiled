@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* TIMED_EFFECT_VALUES.CPP: starts a timed effect value moving toward a new value
-   (an outside function lane A's script functions need) */
+   (an outside function script functions need) */
 
 #include "base_definitions.h"
 #include "globals.h"

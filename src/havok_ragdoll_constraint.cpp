@@ -1,5 +1,5 @@
 // @flags /O2 /Ob1 /GL-
-#include "lane_a_constraints.h"
+#include "havok_constraint_types.h"
 
 // Serialization callback from retail table 4145f8, not a virtual stub.
 // @retail 0x3128e0

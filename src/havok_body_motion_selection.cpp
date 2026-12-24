@@ -11,7 +11,7 @@
 
 #include "motion_31ad80.h"
 
-#include "lane_a_motion_leaves.h"
+#include "havok_motion_accessors.h"
 
 // an object's part, as the object reaches it
 class c_havok_body_motion

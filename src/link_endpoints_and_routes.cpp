@@ -356,7 +356,7 @@ void network_link_close_connections(c_packet_link *link)
 	link->m_route_count = 0;
 }
 
-/* a connection's update (lane D's region, not decompiled yet:
+/* a connection's update (region, not decompiled yet:
    src/stubs/lane_j.cpp) */
 void __stdcall link_connection_update(s_link_connection *connection);
 
@@ -595,7 +595,7 @@ done:
 		*size_out = result;
 }
 
-/* src/link_connection.cpp (lane D) */
+/* src/link_connection.cpp */
 bool link_connection_read_packet(s_link_connection *connection, s_bitstream *stream, long packet_size, bool out_of_band);
 void __stdcall voice_receive_packet(void const *data, long size);
 

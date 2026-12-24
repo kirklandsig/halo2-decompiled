@@ -1,5 +1,5 @@
 // @flags /O2 /Ob1 /Gr
-/* ACTOR_STATE_AND_CONTROLS.CPP: an actor flag setter (lane M; called by the behaviors of
+/* ACTOR_STATE_AND_CONTROLS.CPP: an actor flag setter (called by the behaviors of
    0x1a8000..0x1affff) */
 
 #include "base_definitions.h"

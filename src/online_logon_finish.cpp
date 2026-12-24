@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* ONLINE_LOGON_FINISH.CPP: finishing an Xbox Live logon once its connection is
-   up (lane D) */
+   up */
 
 #include "base_definitions.h"
 #include <xtl.h>

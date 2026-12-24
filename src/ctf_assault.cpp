@@ -686,7 +686,7 @@ void collision_add_vertical_capsule(real height, real radius, s_line_list *list,
 	}
 }
 
-/* ---- the engine's handlers (lane O) ---- */
+/* ---- the engine's handlers ---- */
 
 /* the team table of the multiplayer globals */
 struct s_ctf_team_view

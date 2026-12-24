@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* SOUND_SCRIPT_PLAYBACK.CPP: plays a sound a number of times, on an object or
-   without a position (an outside function lane A's script functions need;
+   without a position (an outside function script functions need;
    the sound sources of sound_play_requests.cpp) */
 
 #include "base_definitions.h"

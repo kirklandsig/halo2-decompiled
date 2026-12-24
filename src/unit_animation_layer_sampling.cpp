@@ -1,7 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-/* UNIT_ANIMATION_LAYER_SAMPLING.CPP: start an object's vibration from a set of curves.
-   Decompiled by lane F for 0x18ca20; its callee 0x10de40 is in
-   unit_animation_layers.cpp, whose file this function probably shares. */
+/* UNIT_ANIMATION_LAYER_SAMPLING.CPP: start an object's vibration from a set of curves. */
 
 #include "base_definitions.h"
 #include "globals.h"

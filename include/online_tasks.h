@@ -1,5 +1,5 @@
 /* ONLINE_TASKS.H: the online tasks (g_online_tasks) and the online account code
-   that drives them (lane D) */
+   that drives them */
 
 #ifndef ONLINE_TASKS_H
 #define ONLINE_TASKS_H

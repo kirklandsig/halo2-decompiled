@@ -2,7 +2,7 @@
 /* SIMULATION_REMOTE_MACHINE_VIEW.CPP: a simulation world's view onto one remote machine:
    its establishment state machine (states 0..5, each with an id, mirrored by
    the remote end), its replication baseline and its buffered join data
-   (lane D) */
+   */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -648,7 +648,7 @@ bool c_simulation_view::join_data_receive(long offset, const void *data, long si
 	return result;
 }
 
-/* the input record module (src/game_results_record_and_updates.cpp, lane H) */
+/* the input record module (src/game_results_record_and_updates.cpp) */
 void game_results_apply_update(s_input_record *record, s_input_update *update);
 void game_results_load_snapshot(s_input_record *record);
 

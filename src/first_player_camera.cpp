@@ -1,6 +1,5 @@
 // @flags /O2 /Ob1 /Gr
-/* FIRST_PLAYER_CAMERA.CPP: the camera of the first local player.
-   Decompiled by lane F: 0x18c3b0 calls it. */
+/* FIRST_PLAYER_CAMERA.CPP: the camera of the first local player. */
 
 #include "base_definitions.h"
 #include "globals.h"

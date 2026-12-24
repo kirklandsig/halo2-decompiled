@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* ONLINE_DAILY_MESSAGE.CPP: the message of the day, kept in
-   n:\message_of_the_day.dat (lane D) */
+   n:\message_of_the_day.dat */
 
 #include "base_definitions.h"
 #include "files.h"

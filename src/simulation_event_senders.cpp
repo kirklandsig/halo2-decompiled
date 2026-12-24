@@ -7,9 +7,7 @@
 // @flags /O2 /arch:SSE /Gr
 
 /* Sends a game engine event to the clients (as a simulation event of type 7,
-   with the player indices made absolute). Decompiled by lane O because the
-   engines (ctf_assault.cpp, juggernaut.cpp, game_engine_event_responses.cpp) pass the
-   event in a register. */
+   with the player indices made absolute). */
 
 void __stdcall simulation_event_send_excluding_player(long a, long type, long b, long c, long size, void const *data, long d);
 

@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* SCENARIO_FLOCKS.CPP: the flocks of the scenario: creating one, activating one and
-   finding one by its scenario name (outside functions lane A's script
+   finding one by its scenario name (outside functions script
    functions need) */
 
 #include "base_definitions.h"

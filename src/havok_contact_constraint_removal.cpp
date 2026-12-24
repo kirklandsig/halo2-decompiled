@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-#include "lane_b_constraint_leaves.h"
+#include "havok_constraint_aggregate.h"
 #include "pair_symmetry.h"
 // Havok (third-party physics library): a function that gives back the object
 // it is passed (the constructor at 0x31bc60 calls it, and game code).

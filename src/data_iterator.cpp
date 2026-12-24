@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
 /* DATA_ITERATOR.CPP: the data iterator that remembers its current datum, used
-   all over the game (lane D) */
+   all over the game */
 
 #include "base_definitions.h"
 #include "data_array.h"

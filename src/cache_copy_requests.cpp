@@ -1,8 +1,7 @@
 // @flags /O2 /Gr
 /* CACHE_COPY_REQUESTS.CPP (part): which map file a map name stands for and
    where it is: open as a cache file, copied to the utility drive, or being
-   copied (0x213d20..0x214e40). Decompiled by lane T for the map loading code
-   of 0x163680..0x163b60. */
+   copied (0x213d20..0x214e40). */
 
 #include "base_definitions.h"
 #include <xtl.h>

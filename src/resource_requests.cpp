@@ -1137,7 +1137,7 @@ void bitmap_references_request_textures(s_bitmap_tag_reference_list const *block
 	}
 }
 
-/* an observer command (lane R's observer code), as set here */
+/* an observer command (observer code), as set here */
 struct s_observer_command
 {
 	dword flags;

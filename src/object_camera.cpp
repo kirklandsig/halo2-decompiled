@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* OBJECT_CAMERA.CPP: showing an object's name with a caption (an outside
-   function lane A's script evaluator 0x2a2f00 needs) */
+   function script evaluator 0x2a2f00 needs) */
 
 #include "base_definitions.h"
 #include "globals.h"

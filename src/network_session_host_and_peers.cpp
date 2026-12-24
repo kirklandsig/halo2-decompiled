@@ -1,6 +1,6 @@
 #include "transport_and_player_cache.h"
 // @flags /O2 /Gr /arch:SSE
-/* NETWORK_SESSION_HOST_AND_PEERS.CPP: the network session (lane D). Its members and their
+/* NETWORK_SESSION_HOST_AND_PEERS.CPP: the network session. Its members and their
    channels, the leave and disband paths, the session parameters and the
    requests a peer sends its host to change them. */
 

@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* PENDING_MESSAGE_QUEUE.CPP: a table of 32 pending messages with two queues of 16
-   indices into it (lane D) */
+   indices into it */
 
 #include "base_definitions.h"
 #include <string.h>
