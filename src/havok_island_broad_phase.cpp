@@ -1,6 +1,6 @@
 // @flags /O2 /GL- /GX
 // The broad phase sweeps the bounding boxes of an island's members to find overlaps that begin or
-// end. The island collects the resulting changes in a temporary list of 16-byte pair records.
+// end. The island uses these two lists of 8-byte pairs to rebuild its list of 16-byte overlap records.
 #include "havok_stack_arrays.h"
 #include "havok_timer_marks.h"
 #include "havok_growable_array.h"

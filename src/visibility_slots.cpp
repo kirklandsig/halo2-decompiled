@@ -9,7 +9,6 @@
 
 typedef void *(__fastcall *constructor_proc)(void *);
 
-// Calls a constructor on each element of an array.
 // @retail 0x20670
 void __stdcall vector_constructor_iterator(void *array, unsigned size, int count, constructor_proc constructor)
 {
@@ -40,9 +39,8 @@ void visibility_slot_release(long index)
 	((dword *)slot)[1] |= 0xff80;
 }
 
-// Releases slots by the index of an object that was just made. The bit tested here is set for the kinds 2 and
-// 3 only, so it finds flares of lights and the sky with the same index and not those of objects; the original
-// does so.
+// Object creation releases slots with a matching owner index. The original tests bit 0x10, which selects
+// light and sky flares (kinds 2 and 3) and leaves object flares (kind 0) alone.
 // @retail 0x2e1e0
 void visibility_slots_release_object(long object_index)
 {

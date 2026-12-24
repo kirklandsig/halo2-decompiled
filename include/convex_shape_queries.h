@@ -7,8 +7,8 @@
 #include <xmmintrin.h>
 #include <stddef.h>
 
-/* A shape with a value of its user at +8: for a shape of a physics model the tag element it belongs to,
-   else 0. */
+/* The user value at +8 starts at zero unless the caller supplies an owner. For a physics model
+   the owner is the tag element that contains the shape. */
 struct c_model_shape : c_a
 {
 	union { long element; long user_value; };
@@ -43,7 +43,8 @@ struct s_havok_shape_vertex_layout
 	}
 };
 
-// The first vector after the header is the first corner of a triangle and the half extents of a box.
+// The first vector after the header holds a triangle's first corner or a box's half extents.
+// For a sphere set, the same offset marks the start of the vertex data.
 struct c_shape_first_vector
 {
 	char header[0x10];

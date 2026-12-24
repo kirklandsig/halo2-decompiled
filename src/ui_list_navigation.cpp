@@ -12,7 +12,7 @@
 
 bool xuid_equal(XUID const *a, XUID const *b, bool compare_guest_number);
 
-/* the clock of the window manager in milliseconds */
+/* The window manager measures time in milliseconds. On PC, globals.h reads the clock directly from it. */
 #if !GAME_BUILD // in the PC version, a field of the window manager (globals.h)
 dword g_window_manager_time_ms;
 #endif
@@ -65,8 +65,8 @@ void c_ui_item_list::v2()
 	c_ui_widget::v2();
 }
 
-/* Counts down the updates for which each scroll arrow stays bright after a move (list_move_selection sets 5),
-   then updates the widget and its items. */
+/* list_move_selection sets the arrow timer for the requested direction to five updates, even on a
+   blocked move. Each timer counts down only while there are records in that direction. */
 // @retail 0x24bd61
 void c_ui_item_list::v3()
 {
@@ -100,7 +100,7 @@ void c_ui_widget::v5(s_widget_event *event)
 	}
 }
 
-/* The delay in milliseconds before the list's opening animation starts (build_animation). */
+/* build_animation uses this delay in milliseconds for animation types 0 and 1. */
 // @retail 0x230130
 long c_ui_item_list::v6()
 {
@@ -161,9 +161,9 @@ void c_ui_widget::v9()
 
 bool window_manager_channel_window_in_use(long channel, long index);
 
-/* Tells whether a window in front of the one with this widget's screen is in use. The channels with lower
-   numbers are in front; index is the controller's window, and 4 is the shared one. For a screen in channel 1
-   the window of channel 0 only counts if the screen is in the shared window too. */
+/* Checks for windows that block activation. Channels 5 and 6 check the same set of windows.
+   Channels 1 and 3 are checked at the screen's index. Channel 4 counts only at shared index 4.
+   Channels 0 and 2 are shared, but channel 1 checks channel 0 only at index 4. */
 // @retail 0x22ef1b
 bool c_widget::widget_has_overlying_window()
 {
@@ -203,9 +203,9 @@ bool c_widget::widget_has_overlying_window()
 	return result;
 }
 
-/* Up (1) and down (3) move the selection. A press (5) of A (0) or start (12) runs the item handlers with the
-   focused item's record, unless another window is in front. Other events go up to the parent.
-   The two stores to key match the original's code. */
+/* Up (1) and down (3) request a move. With no window in front, a press (5) of A (0) or Start (12)
+   counts as handled even without a focused item. If present, its record goes to the item handlers.
+   Other events go to the parent. The two stores to key match the original's code. */
 // @retail 0x24c024
 bool c_ui_item_list::v10(s_widget_event *event)
 {
@@ -301,9 +301,9 @@ static __forceinline void ui_list_draw_scroll_indicator(s_sprite_element *elemen
 	ui_draw_sprite(element, &from, &to, (alpha << 24) | 0xffffff, 0, 0);
 }
 
-/* Draws the arrows that show that the list has more records above or below, from the list's skin. An arrow is
-   half transparent, and opaque for a moment after a move in its direction. There are none while the list
-   opens or closes. a is the address of the window's rectangle. */
+/* Draws the skin's scroll arrows when more records lie above or below, except during a transition.
+   Each arrow is half transparent unless its flash timer is nonzero. Then it is opaque.
+   The argument is the address of the window's rectangle. */
 // @retail 0x24bda2
 void c_ui_item_list::v4(long a)
 {

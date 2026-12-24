@@ -77,7 +77,7 @@ void shader_external_vector_get(long selector, vector3f *out)
 		break;
 	}
 	/* In light_begin_rendering, light_build_projection_constants writes the primary and secondary
-	   colors at indices 24 to 26 and 28 to 30 of the 36 values in g_light_projection_constants. */
+	   colors at indices 24 to 26 and 28 to 30 of the 36 values in g_reset_storage.projection_constants. */
 	case 5:
 		copy_vector(out, &(*(vector3f *)&g_reset_storage.projection_constants[24]));
 		break;

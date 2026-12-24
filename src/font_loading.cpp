@@ -17,7 +17,7 @@
 
 #define k_font_header_version 0xf0000001
 
-/* Bit 0 of flags: the path ends with a file name, which the next name replaces. */
+/* Bit 0 marks a path ending in a file name, which the next name replaces. */
 struct s_file_path_record
 {
 	dword signature;
@@ -132,7 +132,7 @@ bool font_table_get_time(FILETIME *time)
 
 	time->dwLowDateTime = 0;
 	fonts_get_source_directory(&directory);
-	/* all of the reference but its file handle and position */
+	/* The copy excludes the file handle and position. */
 	memcpy(&reference, &directory, offsetof(s_file_path_record, handle_and_position));
 	font_table_get_name(name, sizeof(name));
 	file_ref_set_name(&reference, name);
@@ -217,8 +217,8 @@ bool file_read_string(s_file_path_record const *reference, long size, char *buff
 	return result;
 }
 
-/* Lists the font files that a font table names, each once and at most 11, as files of the given directory,
-   and returns their number. */
+/* Counts up to 11 distinct names and writes at most maximum_count file references in the given directory.
+   The first name keeps its case. Later names are lowercased for up to 256 bytes before comparison. */
 // @retail 0x121790
 long font_table_parse(char const *text, s_file_path_record const *directory, s_file_path_record *files, long maximum_count)
 {
@@ -249,7 +249,7 @@ long font_table_parse(char const *text, s_file_path_record const *directory, s_f
 			{
 				s_file_path_record *file = &files[count];
 
-				/* all of the reference but its file handle and position */
+				/* The copy excludes the file handle and position. */
 				memcpy(file, directory, 0x108);
 				if (file->flags & 1)
 				{
@@ -275,7 +275,7 @@ static inline void font_copy_wait(bool volatile *done)
 			SwitchToThread();
 }
 
-/* the language of the font table, or 0 for the table without a language */
+/* Returns the language of the font table or 0 for the table without a language. */
 static __forceinline long font_table_get_language(void)
 {
 	if (g_font_active_locale == NONE)
@@ -286,9 +286,9 @@ static __forceinline long font_table_get_language(void)
 	return g_font_active_locale;
 }
 
-// Copies the font table and its fonts from the disc when the table or the language has changed, and deletes
-// the old files. The saved language is cleared until the copy is complete, so that a copy that was broken off
-// is made again at the next start. Returns false if anything fails.
+// Replaces up to 11 old files when the table timestamp or language changes. Clearing the saved language
+// before copying makes an interrupted copy retry at startup. Failure to read the table time or text or
+// to open or copy a font returns false. The table write itself is unchecked.
 // @retail 0x121b00
 bool fonts_copy_to_utility_drive(void)
 {
@@ -450,8 +450,8 @@ void font_header_load(long font_index, char const *name, bool wait)
 	}
 }
 
-// Gets the header of a font file and waits for it if it is still being read. NULL for an index out of range
-// or a font that was not loaded.
+// Gets the header for a file index, waiting if needed. Returns NULL for an out-of-range index or an
+// entry with neither pending nor done set. A completed task can still have failed to open the file.
 // @retail 0x1224c0
 s_font_header *font_get(long font_index)
 {
@@ -521,19 +521,15 @@ short font_get_kerning(s_font_header const *header, dword first_character, dword
 	return result;
 }
 
-/* a pixel of a character: 3 bits of alpha, widened to 4, over a 12 bit color */
+/* The low alpha bit is repeated to expand three bits to four above the 12-bit color. */
 static inline word font_character_pixel(long alpha, long color)
 {
 	return (word)((((alpha << 1) | (alpha & 1)) << 12) | color);
 }
 
-// Decodes the size bytes of a character's compressed pixels to 16 bit pixels and returns how many pixels
-// there are. Without a destination it only counts them. The top two bits of a byte are its type:
-// 0: a run of up to 63 clear pixels; with a length of 0, a whole pixel follows in two bytes, high byte first,
-//    and gives the color of the pixels after it (white at the start)
-// 1: a run of up to 63 solid pixels
-// 2: a pixel with 3 bits of alpha, then a short run chosen by the last 3 bits
-// 3: two pixels with 3 bits of alpha each
+// Decodes size bytes to 16-bit pixels and returns the pixel count. A null destination only counts.
+// The top two bits select a clear run (0), solid run (1), one pixel with an optional run (2) or two
+// pixels (3). Types 2 and 3 store three alpha bits per pixel. The initial color is white.
 // @retail 0x122610
 long font_character_decode_pixels(long size, void const *pixels, void *destination)
 {
@@ -569,7 +565,8 @@ long font_character_decode_pixels(long size, void const *pixels, void *destinati
 				if (output)
 					*output++ = font_character_pixel((code >> 3) & 7, color);
 				count++;
-				/* 1 to 3 are runs of 4 to 2 solid pixels, 4 to 7 runs of 5 to 2 clear ones. */
+				/* Code 0 adds no run. Codes 1, 2 and 3 add 4, 3 and 2 solid pixels.
+				   Codes 4, 5, 6 and 7 add 5, 4, 3 and 2 clear pixels. */
 				switch (*source & 7)
 				{
 				case 0:
@@ -620,6 +617,8 @@ long font_character_decode_pixels(long size, void const *pixels, void *destinati
 		{
 			long run = code & 0x3f;
 
+			/* Runs hold up to 63 pixels. A zero-length clear run introduces a full pixel,
+			   high byte first, whose color carries over to subsequent pixels. */
 			if (run == 0 && type == 0)
 			{
 				/* Written this way to match the original's code. */

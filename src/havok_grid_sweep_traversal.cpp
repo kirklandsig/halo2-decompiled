@@ -22,7 +22,7 @@ struct c_havok_text_stream_flush_view
 
 static __declspec(align(16)) const float g_havok_interpolation_ones[4] = {1.0f, 1.0f, 1.0f, 1.0f};
 
-// The fourth component of the origin holds the cell size.
+// The fourth component of the origin gives the number of fixed-point units per world unit.
 struct s_havok_sweep_grid_basis
 {
 	__m128 origin;
@@ -120,7 +120,7 @@ struct s_havok_tree_cast_input
 	s_havok_sweep_target_body const *body;
 };
 
-// The collector limits the sweep to the fraction of the path before the closest hit.
+// The collector can shorten the sweep by lowering the fraction of the path still worth testing.
 struct s_havok_sweep_hit_limit
 {
 	long field_0;
@@ -220,8 +220,8 @@ __forceinline void havok_grid_scale_endpoint(__m128 &value, float factor)
 	value = _mm_mul_ps(_mm_shuffle_ps(single, single, 0), value);
 }
 
-// Visit the nearer child recursively and continue with the other child in this loop.
-// A closer hit can shorten the remaining segment enough to skip the other child.
+// When both children need testing, visit one recursively and continue with the other in this loop.
+// On an axis split, a closer hit can shorten the segment enough to skip the other child.
 // @retail 0x301a60
 void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_sweep_state *walk, char const *cells, s_havok_grid_sweep_segment const *segment)
 {
@@ -247,7 +247,7 @@ void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_swee
 		switch (op)
 		{
 		// Diagonal splits project both endpoints onto a sum or difference of coordinates.
-		// The command stores the split limits at half or one third of that scale.
+		// Multiply each limit by the number of axes, then subtract 255 for each negative term.
 		case 0x13:
 			reach = walk->reach.value.m128_f32[2] + walk->reach.value.m128_f32[1];
 			reach += reach;
@@ -414,7 +414,7 @@ void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_swee
 				}
 				else
 				{
-					// Travel runs in reverse, so the second child gets the clipped copy.
+					// A decreasing or constant projection puts the second child first.
 					if (low_b * low_a < 0.0f)
 					{
 						other.end = havok_grid_sweep_lerp(start, end, low_a / (low_a - low_b));

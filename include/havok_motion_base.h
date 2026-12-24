@@ -49,7 +49,7 @@ struct c_motion_transform
 	void copy_from(c_query_transform const &other);
 };
 
-// Constructors initialize this word by its bits. The scalar inertia setter
+// Constructors initialize this word by its bits. The scalar inverse inertia setter
 // writes the floating-point interpretation of the same word.
 union c_motion_inertia_word
 {
@@ -68,7 +68,7 @@ struct s_havok_motion_rotation_matrix
 	void havok_rotation_from_quaternion(c_motion_orientation const *q) { havok_rotation_from_quaternion(&q->value); }
 };
 
-// Keeping the scalar fields in the base avoids padding the table pointer to a 16-byte boundary.
+// The scalar fields follow the reference count and fill the space up to the first aligned vector.
 class c_havok_motion_parameter_base : public c_havok_reference_base
 {
 public:

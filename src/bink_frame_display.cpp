@@ -18,7 +18,7 @@ struct s_bink_sound_track
 	byte unknown08[0x18];
 };
 
-/* the beams queued for drawing (effect_beam_render.cpp) */
+/* effect_beam_render.cpp stores up to 64 beams for the current view. */
 struct s_effect_beam_render_entry;
 extern s_effect_beam_render_entry g_effect_beam_queue[64];
 
@@ -58,7 +58,7 @@ real __stdcall effect_beam_on_shader_input(long track, long type)
 	return result;
 }
 
-/* a screen rectangle: top, left, bottom and right */
+/* The coordinates are top, left, bottom and right, in that order. */
 struct short_rect
 {
 	short v0, v1, v2, v3;
@@ -69,7 +69,7 @@ struct short_rect_pair
 	short_rect a, b;
 };
 
-/* the display setup (shader_pass_parameters.cpp): whether it is done, and the two screen rectangles */
+/* The flag records device readiness. The first rectangle covers the full screen. */
 struct s_display_setup
 {
     byte flag;

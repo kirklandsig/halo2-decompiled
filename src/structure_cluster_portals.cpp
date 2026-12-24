@@ -105,10 +105,10 @@ struct s_structure_bsp_portals_view
 	s_structure_cluster_portals *clusters;
 };
 
-/* the collision bsp of the loaded structure (structure_location.cpp) */
+/* The loaded structure uses the collision BSP defined in structure_location.cpp. */
 extern s_bsp3d *g_structure_bsp3d;
 
-/* the stamps that keep a walk from visiting a cluster twice */
+/* Visit stamps keep a walk from visiting a cluster twice. */
 #include "cluster_marks_storage.h"
 
 s_cluster_marks_storage g_cluster_marks_storage;
@@ -116,9 +116,9 @@ s_cluster_marks_storage g_cluster_marks_storage;
 short vector3f_get_dominant_axis(vector3f const *v);
 bool polygon2d_is_point_within_margin(point2f const *point, real radius, short count, point2f const *points);
 
-/* Tells whether a sphere reaches through a portal: the circle that the portal's plane cuts out of the sphere
-   has to touch the polygon. Polygon and circle are compared in two dimensions, without the axis that the
-   plane faces most. There is room for 128 corners, which is not checked. */
+/* The sphere must cross the portal plane and overlap the portal's bounding sphere. Dropping the
+   dominant axis of the plane normal gives a 2D edge test with the cross-section radius as a margin.
+   This can accept near misses at corners. The buffer holds 128 vertices without a bounds check. */
 // @retail 0x14a370
 bool cluster_portal_touches_sphere(s_structure_bsp_portals_view const *bsp, point3f const *point, short portal_index, real radius)
 {
@@ -225,10 +225,9 @@ short __stdcall structure_flood_from_sphere(short cluster_index, point3f const *
 	return count;
 }
 
-/* Lists the clusters that a cone reaches from the given one through their portals. A portal counts when its
-   bounding sphere touches the cone and begins no farther along the direction than maximum_distance. cosine
-   and scale are the cosine and the sine of the cone's angle. Returns how many were written; count, if given,
-   gets the number of all clusters reached. */
+/* Follows portals whose bounding spheres pass the cone test and overlap the axial range from 0 to
+   maximum_distance. cosine and scale give the cosine and sine of the angle from the axis to the cone wall.
+   Returns the number written. If supplied, count gets the total reached, including the starting cluster. */
 // @retail 0x14a6d0
 short structure_flood_from_cone(short cluster_index, real cosine, point3f const *point, vector3f const *direction,
 	real maximum_distance, real scale, short maximum_count, short *clusters, short *count)
@@ -296,7 +295,7 @@ short structure_flood_from_cone(short cluster_index, real cosine, point3f const 
 	return cluster_count;
 }
 
-/* a cluster's sky, an index into the skies of the scenario */
+/* The cluster selects a sky by its index in the scenario. */
 struct s_cluster_view
 {
 	byte unknown00[0x6e];
@@ -321,7 +320,7 @@ struct s_sky_view
 	vector3f vector;
 };
 
-/* a portal, read as a disk around its center */
+/* The distance test treats the portal as a disk around its center. */
 struct s_bsp3d_disk
 {
 	byte unknown00[4];

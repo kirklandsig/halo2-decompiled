@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // Hull and box queries share a vertex descriptor returned by value through a hidden pointer.
-// The hull descriptor uses the point count and a stride of 16 bytes per output vertex.
+// The hull passes its point count through the data field, which shares storage with point_count.
+// Each output vertex occupies 16 bytes.
 
 #include "allocated_primitive_shapes.h"
 

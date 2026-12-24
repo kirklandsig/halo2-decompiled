@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* Quicksort and binary search over arrays of elements of any size, with versions of their own for 4-byte and
-   2-byte values. The sorts keep the partitions still to do on a stack of their own and do not recurse. */
+/* Quicksort and binary search work on elements of any size. Both have versions for 4-byte values,
+   and quicksort also has one for 2-byte values. The sorts stack pending partitions instead of recursing. */
 
 #include "base_definitions.h"
 #include "array_sort.h"
@@ -151,7 +151,7 @@ void array_quicksort(void *elements, unsigned long count, unsigned long element_
 	}
 }
 
-// The selection sort of the small partitions: moves the largest element to the end until one is left.
+// Selection sort moves the largest remaining element to the end until only one is left.
 // @retail 0x13dcd0
 void sort_shortsort(char *lo, char *hi, unsigned int element_size, bool swap_dwords, t_compare_function compare, const void *context)
 {
@@ -202,7 +202,7 @@ long binary_search_4byte(long key, const long *base, long count, t_bsearch_4byte
     return -1;
 }
 
-// The same search in an array of elements of element_size bytes; compare gets pointers.
+// Returns the matching index or -1. The comparison takes pointers to the key and the array element.
 // @retail 0x13ddd0
 long binary_search_elements(const void *key, const void *base, long count, long element_size, t_bsearch_compare_function compare, const void *context)
 {
@@ -225,7 +225,7 @@ long binary_search_elements(const void *key, const void *base, long count, long 
     return -1;
 }
 
-// The selection sort of sort_4byte for small partitions.
+// For small partitions, sort_4byte repeatedly moves the largest remaining value to the end.
 // @retail 0x13e0e0
 void c_array_sorter::shortsort_4byte(long *lo, long *hi, t_sort_4byte_compare_function compare, const void *context)
 {
@@ -248,7 +248,7 @@ void c_array_sorter::shortsort_4byte(long *lo, long *hi, t_sort_4byte_compare_fu
 	}
 }
 
-// The quicksort of array_quicksort for 4-byte values, which compare gets by value.
+// Uses the same partitioning as array_quicksort but passes 4-byte values directly to compare.
 // @retail 0x13de30
 void c_array_sorter::sort_4byte(long *elements, unsigned long count, t_sort_4byte_compare_function compare, const void *context)
 {
@@ -347,7 +347,7 @@ void c_array_sorter::sort_4byte(long *elements, unsigned long count, t_sort_4byt
 	}
 }
 
-// The selection sort of sort_2byte for small partitions.
+// For small partitions, sort_2byte repeatedly moves the largest remaining value to the end.
 // @retail 0x13e140
 void c_array_sorter::shortsort_2byte(word *lo, word *hi, t_sort_2byte_compare_function compare, const void *context)
 {
@@ -370,7 +370,7 @@ void c_array_sorter::shortsort_2byte(word *lo, word *hi, t_sort_2byte_compare_fu
 	}
 }
 
-// The quicksort of array_quicksort for 2-byte values, which compare gets by value.
+// Uses the same partitioning as array_quicksort but passes 2-byte values directly to compare.
 // @retail 0x13df80
 void c_array_sorter::sort_2byte(word *elements, unsigned long count, t_sort_2byte_compare_function compare, const void *context)
 {

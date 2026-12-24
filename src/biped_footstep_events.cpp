@@ -10,7 +10,7 @@
 #define PIN(n,floor,ceiling) ((n)<(floor) ? (floor) : ((n)>(ceiling)?(ceiling):(n)))
 #endif
 
-/* the biped fields used here (see s_biped in bipeds.cpp) */
+/* These fields have the same offsets as in s_biped in bipeds.cpp. */
 struct s_footstep_biped
 {
 	byte unknown000[0x88];
@@ -31,8 +31,7 @@ struct s_footstep_biped_header
 
 #define FOOTSTEP_BIPED_GET(index) (((s_footstep_biped_header *)g_object_headers->data)[(index) & 0xffff].biped)
 
-/* the same calculation as s_animation_state::blend_fraction_get, written out here to match the original's
-   code */
+/* This repeats the calculation in s_animation_state::blend_fraction_get to match the original's code. */
 PRIVATE __forceinline real footstep_blend_fraction(real blend)
 {
 	real fraction = PIN(blend + 0.0001f, 0.0f, 0.9999f) * 1.0002f;
@@ -42,16 +41,14 @@ PRIVATE __forceinline real footstep_blend_fraction(real blend)
 
 void __stdcall biped_play_footstep_effect(long biped_object_index, long type, real scale, long marker);
 
-/* Plays the footstep of a frame event. Event types 2 and 3 are the two feet (contact markers 0 and 1); types
-   9 and 10 play the effects 3 and 7 at marker 2. A foot plays effect 1, effect 6 during a player's speed
-   boost (bit 4 of the state flags), or effect 0 when the biped moves at no more than 1.5 units per second or
-   when the movement blend has taken more than half of the strength away. footstep_scale keeps the strength in
-   127ths for biped_play_pivot_effect. */
+/* For the biped indexed by arg_159e6d_4, events 2 and 3 select foot markers 0 and 1.
+   Events 9 and 10 play effects 3 and 7 at marker 2. The movement blend on a valid second channel
+   reduces the strength saved in footstep_scale in 127ths for biped_play_pivot_effect. */
 // @retail 0xe5040
 void __stdcall biped_on_footstep_event(long arg_159e6d_4, s_animation_frame_event const *event)
 {
 	s_footstep_biped *local_biped = FOOTSTEP_BIPED_GET(arg_159e6d_4);
-	/* not used; written this way to match the original's code */
+	/* The unused header matches the original's code. */
 	s_footstep_biped_header *local_header = &((s_footstep_biped_header *)g_object_headers->data)[arg_159e6d_4 & 0xffff];
 
 	if (local_biped->animation_state_offset != NONE)
@@ -75,6 +72,8 @@ void __stdcall biped_on_footstep_event(long arg_159e6d_4, s_animation_frame_even
 		}
 		value = (long)(scale * 127.0f);
 		biped->footstep_scale = (byte)PIN(value, 0, 0x7f);
+		/* At 1.5 units per second or less, or below half strength, effect 0 overrides both the normal
+		   footstep (1) and the player's speed boost effect (6, state bit 4). */
 		if (!slow)
 		{
 			kind = TEST_FIELD_BIT((biped->state_flags >> 4) & 1) ? 6 : 1;

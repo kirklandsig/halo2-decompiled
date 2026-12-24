@@ -104,8 +104,8 @@ PRIVATE __forceinline void flock_cancel_opposing_wander(s_flock_member_steering 
         *previous = *(vector3f *)g_real_math_origin3d;
 }
 
-// Adds a force to the heading. All forces together may have a strength of 3, so a later one is cut to what is
-// left of that. Normalizes direction and lowers strength in place.
+// Normalizes direction and trims this force in place to fit the remaining share of 3.
+// Boundary and threat forces can already exceed that limit, so callers check the total first.
 PRIVATE __forceinline void flock_add_steering_force(vector3f *heading, vector3f *direction,
     real *total_strength, real *strength)
 {
@@ -117,12 +117,9 @@ PRIVATE __forceinline void flock_add_steering_force(vector3f *heading, vector3f 
 
 __forceinline void object_get_forward(long object_index, vector3f *forward);
 
-// Sets the speed and the heading of one member of a flock. The forces come in this order: wandering, the edge
-// of the flock's volume, threats, then keeping apart from neighbors, turning the way they face, moving to
-// their middle, and the destination. Those after the threats share what is left of a total strength of 3.
-// Neighbors are the members within neighbor_radius and the angle of view; if there are none, the member
-// hurries to the nearest one in view. A member at its destination is marked for deletion. When the total
-// stays below movement_threshold the member stands still; one that moves already goes on down to 0.7 of that.
+// Starts with the current heading and adds wander, boundary steering and threat avoidance.
+// Separation, alignment, steering toward the neighbors' center and the destination then share
+// whatever strength remains below 3, in that order.
 // @retail 0x294380
 void flock_member_update_steering(long flock_index, long member_object_index)
 {
@@ -153,6 +150,7 @@ void flock_member_update_steering(long flock_index, long member_object_index)
     movement.i = 0.0f;
     movement.j = 0.0f;
     movement.k = 0.0f;
+    // Only members within the viewing angle and radius count as neighbors.
     if (definition->neighbor_radius > 0.0f)
     {
         s_flock_member_iterator neighbor_iterator;
@@ -211,6 +209,7 @@ void flock_member_update_steering(long flock_index, long member_object_index)
     }
     else
     {
+        // Flying creatures add wander to the heading without counting it toward total strength.
         vector3f_add(&wander_direction, &heading, &heading);
     }
     bool was_moved = false;
@@ -263,6 +262,8 @@ void flock_member_update_steering(long flock_index, long member_object_index)
     }
     else if (3.402823466e38f > nearest_distance)
     {
+        // With no neighbors, steer toward the nearest member in view at maximum speed.
+        // This force bypasses the strength limit and does not count toward the movement threshold.
         vector3f nearest_offset;
         vector3d_from_points3d(&member_position, &nearest_position, &nearest_offset);
         vector3f_normalize_get_length(&nearest_offset);
@@ -276,6 +277,7 @@ void flock_member_update_steering(long flock_index, long member_object_index)
         vector3f target_offset;
         vector3d_from_points3d(&member_position, &destination->position, &target_offset);
         real destination_distance = vector3f_normalize_get_length(&target_offset);
+        // Only a positive distance inside the arrival radius marks the member for deletion.
         if (destination_distance > 0.0f)
         {
             real arrival_distance = 1.0f;
@@ -291,6 +293,7 @@ void flock_member_update_steering(long flock_index, long member_object_index)
     if (!(speed > avoidance_speed)) speed = avoidance_speed;
     movement.i = speed;
     if (is_ground_creature) { movement.k = 0.0f; heading.k = 0.0f; }
+    // Once moving, a member needs only 70 percent of the usual strength to keep moving.
     if (member->is_moving ? total_strength >= definition->movement_threshold * 0.7f : total_strength >= definition->movement_threshold)
     {
         if (vector3f_normalize_get_length(&heading) == 0.0f) object_get_facing_in_world(member_object_index, &heading, NULL);

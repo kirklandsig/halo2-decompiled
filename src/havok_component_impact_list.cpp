@@ -9,7 +9,7 @@
 #include "impacts.h"
 #include "havok_component_impact_list.h"
 
-/* the impacts of one component, a record of g_impact_arrays */
+/* Each record in g_impact_arrays lists the impacts of one component. */
 struct s_havok_component_impacts
 {
 	short salt;
@@ -94,8 +94,8 @@ void vehicle_release_contact_impacts(long const *object_index, long type, bool p
 
 long vehicle_update_contact_impact(long const *object_index, s_impact_data const *data, vector3f const *vector, real scale, bool flag);
 
-// Takes one reference from each impact in use of a vehicle's friction point (type is its index). With
-// preserve set it does nothing. The first two lines match the original's code.
+// Drops one reference from each active impact for the vehicle's friction point unless preserve
+// is set for a shared sound. The first two lines match the original's code.
 // @retail 0x2079f0
 void vehicle_release_contact_impacts(long const *object_index, long type, bool preserve)
 {

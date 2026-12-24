@@ -122,8 +122,8 @@ void object_looping_sounds_initialize_for_new_structure_bsp(void)
 PRIVATE real const volatile g_sound_match_end_ambient_gain = 0.2f;
 extern real const g_math_real_one;
 
-// At the end of a multiplayer game, fades all sounds out over one second, but three ambient classes to 0.2
-// gain.
+// At the end of a multiplayer match, three ambient classes fade to 0.2 gain and the rest to silence.
+// Both fades take one second.
 // @retail 0x188cd0
 void sound_classes_fade_on_finish(void)
 {
@@ -144,8 +144,8 @@ void sound_classes_fade_on_finish(void)
 // The barrier in sound_classes_fade_in_map is there to match the original's code.
 extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
-// In a multiplayer game, silences all sounds on a new map and fades them in over two seconds; scripted player
-// dialogue is back at once.
+// On a new multiplayer map, sound fades in from silence over two seconds. Scripted player dialogue
+// returns to full gain immediately.
 // @retail 0x188d60
 void sound_classes_fade_in_map(void)
 {

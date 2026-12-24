@@ -3,6 +3,7 @@
 
 #include "havok_sweep_search.h"
 
+// The result includes the sentinel box at index zero and every grid cell box.
 // @retail 0x2e1020
 void c_havok_axis_sweep::havok_sweep_get_all_bounds(s_havok_aabbs *out)
 {

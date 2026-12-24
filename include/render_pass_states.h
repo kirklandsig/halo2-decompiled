@@ -45,7 +45,8 @@ struct s_view_source
 	};
 };
 
-/* The place and direction of a light, and how far its texture is shifted along the depth axis. */
+/* The forward and up axes orient the light. Each texture offset adds a multiple of the depth axis
+   to the corresponding texture axis. */
 struct s_view_camera
 {
 	byte unknown00[0x28];
@@ -57,7 +58,8 @@ struct s_view_camera
 };
 
 /* The definition of a light. With both flags 0x20 and 0x40000 the light follows the camera of the view and
-   sways a little. projection_mode is 1 or 2. */
+   sways a little. The projection_mode field normally holds 1 or 2. During level changes it can hold 0,
+   which uses the same projection as 2. */
 struct s_view_flags
 {
 	dword flags;

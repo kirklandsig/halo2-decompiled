@@ -2,14 +2,12 @@
 // Havok (third-party physics library): the bounding box of a capsule placed by a transform.
 #include "physics_part_tables.h"
 
-// three axes and a position
 struct s_havok_shape_transform
 {
 	__m128 axes[3];
 	__m128 position;
 };
 
-// one corner of a box, updated in place
 struct s_havok_bounds_corner
 {
 	__m128 value;

@@ -85,8 +85,8 @@ int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const
 transform4x3f *object_compute_world_transform(long object_index, transform4x3f *matrix);
 void havok_component_body_to_object(s_havok_component *component, transform4x3f const *matrix, transform4x3f *result);
 
-// Gives the matrix of the object as its main rigid body has it, or its current matrix when it has no main
-// body.
+// Uses the main body's matrix when available and the object's world matrix otherwise.
+// Both pass through havok_component_body_to_object.
 // @retail 0x1d4360
 void havok_component_object_matrix_get(s_havok_component *component, transform4x3f *result)
 {
@@ -103,9 +103,8 @@ void havok_component_object_matrix_get(s_havok_component *component, transform4x
 	havok_component_body_to_object(component, &matrix, result);
 }
 
-// Turns the matrix of the main body into that of the object. A biped with a single body is raised by its
-// lunge height offset; an object whose main body drives a node of the model gets the transform of that node
-// applied.
+// For a single root body, adds the biped's lunge height offset if available. Otherwise, when the main
+// body has a model node, applies that node's transform to get the object's matrix.
 // @retail 0x1d43d0
 void havok_component_body_to_object(s_havok_component *component, transform4x3f const *matrix, transform4x3f *result)
 {
@@ -163,10 +162,9 @@ struct s_component_constraint_view
 
 extern long *g_havok_scenery_map;
 
-// Fills in a new contact of entity_a with entity_b, without an impact or impulse. index is the contact's id
-// in the physics library, value0c the surface index, value44 the surface flags, value3c the friction and
-// value40 the restitution. key names the part of the level that was hit, NONE for an object. Its top three
-// bits are the kind of that part, and 3 and 4 are scenery, whose object g_havok_scenery_map gives.
+// Starts a contact between entity_a and entity_b with no impact or impulse. The physics library supplies
+// the id in index. The surface index, flags, friction and restitution are value0c, value44, value3c and
+// value40. A key of NONE selects object_index. Other keys identify parts of the level.
 // @retail 0x1cf400
 void havok_component_contact_initialize(s_component_constraint_view *entry, short index, long value0c, long key,
 	hkEntity *entity_a, hkEntity *entity_b, long object_index, char value44, real value3c, real value40,
@@ -184,6 +182,8 @@ void havok_component_contact_initialize(s_component_constraint_view *entry, shor
 	{
 		long mapped_index = NONE;
 		long key_index = key & 0xffff;
+		// The top three bits select the kind. Scenery kinds 3 and 4 use the low 16 bits
+		// to look up the object in g_havok_scenery_map.
 		long type = (dword)key >> 29;
 		if (type == 3 || type == 4)
 			mapped_index = g_havok_scenery_map[key_index];
@@ -307,7 +307,7 @@ void havok_entity_component_index_set(hkEntity *entity, long component_index)
 	entity->entity_property_put(HAVOK_PROPERTY_COMPONENT_INDEX, *(s_havok_property_word const *)&component_index);
 }
 
-// The index of a body in its component.
+// Returns the body's index in its component.
 // @retail 0x1cf300
 long havok_entity_property_2002_get(hkEntity const *entity)
 {
@@ -324,7 +324,7 @@ void havok_entity_property_2002_set(hkEntity *entity, s_havok_property_word valu
 	entity->entity_property_put(HAVOK_PROPERTY_2002, value);
 }
 
-// The address of the velocity that a moving surface gives a body, 0 for none.
+// Returns the address of the velocity supplied by a moving surface, or zero if there is none.
 // @retail 0x1cf380
 long __cdecl havok_entity_property_2003_get(hkEntity const *entity)
 {
@@ -405,7 +405,7 @@ long havok_component_new(long object_index)
 	return component_index;
 }
 
-/* the object, its header and definition as havok_component_friction_get reads them */
+/* These views expose the vehicle fields that havok_component_friction_get checks. */
 struct s_havok_vehicle_definition
 {
 	byte unknown000[0x1ec];
@@ -543,8 +543,8 @@ void havok_component_transform_set(s_havok_component *component, transform4x3f c
 	}
 }
 
-/* the object as havok_component_build_for_object reads it: its type, and what it passes to
-   havok_object_set_velocity */
+/* havok_component_build_for_object reads the object's type and passes its velocities to
+   havok_object_set_velocity. */
 struct s_havok_component_owner
 {
 	byte unknown000[0x88];
@@ -704,7 +704,6 @@ static inline void rigid_body_angular_velocity_get(s_havok_component *component,
 	}
 }
 
-/* both velocities of one rigid body (the zero vector for a fixed one) */
 static __forceinline void rigid_body_velocities_get(hkRigidBody *rigid_body, vector3f *linear_velocity, vector3f *angular_velocity)
 {
 	if (!rigid_body->m_fixed)
@@ -903,7 +902,7 @@ bool havok_component_main_rigid_body_movable(s_havok_component *component)
 	return result;
 }
 
-/* wakes the body, and moves it unless it is fixed and in a world */
+/* Wakes the body and moves it unless it is fixed and in a world. */
 // @retail 0x1d8e80
 void hkRigidBody::motion_transform_set(hkTransform const &transform)
 {
@@ -946,7 +945,7 @@ void havok_component_rigid_body_transform_set(long rigid_body_index, s_havok_com
 	}
 }
 
-/* a matrix of the game as a transform of the physics library, without its scale */
+/* Converts a game matrix to a physics transform, dropping the scale. */
 PRIVATE inline void component_matrix_frame(transform4x3f const *matrix, hkTransform *frame)
 {
 	havok_from_vector3d(&frame->m_rotation.m_col0, &matrix->forward);
@@ -1055,7 +1054,7 @@ void havok_component_node_states_set(s_havok_component *component, s_havok_node_
 	for (rigid_body_index = 0; rigid_body_index < component->rigid_bodies.size; rigid_body_index++)
 	{
 		bodies = component->rigid_bodies.data;
-		/* The pointer serves this test only; the array is read again below to match the original's code. */
+		/* The array is read again after this test to match the original's code. */
 		if (bodies[rigid_body_index].node_count > 0)
 		{
 			long node_index = component->rigid_bodies.data[rigid_body_index].nodes[0];
@@ -1089,9 +1088,9 @@ void havok_component_rigid_body_state_update(long rigid_body_index, s_havok_comp
 
 void __stdcall havok_object_rebuild_component(long object_index, dword flags);
 
-/* Rebuilds the object's bodies when its phantoms (flag 0x4000) have been switched on or off since they were
-   built. Some bodies of the physics model have a replacement that is used while the phantoms are off (flag
-   0x2000 clear): flag 0x80000 says that there is one, 0x100000 that one is in use. */
+/* Flag 0x4000 marks a component with a phantom. When phantoms are off (0x2000 clear), rebuild to
+   use an available replacement body (0x80000) if none is in use. When phantoms are on, rebuild to
+   undo an active replacement (0x100000). */
 // @retail 0x1d2460
 void havok_component_refresh_phantom_bodies(s_havok_component *component)
 {
@@ -1216,10 +1215,9 @@ struct s_component_collision_header
 	s_component_collision_object *object;
 };
 
-// Tells whether a phantom shape of component_index acts on the object of the other component. The rule of the
-// shape gives a range of body levels (level 0 always passes) and flags for what it leaves out: 8 bipeds and
-// vehicles that a player controls (attached_index is the player), 0x10 everything else, 0x08000000 bipeds
-// whose body is depleted, and from 0x20 on one flag for each object type.
+// The phantom's material selects the rule. Level 0 skips its body level range. Flag 8 excludes bipeds
+// and vehicles with a player in attached_index, and 0x10 excludes all others. Flag 0x08000000 excludes
+// depleted bipeds. Each object type also has its own exclusion bit starting at 0x20.
 // @retail 0x1d1d00
 bool havok_phantom_can_accept_object(long other_component_index, long shape_index, long component_index)
 {
@@ -1304,8 +1302,8 @@ public:
 	s_component_small_bytes values;
 };
 
-// Starts the record of a body with no velocity, no place and no moving surface. values are the indices of the
-// model bodies that it is made of; enabled says whether its contacts make impacts (flag 1).
+// Starts the body at the origin with zero velocities and no moving surface. The entries in values
+// identify its model bodies. Setting enabled lets contacts record impacts (flag 1).
 // @retail 0x1d86d0
 c_component_body_state::c_component_body_state(hkEntity *body, byte const *values, long count, bool enabled)
 	: body(body), active(0), flags(0)
@@ -1393,16 +1391,14 @@ PRIVATE __forceinline real component_acceleration_scale(real target, real accele
 	return result;
 }
 
-/* One tick of the speed that a phantom gives a body along a line. target is the distance on it and position
-   the part of that distance to leave over. The acceleration, scaled by a power of the distance and, when
-   asked, divided by the mass, is applied until the stopping distance is reached; after that the speed follows
-   sqrt(2 a d). force_acceleration leaves out the stopping, and without allow_reverse the speed never changes
-   against the acceleration. Returns the change in speed, at most one tick's acceleration, and stores
-   |velocity / limit| in ratio. The length of a tick is read at each use to match the original's code. */
+/* Returns one tick's change in linear or angular velocity, limited to the magnitude of the step.
+   A power of the distance or angle scales acceleration, with optional division by mass. Without
+   allow_reverse the current velocity also serves as a bound. */
 // @retail 0x1d2280
 real havok_phantom_compute_velocity_change(bool allow_reverse, bool scale_by_mass, real mass, real target, real acceleration,
 	real velocity, real limit, real position, real exponent, bool force_acceleration, real *ratio)
 {
+	// The tick length is read at each use to match the original's code.
 	real scaled_acceleration = component_acceleration_scale(target, acceleration, exponent);
 	real step;
 	if (scale_by_mass && mass > 0.001f)
@@ -1412,6 +1408,9 @@ real havok_phantom_compute_velocity_change(bool allow_reverse, bool scale_by_mas
 	real magnitude = component_scalar_magnitude(step);
 	target -= position;
 	real next_velocity;
+	// Only a step above 0.001 uses the stopping test. Unless force_acceleration bypasses it,
+	// the remaining distance or angle (target minus position) can limit speed to the square
+	// root of twice the step times the remainder. A negative remainder keeps velocity before clamping.
 	if (step > 0.001f)
 	{
 		if (force_acceleration)
@@ -1430,6 +1429,7 @@ real havok_phantom_compute_velocity_change(bool allow_reverse, bool scale_by_mas
 	}
 	else
 		next_velocity = COMPONENT_SCALAR_PIN(velocity + step, 0.0f - limit, allow_reverse ? FLT_MAX : velocity);
+	// The ratio is the absolute value of velocity / limit, or zero if the limit has magnitude at most 0.001.
 	real fraction = component_scalar_magnitude(limit) > 0.001f ? component_scalar_magnitude(velocity / limit) : 0.0f;
 	*ratio = fraction;
 	return COMPONENT_SCALAR_PIN(next_velocity - velocity, 0.0f - magnitude, magnitude);
@@ -1452,10 +1452,9 @@ struct s_component_linked_object
 	long linked_object;
 };
 
-// Notes that one contact of a body with a phantom shape of the component has ended. With the last one the
-// overlap goes away. A biped that has this component's object as its linked_object, which rules with flag
-// 0x01000000 set, then loses it. kind is the index of the component's own body and shape_index that of the
-// phantom shape.
+// Removes the overlap on the last contact for this pair of bodies and phantom material. With rule
+// flag 0x01000000, this also clears a biped's linked_object if it points to this component's object.
+// The component's own body index is kind, and shape_index selects the material in the physics model.
 // @retail 0x1d2070
 void havok_component_remove_phantom_overlap(hkEntity const *entity, s_havok_component *component, long component_index, long kind, long shape_index)
 {
@@ -1525,9 +1524,8 @@ struct s_contact_link_array : s_havok_array08
  }
 };
 
-// Notes one more contact of a body with a phantom shape of the component, if the shape acts on the body's
-// object. The first one makes the overlap, and with a rule that has flag 0x01000000 a biped without a
-// linked_object gets this component's object as such.
+// Counts contacts for each pair of bodies and phantom material that passes the rule. On first contact,
+// rule flag 0x01000000 links a biped to this component's object if its linked_object is NONE.
 // @retail 0x1d1e40
 void havok_component_add_phantom_overlap(long component_index, s_havok_component *component, hkEntity const *entity, long kind, long shape_index)
 {
@@ -1587,7 +1585,7 @@ PRIVATE inline void component_property_replace(hkEntity *entity, dword key, s_ha
  entity->entity_property_put(key, value);
 }
 
-/* the size of the tags of the loaded map in memory, 0 when no map is loaded */
+/* Returns the memory size of the loaded map's tags, or zero when no map is loaded. */
 PRIVATE inline long havok_component_cache_file_size()
 {
  if (cache_file_globals.loaded)
@@ -1595,9 +1593,9 @@ PRIVATE inline long havok_component_cache_file_size()
  return 0;
 }
 
-/* Drops a reference to a body and frees it when none is left. A body in the memory of the loaded map's tags,
-   which starts at 0x80061000, is never freed; it gets one reference back. The size is asked for twice to
-   match the original's code. */
+/* Drops a body reference and frees the body at zero unless its address lies between 0x80061000
+   and that address plus the map's tag memory size, inclusive. In that range it gets a reference back.
+   The repeated size lookup matches the original's code. */
 PRIVATE inline void component_body_release(c_havok_reference_counted *body)
 {
  --body->reference_count;
@@ -1611,7 +1609,7 @@ PRIVATE inline void component_body_release(c_havok_reference_counted *body)
  }
 }
 
-/* frees the storage of a body's list of model bodies, unless the list does not own it */
+/* Frees the list of model bodies only if it owns its storage. */
 PRIVATE inline void havok_component_free_body_nodes(s_havok_array *array)
 {
  if (!(array->capacity_and_flags & 0x80000000))
@@ -1702,9 +1700,9 @@ PRIVATE inline transform4x3f *component_node_matrices(long object_index)
  return (transform4x3f *)((byte *)object + object->matrices_offset);
 }
 
-// Walks the nodes from node_index down. For a node in updated, whose matrix is new, the pose relative to its
-// parent is worked out again. A node in restore is put in its default pose from the render model on its
-// parent, and is marked in updated. orientations can be null, and unknown is only passed on.
+// Visits the subtree, leaving the root of the model unchanged. For updated nodes, saves the pose
+// relative to the parent if orientations is supplied. Other nodes marked in restore get the render
+// model's default pose relative to the parent and join updated. The function only passes unknown on.
 // @retail 0x1d3d20 standard
 void s_havok_component::havok_component_rebuild_node_subtree(long node_index, dword *updated, dword const *restore,
  rigid_transform_scaled *orientations, long unknown)
@@ -1820,10 +1818,9 @@ struct s_component_joint_model
     s_component_joint_hinge *hinges;
 };
 
-// Sets the limits and the strength of a ragdoll joint (2) or a hinge with limits (1) to those of the model
-// times scale. The model has the angles in degrees; the ragdoll joint holds the cosine of its cone, the sines
-// of its plane limits and its twist in radians. An override of the model's strength counts unless it is 0. A
-// pair of limits may stand in either order, and the limits of a hinge change their sign.
+// Scales model limits and strength for ragdolls (2) and limited hinges (1). The last matching group
+// supplies the strength override if nonzero. Limits can come in either order. Hinge angles change sign,
+// and both hinge and twist limits convert from degrees to radians.
 // @retail 0x1d35d0
 void havok_component_scale_joint_limits(s_havok_component *component, long constraint_index, real scale)
 {
@@ -1854,6 +1851,7 @@ void havok_component_scale_joint_limits(s_havok_component *component, long const
             real *joint = (real *)constraint->contact;
             joint[0x8c / 4] = (angles->twist_minimum > angles->twist_maximum ? angles->twist_maximum : angles->twist_minimum) * scale * 0.01745329238474369f;
             joint[0x90 / 4] = (angles->twist_minimum > angles->twist_maximum ? angles->twist_minimum : angles->twist_maximum) * scale * 0.01745329238474369f;
+            // Store the sines of the plane limits and the cosine of the larger cone angle.
             joint[0x84 / 4] = (real)sin((angles->plane_minimum > angles->plane_maximum ? angles->plane_maximum : angles->plane_minimum) * scale * 0.01745329238474369f);
             joint[0x88 / 4] = (real)sin((angles->plane_minimum > angles->plane_maximum ? angles->plane_minimum : angles->plane_maximum) * scale * 0.01745329238474369f);
             joint[0x80 / 4] = (real)cos((angles->cone_minimum > angles->cone_maximum ? angles->cone_minimum : angles->cone_maximum) * scale * 0.01745329238474369f);
@@ -1998,16 +1996,15 @@ struct s_component_bounds_model
 
 extern hkWorld *g_physics_simulation_world;
 
-// a vector of four copies of a real
 PRIVATE inline __m128 component_bounds_splat(real value)
 {
     __m128 const single = _mm_set_ss(value);
     return _mm_shuffle_ps(single, single, 0);
 }
 
-// Gives a sphere around the boxes of all rigid bodies, each box grown by the largest padding of its model
-// bodies. Returns false for a component that is not in the world or not built from a physics model, or when
-// flag 2 is set in the byte at 0x1c of the object's definition.
+// Encloses the combined body boxes in a sphere with 0.001 extra radius. Each box uses the largest
+// nonnegative padding among its model bodies. Requires bodies in the world, a physics model and
+// flag 2 clear in the byte at offset 0x1c of the object's definition.
 // @retail 0x1d44f0
 bool __stdcall havok_component_bounding_sphere_get(s_havok_component *component, point3f *center, real *radius)
 {
@@ -2108,12 +2105,9 @@ PRIVATE __forceinline void component_surface_vector_clear(hkVector4 *vector)
     vector->m_quad = _mm_setzero_ps();
 }
 
-// Works out how the moving surfaces under a body (contacts with flag 0x20) carry it. The velocities of up to
-// three different materials are added up for the direction, and the speed is the mean of theirs times 2.5, or
-// times 1 when the component ignores moving surfaces (flag 0x40000). Any other contact within about 75
-// degrees of the surfaces' mean normal counts as support. Without support (mode 1) the velocity goes to the
-// physics library through the property 0x2003 of the body, if the component does not ignore it; with support
-// (mode 2) havok_component_update_contact pushes the body.
+// Combines moving surfaces (flag 0x20) using up to three distinct materials. Their summed velocity
+// gives the direction. Speed is their mean speed times 2.5, or times 1 if flag 0x40000 disables pushes.
+// A nonmoving contact within about 75 degrees of the mean normal counts as support.
 // @retail 0x1d87b0
 void __stdcall havok_body_update_surface_velocity(s_havok_component_rigid_body *body, long body_index, s_havok_component *component)
 {
@@ -2206,6 +2200,8 @@ void __stdcall havok_body_update_surface_velocity(s_havok_component_rigid_body *
         &velocity);
     hkVector4 *result = &body->conveyor_motion;
     result->set(scaled->i, scaled->j, scaled->k);
+    // Without support, mode 1 supplies the velocity through property 0x2003 unless pushes are disabled.
+    // With support, mode 2 leaves the push to havok_component_update_contact.
     if (other_contacts == 0)
     {
         body->surface_velocity_mode = 1;
@@ -2225,7 +2221,7 @@ struct s_impact;
 extern s_record_pool *g_impacts;
 void impact_release(long impact_index, s_impact *impact);
 
-/* moves the last element into the removed one's place */
+/* Fills the gap with the last contact. */
 static inline void havok_component_contact_swap_remove(s_havok_array48 *array, long index)
 {
     array->size--;
@@ -2357,8 +2353,9 @@ struct s_component_node_body_model
     s_component_node_parent *nodes;
 };
 
-// Returns the index of the last rigid body that has model bodies, NONE without any. The original first looks
-// for the model body of the node or of its nearest parent, but does not use what it finds.
+// Returns the last rigid body index with model bodies, or NONE. The preliminary search cannot affect
+// the result. It keeps reading the original node's parent and can loop forever if that parent exists
+// and neither node has a model body.
 // @retail 0x1cfe70
 long havok_component_last_mapped_body(s_havok_component *component, long node_index)
 {
@@ -2437,8 +2434,7 @@ PRIVATE inline void component_frame_matrix(hkTransform const *frame, transform4x
     vector3d_from_havok((vector3f *)&matrix->position, &frame->m_translation);
 }
 
-/* the matrix of one child frame of a list shape (the shape builds the frame in the buffer when it keeps
-   none) */
+/* Reads a list shape's child transform. The shape can build the frame in the supplied buffer. */
 PRIVATE __forceinline void component_child_frame_matrix(c_component_child_frames *shape, long index, transform4x3f *matrix)
 {
     hkVector4 buffer[16];
@@ -2446,8 +2442,8 @@ PRIVATE __forceinline void component_child_frame_matrix(c_component_child_frames
     component_frame_matrix(&frame->transform, matrix);
 }
 
-/* s_component_node_object and s_component_node_render_model again, with the other fields that
-   havok_component_update_node_matrices reads */
+/* These views extend s_component_node_object and s_component_node_render_model with the fields
+   needed by havok_component_update_node_matrices. */
 struct s_havok_object_pose_view
 {
     long definition_index;
@@ -2465,11 +2461,9 @@ struct s_havok_render_node_table
     s_component_node_default *nodes;
 };
 
-/* Moves the nodes that rigid bodies drive onto their bodies, raised by offset, marks them in updated, and
-   works out their poses again. A parent of such a node that no body drives gets its default pose. Nodes that
-   are marked already and nodes of keyframed bodies stay as they are, and so does everything in an object with
-   a single main body. The buffer for the child frame is in component_child_frame_matrix to match the
-   original's code. */
+/* Skips single-root components. For other components, copies body transforms to unmarked nodes,
+   adds offset to their height and marks them in updated. Keyframed bodies supply no transforms.
+   The subtree pass restores unmarked ancestors below the root and updates relative poses. */
 // @retail 0x1d3920
 void __stdcall havok_component_update_node_matrices(byte *component_bytes, dword *updated, real offset)
 {
@@ -2509,7 +2503,7 @@ void __stdcall havok_component_update_node_matrices(byte *component_bytes, dword
                 long node = link->node;
                 if ((*updated_reference)[node >> 5] & (1 << (node & 31)))
                     continue;
-                /* a node below the body's first node follows that node */
+                /* Skip descendants of the body's first node in this pass. */
                 long ancestor = link->node;
                 bool below = false;
                 for (; ancestor != NONE; ancestor = physics->nodes[ancestor].parent)
@@ -2530,6 +2524,7 @@ void __stdcall havok_component_update_node_matrices(byte *component_bytes, dword
                 {
                     transform4x3f frame_matrix;
                     c_component_child_frames *shape = *(c_component_child_frames **)((byte *)component->rigid_bodies.data[i].rigid_body + 0xc);
+                    /* The helper holds the child frame buffer to match the original's code. */
                     component_child_frame_matrix(shape, j, &frame_matrix);
                     matrix4x3_concatenate(matrix, &frame_matrix, matrix);
                 }
@@ -2602,7 +2597,7 @@ void havok_body_relative_node_transform(s_havok_component *component, long body_
 void object_request_late_update(long object_index);
 void vehicle_scale_impulse(long vehicle_index, vector3f *impulse);
 
-/* caps a vector's length at maximum; true when it was longer */
+/* Returns true if the vector had to be shortened. */
 PRIVATE __forceinline bool velocity_limit_length(vector3f *v, real maximum)
 {
     real length_squared = v->k * v->k;
@@ -2614,9 +2609,9 @@ PRIVATE __forceinline bool velocity_limit_length(vector3f *v, real maximum)
     return limited;
 }
 
-/* Limits the speed of each rigid body to 100 units and its turning to 50 radians per second, copies its state
-   into the component, and adds one tick of gravity to a body that is awake and neither keyframed nor fixed. A
-   vehicle can change its gravity. Nothing happens while all bodies sleep. */
+/* Runs in the world while any body is awake. Skips keyframed bodies when limiting linear speed to
+   100 units per second and angular speed to 50 radians per second. Saves each body's state before
+   applying gravity, which vehicles can scale, to awake dynamic bodies unless gravity is disabled. */
 // @retail 0x1ced00
 void havok_component_step_velocities(s_havok_component *component)
 {
@@ -2742,7 +2737,7 @@ void havok_constraint_resolve_body_frames(hkTransform *frame_a, s_havok_componen
     }
 }
 
-/* s_havok_component_element48 as havok_component_update_contact fills it in */
+/* This view exposes the fields of s_havok_component_element48 used by havok_component_update_contact. */
 struct s_havok_component_contact_view
 {
  word contact_id;
@@ -2761,8 +2756,8 @@ struct s_havok_contact_geometry
  hkVector4 normal;
 };
 
-/* The library's manager of the contact points between two bodies. havok_contact_get_properties gives the properties of a
-   point by its id, which start with its impulse, and havok_contact_get_geometry its place and normal. */
+/* The contact manager looks up points by id. havok_contact_get_properties returns a record starting
+   with the impulse. havok_contact_get_geometry supplies the position, separation and normal. */
 class c_havok_contact_manager_view
 {
 public:
@@ -2818,11 +2813,9 @@ struct s_havok_collision_damage_flags
  word field_2 : 4;
 };
 
-// Refreshes a contact from the physics library: its place, its normal, turned round for the second body of
-// the pair, and its impulse for each unit of the body's mass. The first body also gives the contact its
-// friction. An impulse above 0.4, a surface with flag 8 or a recent impact has the object checked for
-// collision damage. A known contact with a moving surface pushes a body that also rests on something else
-// (mode 2): it gets a fifth of the momentum that the touching point lacks to 0.6 of the surface's velocity.
+// Refreshes the point and separation. The second body reverses the normal. The first supplies friction
+// and restitution. The object needs a damage check if impulse magnitude per unit mass exceeds 0.4,
+// surface flag 8 is set or an impact was recent. The divisor is at least 1.
 // @retail 0x1cf520
 void havok_component_update_contact(s_havok_component_contact_view *contact, c_havok_contact_manager_view *contact_manager, bool is_new_contact, bool is_second_body, long component_index, long rigid_body_index)
 {
@@ -2848,6 +2841,8 @@ void havok_component_update_contact(s_havok_component_contact_view *contact, c_h
   s_havok_collision_damage_flags *object_flags = (s_havok_collision_damage_flags *)(object + 0xc0);
   object_flags->needs_collision_damage_check = true;
  }
+ // In mode 2 an existing moving contact pushes along the conveyor unless disabled. The impulse
+ // uses one fifth of the momentum difference along that direction, targeting 60% of conveyor speed.
  if (!is_new_contact && (contact->surface_flags & 0x20))
  {
   if (component->rigid_bodies.data[contact->rigid_body_index_a].surface_velocity_mode == 2 && !TEST_FIELD_BIT(component->ignores_surface_velocity))
@@ -3008,8 +3003,8 @@ struct s_havok_placement_ray
  vector3f field_1c;
 };
 
-/* 27 directions as the bits of their reals, three for each: no direction, the axes and their diagonals. The
-   last 9 point down. */
+/* Each triple stores the bits of a direction vector. The zero vector tests the target itself.
+   The other entries cover the axes and diagonals, with the nine downward directions last. */
 const dword g_havok_component_placement_direction_table[81] = {
  0x0, 0x0, 0x0, 0x3f800000, 0x0, 0x0, 0x0, 0x0, 0x3f800000,
  0x3f3504f3, 0x0, 0x3f3504f3, 0x3f13cd3a, 0x3f13cd3a, 0x3f13cd3a, 0x3f13cd3a, 0xbf13cd3a, 0x3f13cd3a,
@@ -3022,13 +3017,9 @@ const dword g_havok_component_placement_direction_table[81] = {
  0x3f13cd3a, 0xbf13cd3a, 0xbf13cd3a, 0xbf13cd3a, 0xbf13cd3a, 0xbf13cd3a, 0xbf13cd3a, 0x3f13cd3a, 0xbf13cd3a
 };
 
-/* Looks for a free spot for a body's shape around target, at radius in one direction of the table after the
-   other; the 9 directions that point down are tried only with allow_downward. With a minimum_radius the
-   direction is shortened and pushed outward on the ground plane, and one that has no part on that plane is
-   skipped. A spot is good when the shape touches nothing there, the point at offset from it is not inside
-   something solid, it lies in a cluster of the level and, when there is a root_point, nothing but
-   root_object_index is on the straight line from there to the point at offset. clear_position then gets the
-   place of the object, and location its cluster. */
+/* Tests body placements around target, including downward directions only with allow_downward.
+   The shape must be clear and the offset point outside solids. Success returns the corresponding
+   object position in clear_position and a valid cluster in location. */
 // @retail 0x1d48f0
 bool s_havok_component::havok_component_find_clear_position(point3f *clear_position, long rigid_body_index, long collision_layer, point3f const *target,
  vector3f const *offset, s_location *location, real minimum_radius, real radius, bool allow_downward,
@@ -3036,12 +3027,12 @@ bool s_havok_component::havok_component_find_clear_position(point3f *clear_posit
 {
  c_contact_query_bounds_volume *reach_volume = NULL;
  long root_component_index = NONE;
- // No floating-point exceptions during the queries.
+ // Mask floating-point exceptions during the queries.
  _control87(0x9001f, 0x8001f);
  _mm_setcsr(_mm_getcsr() | 0x1f80);
  if (root_point)
  {
-  // A box around the target that also holds the root point, for the rays from there.
+  // Include the root point in the search box for rays to the offset points.
   c_contact_query_bounds_info reach_info;
   real half_extent = radius + 0.001f;
   reach_info.lower.set(target->x - half_extent, target->y - half_extent, target->z - half_extent);
@@ -3058,7 +3049,7 @@ bool s_havok_component::havok_component_find_clear_position(point3f *clear_posit
   if (root_object_index != NONE) root_component_index = havok_object_get(root_object_index)->havok_component_index;
  }
  bool is_found = false;
- long direction_count = 27 - (allow_downward ? 0 : 9); /* the last 9 point down */
+ long direction_count = 27 - (allow_downward ? 0 : 9);
  hkTransform body_transform;
  c_contact_query_transform_volume *shape_volume;
  {
@@ -3078,6 +3069,8 @@ bool s_havok_component::havok_component_find_clear_position(point3f *clear_posit
  for (long direction_index = 0; direction_index < direction_count; ++direction_index)
  {
   vector3f direction = ((vector3f const *)g_havok_component_placement_direction_table)[direction_index];
+  // A positive minimum skips purely vertical and zero directions. The final multiplication
+  // by radius also scales the horizontal shift, giving it length minimum_radius times radius.
   if (minimum_radius > 0.0f)
   {
    vector3f flat_direction = ((vector3f const *)g_havok_component_placement_direction_table)[direction_index];
@@ -3107,6 +3100,7 @@ bool s_havok_component::havok_component_find_clear_position(point3f *clear_posit
   if (collision_point_is_inside_solid(0x1480040d, (s_vehicle_ray const *)&offset_point, ignored_object_index, NONE)) continue;
   if (reach_volume)
   {
+   // Reject a blocked path from root_point to the offset point, ignoring the root component.
    s_havok_placement_ray reach_ray;
    reach_ray.origin = *root_point;
    vector3d_from_points3d(&reach_ray.origin, &offset_point, &reach_ray.displacement);

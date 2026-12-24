@@ -26,7 +26,7 @@ struct s_camera_mode_state
 };
 
 /* field_0 holds the seconds of the current update. mode is 0 or 1 for the usual cameras of a player, 2 for
-   the camera director, 3 to leave the cameras as they are and 4 for first person only. */
+   the camera director and 3 to keep the current callbacks. Mode 4 selects first person on reset only. */
 struct s_camera_mode_globals
 {
     union

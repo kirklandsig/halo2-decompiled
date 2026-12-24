@@ -13,7 +13,7 @@ struct s_shape_state;
 struct s_biped_ragdoll_state;
 struct s_biped_physics_move;
 struct s_biped_physics_output;
-/* a collision shape of the physics library; v5 returns its type */
+/* The v5 method returns the collision shape type. */
 class c_z_shape_view
 {
 public:
@@ -66,9 +66,9 @@ bool __stdcall object_set_placement(long object_index, point3f const *position, 
 #include "bit_vector.h"
 #include "vector_products.h"
 
-// Computes the next move into move from the state (physics) and the input (output). Bit 1 of the move's
-// flags tells that the requested shape is in use already, fits, or is a sphere, which is not tested. If bit
-// 5 of the definition's flags is set, the object gets the velocity and its new position here.
+// Reads the movement input from output. Bit 1 of move accepts the current shape, a capsule that
+// passes the clearance test, or a sphere with or without a transform. Spheres need no test.
+// With definition flag bit 5 set, this also applies the velocity and advances the object one tick.
 // @retail 0x1e55d0
 void __stdcall character_physics_compute_move(s_biped_physics_move *move, void *physics, s_biped_physics_output *output)
 {

@@ -5,8 +5,9 @@
 #include "base_definitions.h"
 #include "data_array.h"
 
-// Returns the datum index of the last record in use before the given one, or the last of all for -1. Returns
-// -1 if there is none; the loop then also reads the place in front of the first record, with the same result.
+// Searches backwards from the preceding slot, or from the highest used slot for -1.
+// Returns the datum index or -1 if none is found. If the scan passes slot zero, the loop reads
+// one slot before the array with index -1, so the result is still -1.
 // @retail 0x16bcc0
 long record_pool_previous_used(s_record_pool *data, long datum_index)
 {

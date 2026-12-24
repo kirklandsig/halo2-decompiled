@@ -4,13 +4,15 @@
 
 #include "havok_axis_sweep.h"
 
-// The size includes a 0x24-byte header and 24 bytes per element excluding grid cells.
+// The maximum size for havok_sweep_collect_endpoints includes 36 bytes for three list headers.
+// Each non-cell box accounts for six 4-byte endpoints, including the sentinel box.
 // @retail 0x2e0000
 long c_havok_sweep_size_view::entry_total() const
 {
 	return (element_count - cells_used) * 24 + 0x24;
 }
 
+// Both corners use the lower offset. The conversion does not subtract the extra step in the upper offset.
 // @retail 0x2e0020
 void c_havok_axis_sweep::havok_sweep_get_box_bounds(s_havok_sweep_box const *element, s_havok_sweep_bounds *bounds)
 {

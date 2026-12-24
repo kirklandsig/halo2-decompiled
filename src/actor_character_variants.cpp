@@ -110,8 +110,7 @@ short actor_get_default_variant_index(long actor_index)
 	return result;
 }
 
-// Returns which minimum range of the weapon settings the variant selects: 1 and 2 are the overrides, any
-// other index the default one.
+// Selects the weapon range pair. Indices 1 and 2 select alternate ranges and all others use the base pair.
 // @retail 0x272ad0
 short character_variant_weapon_range_index(s_character_variant const *variant)
 {

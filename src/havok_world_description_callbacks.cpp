@@ -25,7 +25,7 @@ public:
 	void havok_world_apply_description(void const *record);
 };
 
-// The world updates gravity, sleep timers and solver settings. It recalculates the step factors
+// The world updates gravity, sleep test intervals and solver settings. It recalculates the step factors
 // and keeps its current broad phase bounds.
 // @retail 0x3111b0
 void __cdecl havok_world_apply_settings(c_havok_world_settings_writer *object, void const *record)

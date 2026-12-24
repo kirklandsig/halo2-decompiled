@@ -1,11 +1,10 @@
 // @flags /O2 /Ob1 /Gr
-/* The comparison of two tick updates by the actions of the players in them, which the synchronous update
-   message uses. */
+/* Synchronous update messages compare player actions at the precision used to send them. */
 
 #include "base_definitions.h"
 #include "network_message_types.h"
 
-/* the start of a tick update; the mask has a bit for each player whose action is set */
+/* At the start of a tick update, the mask marks each player who has an action. */
 struct s_player_action_update
 {
 	long unknown00;
@@ -15,7 +14,8 @@ struct s_player_action_update
 };
 
 // Tells whether two updates have actions for the same players that differ by less than one encoding step.
-// An action of b that is close enough takes over the angles, movement and other compared values of a.
+// With matching masks, each close action in b takes the compared values from a. The first mismatch
+// stops further comparisons and leaves earlier copies in place.
 // @retail 0x88060
 bool simulation_update_actions_are_close(void *a, void *b)
 {

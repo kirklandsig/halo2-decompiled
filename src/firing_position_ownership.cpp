@@ -10,7 +10,7 @@
 #include "slot_handler.h"
 #include "firing_position_ownership.h"
 
-/* An area of a zone: count positions of the zone, starting at first. */
+/* Each area occupies a contiguous range of positions in its zone, starting at index first. */
 struct s_reference_range_view
 {
 	byte unknown00[0x38];
@@ -40,9 +40,9 @@ bool __stdcall actor_hold_position(long actor_index);
 bool __stdcall actor_set_firing_position_goal(long actor_index, short type, s_reference reference, byte *scratch, bool unknown2);
 void __stdcall actor_claim_firing_position(long actor_index, s_reference reference);
 
-// Gives the position to the actor and stops its previous owner. With unknown3 the actor sets out for it, and
-// gives it up again if it cannot. With g_firing_position_none it holds its place and gives up its own. The
-// goal is of type 6 for a perch, 4 for a position to stand at and 5 for one in the air.
+// Stops the supplied owner before claiming the position. With unknown3 the actor drops the claim if it
+// cannot set a goal of type 6 for a perch, 4 for standing or 5 for flight. Passing g_firing_position_none
+// makes the actor hold its place and release its claim without recording it in the history.
 // @retail 0x2626b0
 s_reference actor_adopt_firing_position(long actor_index, s_reference reference, long other_actor_index, byte *scratch, bool unknown2, bool unknown3)
 {
@@ -291,9 +291,9 @@ PRIVATE inline void reference_table_replace(hash_table *table, void *key, void c
 extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
 
-// Makes the position the one that the actor has claimed, or none with g_firing_position_none. Its old one
-// becomes free, and a previous owner of the new one loses it but keeps its goal (actor_adopt_firing_position
-// stops it first).
+// Releases the actor's old position and records the new claim unless it is g_firing_position_none.
+// Taking another actor's position clears its claim but leaves its goal alone. actor_adopt_firing_position
+// stops that actor first if the caller supplies its index.
 // @retail 0x2628f0
 void __stdcall actor_claim_firing_position(long actor_index, s_reference reference)
 {

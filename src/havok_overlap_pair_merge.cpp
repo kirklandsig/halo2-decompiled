@@ -228,7 +228,8 @@ void c_havok_overlap_pair_merger::havok_island_add_pair(s_havok_overlap_key_pair
 	if (first->island != second->island)
 	{
 		s_havok_overlap_island_state *const fixed_island = (s_havok_overlap_island_state *)((char *)this - 0x1c);
-		// The merger sits at offset 0x1c in the fixed island. Prefer the first island unless it is fixed.
+		// The merger sits at offset 0x1c in the current island. Choose the first body's island
+		// unless it is the current one, in which case choose the second body's island.
 		s_havok_overlap_island_state *island = first->island == fixed_island ? second->island : first->island;
 		if (island->index != -1 && !island->is_awake)
 		{

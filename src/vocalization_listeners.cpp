@@ -21,7 +21,7 @@ struct s_cue_globals_view
 };
 
 /* A line of the dialogue tag (0x60 bytes). type tells what the line reports to those who hear it: 1 the
-   speaker, 2 the target of the line. channel is the animation channel of the listener's response, or 0. */
+   speaker, 2 the target of the line. A positive channel is one more than the response animation channel. */
 struct s_cue_entry
 {
 	byte unknown00[0x14];
@@ -82,10 +82,8 @@ PRIVATE __forceinline s_cue_record *cue_record_get(long index)
 	return (s_cue_record *)(g_vocalization_records->data + (index & 0xffff) * sizeof(s_cue_record));
 }
 
-// Tells the listeners of a line about it. Without a message of its own, the line reports its speaker or its
-// target (message type 3); a target that is an actor's unit of a friendly team is not reported. The target
-// looks at the speaker until a second after the line, or for 1.5 seconds without a record. line_type and
-// record_index are NONE for a line that was cut off or never said, whose message must still go out.
+// While AI is active, looks for a reply if the line has a record and sends its message to listeners.
+// A line cut off or dropped can still send a message with both line_type and record_index set to NONE.
 // @retail 0x20d570
 void __stdcall vocalization_notify_listeners(short line_type, long record_index, long speaker_index, void *source_data)
 {
@@ -112,6 +110,8 @@ void __stdcall vocalization_notify_listeners(short line_type, long record_index,
 			vocalization_schedule_reply(speaker_index, record->target_index, record_index, NULL, NULL);
 		}
 		data.message_type = 0;
+		// Without an explicit message, type 3 reports the speaker or target. A target controlled by
+		// an actor is reported only if the speaker's team is hostile to its team.
 		if (source->data.message_type == 0)
 		{
 			if (entry)
@@ -170,6 +170,8 @@ void __stdcall vocalization_notify_listeners(short line_type, long record_index,
 					record = cue_record_get(record_index);
 				if (record)
 					seconds = (real)record->ticks * g_game_time_globals->rate + 1.0f;
+				// Unless a higher priority wins, the target looks at the speaker for the recorded
+				// duration plus one second, or for 1.5 seconds without a record.
 				if (actor->override_priority <= 0)
 				{
 					actor->override_ticks = (short)game_time_seconds_to_ticks(seconds);

@@ -50,8 +50,9 @@ short __stdcall actor_behavior_hold_position_evaluate(long actor_index, s_slot *
 	return result;
 }
 
-// Aims and fires at a visible target. Otherwise the actor lowers its weapon and may play idle animations; it
-// still aims at a lost target while the threat level is 5 or more or the search for it has failed.
+// Above alert state 1 the actor requests fire at a visible target. It still aims at a lost target if the
+// threat level is at least 5 or a completed search failed. Unless it requests fire, it asks to lower the
+// weapon and allows idle animations.
 // @retail 0x1b21f0
 void __stdcall actor_behavior_hold_position_control(long actor_index, s_slot *slot)
 {
@@ -103,7 +104,6 @@ void __stdcall actor_behavior_hold_position_forget(long actor_index, s_slot *slo
 		state->reference = g_firing_position_none;
 }
 
-// Never starts a behavior.
 // @retail 0x1b2300
 short __stdcall actor_behavior_never_trigger(long actor_index, s_slot *slot)
 {
@@ -177,11 +177,9 @@ struct s_slot_05_data
     byte unknown0c[0x34 - 0xc];
 };
 
-// Keeps the actor at its firing position and finds a new one when needed. In mode 3 that is when it has none,
-// when its position is not in an area open to its squad, or when it has strayed from it without a path; the
-// squared distance is compared with twice the arrival radius, as in the original. The saved position is
-// preferred while it is still good. Swarms and actors riding along do not move. The union makes the reference
-// aligned as a dword to match the original's code.
+// Swarms and passengers skip movement. In mode 3 the actor replaces a missing or disallowed position or
+// one it has strayed from without a path. Steering mode 4 also forces a new search without a path.
+// When the search returns no path, an allowed saved position outside the recent history takes precedence.
 // @retail 0x1b1f70
 bool __stdcall actor_behavior_hold_position_move(long actor_index, s_slot *slot)
 {
@@ -208,6 +206,7 @@ bool __stdcall actor_behavior_hold_position_move(long actor_index, s_slot *slot)
             !REFERENCE_EQUAL(actor->claimed_firing_position, g_firing_position_none))
         {
             s_firing_position_definition_view *target = firing_position_resolve_reference(actor->claimed_firing_position);
+            // The original compares squared distance with twice the unsquared arrival radius.
             if (target && path_point_world_distance_squared((s_path_node_position *)target, &actor->position) > 2.0f * actor_get_arrival_radius(actor_index))
                 state->needs_new_position = true;
         }
@@ -226,6 +225,7 @@ bool __stdcall actor_behavior_hold_position_move(long actor_index, s_slot *slot)
             *((byte *)&request + 0x59) = true;
             byte *scratch = ai_scratch_buffer_get();
             bool unknown = false;
+            // The union gives the reference four-byte alignment to match the original's code.
             union
             {
                 s_reference reference;

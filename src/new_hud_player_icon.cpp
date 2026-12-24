@@ -34,13 +34,14 @@ inline void point2f_set(point2f *point, real x, real y)
 }
 
 // Draws a whole bitmap inside a rectangle of the screen, in the colors of a player. Draws nothing when a tag
-// or the player is missing or the opacity is zero.
+// or the player is missing or the opacity is zero or less.
 // @retail 0x22bbca
 void new_hud_draw_player_icon(s_bitmap_quad_bounds const *bounds, long shader_index, long bitmap_tag_index, long bitmap_index,
 	long player_index, real opacity)
 {
 	point2f corners[4];
 	real texture_bounds[4];
+	/* Written this way to match the original's code. */
 	(void)&shader_index; (void)&bitmap_tag_index; (void)&bitmap_index; (void)&player_index;
 	if (shader_index != NONE && bitmap_tag_index != NONE && player_index != NONE && opacity > 0.0f)
 	{

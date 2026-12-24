@@ -10,28 +10,28 @@
 #include "screen_widgets.h"
 #include "user_interface_lists.h"
 
-/* Every list keeps its item widgets at the same offset, 0x88, so one copy serves 44 lists. */
+/* The 44 lists that share this method keep their row widgets at offset 0x88. */
 // @retail 0x19b516
 void *c_legalese_acceptance_list::get_item_data()
 {
 	return items;
 }
 
-/* six lists have 5 item widgets */
+/* Six lists show up to five rows at a time. */
 // @retail 0x230612
 long c_main_menu_list::get_item_count()
 {
 	return 5;
 }
 
-/* three lists have 16 item widgets */
+/* Three lists have sixteen row widgets each. */
 // @retail 0x232d3f
 long c_matchmaking_list::get_item_count()
 {
 	return 0x10;
 }
 
-/* five lists leave their events to the class that all lists are based on */
+/* Five lists use the base class for navigation and selection. */
 // @retail 0x230f31
 bool c_xbox_live_menu_list::v10(s_widget_event *event)
 {

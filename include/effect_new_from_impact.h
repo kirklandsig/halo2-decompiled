@@ -5,10 +5,9 @@
 
 #include "real_math_types.h"
 
-/* Starts the effect tag_index at point. Its markers face along the direction, against it, along the normal,
-   along the direction reflected about the normal, down and up. Mode 1 adds one more along the direction,
-   which also serves the marker names the others do not have. deterministic 1 allows an effect whose tag is
-   marked deterministic, which is not started otherwise. Always returns NONE. */
+/* Starts the effect at point and always returns NONE. The six markers face along the surface normal,
+   along and against the incoming direction, along the bounce off the surface, down and up. Mode 1 adds
+   a fallback along the incoming direction for other names. Deterministic tags need deterministic set to 1. */
 long effect_new_from_impact(point3f const *point, vector3f const *direction, vector3f const *normal, long tag_index, long mode, long deterministic);
 
 #endif

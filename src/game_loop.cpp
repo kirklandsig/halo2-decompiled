@@ -38,9 +38,9 @@ bool frame_buffers_create(void);
 void __stdcall camera_tumbling_axes_update(real seconds);
 void effects_advance_frame(real seconds);
 
-/* Updates once in a frame, after its ticks, what does not wait for ticks: contrails, decals, looping
-   sounds, effects and the like. Sets the graphics device up again if its settings have changed. seconds is
-   the time that passed in the game, 0 if none did. */
+/* After the frame's ticks, advances contrails, decals and looping sounds by the elapsed game time
+   and reconfigures the graphics device if its settings changed. With zero elapsed time, only
+   effects_advance_frame runs. */
 // @retail 0x137ed0
 void game_loop_frame_update(real seconds)
 {
@@ -176,9 +176,9 @@ static __forceinline bool game_loop_tick_end(s_simulation_block_data *block)
 	return block->bytes[0] != 0;
 }
 
-/* Runs one tick: gets its update (input and changes of players), applies it, updates the subsystems and
-   moves the game time on. The first byte after the number of the tick is 0 while the game does not run;
-   then only the update itself is applied. The floating-point unit is set as in game_map_begin. */
+/* Applies and distributes the tick update even when the first byte after the tick number is zero.
+   A nonzero byte also runs the subsystems before distribution and advances game time afterward.
+   The floating-point unit is set as in game_map_begin. */
 // @retail 0x137fe0 standard
 void game_loop_tick(void)
 {
@@ -322,8 +322,8 @@ void game_finish_countdown_update()
 	}
 }
 
-/* Runs the countdown to a revert in a campaign: while all players are dead, or in a cooperative game in
-   which the dead cannot come back, while any player is. At zero it asks the main loop to revert. */
+/* Outside mode 4, the campaign counts down while all players are dead. In co-op without respawns,
+   one death suffices. At zero the game asks the main loop to revert. */
 // @retail 0x138e40
 void game_revert_countdown_update()
 {
@@ -497,7 +497,8 @@ bool game_can_start_ragdoll(long type)
 long __stdcall hs_thread_for_script_name(char const *name);
 void __stdcall hs_thread_wake(long index);
 
-/* Starts the script whose name is on the third line of d:\launch.txt, if there is such a file and script. */
+/* Skips two whitespace-separated words in d:\launch.txt and the whitespace after them.
+   Wakes the script named by the following text up to a tab or line ending, if found. */
 // @retail 0x138f10
 void game_launch_file_wake_script(void)
 {
@@ -535,14 +536,13 @@ long camera_scripting_cluster_get(void);
 /* No inlining from here on, to match the original's code. */
 #pragma inline_depth(0)
 
-/* Fills a mask of 16 dwords with the clusters that the players, or only the local ones, can see. On the
-   main menu it is what the camera of the first local player sees; without a local player or a loaded map
-   the original reads through a null pointer there. In a cutscene the clusters that the scripted camera sees
-   are added. */
+/* Fills 16 dwords with the clusters visible to all players or just local players. The main menu uses
+   the first local camera and reads through a null pointer without a local player or loaded structure.
+   An enabled scripted camera adds its view when a cutscene sets includes_camera_visibility. */
 // @retail 0x138b30
 void game_visible_clusters_get(dword *clusters, bool local_only, long unused)
 {
-	/* written this way to match the original's code */
+	/* Written this way to match the original's code. */
 	long const *unused_reference = &unused;
 	s_game_cluster_bsp *bsp = (s_game_cluster_bsp *)g_loaded_level_section;
 	memset(clusters, 0, 0x40);
@@ -587,9 +587,8 @@ void game_visible_clusters_get(dword *clusters, bool local_only, long unused)
 
 bool ai_build_actor_cluster_mask(dword *mask, short count);
 
-/* Finds out which clusters of the map are visible and which are active, and tells every subsystem about a
-   change with the old and the new mask. Active are the visible clusters, those with actors, and those seen
-   from the cluster that the game focuses on. */
+/* Active clusters include visible clusters, those with actors and those seen from the focus cluster.
+   When visibility or activity changes, the corresponding callbacks receive the old and new masks. */
 // @retail 0x138c10
 void game_clusters_update(void)
 {

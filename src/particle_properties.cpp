@@ -7,9 +7,9 @@
 
 // @flags /O2 /Ob1 /arch:SSE /Gr
 
-// The head of a property's curve. type 1 is a constant, which reads no input. Bit 0 of flags says that there
-// is a second curve to blend with; the high four bits are the kind of output, 0 for a number from lower to
-// upper.
+// Bit 0 selects two ranges. Type 1 ignores the main input and returns the blend input for two
+// ranges or zero for one. When the high four bits of flags are zero, the scalar evaluator clamps
+// this fraction to [0, 1] and maps it from lower to upper.
 struct s_particle_property_header
 {
 	byte type;

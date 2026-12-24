@@ -33,6 +33,7 @@ public:
 
 // Each mask bit marks a vertex whose projection beats the best from earlier blocks.
 // Ties favor the last matching lane within a block and the first matching block.
+// The returned index can therefore refer to a padding copy of the last vertex.
 // @retail 0x2fd260
 void c_havok_hull_vertex_queries::havok_hull_get_support_vertex(__m128 const *direction, __m128 *support) const
 {

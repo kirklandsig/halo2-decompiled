@@ -583,8 +583,8 @@ void ai_update_wander_direction(s_ai_wander_state *state, bool planar, real magn
 		result->k = state->previous.k + fraction * (state->current.k - state->previous.k);
 }
 
-/* A flock is active if any member is active or an enabled spawn point lies in an active cluster. Each
-   bit in the spawn mask corresponds to one point. */
+/* Any active member keeps the flock active. When spawning is enabled, the game also marks each
+   spawn point in an active cluster with a bit in the mask. Any marked point keeps the flock active. */
 // @retail 0x2938c0
 bool flock_update_activity(long flock_index)
 {

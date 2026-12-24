@@ -18,18 +18,14 @@ void object_set_region_states(long index, byte const *states);
 void __stdcall damage_apply_constraint_changes(long index, short first, short second);
 void object_get_region_arrays(long object_index, long *state_count, byte **states, long *a, long *b);
 
-/* the data of an object, as bytes */
 PRIVATE byte *simulation_object_get_update_target(long index)
 {
 	return *(byte **)(g_object_headers->data + (index & 0xffff) * 12 + 8);
 }
 
-// Applies the parts of a received state whose flags are set in mask. Flags and layout of the state are those
-// of s_object_state in simulation_object_changes.cpp. A position, axes and velocities (0x36) are not applied
-// to an object that is attached to another one; simulation_object_choose_correction decides how they are. An
-// item that gets a position no longer rests on an object (bit 0x40 of its flags at +0x12c). The states of
-// the regions and constraints are used only if their number is the same as on this machine. The reference to
-// the number of regions and the order of the reads match the original's code.
+// Applies the fields selected by mask in the layout of s_object_state in simulation_object_changes.cpp.
+// Attached objects skip motion updates (0x36). For other objects, simulation_object_choose_correction
+// decides how to apply the motion.
 // @retail 0xa6430
 void simulation_object_state_take_over(c_object_type_definition const *definition, long mask, long object_index, long state_address)
 {
@@ -50,6 +46,7 @@ void simulation_object_state_take_over(c_object_type_definition const *definitio
 			if (mask & 2)
 			{
 				position = (point3f const *)state;
+				// A position update clears the flag that says an item rests on another object.
 				if ((1 << header[3]) & 0x1c)
 					object[0x12c] &= 0xbf;
 			}
@@ -76,10 +73,12 @@ void simulation_object_state_take_over(c_object_type_definition const *definitio
 	}
 	if (mask & 0x80)
 		object_set_shield_vitality(object_index, *(real *)(state + 0x48), state[0x4c] == 0);
+	// Region and constraint updates each require a count that matches the local model.
 	if (mask & 0x100)
 	{
 		long region_count;
 		object_get_region_arrays(object_index, &region_count, NULL, NULL, NULL);
+		// The reference to the region count and the order of reads match the original's code.
 		long const &expected = state[0x50];
 		if (region_count == expected)
 			object_set_region_states(object_index, state + 0x51);

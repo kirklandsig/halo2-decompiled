@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /Gr /arch:SSE
-/* The decoder of recorded animations in the current format. A recording starts with the control state of the
-   unit and goes on with events, each with a delay in ticks, that change single fields of it.
-   recorded_animation_control_fields.cpp has the readers of the single fields. */
+/* Decodes recorded animations in version 4. Timed events update the unit's initial controls.
+   A single turn can change facing, aim and look together. recorded_animation_control_fields.cpp
+   reads the individual control fields. */
 
 #include "base_definitions.h"
 #include "unit_recording_playback.h"
@@ -220,7 +220,8 @@ animation_event_handler const g_recorded_animation_event_handlers_table[24] =
 void recorded_animation_read_unit_control(playback_unit_control_view *control,
     byte const **cursor, byte version);
 
-// Reads the control state and the three pairs of angles with which a recording starts.
+// Reads the initial controls and three pairs of angles. version selects the layout of the controls
+// independently of the recording's event format.
 // @retail 0x29f080
 void __stdcall recorded_animation_read_initial_state(s_recorded_animation_directions *controller,
     playback_unit_control_view *control, byte const **cursor, byte version)
@@ -230,8 +231,9 @@ void __stdcall recorded_animation_read_initial_state(s_recorded_animation_direct
     *cursor += sizeof(s_recorded_animation_directions);
 }
 
-// Applies the events that are due and takes their delays off the remaining ticks. Returns false when the end
-// of the recording is reached, which is on the exact tick of the end marker.
+// Applies due events and subtracts their delays from the remaining ticks.
+// The cursor stays on the end marker. The result is false only
+// when the remaining ticks equal the marker's delay. A larger value returns true.
 // @retail 0x29f0c0
 bool __stdcall recorded_animation_apply_due_events(s_recorded_animation_directions *controller,
     playback_unit_control_view *control, long *remaining_ticks, byte const **cursor)

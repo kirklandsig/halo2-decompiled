@@ -9,8 +9,9 @@
 #include "real_math_types.h"
 #include "material_records_storage.h"
 
-/* One depth group. projected_rectangle is a box2f, its bounds on the screen. Groups of type 1 that do not
-   overlap there are queued as one item, and groups of type 3 one by one. */
+/* projected_rectangle holds screen bounds as a box2f. A type 1 group starts a draw item that can include
+   unused groups of any type whose bounds overlap none already selected. Type 3 groups also have a separate
+   pass that queues them individually. */
 struct s_transparent_depth_group
 {
     real depth;

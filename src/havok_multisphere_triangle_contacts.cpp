@@ -92,7 +92,7 @@ public:
 	virtual void release_id(unsigned short id) {}
 };
 
-// The timed update reuses existing IDs and releases them when a sphere leaves contact.
+// The timed update reuses each ID until the surface separation reaches or exceeds the tolerance.
 // If the manager returns 0xffff for a new contact, the update discards that contact.
 // @retail 0x2f7c40
 void c_havok_multisphere_update_view::havok_multisphere_triangle_agent_update(void const *a, void const *b, void const *input, void *collector)

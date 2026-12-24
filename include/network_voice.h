@@ -1,5 +1,5 @@
-/* The voice chat of the game: the object that owns the voice engine and receives its callbacks (g_voice_xhv),
-   and the settings of the voice effects. The voice globals are in network_voice_state.h. */
+/* The game uses g_voice_xhv to manage the voice engine and receive its callbacks.
+   The engine uses the sound processor's effects image. The voice globals are in network_voice_state.h. */
 
 #ifndef NETWORK_VOICE_H
 #define NETWORK_VOICE_H
@@ -11,9 +11,9 @@
 #include <xhv.h>
 #include "loop_allocator.h"
 
-/* the voice engine, its callbacks and what is known about the four controller ports. `mode` is 1 when only
-   voice mail is used and 2 for the full voice chat. `port_modes` index g_voice_processing_mode_table: 0 is
-   off, 2 is chat and 3 is voice mail. */
+/* Engine mode 1 supports voice mail only. Mode 2 also supports chat with remote players.
+   Each of the four controller ports uses port_modes to index g_voice_processing_mode_table.
+   Mode 0 turns processing off, 2 selects chat and 3 selects voice mail. */
 class c_voice_xhv : public ITitleXHV
 {
 public:
@@ -38,8 +38,8 @@ public:
 	bool chat_data_ready[4];
 };
 
-/* the effects image of the sound processor: its description, four blocks of effect data, the effects changed
-   since the last update and the ones changed before it */
+/* The sound driver saves four blocks of speaker settings from the effects image.
+   It uses the change masks to restore effects changed in the previous frame but unused in this one. */
 struct s_voice_effects
 {
 	LPDSEFFECTIMAGEDESC description;
@@ -50,7 +50,6 @@ struct s_voice_effects
 	dword effects[4][2];
 };
 
-/* src/sound_effects_image.cpp */
 extern s_voice_effects *g_sound_effects_image;
 
 extern c_voice_xhv g_voice_xhv;

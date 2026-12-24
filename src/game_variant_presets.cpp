@@ -17,7 +17,8 @@ bool game_variant_validate_or_reset(s_game_variant *variant);
 void __stdcall saved_game_add_builtin_variant(s_game_variant const *variant);
 
 /* Builds each preset from its engine's default variant, with a name from the preset string list and the
-   preset's own settings stored over the defaults. A preset with any setting out of range is left out. */
+   preset's own settings stored over the defaults. Only presets with engine_index from 0 to 6
+   whose final settings pass validation become built-in variants. */
 // @retail 0x149f88
 void __stdcall game_variant_settings_add_presets(void *settings_tag)
 {

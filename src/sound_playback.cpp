@@ -254,8 +254,6 @@ real sound_definition_random_pitch(s_sound_definition const *definition, dword *
 	return pitch;
 }
 
-/* the sound system's globals */
-
 struct s_sound_system_clock_view;
 extern s_sound_system_clock_view *g_sound_system_globals;
 extern s_record_pool *g_sound_sources;
@@ -353,10 +351,9 @@ static inline void flags_set_bit(word *flags, long bit, bool value)
 
 struct s_sound_permutation;
 
-/* A voice (0x24 bytes): the sound it plays and the channel it plays on. A sound with a place in the world
-   also has a driver voice, which other sounds from the same place can share, and that voice's buffer. The
-   two chunks are the one playing and the one queued after it. Output flag 1 is the plain output, 2 the
-   output with a position; crossfade_start_time holds the time in milliseconds as a long. */
+/* A voice (0x24 bytes) tracks a sound, its channel and the current and queued chunks. A sound can use
+   a specific buffer or share a driver voice and its buffer with matching sounds. Output mask 1 selects
+   plain output and mask 2 selects positional output. crossfade_start_time stores milliseconds as a long. */
 struct s_sound_voice
 {
 	long sound_index;
@@ -550,8 +547,8 @@ void sound_voice_mark_last_chunk(short voice_index)
 	state->flags |= 8;
 }
 
-// Gets where a sound is for a listener: a column sounds from the listener's own height. The position is left
-// alone for other types.
+// A point uses its own position. A column uses the listener's height at the column's horizontal position.
+// Other types leave the output unchanged.
 // @retail 0x12abe0
 void sound_source_get_position(s_sound_location_source const *source, long listener_index, point3f *position)
 {
@@ -894,8 +891,8 @@ struct s_sound_globals_chunks_view
 
 #define SOUND_GLOBALS_CHUNKS ((s_sound_globals_chunks_view *)g_sound_globals_definition)
 
-/* What sound_cache_chunk_acquire_page returns. Its flags are 1 to wait for the chunk, 2 to load it if it is
-   not in the cache and 4 to lock it. */
+/* sound_cache_chunk_acquire_page returns mask 1 while loading, 2 when loaded and 4 if it took a lock.
+   The corresponding request masks ask it to wait, start loading and lock the chunk. */
 union s_sound_cache_request_result
 {
 	dword value;
@@ -1174,10 +1171,9 @@ void sound_voice_free(short voice_index)
 	voice->driver_voice_index = NONE;
 }
 
-/* Counts a start against a sound's rate limit; true while the sound must not start. Each stage has a counter
-   that falls by one for each millisecond and rises by the stage's increment. When it passes the stage's
-   threshold, the next stage counts the start instead. A stage that is reached blocks starts at its own or a
-   lower stage for its duration in seconds. The stage goes to *stage_index, or NONE without a limit. */
+/* Returns true if the active stage blocks this start at the same or a lower stage. An allowed start
+   activates its stage for the duration in seconds. The selected stage goes to *stage_index, or NONE
+   if the definition has no rate limit. */
 // @retail 0x126ec0
 long sound_definition_rate_limited(long definition_index, long *stage_index)
 {
@@ -1196,6 +1192,8 @@ long sound_definition_rate_limited(long definition_index, long *stage_index)
 			limit->active_stage_index = NONE;
 			limit->end_time = 0;
 		}
+		/* Counters lose one per millisecond. A stage with a positive count resets its counter at
+		   the threshold and passes the attempt to the next stage if there is one. */
 		elapsed = sound_system->time - limit->previous_check_time;
 		for (i = 0; i < limit->counter_count; i++)
 		{
@@ -1289,10 +1287,9 @@ long sound_definition_gain_upper(s_sound_definition const *definition);
 real sound_decibels_to_gain(real decibels);
 long sound_gain_to_decibels(real gain);
 
-/* A sound class's gain in decibels: its fade, plus the ducking of the current ambience as it comes in and of
-   the previous one as it goes out. The two indices are the same when an ambience came back; the difference of
-   the two times is then how long it was away, and the ducking goes on from where its release had got to.
-   Classes with their fade flag set are not ducked. */
+/* Adds ambience ducking to the class fade unless fade_flag is set. Normally the old
+   ambience fades out as the new one fades in. If their indices match, the difference between the clocks
+   measures how long the ambience was absent. It resumes at full ducking within the hold time. */
 // @retail 0x127010
 long sound_class_apply_ducking(short class_index)
 {
@@ -1421,8 +1418,8 @@ long __stdcall sound_playback_request_chunk(s_looping_track_sound *track)
 
 real real_inverse_lerp_clamped(real a, real b, real c, bool flag);
 
-/* How loud a sound is at a distance, as linear gain: 1 inside its minimum distance, then falling as the
-   inverse of the distance and linearly to nothing at its maximum distance. */
+/* Gain stays at 1 up to the minimum distance, which is at least 0.001 world units. Beyond it, the
+   minimum distance divided by the actual distance multiplies a linear fade to zero at the maximum. */
 // @retail 0x12ac20
 real sound_get_distance_gain(long definition_index, s_sound const *sound, real distance)
 {
@@ -1451,10 +1448,9 @@ real sound_get_distance_gain(long definition_index, s_sound const *sound, real d
 real vector3f_normalize_get_length(vector3f *vector);
 real unit_vector3f_angle_between(vector3f const *a, vector3f const *b);
 
-// Gets how loud a sound is, as linear gain, from its distance and from the angle between its direction and
-// the way to the listener: full inside the inner cone, down to the outer cone gain outside the outer cone.
-// The offset is the sound's position in the listener's frame. Bit 9 of the location's flags turns the result
-// around, so that the sound is loudest where it would be silent.
+// Multiplies distance gain by a directional factor that falls from 1 inside the inner cone to the
+// outer cone gain outside the outer cone. The offset is the sound's position in the listener's frame.
+// Location bit 9 subtracts the combined linear gain from 1, making otherwise silent positions loudest.
 // @retail 0x12ad30
 real sound_get_position_gain(s_sound const *sound, vector3f const *offset, long definition_index, vector3f const *direction)
 {
@@ -1528,11 +1524,9 @@ void sound_playback_delete(long sound_index)
 
 __declspec(noinline) void __stdcall sound_playback_stop(long sound_index, long reason);
 
-// Stops a playing sound: frees its voice and chunk, tells its source the reason and deletes it. The reasons:
-// 2 it is finished, 3 its source is gone, 4 it has faded out, 5 and 6 its source or its definition has too
-// many voices, 7 no voice or channel, 9 another sound outranks it, 10 all sounds are stopped, 13 another
-// sound of the same object takes its voice, 14 its data is not loaded, 15 its rate limit has reached a later
-// stage.
+// Frees the voice and chunk lock, tells the source why playback stopped and deletes the sound.
+// Reasons 2, 3 and 4 mean completion, loss of the source and fade-out. Reasons 5 and 6 mark the source
+// and definition voice limits. Reason 7 means no voice or channel, and 8 means pitch left the range.
 // @retail 0x127320
 void __stdcall sound_playback_stop(long sound_index, long reason)
 {
@@ -1544,6 +1538,8 @@ void __stdcall sound_playback_stop(long sound_index, long reason)
 		sound->voice_index = NONE;
 	}
 	sound_playback_release_reference(sound);
+	// Reason 9 means a higher-ranked sound took the voice, 10 a group stop and 13 replacement on
+	// the same object. Reason 14 means missing data and 15 means a later rate limit stage took over.
 	if (sound->source && sound->source->stop)
 		sound->source->stop(sound->object_index, sound_index, reason);
 	sound_playback_delete(sound_index);
@@ -1702,10 +1698,9 @@ static inline long decibels_pin(long decibels)
 long g_sound_playback_full_gain_db = 0;
 long g_sound_playback_silence_db = 0xc2800000;
 
-/* A playing sound's fade in decibels. A fade is set with one time as NONE and the other as its length in
-   milliseconds; the first call here makes both absolute, with NONE as the present. A fade in ends later than
-   it starts and runs from the fade gain to full. A fade out has the later time as its start and runs from
-   the fade gain to silence. */
+/* Returns the fade gain in decibels. On first use, NONE becomes the current time and the other offset
+   in milliseconds is added to that time plus one. A later end time fades to full gain. A later start
+   time reverses the interpolation so the sound fades from its saved gain to silence. */
 // @retail 0x12a810
 long sound_playback_get_fade_gain(long sound_index)
 {
@@ -1818,8 +1813,9 @@ void sound_playbacks_crossfade(short curve, long fade_in_index, long fade_out_in
 	}
 }
 
-/* Which of a list of voices to take over for a sound, or NONE: the one that has played longest, if that is at
-   least the class's preemption time, or one whose sound has an earlier rate limit stage. */
+/* Chooses a voice to take over, or NONE. An older sound replaces the current choice once it reaches
+   the class's preemption time. A sound at an earlier rate limit stage than the incoming sound always
+   replaces the current choice, regardless of age. */
 // @retail 0x128a60
 short sound_playback_choose_preempted_voice(long sound_index, short count, short const *voice_indices)
 {
@@ -1906,10 +1902,9 @@ struct s_sound_class_flags_view
 	word unknown08 : 14;
 };
 
-/* Finds a voice for a playing sound, or NONE. A sound keeps the voice it has. A sound of a class that shares
-   its object's voice takes over that of another such sound of the same object (reason 13). Any other sound
-   has to stay within its class's voice limits: at a limit it takes over a voice of the same source (reason 5)
-   or the same definition (reason 6). *reason is why the sound that has the voice now must stop. */
+/* Keeps an assigned voice or tries to acquire one. Classes that share an object's voice can replace
+   another sharing sound on that object (reason 13). Only a matching voice type can be reused directly.
+   Returns NONE on failure. On takeover, *reason tells the caller why to stop the previous sound. */
 // @retail 0x128700
 short sound_voice_acquire(long sound_index, long *reason)
 {
@@ -1965,6 +1960,8 @@ short sound_voice_acquire(long sound_index, long *reason)
 		s_looping_voice_counts counts;
 
 		sound_playback_count_matching_voices(sound_index, &counts);
+		/* Reject a duplicate start from the same source this tick. At a voice limit, try to
+		   replace a sound from the same source (reason 5) or definition (reason 6). */
 		if (counts.definition.started_this_tick)
 		{
 			*reason = 5;
@@ -2099,9 +2096,9 @@ static inline void approach_angle(real *angle, real target, real maximum)
 	sound_apply_limited_delta(angle, delta, maximum);
 }
 
-/* Moves the sound system's two environments toward the two requested ones. Each request takes the slot that
-   already holds it, or a faded-out one, and fades in over its transition time in seconds; meanwhile its
-   azimuths turn by at most half a turn per transition time. Slots that no request takes fade out. */
+/* Each request takes its matching unused slot or a faded-out slot if one is available. A faded-out
+   slot takes the requested angles immediately. Otherwise they move by at most half a turn per transition
+   time in seconds. Used slots fade in and unused slots fade out. */
 // @retail 0x126660
 void sound_environments_update(s_sound_environment const *requests)
 {
@@ -2200,7 +2197,7 @@ struct s_sound_location_byte_flags
 	byte ignores_obstruction : 1;
 };
 
-/* Tests one bit of a flags word. Written this way to match the original's code. */
+/* Written this way to match the original's code. */
 #define SOUND_FLAG(flags, bit) ((bool)(((dword)(flags) >> (bit)) & 1))
 
 class c_synchronized_sound_group
@@ -2237,9 +2234,9 @@ static __forceinline long sound_local_player_first_index(void)
 	return result;
 }
 
-/* Finds the listener nearest to a sound and how far it is, or NONE if the sound is beyond its maximum
-   distance or cannot reach any. A sound that is not in the world gets the first local player's listener, and
-   so does one with location flag 8 or 11 that reaches none. */
+/* Tests only the nearest active listener for a world sound. If unreachable or out of range, it returns
+   NONE. Location bits 8 and 11 each bypass the range check and allow fallback to the first local player.
+   Sounds outside world space use the first local player at distance zero. */
 // @retail 0x127d00
 long __stdcall sound_source_find_listener(s_sound_source_location const *source, real maximum_distance, real *distance)
 {
@@ -2293,10 +2290,9 @@ long __stdcall sound_source_find_listener(s_sound_source_location const *source,
 extern real const g_sound_milliseconds_per_unit;
 real g_sound_delay_per_unit = g_sound_milliseconds_per_unit;
 
-/* Whether a sound would be heard: its definition can play, the random skip lets it through, a listener is in
-   range and it is louder than -64 dB, which location flags 8 and 11 make unnecessary. The nearest listener
-   goes to *listener_index. *reason is 0, or why it would not play: 1 it is skipped at random, 4 it cannot be
-   heard, 5 the sound system or the format is not available. */
+/* Tests playback and selects a listener. Location bit 8 or 11 bypasses the range and -64 dB checks.
+   The optional reason is 0 on success, 1 for a random skip, 4 for missing permutations, no listener or
+   insufficient gain, and 5 for an unavailable sound system or unsupported format. */
 // @retail 0x126c30
 bool sound_can_be_heard(s_sound_play_state *state, long tag_index, long *listener_index, long *reason)
 {
@@ -2312,6 +2308,7 @@ bool sound_can_be_heard(s_sound_play_state *state, long tag_index, long *listene
 		{
 			failure = 1;
 			real random = random_next_real(&g_random_seeds->seed, __FILE__, __LINE__);
+			/* The two adjacent skip fractions give the chances at scale 0 and 1. */
 			real const *local_cc7843_2 = &SOUND_GLOBALS_DEFINITIONS->playback_parameters[definition->playback_index].skip_fraction_lower;
 			real lower = local_cc7843_2[0];
 			real base_skip_chance = lower + (local_cc7843_2[1] - lower) * location->scale;
@@ -2350,8 +2347,8 @@ bool sound_can_be_heard(s_sound_play_state *state, long tag_index, long *listene
 }
 
 /* Makes a playing sound from a play state, with the state's location, source and optional fields, and chooses
-   its gain, pitch, pitch range and permutation. NONE if it would be too quiet or no record is free. A sound
-   that needs more than 100 milliseconds to reach the listener starts that much later. */
+   its gain, pitch, pitch range and permutation. NONE if it would be too quiet or no record is free. A delay
+   over 100 milliseconds postpones playback unless location bit 8 or 11 is set. */
 // @retail 0x126000
 long sound_playback_new(long tag_index, long listener_index, s_sound_play_state *state, long rate_limit_stage)
 {
@@ -2454,9 +2451,9 @@ long sound_playback_new(long tag_index, long listener_index, s_sound_play_state 
 
 struct s_looping_detail_request;
 
-// Starts a sound if it would be heard and does not start too often, or returns NONE. *reason tells why it did
-// not start: 2 for its rate limit, 3 if sound_playback_new made none, or a reason of sound_can_be_heard. The
-// request is read as an s_sound_play_state.
+// Reads the request as an s_sound_play_state and returns the new sound or NONE. An unavailable system
+// leaves the optional reason untouched. Otherwise sound_can_be_heard supplies it, with 2 for a rate
+// limit and 3 for failure to create the sound in sound_playback_new.
 // @retail 0x125f70
 long sound_playback_start(long definition_index, s_looping_detail_request *request, long *reason)
 {
@@ -2587,8 +2584,8 @@ void sound_driver_resume_impulses(void);
 void sound_effects_delete_all(void);
 
 #pragma inline_depth(0)
-// Pauses all voices and impulse sounds for 0 or resumes them for 1; any other value only clears the paused
-// flag. Does nothing if the system is already in that state.
+// Zero pauses eligible voice streams and impulse sounds. One restarts the paused streams and impulses.
+// Other values only clear the paused flag. A request that leaves the flag unchanged does nothing.
 // @retail 0x125a90
 void sound_system_pause_or_resume(long value)
 {
@@ -2654,7 +2651,7 @@ struct s_driver_voice_index_view
 
 static __forceinline short sound_voice_find_available_channel(long type);
 
-/* a channel for a type of sound that is idle and that no voice has, or NONE */
+/* Returns the first idle channel of this type that no voice holds, or NONE. */
 static inline short sound_voice_find_available_channel(long type)
 {
 	s_sound_system_channels_view *system = (s_sound_system_channels_view *)g_sound_system_globals;
@@ -2673,10 +2670,9 @@ static inline short sound_voice_find_available_channel(long type)
 
 static __forceinline bool sound_voice_assign_channel(s_sound_voice *voice, s_sound_playback *sound);
 
-/* Finds a free channel and, where one is needed, a voice buffer for a voice and assigns them to it; false if
-   either is missing. A sound that asks for a certain buffer gets it only while that buffer is not playing. A
-   sound with flag 2 in its priority needs a position and gets the buffer of a driver voice, which it may
-   share. */
+/* Assigns an idle channel and returns false if the channel or required buffer is unavailable.
+   An explicit buffer request takes precedence and requires an idle buffer. Otherwise priority mask 2
+   selects a driver voice whose buffer the sound may share. */
 static inline bool sound_voice_assign_channel(s_sound_voice *voice, s_sound_playback *sound)
 {
 	short channel = sound_voice_find_available_channel((char)voice->definition_type);
@@ -2756,12 +2752,9 @@ static __forceinline void sound_driver_voice_force_update(s_sound_driver_voice *
 	voice->flags &= ~2;
 }
 
-// Sends the position, obstruction and occlusion of a voice to the driver. The attenuation holds the
-// obstruction, the portal attenuation and the occlusion that the listener's test found; the two parameters of
-// the driver have the names of the first and the last swapped. The sound class has a base gain at 0x10, a
-// scale for the three values at 0x50 and rates of change per second at 0x54 and 0x58. For a sound without a
-// position, bit 12 of the location's flags makes the occlusion lower its scale, which is 0 in another
-// structure bsp.
+// Sends listener-relative position and attenuation to the driver. The driver calls the test's
+// obstruction value occlusion and its occlusion value obstruction. Portal attenuation reduces gain.
+// For sounds without a position, location bit 12 instead scales the sound by the remaining audibility.
 // @retail 0x129790
 void sound_voice_update_position(short voice_index, vector3f const *attenuation)
 {
@@ -2796,6 +2789,8 @@ void sound_voice_update_position(short voice_index, vector3f const *attenuation)
 				parameters.position = position;
 				if (attenuation)
 				{
+					// Class offsets 0x10 and 0x50 give base gain and attenuation scale.
+					// The rates at 0x54 and 0x58 are per second.
 					short index = definition->promotion_index;
 					real scale = *(real *)((byte *)sound_class_by_index(index) + 0x50);
 					real gain = 1.0f - attenuation->j * scale;
@@ -2831,6 +2826,7 @@ void sound_voice_update_position(short voice_index, vector3f const *attenuation)
 				real scale = *(real *)((byte *)sound_class_by_index(sound_definition_get(sound->definition_index)->promotion_index) + 0x50);
 				sound->location.scale *= 1.0f - PIN(attenuation->k * scale, 0.0f, 1.0f);
 			}
+			// Without a test result, a sound in another structure BSP gets zero scale.
 			else if (*(short *)((byte *)sound + 0x46) != g_scenario_loaded_structure)
 				sound->location.scale = 0.0f;
 		}
@@ -2856,9 +2852,9 @@ void sound_voices_apply_obstruction(vector3f const *const *voice_values, vector3
 	}
 }
 
-// Stops the playing sounds that are finished, have lost their source or are held back by their rate limit,
-// and finds the nearest listener of the others. A sound that goes out of range of every listener fades out
-// over 2 seconds, and back in over half a second when it returns.
+// Stops finished sounds, sounds that require a lost source and starts superseded by a later rate limit
+// stage. Losing the selected listener without finding a replacement starts a two-second fade out.
+// Finding a listener again starts a half-second fade in.
 // @retail 0x128020
 void sound_playbacks_update(void)
 {
@@ -3063,9 +3059,8 @@ struct s_animation_state
 
 long sound_get_pending_permutation(s_animation_state *state, s_animation_ref *ref);
 
-// Gives a voice to every sound that is due and loaded, and stops those that get none. For a due sound whose
-// data is not loaded, the short at 0xe of its class decides: 0 stops it and holds the permutation for the
-// next time the sound plays; 1 lets it wait. A sound with waits_for_chunk always waits.
+// Assigns voices to loaded sounds when due and stops those that get none. If the first chunk is missing,
+// class mode 0 at offset 0xe stops the sound and mode 1 lets it wait. waits_for_chunk forces mode 1.
 // @retail 0x1282d0
 void sound_playbacks_assign_voices(void)
 {
@@ -3113,6 +3108,8 @@ void sound_playbacks_assign_voices(void)
 			{
 			case 0:
 				{
+					// Save the missed permutation for next time only if the class uses this
+					// pitch range's history and no permutation is already pending.
 					s_sound_pitch_range *range = &SOUND_GLOBALS_DEFINITIONS->pitch_ranges[definition->pitch_range_base + pending->pitch_range_index];
 					if (!(bool)((*(word *)((byte *)sound_class_by_index(definition->promotion_index) + 0xa) >> 5) & 1) &&
 						(short)sound_get_pending_permutation((s_animation_state *)range, (s_animation_ref *)definition) == NONE)
@@ -3131,7 +3128,6 @@ void sound_playbacks_assign_voices(void)
 
 struct s_looping_channel_spatialization;
 
-/* the gains of the four speakers */
 struct s_sound_speaker_gains
 {
 	real field_0[4];
@@ -3157,11 +3153,9 @@ vector3f *vector3d_decompress(dword compressed, vector3f *vector);
 vector3f *matrix4x3_unapply_vector(transform4x3f const *matrix, vector3f const *vector, vector3f *out);
 
 #pragma inline_depth(0)
-// Works out where a voice is heard, its gain for distance and direction, and the gains of its two outputs:
-// the plain one (output flag 1) and the one with a position (2). When a sound changes from one to the other
-// they fade over 1000 milliseconds. Location flag 11 adds the plain output, with the class's gain at 0x14. A
-// sound with a place but only the plain output has the gain for its place added to *gain. In the end the
-// sound's source may change the result.
+// Computes distance and direction gain for plain (mask 1) and positional (mask 2) output. A positioned
+// sound using only plain output adds that gain to *gain. Location bit 11 adds plain output with the
+// class gain at offset 0x14. The source can adjust the result.
 // @retail 0x129aa0
 void sound_voice_spatialize(short voice_index, long *gain, s_looping_channel_spatialization *spatialization)
 {
@@ -3242,6 +3236,7 @@ void sound_voice_spatialize(short voice_index, long *gain, s_looping_channel_spa
 	}
 	else
 	{
+		// A change between known output modes uses a 1000 millisecond crossfade.
 		if (voice->previous_output_flags != voice->output_flags)
 		{
 			/* The old start time is subtracted here, not added. So once the clock is past the first second,
@@ -3392,10 +3387,9 @@ struct s_sound_channel_settings
 	byte impulse_parameters[0x10];
 };
 
-// Sets the gain and pitch of a voice that plays a one-shot sound and queues its next chunk. The first call
-// starts the channel (sound flag 9 is set from then on). Pitches are in cents; a sound with a position adds
-// the doppler shift, from its controller if it has one, times the factor at 0x48 of its class.
-// looping_sound_feed_voice does this for the sounds of looping sounds.
+// Starts or updates a one-shot channel and queues chunks. Bit 9 marks a started sound. Priority mask 2
+// adds Doppler pitch in cents from the controller or listener, scaled by the output mix and the class
+// factor at offset 0x48. looping_sound_feed_voice feeds looping tracks.
 // @retail 0x128ca0
 void sound_voice_update_one_shot(short voice_index, s_decibels output_gain, s_looping_channel_spatialization const *spatialization)
 {
@@ -3493,8 +3487,8 @@ struct s_sound_driver_channel_usage;
 void __stdcall sound_driver_get_channel_usage(s_sound_driver_channel_usage *usage);
 void looping_sound_feed_voice(short voice_index, real gain, s_looping_channel_spatialization const *spatialization);
 
-// Works out the fade, gain and place of every voice, updates its channel, and stops sounds that have faded
-// out (reason 4). In the end the sound's source is told what plays and how far it has got.
+// Updates each active channel and reports the permutation and playback time to the source if requested.
+// A fading-out sound stops with reason 4 when its fade and location gains sum to -64 dB or less.
 // @retail 0x1293f0
 void sound_voices_update_output(void)
 {
@@ -3669,7 +3663,7 @@ PRIVATE __forceinline bool location_point_in_cluster_zone(s_location const *loca
 	return result;
 }
 
-// Places a listener at the view of each local player and tells the driver the sound environments. In view
+// Places each local listener at the camera and optionally updates the driver environments. In view
 // type 1, a player in a vehicle seat hears from between the camera and the unit's head, by the seat's blend.
 // The driver's own listener stays at the origin, because sounds are sent to it relative to their listener.
 // @retail 0x127400

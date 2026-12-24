@@ -1,8 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* Finds the playback settings of a sound: those of its own tag, of its class, or a set that a label names
-   in the scenario's or the globals' playback tag. A label is looked up once and becomes a handle. The top
-   two bits of a handle say where the set is: 0 the sound's own tag, 1 the globals, 2 the scenario, 3 none.
-   The other bits are the index of the set. A handle of NONE stands for the sound's class. */
+/* Finds playback settings for a sound. A handle of NONE selects the sound's class. Otherwise the top
+   two bits select the sound itself (0), the globals (1), the scenario (2) or no settings (3).
+   For the globals and scenario, the low 30 bits index the entry found by label. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -23,7 +22,7 @@ struct s_sound_class_definition
 	byte unknown00[0x34];
 };
 
-/* The settings follow the label (0x38 bytes). */
+/* Each 0x38-byte entry starts with a four-byte label followed by the playback settings. */
 struct s_platform_playback
 {
 	long label;
@@ -167,8 +166,8 @@ long sound_find_platform_playback(long tag_index, long label)
 	return result;
 }
 
-// Turns a label into a playback handle, searching the scenario before the globals. A label that is empty or
-// not found gives NONE; the label 0x300012a gives the handle for no settings at all.
+// Turns a label into a playback handle, searching the scenario before the globals. An empty or unknown
+// label gives NONE. The label 0x300012a gives the handle for no settings at all.
 // @retail 0x18d5b0
 long sound_platform_playback_from_label(long label)
 {

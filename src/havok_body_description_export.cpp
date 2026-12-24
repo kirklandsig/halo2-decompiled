@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-// Filling a description from an existing rigid body, the reverse of havok_body_set_description.
+// Exports a rigid body's settings and pose. Applying them with havok_body_set_description skips the pose.
 // Havok is a third-party physics library.
 #include "havok_body_motion_entity.h"
 #include "havok_motion_description.h"

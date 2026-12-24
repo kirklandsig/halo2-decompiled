@@ -164,8 +164,8 @@ real scenario_ramp_value_after(long name, real value, bool evaluate)
 	return result;
 }
 
-/* Update all active values before accumulating input for the tick. Only interpolators with neither an
-   input nor a scale can supply input. */
+/* Update active values before accumulating input for the tick. An active ramp with zero or negative duration
+   gets a raw value of zero. Only interpolators with neither an input nor a scale can supply input. */
 // @retail 0x134e00
 void scenario_ramps_update(real delta)
 {
@@ -314,6 +314,7 @@ bool interpolator_exists(long name)
 	return false;
 }
 
+/* A successful lookup also selects the ramp for the next toggle, even when sampling a value. */
 __forceinline s_interpolator_state *interpolator_find(long name)
 {
 	s_interpolator_state *result = NULL;

@@ -1,7 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* Three functions of the scripted camera (cutscene_camera_motion.cpp has the others): its first person unit,
-   the root matrix of an object, and the change of its field of view. Also the search for the last element of
-   a data array. */
+/* The scripted camera can look through a unit's eyes and change its field of view over time.
+   This file also supplies an object's root matrix and finds the last occupied slot in a data array. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -10,6 +9,8 @@
 
 #include <string.h>
 
+// Finds the next occupied slot, starting at the first for NONE. The high half of the returned index
+// comes from the record so it identifies the current occupant of the slot.
 static inline long data_next_index_inlined(s_record_pool *data, long datum_index)
 {
 	long start;
@@ -148,7 +149,8 @@ static inline bool real_is_finite(real value)
 	return (*(long *)&value & 0x7f800000) != 0x7f800000;
 }
 
-/* the field of view at this moment of the change; the default one outside a cutscene */
+/* Interpolates the angle linearly during a cutscene. Outside a cutscene or with a zero target,
+   the default field of view applies. */
 __forceinline real field_of_view_current(s_field_of_view_transition *state)
 {
 	real current = g_camera_default_fov;

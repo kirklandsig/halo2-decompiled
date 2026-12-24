@@ -28,9 +28,9 @@ static inline void text_draw_state_set_format(long style, long justification, lo
 	g_text_draw_state.flags = flags;
 }
 
-// Measures the first characters of a text, with its substitutions made, as it is drawn on the screen.
-// ink_bounds receives the place where they end, which is the cursor's rectangle. output receives the box from
-// the top left corner of the text's bounds to the right and bottom edges of the characters.
+// Cuts the text at length before expanding substitutions and measures the result in screen coordinates.
+// ink_bounds receives the cursor rectangle. output runs from the projected top left corner of the text box
+// to the right and bottom edges of the measured text.
 // @retail 0x22d13d
 void widget_text_measure_prefix(c_ui_text_base *text, short_rectangle2d const *bounds,
 	real depth, short_rectangle2d const *screen, short length,
@@ -173,12 +173,9 @@ static inline real interpolate_linear(real a, real b, real t)
 	return (b - a) * t + a;
 }
 
-// Steps the animation to a time in milliseconds and blends the offset and the scale between two keyframes. At
-// either end, loop_mode 0 stops, 1 starts over, 2 runs back once and then stops, and 3 runs back and forth.
-// When the animation of a screen (type 0) ends, transition option 2 (closing) removes the screen and option 1
-// (opening) starts the idle animation; a screen without keyframes does so at once. Option 8 holds the
-// keyframe. end_time is the time of the last step. The repeated tests of restart and the jumps match the
-// original's code.
+// Interpolates the offset and opacity between keyframes. At the end of a screen transition, option 1
+// starts the idle animation and option 2 queues the screen for removal. The same rules apply immediately
+// if there are no keyframes, the cycle time is zero or the start time is still in the future.
 // @retail 0x22e3cd
 void c_ui_widget::update(dword time)
 {
@@ -192,11 +189,14 @@ void c_ui_widget::update(dword time)
 		dword next_time;
 		long frame_time;
 
+		// end_time starts at the end of the delay and then records the last frame advance in milliseconds.
 		frame_time = animation.cycle_time / (animation.keyframe_count - 1);
 		next_time = animation.end_time + frame_time;
 		elapsed = time - animation.end_time;
 		dispose = false;
 
+		// Mode 0 holds the end frame, 1 wraps, 2 reverses at the last frame and stops at the first,
+		// and 3 reverses at both ends. The repeated tests of restart and jumps match the original's code.
 		while (time >= next_time)
 		{
 			short frame = animation.keyframe_index + animation.direction;
@@ -262,6 +262,7 @@ void c_ui_widget::update(dword time)
 				break;
 			}
 		commit_frame:
+			// Option 8 skips this index change. Interpolation below can still wrap the index.
 			if (!(playback_flags & 8))
 			{
 				animation.keyframe_index = frame;
@@ -352,8 +353,8 @@ void c_ui_widget::update(dword time)
 	}
 }
 
-// Destroys everything below the widget. Only children allocated one by one are freed; the others are members
-// of a screen or a list.
+// Clears each child list recursively. Only heap-allocated widgets are destroyed and returned to the pool.
+// Children embedded in a screen or list remain part of their owner.
 // @retail 0x22e34b
 void c_ui_widget::delete_children()
 {
@@ -788,10 +789,9 @@ long c_ui_widget::new_widget_id()
 	return screen->next_widget_id;
 }
 
-/* Fills in an animation of the widget. The types are 0 for a new screen that opens, 1 for a return to a
-   screen, 2 for going back from it, 3 for a further screen that replaces it, and 4 for the idle animation.
-   The main menu's background (screen 5) takes the keyframes of its window, a list item takes its idle ones
-   from the list's skin, and all others use the user interface globals' animation with this index. */
+/* Selects keyframes for opening a new screen (0), returning to one (1), leaving to go back (2),
+   leaving for a new screen (3) or idling (4). The index selects an animation in the UI globals
+   unless the background screen or a list item supplies its own keyframes. */
 // @retail 0x22e65e
 void c_ui_widget::build_animation(s_ui_transition_state *animation, short index, long type)
 {
@@ -799,6 +799,7 @@ void c_ui_widget::build_animation(s_ui_transition_state *animation, short index,
 
 	if (globals)
 	{
+		/* The main menu background and all its children use the default window's transitions. */
 		bool transition = get_screen()->screen_id == 5;
 
 		animation->type = type;
@@ -842,6 +843,7 @@ void c_ui_widget::build_animation(s_ui_transition_state *animation, short index,
 		}
 		else if (this->type == 2 && type == 4)
 		{
+			/* The list skin supplies idle animation 0 for an item with focus and 2 otherwise. */
 			c_ui_item_list *list = (c_ui_item_list *)parent;
 			s_widget_animation_definition *definition =
 				(s_widget_animation_definition *)list->get_item_animation(is_in_window() ? 0 : 2);
@@ -930,7 +932,7 @@ void c_ui_widget::start_animation(long type)
 	}
 }
 
-// Tells whether the widget is to be drawn: it is visible and the delay before its animation is over.
+// Drawing requires both value6d and is_visible to be set and the animation delay to have elapsed.
 // @retail 0x22e3b4
 bool c_ui_widget::v16()
 {
@@ -1376,8 +1378,9 @@ void c_ui_list_entry::v13()
 	widget_delegates_invoke(&focus_handlers);
 }
 
-// An item that loses the focus starts the second item animation of the list's skin. The first item stands
-// still instead if its last animation step was at most a millisecond ago.
+// Losing focus leaves an opening or closing item alone. Otherwise the list plays its second skin
+// animation on the item. The first item gets an empty animation instead if the current time is
+// within one millisecond after its animation's end_time.
 // @retail 0x24ad0b
 void c_ui_list_entry::v14()
 {
@@ -1614,6 +1617,7 @@ void widget_text_draw(c_ui_text_base *text, short_rectangle2d const *bounds,
 		{
 			text_set_tab_stops(0, 0);
 		}
+		/* With a clip rectangle, the projected clip width determines the text scale. */
 		real scale = (last.x - first.x) * text->scale / (real)(bounds->right - bounds->left);
 		if (text_string_is_ready(buffer, g_text_draw_state.font))
 			text_draw_string(&projected, (word const *)buffer, &projected_clip, 0, 0, scale, 0, 0);

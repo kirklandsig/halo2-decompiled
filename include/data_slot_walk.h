@@ -7,7 +7,7 @@
 
 #include "data_array.h"
 
-/* puts an iterator at an index; false when the index is outside the used part of the pool */
+/* Checks only that the index is nonnegative and below high_water_index. The slot may be free. */
 static inline bool data_iterator_start_at(s_record_pool_iterator *iterator, s_record_pool *data, long index)
 {
 	iterator->data = data;

@@ -199,7 +199,7 @@ void ai_actor_iterator_new(long ai_index, s_ai_actor_iterator *iterator)
 	}
 }
 
-/* The next actor, or NULL at the end; actor_index of the iterator holds its index. */
+/* Returns the next actor and stores its index in the iterator. Returns NULL at the end. */
 // @retail 0x272e20
 s_actor_datum *ai_actor_iterator_next(s_ai_actor_iterator *iterator)
 {
@@ -240,7 +240,7 @@ struct s_ai_script_object_list
 	long first_reference_index;
 };
 
-/* Adds an object at the head of a script object list. */
+/* Prepends a swarm creature to the script list. The count rises even if allocation fails. */
 inline void ai_script_object_list_add(long list_index, long object_index)
 {
 	s_ai_script_object_list *list = &((s_ai_script_object_list *)g_object_list_headers->data)[list_index & 0xffff];
@@ -389,11 +389,10 @@ void ai_set_death_prevention(long ai_index, bool flag)
 	}
 }
 
-/* whether an object that is kept from dying has no health left */
 bool object_is_at_vitality_floor(long object_index);
 
-/* Whether every unit and swarm creature of the actors an ai index names is kept from dying and has no health
-   left. True when the index names no actor. */
+/* Returns true if every unit or swarm creature checked has death protection and body vitality at or
+   below 0.0002. Protection can come from the object or its damage definition. An empty selection passes. */
 // @retail 0x2732e0
 bool ai_is_at_vitality_floor(long ai_index)
 {
@@ -482,7 +481,8 @@ void ai_set_target_priority_bonus(long list_index, bool flag)
 	}
 }
 
-// Marks or unmarks actors for removal when out of view and flags their clumps for review.
+// Allows or prevents cleanup of selected actors out of view. Only enabling cleanup flags their clumps
+// for review.
 // @retail 0x2738a0
 void ai_set_cleanup_eligibility(long ai_index, bool flag)
 {
@@ -639,8 +639,8 @@ static inline s_actor_datum *squad_actor_iterator_next_inlined(s_squad_actor_ite
 	return actor;
 }
 
-/* Makes the actors of a squad fully aware of an object for five seconds, by an event of type 3 from it, if
-   their clump knows the object. Does nothing unless the ai index names a squad. */
+/* Records a type 3 event for five seconds on each squad member's existing reference to the object.
+   This gives the event detection level 3. Only a squad index is accepted. */
 // @retail 0x273d30
 void ai_reveal_object_to_squad(long ai_index, long object_index)
 {
@@ -755,7 +755,7 @@ void ai_spawn_selection(long ai_index)
 	}
 }
 
-/* an unassigned actor; squad_index is the squad that it waits to join again */
+/* For an unassigned actor, squad_index names the squad it is waiting to rejoin. */
 struct s_actor_squad_transfer_view
 {
 	byte unknown000[0x20];
@@ -883,7 +883,8 @@ void ai_set_active_camouflage(long ai_index, bool flag)
 		actor_toggle_unit_cloaking(iterator.actor_index, flag);
 }
 
-// Returns the number of units engaged in combat for an actor, squad or squad group.
+// Returns the stored combatant count for a squad or group, counting swarm creatures individually.
+// An actor or starting location returns 1 if the resolved actor is in combat and 0 otherwise.
 // @retail 0x274090
 short ai_get_combatant_count(long ai_index)
 {
@@ -979,7 +980,7 @@ void ai_set_actors_braindead(long ai_index, bool flag)
 	}
 }
 
-/* Does the same for the actors of the units in an object list and of the units attached to these. */
+/* Stops or restarts thinking for actors controlling listed units and their immediate unit children. */
 // @retail 0x274f30
 void ai_set_list_braindead(long list_index, bool flag)
 {
@@ -1090,7 +1091,7 @@ void ai_attach_unit_to_squad(long unit_index, long squad_index)
 	}
 }
 
-/* Does the same for each unit of an object list. */
+/* Assigns an actor from the squad to each unit in a script object list. */
 // @retail 0x2730c0
 void ai_attach_list_to_squad(long list_index, long squad_index)
 {
@@ -1201,9 +1202,9 @@ bool ai_named_trigger_is_true(char const *name, long ai_index)
 	return result;
 }
 
-/* Counts the units an ai index names: all of them in mode 0, the swarm creatures in mode 1, the others in
-   mode 2. A single actor counts as 1 in every mode. Also gives the number of actors and their average health,
-   where 1 is full. */
+/* For squads, mode 0 counts all units, mode 1 counts swarm creatures and other modes count the rest.
+   A single resolved actor counts as 1 in every mode. Optional outputs give the actor count and mean
+   vitality (1 is full). In squad averages each swarm counts once, using current versus initial size. */
 // @retail 0x273f30
 long ai_get_population_statistics(long ai_index, short mode, long *actor_count, real *average_vitality)
 {
@@ -1393,10 +1394,9 @@ PRIVATE __forceinline bool unit_request_immediate_boarding(long unit_index, s_ob
 	return unit_request_dispatch(unit_index, request);
 }
 
-/* Puts the actors an ai index names into the free seats of a vehicle that the seat filter allows, or, unless
-   load is set, makes them walk there and get in (behavior 0x4c). The nearest actor chooses first. Each takes
-   the best seat that suits it: the driver's, then a gunner's, a passenger's and last one for boarding by
-   force. An actor that sits in another object leaves that first. */
+/* Assigns compatible empty seats in driver, gunner, passenger, then boarding order. Actors already
+   boarding choose last. Each group chooses nearest first. Riders first request exit from other vehicles.
+   With load set, entry skips the animation. Otherwise actors approach and enter using behavior 0x4c. */
 // @retail 0x274a50
 void ai_load_vehicle(long ai_index, long vehicle_index, long filter_range, bool load)
 {
@@ -1717,7 +1717,8 @@ inline s_ai_script_vehicle_object *ai_script_vehicle_object_get(long object_inde
 	return (s_ai_script_vehicle_object *)ai_script_object_get(object_index);
 }
 
-/* The vehicle in which the actor of an ai index rides, or NONE. NONE too for a squad or squad group. */
+/* Returns the vehicle directly above the actor's unit in the attachment hierarchy, or NONE.
+   Only actor and starting location indices can name a unit here. */
 // @retail 0x275e20
 long ai_find_current_transport(long ai_index)
 {
@@ -1807,7 +1808,8 @@ bool ai_set_seat_reserved(long vehicle_index, long seat_label, bool flag)
 	return result;
 }
 
-// Closes all seats of a vehicle and of the vehicles attached to it to the ai, or opens them again.
+// Sets or clears every seat reservation on each vehicle found among the first 64 collected seats.
+// Returns true for any vehicle index other than NONE, even if no seats were found.
 // @retail 0x275fc0
 bool ai_set_all_seats_reserved(long vehicle_index, bool flag)
 {
@@ -1857,9 +1859,9 @@ short ai_get_maximum_alertness(long ai_index)
 extern long const g_sound_source_default_gain;
 void __stdcall sound_impulse_slot_play_permutation(long sound_index, long object_index, real scale, long a, long b, long name, long flags);
 
-/* Plays a sound on the unit of an actor and makes the command script wait until it ends. Without a script the
-   actor holds its fire for that time instead. The wait is the length of the sound times scale, and is
-   returned in seconds. */
+/* Plays a sound on the actor's unit and returns its duration in seconds multiplied by scale.
+   The script waits for the scaled duration rounded to ticks. Without a script, the same tick count
+   extends the actor's fire delay only if it exceeds the current delay. */
 // @retail 0x2760a0
 real ai_play_sound_and_wait(long actor_index, long script_index, long name, long sound_index, real scale, real pitch)
 {
@@ -1980,9 +1982,9 @@ static inline s_actor_gaze_candidate *actor_prop_iterator_next(s_ai_actor_prop_i
 	return reference;
 }
 
-/* Makes the first actor an ai index names speak a line and look for two seconds at the player it rates
-   highest. A player in reference state 1 or 2 gets 15 points more, and one nearer than 15 gets a point for
-   each unit of distance below that. Returns the length of the line like ai_play_vocalization. */
+/* The first selected actor speaks and looks at the highest rated player for two seconds unless a
+   gaze override has priority above 1. States 1 and 2 add 15 points, and each distance unit closer
+   than 15 adds one. Returns the line length in thirtieths of a second. */
 // @retail 0x2761d0
 short ai_speak_to_player(long ai_index, long line_name)
 {
@@ -2087,8 +2089,8 @@ static inline byte *player_iterator_next(s_record_pool_iterator *iterator)
 	return result;
 }
 
-/* The unit of the nearest player that the actor perceives, or else of the player nearest to the actor's head,
-   or NONE. */
+/* Returns the nearest player unit among references in state 1 or higher, including remembered players.
+   If none qualifies, compares player unit markers to the actor's head. Returns NONE if no unit is found. */
 // @retail 0x276dd0
 long actor_find_player_to_watch(long actor_index)
 {
@@ -2298,7 +2300,7 @@ inline real ai_distance_squared3d(point3f const *a, point3f const *b)
 	return v.j * v.j + (v.i * v.i + v.k * v.k);
 }
 
-/* Whether a player's unit is within a distance of one of the actors an ai index names. */
+/* Returns true if any player unit's bounds center is strictly closer than distance to a selected actor. */
 // @retail 0x2765e0
 bool ai_has_player_in_range(long ai_index, real distance)
 {
@@ -2576,8 +2578,8 @@ void command_script_move_to_nearest(long point_reference)
 	}
 }
 
-/* Plays an animation on the current actor's unit and makes the current command script wait for scale times
-   its length. There is no wait if the animation cannot start. */
+/* Plays an animation on the current actor's unit. The script waits for the remaining animation time
+   multiplied by scale and rounded to game ticks. There is no wait if the animation cannot start. */
 // @retail 0x2772b0
 void __stdcall command_script_play_animation(long animation_graph_index, long animation_name, real scale, bool interpolate)
 {
@@ -2705,9 +2707,9 @@ void command_script_clear_follow_target(long cs_index);
 
 void command_script_clear_follow_target(long cs_index);
 
-/* Makes the current command script follow an object (command type 0x14), looking and aiming at it. a is how
-   close the actor goes. b is how far the object may be from where the actor began, and c the same limit once
-   the actor has reached it. The volatile writes match the original's code. */
+/* Command 0x14 looks and aims at the object and approaches to distance a. The target must be within
+   radius b of the starting position. On arrival the follow radius becomes c around the actor's arrival
+   position. NONE selects the nearest player. The volatile writes match the original's code. */
 // @retail 0x276b40
 void command_script_approach_object(long object_index, real a, real b, real c)
 {
@@ -2778,8 +2780,8 @@ __forceinline bool ai_observer_selection_has_squad(long ai_index, long squad_ind
 	return result;
 }
 
-// Makes the selected actors fully aware of the target actors for five seconds, by an event of type 3 from
-// them, if their clump knows the targets. Each clump is done once.
+// Visits each selected clump once and records a type 3 event for five seconds on existing references
+// from selected observers to selected targets. This gives the event detection level 3.
 // @retail 0x273ac0
 void __stdcall ai_reveal_target_actors(long ai_index, long target_ai_index)
 {
@@ -2957,10 +2959,9 @@ PRIVATE __forceinline long vehicle_resolve_controlling_parent(long object_index)
 	return result;
 }
 
-// Sends the free actors an ai index names into the vehicles of its squads and returns how many it sent. The
-// best seat gets the nearest actor, and so on. A driver's seat scores 5, or 3 if it also has a weapon. A
-// gunner's seat (20) and a passenger's (1) count only once the vehicle has a driver. Looks at no more than
-// 320 seats.
+// Assigns up to 320 seats, matching each highest scoring seat to the nearest actor outside a vehicle
+// who is not already boarding. Driver seats score 5, or 3 with a weapon. Gunner (20) and passenger (1)
+// seats score only if the driver seat is occupied, blocked or reserved. Returns the number sent to board.
 // @retail 0x274470
 short __stdcall ai_board_squad_vehicles(long ai_index)
 {

@@ -49,8 +49,7 @@ c_ui_screen *__stdcall xbox_live_message_send_screen_load_type3(s_screen_paramet
 c_ui_screen *__stdcall xbox_live_message_send_screen_load_type4(s_screen_parameters *parameters);
 c_ui_screen *__stdcall live_feedback_dialog_load_clan(s_screen_parameters *parameters);
 
-/* the player the online screens act on, as window_manager_get_target_player copies it out:
-   a user (type 1) or a friend (type 2) */
+/* window_manager_get_target_player copies the selection as a user (type 1) or a friend (type 2). */
 #pragma pack(push, 1)
 struct s_online_selection
 {
@@ -66,7 +65,7 @@ struct s_online_selection
 };
 #pragma pack(pop)
 
-/* the selection as a friend; for a user only the id and the gamertag are filled in */
+/* Only the id and gamertag carry over when converting a user to a friend record. */
 static __forceinline void online_selection_get_friend(s_online_selection *selection, XONLINE_FRIEND *friend_)
 {
 	switch (selection->type)
@@ -110,7 +109,6 @@ void online_message_open_composer(long controller_index, long type)
 	}
 }
 
-// Opens the player feedback dialog for the specified controller.
 // @retail 0x238ee3
 void live_feedback_open_for_player(long controller_index)
 {
@@ -145,8 +143,8 @@ struct s_game_invite_message_view
 	FILETIME time;
 };
 
-/* Declines the game invitation of a message from the selected player. Without a message or a session id, the
-   invitation that the friend's own record holds is declined. */
+/* Declines the invitation using the message and session id. If either is missing, only an online
+   friend with an invitation on record can receive a reply. */
 // @retail 0x23902b
 void __stdcall online_message_decline_game_invite(void *message, long controller_index, unsigned __int64 session_id)
 {
@@ -188,7 +186,7 @@ void __stdcall online_message_decline_game_invite(void *message, long controller
 	}
 }
 
-/* Invites the selected player to the current game session. */
+/* The invitation uses the current session even when the selected player is outside the friends list. */
 // @retail 0x2390f8
 void online_player_send_game_invite(long controller_index)
 {
@@ -211,7 +209,6 @@ void online_player_send_game_invite(long controller_index)
 	online_friends_game_invite(controller_index, &selection.friend_);
 }
 
-/* Accepts the selected player's friend request. */
 // @retail 0x23914b
 void online_friend_request_accept(long controller_index)
 {
@@ -223,7 +220,6 @@ void online_friend_request_accept(long controller_index)
 	online_friends_answer_request(controller_index, &friend_, 1);
 }
 
-/* Declines the selected player's friend request. */
 // @retail 0x239197
 void online_friend_request_decline(long controller_index)
 {
@@ -346,7 +342,7 @@ void window_manager_online_menu_close();
 c_ui_screen *window_manager_open_channel_3_screen(word user_flags, long load);
 c_ui_screen *__stdcall squad_leader_screen_load(s_screen_parameters *parameters);
 
-/* the screen on which a squad leader names a new leader; with the flag set it then joins the friend's game */
+/* The squad leader chooses a successor here. If should_join_friend is set, the join resumes afterward. */
 struct s_join_screen_view
 {
 	byte unknown000[0x898];
@@ -356,7 +352,7 @@ struct s_join_screen_view
 extern long g_postgame_player_count;
 extern long g_postgame_team_count;
 
-/* what joining a friend shows in place of the join */
+/* A prompt interrupts the join until the user chooses what to do with the squad or dismisses a notice. */
 enum e_join_prompt
 {
 	_join_prompt_none,
@@ -365,15 +361,14 @@ enum e_join_prompt
 	_join_prompt_session_choice	/* the user leads a squad and is asked what happens to it */
 };
 
-/* Joins the friend's game. mode tells what happens to a squad of several machines: 0 asks the user, 1 leaves
-   another's squad, 2 takes the user's own squad along, 3 has the user name a new leader first, 4 leaves after
-   that. During a game (state 3) the game is ended or left first, and g_window_manager.pending_join_type keeps
-   the join for later. */
+/* For squads on several machines, mode 0 prompts, 1 leaves another leader's squad, 2 brings the squad,
+   3 asks for a successor and 4 leaves after that choice. In state 3, pending_join_type saves the join
+   while the leader requests a game end to bring the squad or the local machine leaves the game. */
 // @retail 0x2395dc
 void __stdcall online_friend_join_game(XONLINE_FRIEND *friend_, long controller_index, long mode)
 {
 	dword flags = online_friend_get_flags(friend_);
-	bool in_session = network_session_manager_is_leader();
+	bool in_session = network_session_manager_is_leader();  /* This tests party leadership. */
 	long players = session_party_machine_count();
 	long state = network_session_manager_current_state();
 	bool in_this_title = online_friend_is_in_this_title(friend_);
@@ -503,7 +498,8 @@ void __stdcall online_friend_join_game(XONLINE_FRIEND *friend_, long controller_
 	}
 }
 
-/* Joins the selected friend's game with a given mode of online_friend_join_game, even of another title. */
+/* Marks a direct join so the online service gets a join request even if the friend is playing another
+   title. In that case the game shows a notice and skips the lobby join. */
 // @retail 0x238eb5
 void __stdcall online_friend_join_with_mode(long controller_index, long mode)
 {
@@ -529,8 +525,8 @@ void __stdcall window_manager_set_target_player(s_name_request *request, long mo
 struct s_online_game_invite;
 void online_game_invite_answer(DWORD controller_index, const s_online_game_invite *invite, long answer);
 
-/* Joins the game that a message from the selected player invites to. The invitation is accepted, and the
-   selection becomes a friend record with the session of the message, which the join then uses. */
+/* A user selection needs both a message and a session id to accept the invitation and become a friend
+   record. An existing friend record supplies the join target if either is missing. */
 // @retail 0x238f3f
 void __stdcall online_message_join_invited_game(long controller_index, void *message, unsigned __int64 session_id)
 {
@@ -575,7 +571,7 @@ void __stdcall online_message_join_invited_game(long controller_index, void *mes
 	online_friend_join_game(&selection.friend_, controller_index, 0);
 }
 
-/* the clan whose invitation is answered, as g_window_manager.clan_invite_sender holds it */
+/* The clan id comes from g_window_manager.clan_invite_sender. */
 #pragma pack(push, 4)
 struct s_clan_task_target
 {
@@ -667,8 +663,8 @@ bool online_squad_can_form(long controller_index)
 	return result;
 }
 
-/* the user's clan, as friend_request_get and player_slot_get_identity copy it out; type is the number of
-   members in it */
+/* Both friend_request_get and player_slot_get_identity copy the user's clan here. The type field
+   holds the member count. */
 #pragma pack(push, 2)
 struct s_friend_request
 {
@@ -749,7 +745,7 @@ void online_messages_delete_from_selection(long controller_index)
 	}
 }
 
-/* Removes the selected friend and deletes the friend's messages, once the user has confirmed it. */
+/* After confirmation, removing the friend also deletes plain messages from that player. */
 // @retail 0x2397cf
 bool __stdcall dialog_callback_remove_friend(long controller_index)
 {
@@ -771,8 +767,8 @@ void online_friend_prompt_removal(long controller_index)
 	dialog_choice_show(3, 0x74, 4, 1 << controller_index, dialog_callback_remove_friend, 0, 0);
 }
 
-/* The online task screen calls this while the user leaves a clan. When that has worked, the waiting clan
-   invitation is accepted; otherwise a dialog shows the error. */
+/* The task screen waits for the user to leave the clan before accepting the invitation. A failed task
+   shows an error. If there is no task, the invitation is accepted immediately. */
 // @retail 0x239968
 void __stdcall clan_on_leave_complete(c_online_task_screen *screen)
 {
@@ -885,7 +881,7 @@ void clan_invite_begin_acceptance(long controller_index)
 // @retail 0x2399da
 bool __stdcall dialog_callback_transfer_clan_leadership(long controller_index)
 {
-	/* the selected clan is copied out but not used; the clan comes from the user's own slot */
+	/* The member comes from the selection, but the clan id comes from the user's own slot. */
 	s_window_manager_754 selected_team;
 	s_friend_request team;
 	XONLINE_TEAM_MEMBER member;
@@ -902,10 +898,9 @@ bool __stdcall dialog_callback_transfer_clan_leadership(long controller_index)
 	return true;
 }
 
-/* Sets the selected player's rank in the user's clan, 0 to 3, or removes the player if rank is NONE. The user
-   needs rank 2 or more and a higher rank than the member's, and cannot give a rank above the own one. A
-   player whose invitation to the clan is still open (friend flag 0x800) can be changed at any rank. Rank 3,
-   the leader's, is only given after a question. */
+/* Ranks run from 0 to 3. NONE removes the player. The user must have rank 2 or higher and outrank the
+   player unless a clan invitation is pending (flag 0x800). The new rank cannot exceed the user's own
+   rank, and rank 3 requires confirmation to transfer leadership. */
 // @retail 0x2393ae
 void __stdcall clan_member_change_rank(long controller_index, long rank)
 {

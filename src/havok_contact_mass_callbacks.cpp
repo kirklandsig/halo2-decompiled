@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// Solver callbacks scale the four inverse mass terms of each body for one contact
-// and restore the saved values afterward. The terms start at offset 0x30 in each accumulator.
+// For one contact, the solver scales each body's three inverse inertia terms and inverse mass,
+// then restores them. These four values start at offset 0x30 in each accumulator.
 
 #include <xmmintrin.h>
 struct s_havok_accumulator_prefix

@@ -1,5 +1,5 @@
-/* The upload of a game's results to a server: the buffer with the packed results and how far the attempts
-   are. The functions are in online_storage.cpp and online_result_upload.cpp. */
+/* online_storage.cpp keeps the packed game results here while it tries the upload servers.
+   online_result_upload.cpp counts failures and decides when to give up. */
 
 #ifndef UPLOAD_STORAGE_H
 #define UPLOAD_STORAGE_H
@@ -9,13 +9,13 @@
 
 struct s_upload_storage
 {
-    dword buffer;           /* the address of the buffer, 0 for none */
-    long capacity;          /* the size of the buffer, in bytes */
-    long bytes_written;
-    byte upload_pending;    /* set while a result waits to be uploaded */
+    dword buffer;           /* Zero means no buffer is allocated. */
+    long capacity;          /* Capacity is measured in bytes. */
+    long bytes_written;     /* The upload includes an eight-byte header. */
+    byte upload_pending;    /* This stays set during the upload and retries. */
     byte unknown_d[0x3];
-    long attempt_count;     /* the failed upload attempts; picks the server to try */
-    dword expires;          /* the tick count, in milliseconds, at which the attempts end */
+    long attempt_count;     /* The failure count selects the next server in rotation. */
+    dword expires;          /* The tick count in milliseconds marks a two-minute deadline. */
 };
 
 extern s_upload_storage g_upload_storage;

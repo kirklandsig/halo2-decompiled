@@ -10,8 +10,8 @@
 long log2_floor(dword value);
 
 // Packs the format word of a texture header. format is the number of mipmap levels, and alternate stands for
-// depth instead of color. A swizzled texture also stores the powers of two of its width and height, rounded
-// up and at least 1.
+// depth instead of color. A swizzled texture stores the smallest exponents of 2 that cover its width
+// and height. Each exponent is at least 1.
 // @retail 0x1d6f0
 dword texture_pack_format(bool linear, bool alternate, dword format, long width, long height)
 {
@@ -110,8 +110,9 @@ static inline bool bitmap_format_uses_block_compression(long format)
 	return format >= 14 && format <= 16;
 }
 
-/* The number of mipmap levels below the full size, down to a side of 1 (4 for the compressed formats), and at
-   most maximum_levels. A linear bitmap has none, nor has one with a side that is not a power of two. */
+/* Counts levels below full size up to maximum_levels. The largest dimension sets the count. For compressed
+   formats, width and height count blocks of 4 pixels while depth still counts slices. Linear bitmaps and
+   bitmaps with a dimension that is not a power of two have no smaller levels. */
 // @retail 0x359e0
 short bitmap_get_mipmap_count(short width, short height, short depth, short format, bool linear, short maximum_levels)
 {

@@ -29,7 +29,8 @@ struct s_session_description
 	short version;
 	short unlisted;          /* Online searches list the session only when this is zero. */
 	long protocol;
-	/* Both build numbers range from 1 to 0xfffe or hold NONE. */
+	/* Valid build numbers on the wire decode to 1 through 0xfffe or NONE.
+	   In memory, session_description_valid checks the upper bound only for build. */
 	long build;
 	long compatible_build;
 	short type;

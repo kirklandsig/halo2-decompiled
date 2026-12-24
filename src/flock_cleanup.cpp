@@ -1,5 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* Deletes all flocks with their members: when the map is unloaded and when a structure bsp is left. */
+/* Requests deletion of flock members when leaving a structure BSP or unloading the map.
+   Leaving a BSP releases individual flocks. Unloading the map invalidates the whole pool. */
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -42,8 +43,8 @@ PRIVATE __forceinline s_flock_cleanup_record *flock_cleanup_iterator_next(s_floc
     return walk->flock;
 }
 
-// Requests the deletion of a member and of all that follow it in the flock's list. Each is taken out of the
-// flock first, so that its deletion does not change the list.
+// Saves each member's next link and clears its flock index before requesting deletion.
+// The walk can then continue without reading the deleted object again.
 PRIVATE __forceinline void flock_delete_member_chain(long object_index)
 {
     bool done = false;

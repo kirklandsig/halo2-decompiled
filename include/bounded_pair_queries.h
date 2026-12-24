@@ -1,6 +1,6 @@
-// Havok (third-party physics library): the agents for a pair of shapes of which one is a tree of child
-// shapes, for the tree as the second shape and, reversed, as the first. An agent keeps one agent for each
-// child near the other shape and passes every query on to them.
+// In the Havok physics library, a collision agent pairs a shape with a tree of child shapes. It keeps
+// agents for nearby children and passes collision queries to them. Reversed agents put the tree second
+// for the query and restore the original order in the results.
 #ifndef BOUNDED_PAIR_QUERIES_H
 #define BOUNDED_PAIR_QUERIES_H
 #include "havok_bounded_pair_agent.h"
@@ -8,7 +8,7 @@
 #include "havok_agent_queries.h"
 #include <stddef.h>
 
-// The query methods see the agent as a c_havok_part_agent_list, so both must have their array at one place.
+// The query methods expect the array pointer and count at the same offsets as in c_havok_part_agent_list.
 typedef char assert_bounded_pair_entries[(offsetof(c_havok_bounded_pair_agent, elements) == offsetof(c_havok_part_agent_list, entries)) ? 1 : -1];
 typedef char assert_bounded_pair_count[(offsetof(c_havok_bounded_pair_agent, elements) + offsetof(s_havok_child_agent_array, size) == offsetof(c_havok_part_agent_list, entry_count)) ? 1 : -1];
 typedef char assert_bounded_pair_element[(sizeof(s_havok_child_agent_entry) == sizeof(s_havok_part_agent_entry)) ? 1 : -1];

@@ -85,8 +85,7 @@ void c_ui_screen::screen_queue_in_window(s_screen_parameters *parameters)
 	}
 }
 
-/* the screen definitions of the interface's shared globals tag: a block of tag references, each to an
-   s_screen_definition */
+/* The shared interface globals contain a block of tag references to s_screen_definition records. */
 struct s_screen_reference
 {
 	dword group_tag;
@@ -224,8 +223,9 @@ void window_channel_close_current_screen(c_window_channel *channel);
 void window_manager_window_2_start_animation(void);
 void ui_play_sound(long sound);
 
-/* Closes the online menu in channel 4 with what was opened from it: the screens of channel 3 and the dialogs
-   of channel 1 that are in the list. The screen of channel 2 closes even when channel 4 is empty. */
+/* When channel 4 has a current or pending screen, starts closing the current screens in channels 4 and 3.
+   In channel 1 a listed dialog ID on either the current or pending screen closes the current screen.
+   Channel 2 starts closing even when channel 4 is empty. */
 // @retail 0x148523
 void window_manager_online_menu_close()
 {
@@ -414,7 +414,7 @@ void window_manager_get_target_player(s_window_manager_target_player *settings)
 	}
 }
 
-/* Returns the focused widget of a window, or null. */
+/* Returns the window's focus, which can be null. Channels 0, 2 and 4 require index 4. */
 // @retail 0x148d91
 c_ui_screen *window_manager_get_focused_widget(long channel, long index)
 {
@@ -555,7 +555,7 @@ void window_manager_close_screen(long channel, long index, long screen_id)
 	}
 }
 
-/* the selected player as the gamertag is read from it: type 1 is a user, 2 a friend, 3 a typed name */
+/* Users (type 1) and friends (2) share a gamertag field. Typed names (3) use a separate field. */
 struct s_window_manager_text
 {
 	long type;
@@ -741,7 +741,7 @@ void game_variant_remove_custom()
 	g_window_manager.edited_variant_file_index = NONE;
 }
 
-/* Does the same for the edited player profile. */
+/* Clears the profile index after deleting a custom profile or playing a sound for a built-in one. */
 // @retail 0x148afb
 void profile_edit_delete()
 {
@@ -819,7 +819,7 @@ void profile_edit_end()
 	g_window_manager.profile_edit.profile_index = NONE;
 }
 
-/* the fields set here of the screen that waits for an online task (friends_and_clan_lists.cpp) */
+/* The waiting screen in friends_and_clan_lists.cpp uses these fields to identify the task and callback. */
 struct s_online_task_screen_view
 {
 	byte unknown000[0x610];
@@ -923,7 +923,8 @@ long player_slot_find_signed_in(long mode);
 long online_teams_enumerate(long controller_index, _XUID const *xuid);
 
 /* Selects the player the online screens act on, or nobody without a request. The clan lookups and their
-   results are dropped, unless mode is 2. Mode 0 starts a lookup of the new player's clans. */
+   results are dropped unless mode is 2. Mode 0 requests the player's clans for a nonzero user or friend
+   ID with both low flag bits clear, provided a signed-in controller is available that is not a guest. */
 // @retail 0x148893
 void __stdcall window_manager_set_target_player(s_name_request *request, long mode)
 {
@@ -1357,13 +1358,12 @@ void window_manager_dispatch_controller_event(s_controller_event *event)
 }
 
 
-/* set once the legal notice has been shown, which happens only once */
+/* Selecting the legal notice sets this flag so later visits skip it. */
 bool g_window_manager_legal_screen_shown;
 
-/* Opens the first screen for the reason the game went back to the menus. Reasons 2, 4, 5 and 6 open the
-   postgame statistics, 3 opens a new lobby, and 7 or more signs all players out. Without a lobby or
-   statistics it is the press start screen, the main menu for one signed in player, or, when logged on, the
-   Xbox Live menu, which reason 1 skips. */
+/* Reasons 2, 4, 5 and 6 show statistics, 3 tries to host a lobby, and 7 or higher signs everyone out.
+   With no players, the legal notice replaces Press Start once if online play is required.
+   Otherwise one player gets Main Menu and more get Press Start unless Xbox Live takes precedence. */
 // @retail 0x1483c3 standard
 void __stdcall window_manager_open_initial_screen(long reason)
 {
@@ -1413,6 +1413,7 @@ void __stdcall window_manager_open_initial_screen(long reason)
 				g_window_manager_legal_screen_shown = true;
 			}
 		}
+		/* Xbox Live takes precedence except for reason 1 or a lone player who chose campaign. */
 		else if (online_is_logged_on() && reason != 1)
 		{
 			parameters.user_flags = player_slots_signed_in_mask();
@@ -1509,7 +1510,6 @@ struct s_short_rectangle_edges
 
 void interface_rectangle_fill(short_rectangle2d const *bounds, dword color);
 
-// Fills the given screen rectangle with the supplied color.
 // @retail 0x147cbc
 void window_fill_rectangle(s_short_rectangle_edges const *window, dword color)
 {
@@ -1581,9 +1581,9 @@ bool window_manager_main_menu_focused();
 struct s_main_menu_music;
 void main_menu_music_update(s_main_menu_music *music);
 
-// Updates the user interface each frame. It moves its clock on by elapsed seconds, removes the listed
-// screens, updates the windows, opens the first screen when the main menu has none, resumes a paused game
-// without windows, and starts the attract movie.
+// Advances the UI clock in milliseconds from elapsed seconds and removes queued screens before updating
+// the windows. Restores the initial menu if needed, resumes a paused game when all windows are empty,
+// and starts the attract movie when it is due.
 // @retail 0x1479c3
 void __stdcall window_manager_update(real elapsed)
 {
@@ -1729,8 +1729,8 @@ void saved_game_initialize_for_menu(long selection);
 void __stdcall game_variant_settings_add_presets(void *screen);
 void window_manager_send_pending_join();
 
-// Sets the game mode from the scenario's type and prepares the windows for a new map. In the main menu it
-// also resets the built-in saved files and adds the game variant presets. A pending join starts at the end.
+// Sets the shell mode from the scenario's type and prepares the windows for a new map. In the main menu it
+// also resets the built-in saved files and adds the game variant presets. It then tries any pending join.
 // @retail 0x14784e
 void window_manager_initialize_for_map()
 {

@@ -16,7 +16,8 @@ void c_havok_reversed_bounded_agent::get_penetrations(void const *a, void const 
 	havok_tree_agent_penetrations(b, a, input, &swapped);
 }
 
-// A direct query tests each child whose key passes the filter without creating a child agent.
+// A direct query tests candidates that pass the filter until the collector stops it or the keys run out.
+// It creates no child agents.
 // @retail 0x2eb1d0
 void __cdecl havok_tree_query_penetrations_swapped(void const *a, void const *b, void const *input, void *collector)
 {

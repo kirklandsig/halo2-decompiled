@@ -6,8 +6,8 @@
 
 #include "real_math_types.h"
 
-/* The ray starts at point and ends at point + vector. A query writes t, the fraction of the vector at which
-   the ray hit something, and the normal of the surface there. */
+/* The bounded query clamps point and point + vector to the world bounds. On a hit, t is the fraction
+   along that clamped segment and normal is the surface normal. On a miss, t is FLT_MAX. */
 struct s_vehicle_ray
 {
 	point3f point;

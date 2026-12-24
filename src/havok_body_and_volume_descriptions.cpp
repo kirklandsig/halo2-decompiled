@@ -1,9 +1,9 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): copying between objects and their descriptions: a rigid body set from
-// one, and the export and import operations in the type descriptor of the box query volume.
+// Havok applies a description to an existing rigid body. The box query volume's type descriptor also
+// uses callbacks here to read and write its bounds and properties.
 #include "havok_motion_description.h"
 
-// Sets the properties that all entities have, then those of the motion: kind, velocities, mass and so on.
+// Applies the entity settings before the motion settings. The body's position and rotation stay unchanged.
 // @retail 0x312260
 void c_havok_body_motion_view::havok_body_set_description(s_havok_body_motion_description const *description)
 {

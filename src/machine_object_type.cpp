@@ -441,7 +441,8 @@ bool __stdcall machine_tick(long machine_index)
 	if (!(machine->flags & 1) && definition->type == _machine_door)
 	{
 		changed = true;
-		// Each door checks up to 16 units every fourth tick. Network clients leave this to the host.
+		// Each automatic door checks up to 16 units every fourth tick.
+		// Distributed clients leave this check to the host.
 		if (!((g_game_time_globals->game_time + machine_index) & 3) && g_current_game_options->mode != 4)
 		{
 			bool open = false;

@@ -7,7 +7,7 @@
 
 #define PIN(n,floor,ceiling) ((n)<(floor) ? (floor) : ((n)>(ceiling)?(ceiling):(n)))
 
-/* black with an alpha; its color is at +4 */
+/* The RGB components follow the four-byte alpha value. */
 struct s_default_color_view;
 extern s_default_color_view *g_color_argb_black;
 
@@ -90,10 +90,10 @@ void fog_state_validate_sheets(s_fog_state *fog)
 	}
 }
 
-/* Chooses how the fog of a view is drawn: 0 no fog, 1 the first and second layers, 2 only the third, 3 the
-   plane fog. When the viewer is at the full depth of the plane fog and the layers are gone, the plane fog is
-   just another layer. Then it takes the place of an empty layer, or, if it is fully dense, of one that starts
-   behind it. The result is 4 if that was the first layer and 5 if it was the second. */
+/* Mode 0 has no fog, 1 uses either or both of the first two layers, 2 uses the third alone and 3 uses
+   plane fog. At full depth with both layers faded out, plane fog can replace the first (4) or second (5).
+   It takes an empty slot first. Opaque plane fog can also replace a layer starting at or beyond both its
+   full-density distance and its full-density depth. */
 // @retail 0x130de0
 long fog_state_choose_mode(s_fog_state *fog)
 {
@@ -160,7 +160,7 @@ static __forceinline color3f const *fog_black(void)
 	return (color3f const *)((byte const *)g_color_argb_black + 4);
 }
 
-/* limits a layer's color, keeps its end behind its start and clears a layer that is too faint */
+/* Limits a layer's color, keeps its end beyond its start and clears a layer that is too faint. */
 #define FOG_LAYER_VALIDATE(layer) \
 	if ((layer).intensity > 0.0001f) \
 	{ \
@@ -301,8 +301,8 @@ struct s_fog_plane_view
 	byte unknown114[4];
 	real fade;
 };
-/* The fog sheets inside a plane fog. They take over from threshold on, a depth from 0 to 1. index is the tag
-   of the sheets. */
+/* Sheet settings blend in above threshold and take full effect at depth 1. The sheet tag index
+   comes from this definition only if the view has no sheet tag yet. */
 struct s_fog_blend_definition
 {
 	color3f sheet_color;
@@ -332,11 +332,9 @@ __forceinline real fog_pin_unit(real value)
 	return value;
 }
 
-// Works out how deep a point is in the plane fog. By that depth it changes the sheets to those of the plane
-// fog, mixes the colors of the plane fog and the third layer, and fades out the first two layers. With force
-// the point counts as at full depth. A point below the plane counts as outside if its cluster does not have
-// this fog. The fallback range for the fade, 1023 to 1024 units above the plane, in effect keeps the layers
-// out.
+// Depth blends the sheet settings and mixes plane fog with the third layer. The first two layers
+// fade back in above the plane, from 1023 to 1024 units up if the fallback range is used.
+// The force flag gives full depth. Otherwise a cluster without this fog gives zero depth below the plane.
 // @retail 0x1305d0
 void fog_state_blend_by_plane_depth(point3f const *point, long cluster_index, s_fog_plane_view *fog, bool force)
 {

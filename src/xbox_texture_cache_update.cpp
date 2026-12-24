@@ -23,8 +23,8 @@ void texture_cache_advance_frame(void)
 	physical_memory_new_frame(g_texture_cache_physical_memory);
 }
 
-/* Updates the locks, loads the predicted bitmaps and counts the frame. Every 200 milliseconds it also updates
-   the scale. */
+/* Updates the locks, loads the predicted bitmaps and counts the frame. It updates the scale when the clock
+   passes the deadline set 200 milliseconds after the previous update. It then clears the frame load count. */
 // @retail 0x12c600
 void texture_cache_update_frame(void)
 {

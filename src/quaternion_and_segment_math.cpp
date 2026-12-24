@@ -14,7 +14,7 @@
 
 inline void decal_flatten_point(real const *point, short axis, bool side, point2f *out);
 
-/* the region once it is known, or NONE */
+/* The cached region is NONE until the first query. */
 long g_console_cached_region = -1;
 
 void quaternion_make_unit(quaternionf *q);
@@ -58,8 +58,8 @@ char const *language_get_code(
 	return name;
 }
 
-// Returns the region the console was sold in, asking for it only the first time: 0 North America, 1 Japan,
-// 2 the rest of the world, 3 the region of consoles still at the factory. An unknown region counts as 0.
+// Caches the console's game region on the first call. North America is 0, Japan is 1, the rest of the
+// world is 2 and manufacturing is 3. An unknown region counts as 0.
 // @retail 0x11cbb0
 long console_get_region()
 {
@@ -87,8 +87,8 @@ long console_get_region()
 	return g_console_cached_region;
 }
 
-// Mixes two quaternions linearly along the shorter way and normalizes the result. The first argument is the
-// result at t = 0, the second at t = 1.
+// Mixes two quaternions linearly along the shorter way and normalizes the result. The rotation goes from b
+// at t = 0 to a at t = 1. A negative dot product makes the second endpoint the normalized negation of a.
 // @retail 0x11d950
 void quaternion_blend_linear(
 	quaternionf const *b,
@@ -120,10 +120,9 @@ struct s_quaternion_arc_terms
 	};
 };
 
-// Mixes two quaternions along the arc between them, from a at t = 0 to b at t = 1. When they nearly coincide
-// or are nearly opposite, t is rounded to 0 or 1 and the result is one of the two. When their product is
-// negative, only the sign of b's weight changes and the angle stays the longer one. The result is not
-// normalized.
+// Blends from a toward b without normalizing. A negative dot product negates b's weight but keeps
+// the longer angle, so t = 1 yields -b. If the angle's sine has magnitude below 0.0001, the function
+// instead rounds t and clamps it to 0 or 1 to select a or b without changing signs.
 // @retail 0x11da10
 void quaternion_blend_spherical(
 	quaternionf const *a,
@@ -154,7 +153,7 @@ void quaternion_blend_spherical(
 	}
 	else
 	{
-
+		// The repeated rounding matches the original's code.
 		__asm
 		{
 			fld t
@@ -293,7 +292,7 @@ vector2f *vector3f_get_yaw_and_pitch(
 }
 
 // Returns the squared distance from a point to a line segment. b is the point, a the start of the segment and
-// d the vector to its end. A segment shorter than 0.01 counts as a point.
+// d the vector to its end. A segment of length 0.01 or less counts as its start point.
 // @retail 0x11e000
 real point_to_segment_distance_squared(
 	point3f const *b,
@@ -412,8 +411,9 @@ PRIVATE __forceinline void segment_get_point_at(point3f const *origin, vector3f 
 	out->z = direction->k * parameter + origin->z;
 }
 
-/* The places on two parallel segments at which to measure their distance, as fractions of their lengths. Each
-   is the mean of the places where the other segment's two ends fall on it, held within 0 to 1. */
+/* For nearly parallel segments, project each segment's endpoints onto the other, clamp each fraction
+   to [0, 1] and average the two fractions. A segment of length 0.01 or less uses its start instead.
+   The resulting pair of points can be farther apart than the minimum distance. */
 PRIVATE __forceinline void parallel_segments_get_parameters(vector3f const *u, vector3f const *v, vector3f const *delta, real *ta, real *tb)
 {
 	real uv = dot3f_reversed(u, v);
@@ -440,7 +440,8 @@ PRIVATE __forceinline void parallel_segments_get_parameters(vector3f const *u, v
 }
 
 // Tells whether two line segments come within a radius of each other. a and b are the starts, u and v the
-// vectors to the ends.
+// vectors to the ends. Exactly one radius counts except in the endpoint sphere tests, which require
+// entry into the sphere. Nearly parallel segments use parallel_segments_get_parameters.
 // @retail 0x11ea30
 long segments_are_within_radius(point3f const *a, vector3f const *u, point3f const *b, vector3f const *v, real radius)
 {
@@ -491,7 +492,7 @@ long segments_are_within_radius(point3f const *a, vector3f const *u, point3f con
 }
 
 // Returns where a ray enters a sphere, as a multiple of direction: 0 when it starts inside, and the largest
-// real when it misses the sphere or points away from it.
+// real when it misses the sphere, only touches it or points away from it.
 // @retail 0x11e6f0
 real ray_get_sphere_entry(
 	point3f const *origin,
@@ -529,7 +530,7 @@ real ray_get_sphere_entry(
 }
 
 // Tells whether a point lies on the triangle a, b, c, within 0.01 of its plane, and gives the weights of b
-// (u) and c (v) that make up the point. u and v are set only when it does.
+// (u) and c (v) for the point projected along the dominant axis of the normal. Only a hit sets u and v.
 // @retail 0x11e800
 bool point_is_on_triangle(point3f const *p, point3f const *a, point3f const *b, point3f const *c, real *u, real *v)
 {
@@ -628,9 +629,9 @@ PRIVATE __forceinline void segment_distance_point_at(point3f const *origin, vect
 	out->z = direction->k * parameter + origin->z;
 }
 
-// Returns the squared distance between two line segments. a and b are the starts, u and v the vectors to the
-// ends. When the closest points of the two lines lie outside the segments, the distance is measured from the
-// nearer end of each such segment to the other segment, and the smaller one is returned.
+// Returns squared distance for segments starting at a and b with displacements u and v. If a closest
+// point on either line lies beyond an end, tests that end against the other segment and takes the lesser
+// distance when both need testing. Nearly parallel segments use averaged projections that can overestimate.
 // @retail 0x11e130
 real segment_to_segment_distance_squared(point3f const *a, vector3f const *u, point3f const *b, vector3f const *v)
 {

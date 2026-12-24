@@ -77,7 +77,7 @@ struct s_player_input_sample
     real pitch_delta;
     dword action_buttons;
     /* Masks 1 and 2 cycle weapons and grenades. Masks 4 and 8 mark a zoom press and hold.
-       Mask 0x40 requests a lowered weapon. */
+       Mask 0x40 means the weapon toggle button is down. */
     byte request_flags;
     byte field_1d[3];
     word interaction_flags;
@@ -190,7 +190,6 @@ void __stdcall player_control_build_action(long acting_player_index, real frame_
        only the confirm press survives in bit 8 of interaction_flags. */
     if (reset)
     {
-        /* action_data holds the confirm press here, then the unit, its header and finally the action. */
         bool action_data = (input_sample.interaction_flags >> 8) & 1;
         memset(&input_sample, 0, sizeof(input_sample));
         input_sample.aim_target.primary_score = 0.0f;
@@ -207,7 +206,8 @@ void __stdcall player_control_build_action(long acting_player_index, real frame_
     if (control_state->unit_index != NONE)
     {
         s_player_control_unit_view *action_data = ((s_player_control_object_header *)g_object_headers->data)[control_state->unit_index & 0xffff].unit;
-        /* The weapon set identifier and both hand slots move together in one copy. */
+        /* The four-byte copy starts at the identifier. The current hand slots precede it,
+           so the two bytes after the identifier supply the requested slots. */
         if (control_state->weapon_set_identifier != action_data->weapon_set_identifier)
             *(long *)&control_state->weapon_set_identifier = *(long *)&action_data->weapon_set_identifier;
         byte request_flags = input_sample.request_flags;
@@ -253,8 +253,8 @@ void __stdcall player_control_build_action(long acting_player_index, real frame_
             } while (type != start);
             control_state->next_grenade_index = result;
         }
-        /* A press goes to the next zoom level. If the button is then held for more than 15 frames, letting it
-           go brings the previous level back. */
+        /* A press cycles zoom. If it selects a magnification level, holding for more than 15 further
+           frames and then releasing restores the previous level. */
         if (!cutscene_is_playing() && !(g_player_control_globals->look_restrictions & 1) &&
             (!g_game_time_globals->active || !g_game_time_globals->is_paused) && !camera_get_view_type(player_record->user_index) &&
             control_state->unit_index != NONE && unit_can_zoom(control_state->unit_index))
@@ -290,8 +290,9 @@ void __stdcall player_control_build_action(long acting_player_index, real frame_
             player_control_apply_look_delta(player_record->user_index, input_sample.yaw_delta, input_sample.pitch_delta);
         if (action_data->parent_index == NONE)
         {
-            /* If the profile allows it, sustained forward or backward input past halfway can level
-               the view. Looking up or receiving aim assistance resets the delay. */
+            /* With recentering enabled, the previous movement input must exceed 0.5 forward
+               or backward. Aim assist or a pitch delta of at least 0.0001 radians resets the delay.
+               Negative pitch deltas pass the test regardless of size. */
             bool is_recentering_enabled = false;
             if ((bool)((*(dword *)&g_player_slots[player_record->controller_index] >> 4) & 1))
                 is_recentering_enabled = (bool)((*(dword *)((byte *)&g_player_slots[player_record->controller_index] + 0x114) >> 3) & 1);

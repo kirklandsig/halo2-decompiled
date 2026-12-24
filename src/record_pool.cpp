@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /Gr
 /* The record pool: a fixed number of records of one size, which are allocated and freed one at a time. A
    record starts with its salt, which is 0 while it is free. A datum index holds the salt in the upper half and
-   the record's index in the lower, so an old datum index does not find a new record in the same place. */
+   the record's index in the lower, so lookup rejects an old index when the salt changes. */
 #include "base_definitions.h"
 #include "data_array.h"
 #include <string.h>
@@ -191,8 +191,8 @@ long record_pool_allocate(s_record_pool *data)
 	return new_datum_handle;
 }
 
-// Allocates the record of a given datum index and gives it the salt of that index. Returns -1 if the record
-// is in use or outside the pool.
+// Allocates the record at the given datum index. This consumes the pool's next salt even though
+// the supplied salt replaces it. Returns -1 if the record is in use or outside the pool.
 // @retail 0x16b910
 long datum_new_at_index_with_salt(s_record_pool *data, long datum_index)
 {
@@ -265,8 +265,8 @@ void record_pool_clear_new_record(s_record_pool *data, byte *datum)
 	}
 }
 
-// Frees a record. The salt of the datum index is not checked. If the record was the last one in use, the high
-// water index goes down to the last one that still is.
+// Frees a record without checking its salt. If it had the highest occupied index, high_water_index
+// drops to one past the highest remaining record, or zero for an empty pool.
 // @retail 0x16ba40
 void record_pool_release(s_record_pool *data, long datum_index)
 {

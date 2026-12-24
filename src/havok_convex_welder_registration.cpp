@@ -16,7 +16,7 @@ void __cdecl havok_welder_reverse_penetrations(void const *a, void const *b, voi
 void __cdecl havok_welder_reverse_closest_points(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_distance_query_input const *input, long value);
 void __cdecl havok_welder_reverse_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
 
-// The dispatcher uses the reversed callbacks when the tree comes first.
+// The dispatcher uses the reversed callbacks when the wrapper around the tree comes first.
 // @retail 0x2faac0
 void __cdecl havok_convex_welder_register(s_havok_collision_dispatcher *table)
 {

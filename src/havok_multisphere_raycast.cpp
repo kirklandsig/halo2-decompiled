@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
-// Ray casts against a multisphere keep the nearest point where the segment enters a sphere.
+// Ray casts against a multisphere record the sphere index, segment fraction and surface normal
+// at the nearest entry into a sphere.
 
 #include <math.h>
 #include "sphere_set_shape.h"
@@ -93,6 +94,7 @@ s_havok_sphere_set_hit c_havok_multisphere_ray_query::havok_multisphere_cast_ray
 	return s_havok_sphere_set_hit(found);
 }
 
+// The caller supplies a full hit record starting at out, with its fraction set to the cutoff.
 s_havok_sphere_set_hit c_sphere_set_shape::find_point(void const *query, __m128 *out) const
 {
 	return ((c_havok_multisphere_ray_query const *)this)->havok_multisphere_cast_ray(

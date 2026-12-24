@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
-// A body placement stores its motion bounds and transform in six vectors that copy together.
+// A linear cast copies the body's previous and current positions and its transform so it can
+// move the copy along the cast without changing the body's placement.
 #include <xmmintrin.h>
 
 struct s_havok_placement_vectors

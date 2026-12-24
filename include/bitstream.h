@@ -25,7 +25,7 @@ struct s_bitstream
 	byte unknown15[3];
 	long checkpoint_count;
 	long checkpoints[4];       /* the bit positions that stream_save_position saved */
-	long discarded_bit_count;  /* the bits that the last discard took back */
+	long discarded_bit_count;  /* bits undone by the last write rollback */
 	long rollback_count;       /* the number of discards that took back written bits */
 
 	/* drops the last saved position; with discard, the stream goes back to it */
@@ -71,8 +71,8 @@ inline void stream_set_buffer(s_bitstream *stream, void const *data, long size)
 	stream->error = false;
 }
 
-/* Saves the position, at most four deep. bitstream_pop_saved_position then takes back what was written after
-   it, or keeps it. */
+/* The caller must keep at most four positions on the stack. bitstream_pop_saved_position can rewind
+   to the last one and clear any bits written since then. */
 inline void stream_save_position(s_bitstream *stream)
 {
 	stream->checkpoints[stream->checkpoint_count++] = stream->bit_position;

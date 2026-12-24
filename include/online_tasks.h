@@ -13,9 +13,9 @@ struct s_online_address
 	byte bytes[6];
 };
 
-/* One online task. flags: bit 0 started, bit 1 results are there although it still runs (for the logon:
-   connected), bit 2 finished, bit 3 closes by itself once finished, bit 4 closes at the next update, bit 5
-   failed. result is used by the logon tasks only: the logon status (online_task_get_logon_status). */
+/* Bits 0, 1, 2 and 5 mark a started task, available results (connected for logon), completion and failure.
+   On completion, bit 3 becomes bit 4 so the next update closes the task.
+   Logon tasks store their status in result for online_task_get_logon_status. */
 struct s_online_operation_record
 {
 	short salt;
@@ -39,8 +39,7 @@ struct s_online_operation_record
 
 extern s_record_pool *g_online_tasks;
 
-/* gets a task by its index, or null if it is gone; the same as online_task_from_index, repeated here to
-   match the original's code */
+/* Returns null for a missing task or a reused slot. online_task_from_index calls this lookup. */
 static inline s_online_operation_record *online_task_try_get(long task_index)
 {
 	s_online_operation_record *result = 0;
@@ -89,7 +88,6 @@ void online_check_development_address(void);
 extern long g_online_logon_task_index;
 long online_task_get_logon_status(long task_index);
 
-/* tells whether the logon is established */
 static inline bool online_logon_connected(void)
 {
 	bool connected = false;

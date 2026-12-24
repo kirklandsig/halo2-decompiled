@@ -1,8 +1,7 @@
 // @flags /O2 /GL- /GX
 // Havok (third-party physics library): collision queries between a shape collection and another shape. The
-// agent of the pair passes a query on to the agent it keeps for each child. The functions without an agent
-// call the dispatcher's query for the two shape types, for each child that the filter accepts. Each query
-// writes a mark into the timing stream at its start and at its end.
+// pair's agent delegates to stored child agents. Queries without an agent filter children by key and
+// dispatch by the two shape types. Each query records start and end marks when the timing buffer has room.
 
 #include "havok_timer_marks.h"
 #include "havok_collection_agent.h"
@@ -182,8 +181,7 @@ void c_havok_collection_agent::havok_collection_agent_closest_points(s_havok_col
 	havok_timer_try_append("Et");
 }
 
-// Finds closest points to a shape collection, a, without a kept agent: for each child that the filter
-// accepts, by the query for the types of the child and of b.
+// For each accepted child of a, the child type and the type of b select the closest point query.
 // @retail 0x2ebe40
 void __cdecl havok_collection_query_closest_points(s_havok_collection_query_side const *a, s_havok_collection_query_side const *b, s_havok_collection_query_input const *input, void *collector)
 {
@@ -206,9 +204,8 @@ void __cdecl havok_collection_query_closest_points(s_havok_collection_query_side
 	havok_timer_try_append("Et");
 }
 
-// Casts a shape collection along a path through its child agents. The original never steps to the next entry,
-// so the first child is cast once for each child; this is kept on purpose. start_collector may be 0; it takes
-// the closest points at the start of the path.
+// As in the original, the entry pointer never advances. The first stored agent casts its child once
+// per stored entry. The optional start_collector receives closest points at the start of the path.
 // @retail 0x2ebf50
 void c_havok_collection_agent::havok_collection_agent_linear_cast(s_havok_collection_query_side const *body, s_havok_collection_query_side const *other, s_havok_collection_cast_query const *query, void *collector, void *start_collector)
 {
@@ -229,7 +226,7 @@ void c_havok_collection_agent::havok_collection_agent_linear_cast(s_havok_collec
 	havok_timer_try_append("Et");
 }
 
-// Casts a shape collection, a, along a path against b without a kept agent. Here every child is cast.
+// Without a stored agent, the dispatcher casts each child of a that passes the filter against b.
 // @retail 0x2ec020
 void __cdecl havok_collection_query_linear_cast(s_havok_collection_query_side const *a, s_havok_collection_query_side const *b, s_havok_collection_query_input const *input, void *collector, void *start_collector)
 {
@@ -278,7 +275,7 @@ void c_havok_collection_agent::havok_collection_agent_penetrations(s_havok_colle
 	havok_timer_try_append("Et");
 }
 
-// Looks for penetrations of a shape collection, a, without a kept agent until the collector has enough.
+// Tests accepted children of a against b until the collector asks to stop or the keys run out.
 // @retail 0x2ec200
 void __cdecl havok_collection_query_penetrations(s_havok_collection_query_side const *a, s_havok_collection_query_side const *b, s_havok_collection_query_input const *input, s_havok_early_out_collector *collector)
 {
@@ -305,7 +302,7 @@ void __cdecl havok_collection_query_penetrations(s_havok_collection_query_side c
 	havok_timer_try_append("Et");
 }
 
-// a collector of penetrations, whose flag stops the query
+// A penetration query checks early_out after each child it tests.
 class c_havok_stoppable_collector
 {
 public:
@@ -337,7 +334,7 @@ public:
 	s_havok_early_out_collector *target;
 };
 
-// a collector of hits; distance is how near a hit must be to be of use, at the start any distance
+// The hit limit starts at the largest finite float and follows the target collector's limit after each hit.
 class c_havok_nearest_hit_collector
 {
 public:
@@ -347,7 +344,7 @@ public:
 	float distance;
 };
 
-// passes each hit on to another collector as seen from the other side
+// The collector swaps the bodies, moves the point along the normal and reverses the normal.
 class c_havok_hit_flip_collector : public c_havok_nearest_hit_collector
 {
 public:

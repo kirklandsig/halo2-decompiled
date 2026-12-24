@@ -26,7 +26,8 @@ void c_havok_flip_point_collector::add(s_havok_collision_point const *hit)
 	early_out = collector->early_out;
 }
 
-// A cast shifts the point along the cast direction by the distance in the fourth component.
+// The fourth component scales the cast displacement. It holds the hit fraction for a sweep
+// and the signed separation for a contact reported at the start of the cast.
 // @retail 0x301970
 void c_havok_flip_cast_collector::add(s_havok_collision_point const *hit)
 {

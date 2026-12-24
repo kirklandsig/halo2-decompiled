@@ -12,12 +12,9 @@ long actor_has_obstructed_fire(long actor_index);
 void __stdcall prop_update_path_location(long prop_index);
 short actor_rate_line_of_fire(long actor_index, long prop_index, point3f const *firing_position, long aim_mode);
 
-// The movement step of the ranged attack. The actor looks for another position when the target is out of
-// the weapon's range, or closer than 0.66 of the minimum range and approaching, unless the place it is on
-// its way to is within both limits; when its fire is obstructed; when it flies without a path and its
-// general settings lack flag 2; when it and the target stand on different moving objects; and, for
-// characters whose crouch settings have flag 2 (or 4, if they fly), each time it is within 1 unit of its
-// destination. Otherwise it only checks the line of fire, from its destination or from where it stands.
+// When path updates are allowed, a non-passenger can change firing positions to regain range or a
+// clear shot. A blocked shot from the planned destination requests a new position on the next update.
+// Returns false only when actor_choose_firing_position reports failure.
 // @retail 0x1af810
 bool __stdcall actor_behavior_ranged_attack_move(long actor_index, s_slot *slot)
 {
@@ -29,6 +26,8 @@ bool __stdcall actor_behavior_ranged_attack_move(long actor_index, s_slot *slot)
         s_prop_node_view *prop = (s_prop_node_view *)(g_prop_references->data + (actor->prop_index & 0xffff) * sizeof(s_prop_node_view));
         bool should_reposition = false;
         dword *crouch_settings = (dword *)actor_get_character_crouch_settings(actor_index);
+        /* With crouch flag 2, search again off a path or with less than one unit left. Flag 4
+           does the same for flying actors unless the goal type is 4. */
         if (crouch_settings && ((*crouch_settings & 2) || actor->is_flying && (*crouch_settings & 4) && actor->goal_type != 4) &&
             (!actor_is_following_path(actor_index) || 1.0f > actor_get_remaining_path_length(actor_index)))
         {
@@ -53,6 +52,8 @@ bool __stdcall actor_behavior_ranged_attack_move(long actor_index, s_slot *slot)
                     s_actor_object_observation *target_state = prop_state_get_from_ref((s_prop_datum *)prop);
                     real destination_distance = 0.0f;
                     bool has_destination = false;
+                    /* Allow the actor to close to 66 percent of minimum range. A destination strictly
+                       between this limit and maximum range can already correct a range problem. */
                     minimum_range *= 0.66f;
                     if (actor_is_following_path(actor_index))
                     {
@@ -73,6 +74,7 @@ bool __stdcall actor_behavior_ranged_attack_move(long actor_index, s_slot *slot)
                         }
                         else
                         {
+                            /* Without a path, retreat if the target approaches or tracking is missing. */
                             s_prop_tracking_view *target_view = prop_view_get_from_node((s_prop_node *)prop);
                             if (!target_view || target_view->is_approaching)
                                 should_reposition = true;
@@ -87,11 +89,14 @@ bool __stdcall actor_behavior_ranged_attack_move(long actor_index, s_slot *slot)
                         actor_update_path_location(actor_index);
                         prop_update_path_location(actor->prop_index);
                         s_actor_object_observation *updated_state = prop_state_get_from_ref((s_prop_datum *)prop);
+                        /* Different path node bindings trigger a search even if only one point moves with
+                           an object. */
                         should_reposition = *(short *)((byte *)actor + 0x288) != updated_state->output_index;
                     }
                 }
             }
         }
+        /* Low visibility can clear the movement goal even when no new search is due. */
         if (!actor->has_reached_firing_position && prop->visibility < 2)
             actor_reset_movement_goal(actor_index);
         if (should_reposition)

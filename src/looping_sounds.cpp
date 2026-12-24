@@ -259,6 +259,8 @@ long looping_sound_controller_find_or_new(long definition_index)
 	return result;
 }
 
+// Reserve a separate fallback in game state so loops can still play without a pooled controller.
+// Include its alignment padding in the size added to the game state checksum.
 // @retail 0x219b40
 bool looping_sound_controllers_initialize(void)
 {
@@ -344,6 +346,7 @@ void looping_sound_controllers_synchronize(bool initial_playback)
 
 void location_find_for_position(s_location *location, point3f const *point);
 
+// When the loaded structure changes, look up the new leaf and cluster for each spatial loop.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
@@ -507,7 +510,8 @@ static inline s_looping_track_sound *track_sound_get(s_record_pool *data, long i
 	return (s_looping_track_sound *)data->data + (index & 0xffff);
 }
 
-// A new loop takes a controller reference, seeds its tracks and schedules the first detail sounds.
+// Schedule the first detail sounds. Flags 0x10 and 0x20 each enable a random seed per track.
+// Tracks share the owner's seed when available. The fallback advances its seed for each track.
 // @retail 0x21aeb0
 long looping_sound_create_instance(long definition_index, short sound_class, long identifier, long controller_definition_index)
 {
@@ -741,6 +745,8 @@ void __stdcall looping_sound_track_notify(long looping_sound_index, long definit
 	}
 }
 
+// Shared loops use the four speaker gains accumulated from their sources. Bit 4 tells the
+// channel to use these gains after adjustment for the sound definition, scale and source gain.
 // @retail 0x21acc0
 bool __stdcall looping_sound_track_spatialize(long looping_sound_index, long definition_index, s_sound_source_view const *source, s_sound_spatialization_view *spatialization)
 {
@@ -762,6 +768,8 @@ bool __stdcall looping_sound_track_spatialize(long looping_sound_index, long def
 	return result;
 }
 
+// Unlink the stopped sound even if its loop is gone. If it was the track's primary sound,
+// the next sound in the ring takes over, or the track becomes empty.
 // @retail 0x21adb0
 void __stdcall looping_sound_track_stopped(long looping_sound_index, long sound_index, long unused)
 {
@@ -957,6 +965,7 @@ void looping_sound_set_permutations(s_looping_sound_instance *sound, looping_sou
 	}
 }
 
+// Either flag in 0x30 suppresses the previous choice even when the loop has no pooled controller.
 // @retail 0x21cc30
 long looping_sound_get_previous_permutation(looping_sound_definition *definition, s_looping_playback_definition *playback, long permutation_set)
 {

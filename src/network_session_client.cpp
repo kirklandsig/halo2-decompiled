@@ -38,9 +38,9 @@ void network_session_disband_member(c_network_game_session *session, long member
 __declspec(noinline) long network_session_cancel_reservations(c_network_game_session *session, const s_session_id *id);
 bool network_session_host_set_summary(c_network_game_session *session, const s_session_summary *summary);
 
-/* Disbanding a member can shift the remaining indices. The client saves the identities on
-   the departing machine and looks each one up again before disbanding it. It also cancels
-   that machine's reservations and removes it from the published summary. */
+/* Disbanding a member can shift indices, so the client looks up each remote member again by identity.
+   States 6 through 8 skip disbanding. The client still cancels the machine's reservations and
+   removes it from the summary if present. */
 // @retail 0x6d380
 void __stdcall session_client_remove_machine(c_session_client *client, const s_session_id *id)
 {
@@ -230,7 +230,7 @@ inline void session_owner_request_state(s_session_owner *o, long a, long b, long
 		memcpy(data, (const void *)c, o->data_size);
 }
 
-// Members with map status 0 through 2 still hold up the start. Each set bit in the optional
+// Members with map status 2 or lower still hold up the start. Each set bit in the optional
 // output mask identifies one such member by index.
 // @retail 0x6e0f0
 inline bool network_session_members_ready(c_network_game_session *session, dword *unready_mask)
@@ -392,7 +392,7 @@ void c_session_state_joining::session_state_joining_check_allowed()
 	}
 }
 
-// With only a session ID, the manager saves the local player identities for an online lookup.
+// The manager looks up the target by session ID and saves the local player identities for the join.
 // The flag allows the party to use private slots.
 // @retail 0x6f200
 void c_session_state_joining::session_state_joining_begin_by_id(bool flag, const void *target, long count, const void *entries)

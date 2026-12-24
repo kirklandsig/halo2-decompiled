@@ -1,5 +1,6 @@
 // @flags /O2 /GL- /GX
-// Query volumes notify their remaining listeners in reverse registration order before releasing the shape.
+// Query volumes notify destruction listeners from the last array entry to the first,
+// skipping empty entries before the base class releases the shape.
 
 #include "observed_query_volume.h"
 #include "placed_query_shape.h"
@@ -36,7 +37,7 @@ void c_havok_observed_query_volume::slot_9()
 }
 #endif
 
-// After the callbacks, the volume releases both listener arrays before the base releases the shape.
+// After the callbacks, the two listener arrays free any storage they own.
 c_havok_overlap_volume::~c_havok_overlap_volume()
 {
 	int const count = destruction_listeners.size;

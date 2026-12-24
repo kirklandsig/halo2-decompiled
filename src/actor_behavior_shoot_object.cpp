@@ -56,7 +56,7 @@ bool __stdcall actor_behavior_shoot_obstacle_start(long actor_index, s_slot *slo
 	return true;
 }
 
-// Goes on until the obstacle is destroyed or no longer in the way.
+// Continues while the obstacle has vitality left and the path planner still calls for shooting it.
 // @retail 0x1be0f0
 short __stdcall actor_behavior_shoot_obstacle_evaluate(long actor_index, s_slot *slot, bool active)
 {
@@ -71,8 +71,8 @@ point3f *object_get_world_position(long object_index, point3f *result);
 short __stdcall ai_rate_line_of_sight(short type, point3f const *origin, point3f const *point, short team,
 	long object_index, long count, bool unknown, bool unknown2, bool unknown3, long *blocking_object_index);
 
-// Notes whether the actor has a clear line to the obstacle from where it stands. Returns false when there is
-// no obstacle left to shoot.
+// On a path update, checks for a clear shot at the obstacle and returns false if there is no longer
+// an obstacle marked for shooting. Between updates the previous clear shot result stands.
 // @retail 0x1be120
 bool __stdcall actor_behavior_shoot_obstacle_move(long actor_index, s_slot *slot)
 {

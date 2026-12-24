@@ -8,7 +8,8 @@
 #include "slot_handler.h"
 static __forceinline long real_to_long(real value);
 
-/* a spoken line of the dialogue tag (0x60 bytes) */
+/* Each line occupies 0x60 bytes. The priority at 0xa determines whether to queue it.
+   The priority field at 0x1a is used to resolve overlaps. */
 struct s_audio_priority_definition
 {
     byte unknown00[0x1a];
@@ -79,10 +80,9 @@ PRIVATE __forceinline s_audio_priority_table *vocalization_get_definitions(void)
     return result;
 }
 
-// Submits a chosen line. A line of priority 13 or more goes straight to the unit; any other goes into the
-// queue of the speaker's side to start at start_time. On success the line type may not be used again by that
-// side until its cooldown is over; the queue begins with the end times of these cooldowns, one for each type.
-// record_index_out gets the queued record, or NONE for a line that went straight to the unit.
+// Sends priority 13 or higher straight to the unit. Other lines use start_time as the base for scheduling.
+// On success the speaker's side starts the line type's cooldown. record_index_out receives the queued
+// record index or NONE if the line went straight to the unit or submission failed.
 // @retail 0x20d0c0
 bool __stdcall vocalization_submit_selection(s_audio_priority_table *table, long start_time, short group_index,
     s_audio_selection const *selection, s_ai_event_payload const *event, long parent_index, long *record_index_out)
@@ -162,10 +162,9 @@ bool __stdcall vocalization_request(short type, long unit_index, long target_ind
     return result;
 }
 
-// Looks for a reply to a line and queues it to start 0.2 seconds after the line ends. When the line has no
-// reply that fits, its parent line types are tried in turn. A reply entry (12 bytes) names either a line
-// type, for which a rule is made up here, or an event type whose rules are used. The latter needs a listener
-// that is a unit.
+// Tries parent line types until a reply fits. A 12-byte reply entry supplies a line type for a new rule
+// or, for a unit listener, an event whose rules select the reply. Queued replies use the scheduled end
+// of the original line plus 0.2 seconds as the base time, before the reply's own delay.
 // @retail 0x20cdc0
 bool __stdcall vocalization_schedule_reply(long speaker_index, long listener_index, long record_index, s_audio_selection *selection_out, long *reply_record_index_out)
 {

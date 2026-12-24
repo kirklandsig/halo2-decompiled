@@ -1,5 +1,5 @@
-// When a fixed body enters or leaves the world, the pair recorder sends changes to the
-// other bodies' simulation islands and tracks each affected island once.
+// When a fixed body enters or leaves the world, the pair recorder skips other fixed bodies.
+// It queues each remaining pair change on the other body's island and lists each affected island once.
 
 #ifndef HAVOK_PAIR_RECORDER_H
 #define HAVOK_PAIR_RECORDER_H

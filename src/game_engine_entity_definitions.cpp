@@ -35,7 +35,7 @@ struct s_statborg_globals_view
 
 /* What the numbered methods do: v0 gives the number of the entity type, v1 its name, v2 the size of its
    state, v4 the number of update flags and v5 the update flags that may go with a creation. v10 and v26 write
-   a text about a creation and about an update. v11 gives the fewest bits an update takes, v14 writes an
+   a text about a creation and about an update. v11 estimates the minimum update size, v14 writes an
    update and v15 reads one. v19 makes the first state, v20 brings a state up to date with the match, v21
    passes on the entity's new identifier, v22 takes in an entity that was received, v23 applies a received
    update, v24 gives the entity up, and v25 enters the entity in the match and tells whether it belongs there.
@@ -86,7 +86,7 @@ public:
 	virtual void v26(long a, dword *flags, long size, char *buffer);
 };
 
-/* Capture the Flag and Assault */
+/* Capture the Flag and Assault share one entity definition. */
 class c_ctf_globals_entity_definition : public c_game_engine_entity_definition
 {
 public:
@@ -186,8 +186,8 @@ c_game_engine_statborg_entity_definition g_simulation_entity_statborg;
 /* The states of the game types: first the fields they all have, then their own.
 
    Capture the Flag and Assault. The entries of the arrays belong to the items of the eight teams and to the
-   neutral item. The reset timers are in seconds, the arming timers are the ticks that a bomb was charged, and
-   both are -1 when they do not run. The weapon flags are those of s_slot_flags. A bomb placer is a player's
+   neutral item. Reset timers count seconds to return or detonation. Arming timers track bomb charge in
+   ticks. Both use -1 for none. The weapon flags are those of s_slot_flags. A bomb placer is a player's
    number, 0 to 15, or -1. */
 struct s_ctf_globals_update
 {
@@ -272,7 +272,8 @@ const char *c_slayer_globals_entity_definition::v1()
 	return "slayer-engine-globals";
 }
 
-// Writes a text about an update: its parts, its relevance and the period of the updates.
+// Reports relevance and update period. The shared description tests bit numbers as masks, so its
+// labels can name the wrong fields and never mention the team mapping.
 // @retail 0x99830
 void c_slayer_globals_entity_definition::v26(long a, dword *flags, long size, char *buffer)
 {
@@ -299,9 +300,9 @@ long c_ctf_globals_entity_definition::v2()
 	return 0x84;
 }
 
-// Gives the size in bits of the smallest requested part, with the 11 flag bits. The bits that tell which
-// timers run are not counted. Without a shared field among the parts the result stays at the 6 bits of this
-// type's own flags, since the minimum starts from there.
+// Estimates the smallest requested part including 11 flag bits. The estimates for timers and item flags
+// count all nine values and omit their presence bits. With no shared part requested, the initial estimate
+// of six extra flag bits is already smaller than every candidate.
 // @retail 0x998e0
 void c_ctf_globals_entity_definition::v11(long a, dword *flags, long *size)
 {
@@ -513,7 +514,8 @@ long c_king_globals_entity_definition::v5()
 	return 0x7f;
 }
 
-// Like the one of Capture the Flag, with 7 flag bits in all.
+// Estimates the smallest requested part including 7 flag bits. With no shared part requested,
+// the estimate stays at 2 bits.
 // @retail 0x9a2c0
 void c_king_globals_entity_definition::v11(long a, dword *flags, long *size)
 {
@@ -526,6 +528,8 @@ void c_king_globals_entity_definition::v11(long a, dword *flags, long *size)
 	*size = result;
 }
 
+// Writes the shared fields, then the requested hill and player data that fit. Hill zero on the
+// stream means there is no hill.
 // @retail 0x9a3a0
 bool c_king_globals_entity_definition::v14(long is_creation, long requested_flags, long written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits)
 {
@@ -551,6 +555,7 @@ bool c_king_globals_entity_definition::v14(long is_creation, long requested_flag
 	return result;
 }
 
+// Reads the hill number and player mask independently. An empty update or invalid team data fails.
 // @retail 0x9a530
 bool c_king_globals_entity_definition::v15(long a, dword *flags, long c, void *data, s_bitstream *stream)
 {
@@ -608,7 +613,8 @@ long c_territories_globals_entity_definition::v5()
 	return 0x3fffff;
 }
 
-// Like the one of Capture the Flag, with 22 flag bits in all.
+// Estimates the smallest requested part including 22 flag bits. With no shared part requested,
+// the estimate stays at 17 bits.
 // @retail 0x9a600
 void c_territories_globals_entity_definition::v11(long a, dword *flags, long *size)
 {
@@ -624,6 +630,8 @@ void c_territories_globals_entity_definition::v11(long a, dword *flags, long *si
 	*size = result;
 }
 
+// Sends all eight holders together but each player's territory and progress separately. Zero on the
+// stream means no holder or no territory.
 // @retail 0x9a6e0
 bool c_territories_globals_entity_definition::v14(long is_creation, long requested_flags, long written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits)
 {
@@ -658,6 +666,8 @@ bool c_territories_globals_entity_definition::v14(long is_creation, long request
 	return result;
 }
 
+// Reads the holders and each player's territory and progress when present. The result is false for
+// an empty update or invalid team data.
 // @retail 0x9a8d0
 bool c_territories_globals_entity_definition::v15(long a, dword *flags, long c, void *data, s_bitstream *stream)
 {
@@ -718,7 +728,8 @@ long c_juggernaut_globals_entity_definition::v2()
 	return 0x26;
 }
 
-// Like the one of Capture the Flag, with 6 flag bits in all.
+// Estimates the smallest requested part including 6 flag bits. With no shared part requested,
+// the estimate stays at 1 bit.
 // @retail 0x9aa00
 void c_juggernaut_globals_entity_definition::v11(long a, dword *flags, long *size)
 {
@@ -728,6 +739,7 @@ void c_juggernaut_globals_entity_definition::v11(long a, dword *flags, long *siz
 	*size = result;
 }
 
+// Reserves one bit after the shared fields to tell whether the 16 player bits follow.
 // @retail 0x9aad0
 bool c_juggernaut_globals_entity_definition::v14(long is_creation, long requested_flags, long written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits)
 {
@@ -750,6 +762,7 @@ bool c_juggernaut_globals_entity_definition::v14(long is_creation, long requeste
 	return result;
 }
 
+// Reads the set of juggernauts if present. A valid update may contain only shared fields.
 // @retail 0x9ac00
 bool c_juggernaut_globals_entity_definition::v15(long a, dword *flags, long c, void *data, s_bitstream *stream)
 {
@@ -919,7 +932,6 @@ struct s_statborg_statistics
 	short values[9];
 };
 
-/* the state of the statistics */
 struct s_statborg_data
 {
 	s_statborg_statistics players[16];

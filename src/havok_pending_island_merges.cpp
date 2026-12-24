@@ -28,7 +28,8 @@ public:
 	void havok_world_flush_island_merges();
 };
 
-// An earlier merge may already have joined the pair. The first island tracks memory use during a merge.
+// An earlier merge may already have joined the pair. If a merge changes the amount of overflow
+// memory in use, the world marks the first island for recovery.
 // @retail 0x30f6b0
 void c_havok_island_merger::havok_world_flush_island_merges()
 {

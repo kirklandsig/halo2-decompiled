@@ -187,6 +187,7 @@ bool __stdcall network_session_build_browser_summary(s_session_browser_summary *
    if (g_current_game_options && g_current_game_options->is_running && g_current_game_options->state == 2 && state == 3)
    {
     statistics = true;
+    // These fields hold the clock type and seconds remaining (type 2) or elapsed (type 1).
     game_engine_get_clock_for_summary(&output->score_type, &output->score_limit);
    }
    s_summary_player_sort_entry entries[16];

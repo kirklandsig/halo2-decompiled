@@ -18,8 +18,8 @@ struct s_subsystem_map_begin_entry
 	dword field_4[8];
 };
 
-// Stores the game options and calls the new map function of every subsystem. First it sets the floating-point
-// unit to 53 bits of precision, rounding to nearest and no exceptions.
+// Sets the floating-point unit to 53-bit precision with rounding to nearest and exceptions masked.
+// Keeps is_initializing_map set while applying options and calling each registered map start callback.
 // @retail 0x137ca0
 void __stdcall game_map_begin(s_game_options const *options)
 {

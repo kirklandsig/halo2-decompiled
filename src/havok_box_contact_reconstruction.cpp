@@ -59,10 +59,8 @@ public:
 	void havok_box_project_center_offset(__m128 *out, long i, long j) const;
 };
 
-// Measures the offset between the boxes' centres along the cross products of one axis of the first box with
-// each of the three axes of the second. i and j are the other two axes of the first box. The results are
-// absolute values, not yet divided by the lengths of the cross products. The first store to out is there to
-// match the original's code.
+// Projects the centre offset onto the cross products of one first-box axis with all three second-box
+// axes. The other two axes of the first box are i and j. The results are absolute and unnormalized.
 // @retail 0x305b30
 void c_havok_edge_axis_projection::havok_box_project_center_offset(__m128 *out, long i, long j) const
 {
@@ -71,12 +69,14 @@ void c_havok_edge_axis_projection::havok_box_project_center_offset(__m128 *out, 
 	__m128 const scaled_i = _mm_mul_ps(havok_box_broadcast_half_extent(half_extents[j]), row.value);
 	row.set(axes[0].m128_f32[j], axes[1].m128_f32[j], axes[2].m128_f32[j]);
 	__m128 const scaled_j = _mm_mul_ps(havok_box_broadcast_half_extent(half_extents[i]), row.value);
+	// The first store to out is there to match the original's code.
 	*out = _mm_sub_ps(scaled_i, scaled_j);
 	*out = _mm_and_ps(_mm_sub_ps(scaled_i, scaled_j), *(__m128 const *)absolute_value_mask);
 }
 
-// The key of a corner of the second box on a face of the first. id is the face's axis (0 to 2). The high four
-// bits of corner pick the corner, and bit 3 of flags is the sign of the face's side.
+// The key pairs a corner of the second box with a face of the first. The face axis is id (0 to 2).
+// Bits 4 to 6 of corner select a row of the sign table. Bit 3 of flags records a negative centre
+// offset along the face axis from the first box to the second.
 struct s_havok_second_corner_key
 {
 	unsigned short id;
@@ -222,7 +222,7 @@ struct s_havok_first_corner_key
 };
 
 // A corner of the first box: own is the corner in the first box's frame, other in the second box's.
-// tagged_one is the face's side, 1 or -1.
+// The sign in tagged_one gives the direction from the first centre to the second along the face axis.
 struct s_havok_first_box_corner
 {
 	__m128 own;
@@ -282,8 +282,8 @@ struct s_havok_second_face_key
 	unsigned short id;
 };
 
-// The corner in the first box's frame, the face's side (1 or -1, in distance) and the separation of the
-// contact, a float that is copied as raw bits.
+// The point is a corner in the first box's frame. The normal is the second box's face axis multiplied
+// by the negative of distance (1 or -1). The separation is copied as raw bits.
 struct s_havok_second_face_feature
 {
 	__m128 point;
@@ -356,7 +356,8 @@ public:
 };
 
 // A contact worked out from its key. For a corner on a face, the points are the corner in the first and the
-// second box's frame, scale is the face's side (1 or -1) and kind the face's axis, 3 to 5 on the second box.
+// second box's frame. The sign in scale gives the direction from the first centre to the second along
+// the face axis. The axis number in kind is 0 to 2 on the first box or 3 to 5 on the second.
 // For two edges, kind and second_edge_key name the edges.
 struct s_havok_reconstructed_box_feature
 {

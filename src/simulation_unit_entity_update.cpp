@@ -58,8 +58,9 @@ struct s_unit_entity_update
     real camouflage_fade_rate;
 };
 
-// Tells whether two states are equal at the precision they are sent with, and clears the compared fields in
-// both. The limits are one step of the heat in 7 bits (1/126) and of the camouflage values in 6 bits (1/62).
+// After the shared object comparison, checks quantized aim and allows differences below one step
+// for weapon heat (1/126 in 7 bits) and camouflage strength and fade rate (1/62 in 6 bits).
+// Clears these fields in both states even on a mismatch. Other unit fields stay intact.
 // @retail 0x9eac0
 bool c_unit_type::v16(long first_state, long second_state, long unused)
 {
@@ -154,8 +155,9 @@ bool c_unit_type::v19(long data_size, long info, long state_size, s_entity_data 
     return result;
 }
 
-// Creates the unit that another machine announced, in the colors of its player. Its weapons are removed, as
-// the updates bring the ones it really has. Returns the unit or NONE.
+// Creates the remote unit from its scenario placement if it has one. Otherwise the new placement
+// uses the player's colors when available. Strips the weapons so updates can supply them.
+// Returns the unit index or NONE.
 // @retail 0x9d890
 long c_unit_type::v29(long data_size, s_entity_info *info, long *flags, long state_size, long state)
 {
@@ -182,7 +184,7 @@ long c_unit_type::v29(long data_size, s_entity_info *info, long *flags, long sta
     return unit_index;
 }
 
-/* the scenario's list of object definitions; the object_names are tag indices */
+/* The scenario stores object definition tag indices in object_names. */
 struct s_scenario_definition_names_view
 {
     byte field_0[0x3d8];
@@ -220,9 +222,9 @@ static __forceinline real unit_update_dequantize_real(long value, long maximum, 
 inline bool vector3f_is_unit_length(vector3f const *vector);
 real __fastcall direction_unpack_unit_vector(dword index, vector3f *direction);
 
-// Reads the parts of an update that are present into the state and adds their bits to the read flags. Returns
-// false if a value is out of range, a player and an actor are both set, both hands are to hold the weapon of
-// the same slot, or the stream ended early.
+// Reads the groups present and sets their flag bits. Rejects an invalid shared update, simultaneous
+// player and actor control, an invalid seat or aim, or both hands selecting the same slot other than -1.
+// Also rejects invalid objective indices, negative grenade counts and reads past the end.
 // @retail 0x9e520
 bool c_unit_type::v15(long is_creation, long read_flags, long state_size, long state, s_bitstream *stream)
 {
@@ -359,7 +361,7 @@ void bitstream_write_number_checked(s_bitstream *stream, dword value, long bits)
 void bitstream_write_flag(s_bitstream *stream, bool value);
 void bitstream_write_direction(s_bitstream *stream, vector3f const *direction);
 
-// The same as stream_write_checked and stream_write_bit; separate functions match the original's code.
+// Separate copies of stream_write_checked and stream_write_bit match the original's code.
 static __forceinline void unit_update_write_checked(s_bitstream *stream, dword value, long bits)
 {
     if (bits < 32 && value >= (dword)(1 << bits))
@@ -553,6 +555,7 @@ void c_unit_type::v31(long object_index, long flags, long state_size, long state
             if (weapon_definition_index == NONE || cache_tag_get_in_group(0x77656170, weapon_definition_index))
                 unit_replace_slot_weapon(object_index, slot_index, weapon->definition_index, weapon->objective_index, (dword const *)&update->weapon_set_identifier);
         }
+        // A weapon type update also reapplies ammunition and heat even without a weapon state update.
         if ((update_flags & (1 << (slot_index + 14))) || (update_flags & (1 << (slot_index + 18))))
             unit_update_weapon_ammunition(object_index, weapon->loaded_round_count, weapon->reserve_round_count, weapon->heat, slot_index);
         ++slot_index;

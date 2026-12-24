@@ -33,8 +33,8 @@ struct s_event_object_header
 bool simulation_unit_is_local_on_client(long index, long which);
 long simulation_object_get_owned_entity(long index);
 
-/* The player who controls a unit, or for a vehicle its gunner, or NONE. The event is not sent to the
-   machine of this player, which has done the action itself. */
+/* The host excludes the controlling player's machine. If the unit has no controlling player of its
+   own, the gunner's player is used instead. NONE means no machine is excluded. */
 PRIVATE __forceinline long event_player(s_event_object_header const *headers, long index, long mode)
 {
     long player = NONE;
@@ -90,8 +90,9 @@ long vehicle_get_outermost(long index);
 long simulation_object_get_received_entity(long index);
 bool game_is_distributed_client();
 
-/* The data of a weapon fire event. slot is the inventory slot of the weapon and group the barrel. relevance
-   is the aim target, linked_identifier and linked_slot the target of the weapon itself. */
+/* In a fire event, slot identifies the weapon in the inventory and group selects its barrel.
+   relevance holds the aim target. When linked is set, linked_identifier and linked_slot identify
+   the weapon's target entity and the marker on it. */
 struct s_action_event_data
 {
     long slot;
@@ -109,10 +110,9 @@ struct s_action_event_data
     long linked_slot;
 };
 
-// Sends that a barrel (group) of a weapon (index) fires, from the host to the others, or from the client of
-// the player who fires. target is an object that a projectile of the shot stuck to at once, or NONE, and
-// point the place on its node. A barrel with 1 at +0x34 sends nothing, as every machine makes its
-// projectiles itself.
+// The host or the firing player's client reports a shot. index identifies the weapon and group the barrel.
+// A barrel setting of 1 at +0x34 uses local projectiles without an event. For an immediate attachment,
+// target identifies the object and point is relative to its node. Otherwise target is NONE.
 // @retail 0xa7d50
 void simulation_event_send_weapon_fire(long index, long group, long target, long node, point3f const *point)
 {
@@ -206,8 +206,9 @@ void simulation_event_send_weapon_fire(long index, long group, long target, long
     }
 }
 
-// Sends from the host the effect of a projectile that hits an object or the world. Only a hit on an object
-// that has an entity is sent as a hit on an object. flag is true if the projectile stopped.
+// The host reports impacts only for projectiles with an entity. A hit on an object with an entity
+// includes the hit node and flag, which indicates whether the projectile stopped. Other hits use
+// the world impact event.
 // @retail 0xa85c0
 void simulation_event_send_projectile_impact(long index, vector3f const *direction,
     s_collision_test_result const *collision, bool flag, real first_scale, real second_scale)

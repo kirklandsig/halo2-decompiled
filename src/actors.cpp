@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
-/* An actor's flag for aggressive pursuit, which its unit mirrors, and the step of the walk over all actors
-   that the ai's code uses throughout. */
+/* A unit mirrors its actor's aggressive pursuit flag. The shared actor iterator can visit
+   all actors or just the active ones. */
 
 #include "base_definitions.h"
 #include "ai_actor.h"
@@ -30,7 +30,7 @@ void actor_set_aggressive_pursuit(long actor_index, bool value)
 	}
 }
 
-/* steps to the next record and keeps it in the iterator; false at the end */
+/* Stores the next record in the iterator and returns false at the end. */
 static inline bool actor_data_iterator_next(s_actor_iterator *iterator)
 {
 	byte *datum = data_iterator_next_inlined(&iterator->iterator);

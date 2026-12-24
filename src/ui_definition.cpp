@@ -87,9 +87,9 @@ long saved_game_get_variant_index(long type);
 bool game_variant_validate_or_reset(s_game_variant *variant);
 void game_variant_set_setting(long index, void *base, long value);
 
-/* Builds the default variant of a game type: first the built-in defaults, then the settings that the game
-   variant settings tag lists for the type, then a check of the result. engine_type is the type of the
-   variant's saved game file, which counts from 1. The shared globals must be loaded. */
+/* Applies the loaded shared globals' settings to the built-in defaults, then resets an invalid variant.
+   engine_type is a saved game file type (1, 2, 4, 5, 7, 8 or 9). It selects the settings at engine_type - 1,
+   while saved_game_get_variant_index maps it to the built-in preset. */
 // @retail 0x1489b5
 void ui_game_variant_build_default(s_game_variant *variant, long engine_type)
 {

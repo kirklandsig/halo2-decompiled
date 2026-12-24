@@ -15,7 +15,7 @@
 #include "vector_products.h"
 #include "normalize3d.h"
 
-/* the word of creature flags at +0x12c */
+/* Bit 0 at +0x12c tells the creature to follow its control request. */
 struct s_forward_flags
 {
 	union
@@ -80,7 +80,7 @@ struct s_forward_object_header
 	s_forward_object *object;
 };
 
-// Tells whether the creature still plays an animation that its control request asked for.
+// An animation request can remain active after its animation ends.
 // @retail 0x118f70
 byte creature_is_playing_request(long object_index)
 {
@@ -91,7 +91,7 @@ byte creature_is_playing_request(long object_index)
 	return flags;
 }
 
-// Notes that another object pushes the creature. The mark lasts until the creature's next update.
+// Walking physics treats a push as an external force until creature_update clears the flag.
 // @retail 0x119250
 void creature_mark_pushed(long object_index)
 {
@@ -110,7 +110,7 @@ PRIVATE __forceinline void forward_flags_set(s_forward_flags *flags, word mask, 
 
 __declspec(noinline) void creature_set_controlled(long object_index, bool enabled);
 
-// Sets whether the creature follows its control request; a dead one never does.
+// A dead creature cannot be put under control.
 // @retail 0x118fe0
 void creature_set_controlled(long object_index, bool enabled)
 {
@@ -159,8 +159,9 @@ void creature_control_set_defaults(s_creature_control_request *request)
 	request->up = *g_real_math_up3d;
 }
 
-// Picks the animation for the way a creature moves. A walking or loose creature in the air rises or falls;
-// otherwise state is the direction of the move: 1 idle, 2 right, 3 left, 4 forward, 5 back.
+// For an enabled request, state selects idle (1), right (2), left (3), forward (4) or back (5).
+// An airborne creature in mode 1 or 3 with no parent uses the rising animation for positive vertical
+// velocity and the falling animation otherwise.
 // @retail 0x119500
 void creature_choose_move_animation(long object_index, long state, s_creature_control_request *request)
 {
@@ -214,7 +215,7 @@ struct s_creature_turning_definition
 	byte settings[1];
 };
 
-/* the creature's up vector in the world, turned by its parent's node when it has a parent */
+/* Rotates the creature's up vector into world space through its parent node if attached. */
 PRIVATE __forceinline void creature_get_world_up(long object_index, vector3f *up)
 {
 	s_forward_object *object = ((s_forward_object_header *)g_object_headers->data)[object_index & 0xffff].object;
@@ -231,11 +232,9 @@ PRIVATE __forceinline void creature_get_world_up(long object_index, vector3f *up
 	}
 }
 
-/* Turns a creature toward the direction its control request asks for. A flying one (bit 4 of the definition's
-   flags) is steered by the flight physics. Any other turns with the definition's largest turn rate and
-   acceleration, or at once if both are zero; speed mode 1 scales the two. The up vector follows with twice
-   the acceleration. A turn too small to matter is not stored. The places where object_up and object_forward
-   are set are written this way to match the original's code. */
+/* Physics flag bit 4 selects flight steering. Otherwise speed mode 1 scales both turn limits.
+   Zero limits snap the facing to the request. The up vector turns with twice the acceleration.
+   Only changes large enough to put either dot product below 0.9999 are stored. */
 // @retail 0x1197b0
 void creature_update_facing(long object_index)
 {
@@ -271,6 +270,7 @@ void creature_update_facing(long object_index)
 				turn_velocity = object->turn_velocity;
 				vector3f_turn_with_acceleration(&forward, &object->requested_forward, g_game_time_globals->rate, &turn_velocity, max_angle, acceleration);
 			}
+			/* The assignments to object_up and object_forward are placed to match the original's code. */
 			object_up = &object->up;
 			vector3f temporary_velocity = *g_real_math_zero_vector3d;
 			creature_get_world_up(object_index, &up);
@@ -305,8 +305,9 @@ struct s_creature_physics_flags_view
 	dword flags;
 };
 
-// Adds an impulse to the creature's velocity and wakes it. A dead one, a flying one and one with bit 3 of the
-// definition's flags also spins about the level axis across the impulse, at a random rate.
+// Adds the impulse to the creature's velocity. Dead creatures, flyers (mode 2) and creatures with
+// physics flag bit 3 also gain a random spin about the horizontal axis perpendicular to the impulse.
+// A resulting speed above 0.01 wakes the creature and its parents.
 // @retail 0x119020
 void creature_apply_impulse(long object_index, vector3f const *impulse)
 {
@@ -342,15 +343,15 @@ void creature_apply_impulse(long object_index, vector3f const *impulse)
 	}
 }
 
-/* the four walking animations: forward, back, left and right */
+/* These four names select forward, backward, left and right walking animations, respectively. */
 PRIVATE __forceinline bool animation_name_is_directional_move(long name)
 {
 	return name == 0xa000014 || name == 0x9000015 || name == 0x9000016 || name == 0xa000017;
 }
 
-// Changes the mode and the name of the creature's animation; 0x7000101 keeps the current one. A change blends
-// for at most 0.267 seconds, or for the given time if that is shorter. The repeated value matches the
-// original's code.
+// Changes the animation mode and set, keeping the current value for either argument set to 0x7000101.
+// A successful change blends for at least 0.267 seconds, even when the caller passes zero.
+// The repeated assignments match the original's code.
 // @retail 0x119650
 bool creature_animation_set_state(long object_index, long mode, long set, real seconds, long flags)
 {
@@ -385,7 +386,7 @@ bool creature_animation_set_state(long object_index, long mode, long set, real s
 }
 
 // Starts the animation asked for if it differs from the current one, if none plays or if a restart is forced.
-// Without an idle animation in the graph the creature stops playing.
+// If an idle request fails, the creature clears its animation channels.
 // @retail 0x1195c0
 void creature_animation_apply_request(long object_index, s_creature_control_request const *request)
 {
@@ -487,7 +488,7 @@ void creature_damage_parent(long object_index)
 	}
 }
 
-/* the object's forward vector in the world, turned by its parent's node when it has a parent */
+/* Returns the object's world facing, applying the parent node's rotation if attached. */
 // @retail 0x118e80
 void object_get_facing_vector(long object_index, vector3f *forward)
 {
@@ -522,8 +523,8 @@ void object_get_facing_vector(long object_index, vector3f *forward)
 bool creature_get_pending_launch_velocity(long object_index, point3f *velocity);
 void __stdcall object_change_velocities_and_wake(long object_index, vector3f const *linear_velocity, vector3f const *angular_velocity);
 
-// Gives a creature on the ground the velocity that its swarm has waiting for it, such as a leap. Bit 4 of the
-// control flags at +0x144 allows it. True if the creature was launched.
+// Control bit 4 at +0x144 lets a creature take its swarm's pending launch velocity while its airborne
+// flag is clear. Returns true if the launch took place.
 // @retail 0x118b10
 bool creature_apply_pending_velocity(long object_index)
 {
@@ -541,7 +542,7 @@ bool creature_apply_pending_velocity(long object_index)
 }
 
 
-/* the first part of an s_creature_control_request, as the animation update fills it in */
+/* The animation update fills only the first part of an s_creature_control_request. */
 struct s_creature_animation_request
 {
     long animation_mode;
@@ -555,10 +556,9 @@ struct s_creature_animation_request
 void __stdcall object_play_animation_event(long user, real frame, s_animation_frame_event const *event);
 void creature_on_animation_end(long object_index, long mode, long set);
 
-// Advances the creature's animation and fills in which one is wanted next: the requested one (bit 0 of the
-// control flags at +0x144), the same again while a request still plays, or else one for the way it moves. A
-// request ends with its animation unless bit 2 keeps it. The name 0xc000043 is the death animation, after
-// which the pose is held. True while the creature is alive or an animation has just ended.
+// Advances the animation and returns true for a living creature or when the base animation ends.
+// Control bit 0 at +0x144 requests an animation. Otherwise an active request keeps its current set
+// unless control bit 2 allows a movement animation instead.
 // @retail 0x119380
 bool creature_animation_update(long object_index, s_creature_animation_request *request)
 {
@@ -579,11 +579,13 @@ bool creature_animation_update(long object_index, s_creature_animation_request *
         if ((animation->channels[0].flags & 1) && !(animation->channels[0].status_flags & 9)
             && (animation->channels[0].status_flags & 2))
         {
+            // The end of the death animation (0xc000043) sets bit 0 of the animation state.
             if (playing_set == 0xc000043)
             {
                 creature->flags.death_animation_finished = true;
                 animation->flags |= 1;
             }
+            // Creature bit 2 at +0x12c keeps the request active even after the animation ends.
             if (TEST_FIELD_BIT(creature->flags.is_playing_request) && !TEST_FIELD_BIT(creature->flags.keeps_request_active))
             {
                 *((byte *)creature + 0x12c) &= ~2;
@@ -621,10 +623,9 @@ bool creature_animation_update(long object_index, s_creature_animation_request *
 void character_physics_set_mode(void *state, long mode);
 bool object_memory_append(long object_index, long block_offset, short size, long alignment_bits);
 
-// Sets up a new creature: its physics (mode 2 for a flying one, else 1 and in the air), control defaults,
-// team, first animation and the data block of its swarm or flock, whose type and size the placement gives. A
-// creature without an animation graph is refused. failed is set when there is no memory for the block. In the
-// campaign the team 0 or -1 of a placement stands for the team of the definition.
+// Starts flyers in mode 2 and other creatures airborne in mode 1. Creation requires animation state.
+// The placement supplies the swarm or flock controller type and block size. Allocation failure sets
+// *failed. In the campaign, placement teams 0 and -1 select the definition's team.
 // @retail 0x118510
 bool __stdcall creature_create(long object_index, void const *placement, bool *failed)
 {
@@ -714,11 +715,9 @@ void character_physics_initialize_contact_input(s_character_physics_update_input
     bool recently_jumped, bool jumped_now, point3f *position, point3f *facing, point3f *control);
 void character_physics_update_contacts(void *physics, s_biped_physics_result *result, s_biped_physics_input const *input);
 
-// The second update of a tick, after the physics. Marks a creature in a kill volume to die, launches it if
-// its swarm asks for that, and tests its contacts for ground. Bit 0 of the contact flags means no ground. The
-// bytes at +0x130 and +0x131 count the ticks in a row without and with ground, up to 254. The creature counts
-// as airborne, or as landed again, after 0.15 seconds, or three times that with bit 3 of the definition's
-// flags; a launch makes it airborne at once.
+// After physics, applies pending swarm launches. A kill volume requests death unless the root is at rest.
+// Contact bit 0 means no ground. The airborne flag changes after more than 0.15 seconds in the new
+// state (three times as long with physics flag bit 3). A launch sets it immediately.
 // @retail 0x118b80
 void __stdcall creature_late_update(long object_index)
 {
@@ -764,6 +763,7 @@ void __stdcall creature_late_update(long object_index)
             }
             character_physics_update_contacts(physics, (s_biped_physics_result *)&result,
                 (s_biped_physics_input const *)&input);
+            // Bytes +0x130 and +0x131 count consecutive contact checks without and with ground, up to 254.
             if (result.contact_flags & 1)
             {
                 long airborne_ticks = *((byte *)creature + 0x130) + 1;
@@ -852,11 +852,9 @@ static __inline void vector3f_negate(vector3f const *v, vector3f *r)
     r->k = 0.0f - v->k;
 }
 
-// Looks along the creature's velocity, 0.1 units farther than its radius, for the nearest living enemy biped
-// and damages it. A target whose shield is up can get a damage effect of its own (+0x174 of the definition).
-// By the definition's flags at +0xbc the creature then dies on a shield (bit 4) or attaches itself to the
-// node it hit (bit 5), where it does damage every 0.2 seconds. Otherwise it bounces off. True if it struck
-// something.
+// Traces along the velocity for the creature's radius plus 0.1 units and returns true on a hit.
+// Tests living enemies among up to 16 nearby candidates and applies any damage to the closest biped hit.
+// A shield can select a separate effect at +0x174 of the definition.
 // @retail 0x119c10
 long creature_strike_enemy_in_path(long creature_index)
 {
@@ -934,6 +932,8 @@ long creature_strike_enemy_in_path(long creature_index)
                 *(point3f *)((byte *)&damage + 0x30) = creature->center;
                 damage_apply_to_object((s_damage_event *)&damage, target_index, target_node, target_region, target_surface, &hit_normal);
             }
+            // At +0xbc, bit 4 kills the creature on a shield before bit 5 can attach it to the hit node.
+            // If neither applies, the creature bounces off.
             if (dies_on_shield)
                 damage_destroy_object(creature_index);
             else if ((bool)((*(dword *)(definition + 0xbc) >> 5) & 1))
@@ -1004,10 +1004,8 @@ void __stdcall character_physics_compute_move(s_biped_physics_move *move, void *
 
 #include "object_velocities.h"
 
-// Updates a creature: animation, facing, movement, attack and the countdowns. Bit 3 of the control flags at
-// +0x144 lets it strike an enemy in its path. While it clings to a parent, the byte at +0x204 counts down to
-// the next damage, 0.2 seconds each time. The word at +0x206 counts the ticks from its death to its
-// destruction. True if the creature needs more updates.
+// Updates animation and movement for a creature with a physics component. Control bit 3 at +0x144
+// lets a living, unattached creature strike an enemy in its path. Returns true if updates should continue.
 // @retail 0x118700
 bool __stdcall creature_update(long object_index)
 {
@@ -1074,6 +1072,7 @@ bool __stdcall creature_update(long object_index)
             creature_strike_enemy_in_path(object_index);
         if (creature->parent_index != NONE)
         {
+            // The 0.2-second damage timer at +0x204 first ticks down on the same update as the strike.
             if (!--*((char *)creature + 0x204))
             {
                 creature_damage_parent(object_index);
@@ -1089,6 +1088,7 @@ bool __stdcall creature_update(long object_index)
             object_request_late_update(object_index);
             is_active = true;
         }
+        // creature_on_lethal_damage can start a countdown in ticks to destruction.
         if (*(short *)((byte *)creature + 0x206))
         {
             if (--*(short *)((byte *)creature + 0x206) <= 0)
@@ -1100,7 +1100,7 @@ bool __stdcall creature_update(long object_index)
     return is_active;
 }
 
-/* the record of the creature object type: its sizes, callbacks and type list (object, then creature) */
+/* The type list starts with the base object type and ends with the creature type. */
 struct s_creature_type_definition_view
 {
 	char const *name;

@@ -117,9 +117,8 @@ PRIVATE __forceinline real visible_object_get_distance(point3f const *first_poin
 
 // The two pragmas around the function match the original's code.
 #pragma inline_depth(0)
-// Adds every found object to the visible geometry list. For a light, an object that is drawn with first
-// person models is added twice: those models are lit but cast no shadow, and its ordinary model only casts
-// one.
+// For a light, selecting first-person models triggers a second pass over the object. The first pass
+// clears shadow casting and the second requests only a shadow from the ordinary model.
 // @retail 0x133720
 void visibility_submit_objects(s_bit_vector_pool *query, bool includes_children)
 {
@@ -141,9 +140,9 @@ void visibility_submit_objects(s_bit_vector_pool *query, bool includes_children)
 }
 #pragma inline_depth(255)
 
-// Prepares one found object with its size, distance, fade and flags, and adds its models for drawing. Returns
-// whether it was drawn with first person models. An object that has faded out gets the flag 1 in the list,
-// and one with camouflage is left out for a light or shadow. group_counter counts the depth groups in use.
+// Returns whether the batch selected first-person models, even if no models are submitted.
+// A fully faded object gets list flag 1. Light and shadow passes skip camouflaged batches.
+// group_counter counts the depth groups in use.
 // @retail 0x133790
 bool visibility_submit_object(s_bit_vector_pool *query, short list_index, bool only_casts_shadow, long *group_counter, long group_index, bool includes_children)
 {
@@ -223,9 +222,9 @@ bool visibility_submit_object(s_bit_vector_pool *query, short list_index, bool o
     return used_first_person;
 }
 
-// Adds the models of an object, a further copy for each of its overlays, and then the objects attached to it.
-// Camouflage and the overlay of an object function put the object in a depth group. The camouflage copy takes
-// the place of the ordinary models. The copies for the shields leave the attached objects out.
+// Submits overlays before the ordinary models. Camouflage replaces the ordinary draw and shares a depth
+// group with the object function overlay if both are present. Shield overlays exclude attached objects.
+// Only requests that include children and use ordinary models recurse through the attachments.
 // @retail 0x133ab0
 void s_bit_vector_pool::submit_object_with_children(s_object_render_request *entry, bool includes_children, bool is_overlay, bool ignores_first_person)
 {
@@ -312,7 +311,7 @@ void s_bit_vector_pool::submit_object_with_children(s_object_render_request *ent
         {
             s_object_render_request child_request = *entry;
             child_request.object_index = child_index;
-            // An attached weapon whose definition has a nonzero short at 0x290 is not drawn with camouflage.
+            // In group 1, a nonzero short at 0x290 exempts an attached weapon from camouflage.
             if (child_request.depth_group_type == 1)
             {
                 s_visible_object_view const *child = ((s_visible_object_header_view *)g_object_headers->data)[child_index & 0xffff].instance;

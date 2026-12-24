@@ -6,7 +6,7 @@
 #include "base_definitions.h"
 #include <xtl.h>
 
-/* Passing the state type by reference keeps each call's update of the device's dirty flags separate. */
+/* The state type is passed by reference to match the original's code. */
 PRIVATE __forceinline void sampler_state_write(dword stage, D3DTEXTURESTAGESTATETYPE const &type, dword value)
 {
     D3DDevice_SetTextureStageState(stage, type, value);

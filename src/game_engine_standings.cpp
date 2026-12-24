@@ -40,7 +40,6 @@ struct s_score_display
 	short team_count;
 };
 
-/* What the sorter hands on to the comparisons. */
 struct s_score_sort_context
 {
 	const byte *criteria;
@@ -52,7 +51,6 @@ bool game_engine_team_has_players(long team);
 bool player_is_out_of_lives(long player_index);
 bool game_engine_is_team_game();
 
-/* Whether the game has teams. */
 PRIVATE inline bool score_has_teams(void)
 {
 	bool result = false;
@@ -61,10 +59,9 @@ PRIVATE inline bool score_has_teams(void)
 	return result;
 }
 
-// Compares two teams by one criterion. The result is above 0 if the second is ahead, below 0 if the first
-// is. Ahead are, by criterion: 10 a team with players, 11 one that is not eliminated, 12 more rounds won,
-// 13 the higher score of the round, 14 the higher score of all rounds, 15 more kills, 16 fewer deaths, 17
-// more assists, and with fallback 18 the lower team index, which gives tied teams a fixed order.
+// Positive puts the second team ahead, negative the first. Criterion 10 favors teams with players,
+// 11 those still in play. Criteria 12 to 17 favor more rounds won, higher round and total scores,
+// more kills, fewer deaths and more assists. With fallback, 18 breaks ties by lower team index.
 // @retail 0x23f990
 long game_engine_compare_team_criterion(long first, long second, char criterion, bool fallback)
 {
@@ -154,10 +151,9 @@ PRIVATE inline s_score_player_view *score_player_at(long identifier)
 	return (s_score_player_view *)g_player_records->data + (identifier & 0xffff);
 }
 
-// Compares two players by one criterion, with a result as for teams. Ahead are, by criterion: 0 a player
-// who has not left (only in a game without teams), 1 an active player, 2 one who is not out of lives, 3 one
-// who has a team, 4 more rounds won, 5 the higher score of the round, 6 the higher score of all rounds, 7
-// more kills, 8 fewer deaths, 9 more assists. The criteria from 10 on compare their teams.
+// The sign is the same as for teams. Criterion 0 favors players who stayed in a game without teams.
+// Criteria 1 to 3 favor active players, those with lives left and those on a team. Criteria 4 to 9 favor
+// more rounds won, higher round and total scores, more kills, fewer deaths and more assists.
 // @retail 0x23f760
 long __stdcall game_engine_compare_player_criterion(long first, long second, char criterion, bool fallback)
 {
@@ -209,6 +205,7 @@ long __stdcall game_engine_compare_player_criterion(long first, long second, cha
 	case 9:
 		result = table->players[second & 0xffff].values[8] - table->players[first & 0xffff].values[8];
 		break;
+	/* Criteria 10 to 18 compare the players' teams. */
 	case 10: case 11: case 12: case 13: case 14: case 15: case 16: case 17: case 18:
 		result = game_engine_compare_team_criterion(a->team, b->team, criterion, fallback);
 		break;
@@ -457,7 +454,7 @@ void game_engine_build_standings(s_score_display *display, long mode, bool fallb
 	}
 }
 
-/* The rank of a team in the display, or NONE if it is not there. */
+/* Searches all eight slots, even past team_count. Returns NONE if no slot matches. */
 PRIVATE inline char score_team_rank(const s_score_display *display, short identifier)
 {
 	long rank = NONE;
@@ -472,7 +469,7 @@ PRIVATE inline char score_team_rank(const s_score_display *display, short identi
 	return (char)rank;
 }
 
-/* The rank of a player in the display, or NONE if the player is not there. */
+/* Searches all sixteen slots, even past player_count. Returns NONE if no slot matches. */
 PRIVATE inline char score_player_rank(const s_score_display *display, long identifier)
 {
 	long rank = NONE;
@@ -487,9 +484,9 @@ PRIVATE inline char score_player_rank(const s_score_display *display, long ident
 	return (char)rank;
 }
 
-// Compares two standings and sends an event for each player or team whose place at the top changed. The
-// subtypes are 25 for taking the lead alone, 27 for losing it and 29 for a new tie, plus 1 each for a team.
-// The games with a ball, a hill or territories (3, 4 and 8) do not announce a tie.
+// Subtype 25 announces a new sole leader, 27 a leader falling below first and 29 a player moving up
+// into a tie for first. Add 1 for teams. Oddball, King of the Hill and Territories (3, 4 and 8) skip
+// tie announcements. A missing rank (NONE) in either display suppresses the event.
 // @retail 0x23fdd0
 void __stdcall game_engine_send_lead_events(const s_score_display *previous, const s_score_display *current)
 {

@@ -5,8 +5,8 @@
 #include "game_state_memory.h"
 #include "globals.h"
 
-// Allocates the record of where the local cameras are, in the game state: the level part, then the cluster of
-// each of the four players. local_cameras_store_clusters fills it before a save.
+// Reserves space for the loaded structure index followed by four local camera cluster indices.
+// local_cameras_store_clusters fills them before a save so a player without a unit can load nearby geometry.
 // @retail 0x16efb0
 void camera_observer_initialize(void)
 {

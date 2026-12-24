@@ -1,7 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* The search for a way around the obstacles on an actor's path. It works on the ground plane with circular
-   obstacles: a node is a point beside an obstacle, passed on one side, and the open nodes are kept in a
-   binary heap ordered by cost. avoidance_build_path_steps applies it to every step of a path. */
+/* Finds detours for an actor's open-ground path steps. The search treats obstacles as circles on the
+   ground plane and keeps candidate points in a binary heap ordered by estimated total path length. */
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -12,39 +11,39 @@
 #include <string.h>
 #include "vector2f_products.h"
 
-/* A node of the search: a point on the way, reached by passing an obstacle on one side. obstacle is the
-   number of that obstacle's group, blocker_entry the obstacle's own index. */
+/* A detour node records which side of a group it passes. obstacle identifies that group.
+   blocker_entry identifies the original blocker that prompted the detour, even when a different
+   obstacle supplied the tangent. */
 struct s_avoidance_node
 {
 	point2f position;
 	long sector_index;
-	/* the direction from the point to the search's goal */
+	/* This direction points toward the goal. */
 	point2f direction;
-	/* the distance from the point to the search's goal */
+	/* This is the straight-line distance left to the goal. */
 	real distance;
 	short obstacle;
 	short blocker_entry;
 	bool side;
 	byte unknown1d;
-	/* the first nodes that pass the goal's group of obstacles on either side, coming from this one */
+	/* Each side records a node reached by skirting the goal's group from here. */
 	short children[2];
 	byte unknown22[2];
-	/* the length of the way here plus the distance to the goal */
+	/* The cost includes the path so far and the straight-line distance left. */
 	real cost;
 	short parent;
-	/* how many nodes were added from this one, and how many of those are dead ends; when all are, so is this
-	   one */
+	/* Count branches and dead ends. Once all branches fail, this node is a dead end too. */
 	short required_count;
 	short reached_count;
-	/* the group of obstacles that made it a dead end, or NONE */
+	/* This identifies the blocking group, or NONE if no group was recorded. */
 	short value;
-	/* it is a dead end */
+	/* A marked node is a dead end. */
 	bool marked;
 	byte unknown31[3];
 };
 
-/* The state of a search. best_index is the node nearest to the goal beside the goal's own group, for when
-   the goal cannot be reached. result is the group that blocked the way when every node was a dead end. */
+/* best_index records the nearest fallback candidate beside the goal's group. If all branches fail,
+   result records the group passed up to the root, which can be NONE. */
 struct s_avoidance_search
 {
 	real radius;
@@ -54,7 +53,7 @@ struct s_avoidance_search
 	s_match_globals const *level_section;
 	point2f goal;
 	long goal_sector_index;
-	/* the group of obstacles that holds the goal, or NONE */
+	/* This identifies the group containing the goal, or NONE if the goal lies outside all obstacles. */
 	short goal_obstacle;
 	short goal_node_index;
 	short best_index;
@@ -176,16 +175,15 @@ static __forceinline real avoidance_normalize2d(point2f *direction)
 	return distance;
 }
 
-// The z component of the cross product of (x, y) and the direction.
+// Returns the z component of the cross product of (x, y) and the direction.
 static __forceinline real avoidance_cross2d(point2f const *direction, real x, real y)
 {
 	return x * direction->y - y * direction->x;
 }
 
-/* Adds a node at a point in a sector (value08), which passes a group of obstacles (obstacle) on a side, at
-   the obstacle with the index value1a. cost is the length of the way there. Returns the node's index, or
-   NONE if it is refused: when it would turn back around the same group, or when around the goal's group it
-   leads away from the goal or across the way on the other side. */
+/* Adds a point in sector value08 with path length cost, group obstacle and original blocker value1a.
+   Returns NONE at 64 nodes or for a change of side around the same group. Around the goal's group,
+   also rejects moves away from the goal or across the approach from the opposite side. */
 // @retail 0x2c3680
 short avoidance_add_node(s_avoidance_search *search, point2f const *point, bool side, long value08, short obstacle,
 	short value1a, real cost, short parent)
@@ -373,9 +371,9 @@ static __forceinline real avoidance_length2d(point2f const *direction)
 	return (real)sqrt(square);
 }
 
-/* Adds nodes that pass an obstacle, which blocks the way from a node, on either side. Where the line along
-   the side is blocked by another obstacle, that one is tried in the same way. Returns how many nodes were
-   added. */
+/* Tries both tangents around a blocker and repeats for each new obstacle encountered along them.
+   Returns the number of nodes added. A shorter distance chosen on the first side also limits the
+   trace on the second side. */
 // @retail 0x2c39f0
 short __stdcall avoidance_expand_obstacle(s_pathfinding_data const *pathfinding, s_avoidance_search *search,
 	short node_index, short obstacle_index)
@@ -444,11 +442,9 @@ short __stdcall avoidance_expand_obstacle(s_pathfinding_data const *pathfinding,
 	return added;
 }
 
-/* Takes the cheapest open node and looks along the line from it to the goal. A clear line ends the search.
-   Otherwise nodes that pass the obstacle in the way are added, or the one passed last if a wall is in the
-   way; a node that adds none is a dead end. With allow_partial the search may also end in front of an
-   obstacle that holds the goal, if the goal lies in the outer half of that obstacle and the point is less
-   than the obstacle's radius away from it. True while there is more to do. */
+/* Traces from the cheapest open node toward the goal. On a hit, tries detours around the obstacle
+   or retries the original blocker if a sector edge intervenes. Returns true if the search still
+   needs a goal node and has another open node to try. */
 // @retail 0x2c3d40
 bool avoidance_search_step(s_avoidance_search *search, s_pathfinding_data const *pathfinding, bool allow_partial)
 {
@@ -472,6 +468,7 @@ bool avoidance_search_step(s_avoidance_search *search, s_pathfinding_data const 
 			{
 				if (trace.obstacle == NONE)
 				{
+					// A clear trace may end in another sector if the node is less than 0.2 units from the goal.
 					if (trace.sector == search->goal_sector_index || node->distance < 0.2f)
 					{
 						point2f point;
@@ -487,6 +484,8 @@ bool avoidance_search_step(s_avoidance_search *search, s_pathfinding_data const 
 					point2f const *direction = &node->direction;
 					s_obstacle *obstacle = &search->obstacles->obstacles[trace.obstacle];
 
+					// A hit in the goal's group can serve as the endpoint if it is within one obstacle
+					// radius of the goal and the goal is over half a radius from the obstacle's center.
 					if (allow_partial && trace.group == search->goal_obstacle)
 					{
 						point2f offset;
@@ -543,18 +542,16 @@ bool avoidance_search_step(s_avoidance_search *search, s_pathfinding_data const 
 	return search->goal_node_index == NONE && search->heap_count > 0;
 }
 
-/* the path search state (s_path_search_state), seen for the distance from its goal that is still good
-   enough */
+/* Reads the distance tolerance from s_path_search_state. */
 struct s_avoidance_limits
 {
 	byte unknown00[0x6c];
 	real distance;
 };
 
-/* Searches a way from start to goal and returns whether there is one; reached_goal tells whether it goes
-   the whole way. If it does not, the node nearest to the goal beside the goal's group serves instead. With
-   allow_partial that one counts only if it is close enough to the goal, and the way then goes on straight
-   to the goal. */
+/* Returns whether the search found a usable endpoint. reached_goal includes a stop at an accepted
+   obstacle hit. If the search runs out of nodes to try, it leaves reached_goal false and can still
+   use the nearest candidate beside the goal's group. */
 // @retail 0x2c4030
 bool avoidance_search(s_pathfinding_data const *pathfinding, s_avoidance_search *search,
 	s_avoidance_limits const *limits, byte value04, s_obstacle_list *obstacles, real radius,
@@ -570,6 +567,8 @@ bool avoidance_search(s_pathfinding_data const *pathfinding, s_avoidance_search 
 	}
 	else if (search->best_index != NONE)
 	{
+		// With allow_partial, a fallback must pass a distance test before adding a straight leg
+		// to the goal. Otherwise the path stops at the fallback node itself.
 		if (allow_partial)
 		{
 			s_avoidance_node *node = &search->nodes[search->best_index];
@@ -606,7 +605,7 @@ bool avoidance_search(s_pathfinding_data const *pathfinding, s_avoidance_search 
 
 #include "path.h"
 #include "slot_handler.h"
-/* a step of a path: type NONE goes over open ground, any other type over a link */
+/* A step of type NONE crosses open ground. Other steps follow links. */
 struct s_path_step_view
 {
  short type;
@@ -638,15 +637,9 @@ struct s_avoidance_cache
 	s_avoidance_search searches[4];
 };
 
-/* Leads a path around the obstacles on its way. For every step on open ground it collects the obstacles
-   between the last point and the step, searches a way past them and puts out the steps of that way, four
-   at most in all; a step of any other type is passed on as it is. complete is cleared when steps had to be
-   left out. False when there is no way past; flag is then set if that happened at the last step and an
-   obstacle holds the goal. avoid lets the actor deal with obstacles in more ways. A failed search is
-   repeated without the obstacles with bit 0 of their flags; with avoid, those are the ones of the blocking
-   group that can be shot out of the way. object_index and type report the first object that still blocks
-   the result and how to deal with it: 1 jump over it, 2 smash it, 3 vault it, 4 leap onto it, 5 climb it,
-   6 shoot it, 7 a friendly vehicle driving ahead. */
+/* Replaces open-ground steps with detours and copies link steps unchanged. The output holds four
+   steps in all. Truncation clears complete. A failed search returns false and sets flag if it fails
+   on the last step and an obstacle expanded by the actor's radius contains the goal. */
 // @retail 0x2c41b0
 bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state *state, short count,
 	s_path_step_view const *steps, bool avoid, short *out_count,
@@ -819,6 +812,8 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 			bool found = avoidance_search(pathfinding, search, (s_avoidance_limits const *)state, state->source.can_cross_broken_surfaces, obstacles,
 				radius, (point2f const *)start, start_node, (point2f const *)goal, goal_node, last, false);
 
+			// A retry skips obstacles with bit 0 set. With avoid, reassign that bit to destructible
+			// obstacles in the blocking group so the actor can shoot through the obstruction.
 			if (!found)
 			{
 				if (!avoid)
@@ -936,6 +931,8 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 			previous_point = step->point.point;
 			previous_node = step->node_index;
 		}
+		// Check the new segments for the first remaining blocker. On the final segment of a
+		// complete path, stop the check 0.25 units short of the goal.
 		if (steps[i].type == NONE && object_index && *object_index == NONE && (blocking.count > 0 || ignored != NONE))
 		{
 			if (ignored != NONE)
@@ -1007,6 +1004,8 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 						{
 							s_obstacle *obstacle = &blocking.obstacles[trace.obstacle];
 
+							// Types 1 through 6 mean jump, smash, vault, leap, climb and shoot.
+							// Type 7 identifies a friendly vehicle driving ahead.
 							*object_index = obstacle->object_index;
 							if (obstacle->flags & 0x10) *(short *)type = 2;
 							else if (obstacle->flags & 0x40) *(short *)type = 3;

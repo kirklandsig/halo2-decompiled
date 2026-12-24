@@ -23,8 +23,8 @@ struct s_sound_definition
 	char rate_limit_index;
 };
 
-/* The playback parameters of a sound. The gains are in decibels. The skip fractions are the chance that the
-   sound is not played, at scale 0 and scale 1 (sound_can_be_heard). */
+/* Gains are in decibels. The skip fractions give the base skip chances at scale 0 and scale 1.
+   sound_can_be_heard multiplies the interpolated chance by the class's skip_fraction_scale. */
 struct s_sound_playback_parameters
 {
 	real gain_lower;
@@ -56,10 +56,10 @@ struct s_sound_pitch_range
 	short permutation_count;
 };
 
-/* A stage of a rate limit. The counter of the stage gains increment at each start of the sound and loses 1
-   each millisecond. When it reaches threshold, the next stage has its turn, unless count is 0. duration is
-   how many seconds the stage holds back more starts, and pitch_range_index the range it plays from, or
-   NONE. */
+/* Counters decay by one per millisecond. Each check adds increment to every stage it visits, even
+   for a blocked sound. At threshold, a stage with positive count resets and advances if another follows.
+   The selected stage sets the pitch range (NONE defaults to 0) and blocks its own and lower stages
+   for duration seconds when accepted. */
 struct s_sound_rate_limit_stage
 {
 	short pitch_range_index;

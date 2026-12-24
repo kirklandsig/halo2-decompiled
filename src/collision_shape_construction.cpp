@@ -32,8 +32,8 @@ struct s_collision_face_prism
 	point2f projected_vertices[8];
 };
 
-/* A shape collection, of which this file fills the cylinders and the prisms. field_00 is the number of
-   spheres. field_06 holds room for 256 spheres and, from offset 0x2008 of the collection, 256 cylinders. */
+/* field_00 counts the spheres added by collision_add_vertical_capsule. The storage in field_06 holds
+   256 spheres and, from offset 0x2008 of the collection, 256 cylinders. */
 struct s_collision_shape_buffer
 {
 	short field_00;
@@ -267,7 +267,6 @@ struct s_line_list;
 void collision_add_vertical_capsule(real height, real radius, s_line_list *list, long a, long b, long c,
 	byte d, byte e, point3f const *position, short f);
 
-/* transforms a point by the matrix */
 PRIVATE inline point3f *collision_transform_vertex(transform4x3f const *matrix,
 	point3f const *point, point3f *out)
 {
@@ -288,7 +287,7 @@ PRIVATE inline point3f *collision_transform_vertex(transform4x3f const *matrix,
 
 // Adds a vertex of the BSP as a sphere or, with a height, as an upright capsule that reaches down from it.
 // matrix places the BSP in the world, or is null if it is there already. The surface properties are those of
-// the surface beside the vertex's first edge. field_00 is the object and field_04 the packed key of the BSP.
+// the first edge's forward surface. field_00 is the object and field_04 the packed key of the BSP.
 // @retail 0x245400
 void collision_bsp_build_vertex_capsule(s_collision_bsp_geometry const *source, long index,
 	transform4x3f const *matrix, real height, real radius, long field_00,
@@ -304,9 +303,9 @@ void collision_bsp_build_vertex_capsule(s_collision_bsp_geometry const *source, 
 		material->flags, material->breakable_number, point, material->material_index);
 }
 
-// Adds an edge of the BSP, unless the surfaces on its two sides lie on the same side of the same plane or
-// meet in a hollow corner. The surface properties are those of the edge's forward surface. matrix is as for
-// a vertex. first_material and second_material hold plane indices.
+// Skips edges between faces with identical oriented plane indices (first_material and second_material).
+// For distinct planes, the triple product rejects concave corners with a tolerance of 0.0001.
+// The edge uses the forward surface's properties and the same world transform as a vertex.
 // @retail 0x245540
 void collision_bsp_add_edge(s_collision_bsp_geometry const *source, long edge_index,
 	transform4x3f const *matrix, real height, real radius,

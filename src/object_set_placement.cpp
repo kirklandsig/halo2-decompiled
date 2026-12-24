@@ -33,10 +33,9 @@ void __stdcall object_add_to_clusters(long object_index, long location);
 void __stdcall object_refresh_nodes_and_bounds(long object_index);
 void havok_object_sync_body_placement(long object_index, bool position_unchanged, bool force);
 
-// Moves and turns an object; position and forward may each be null to leave that part alone. An object
-// without a parent cannot go beyond 32768 units on any axis: the position is then refused and the result is
-// false, but the rest is still done. update refreshes nodes and bounds, physics moves the physics body, and
-// keep_partition leaves the object's cluster entries alone.
+// A null position leaves the object in place. A null forward preserves orientation, otherwise up is required.
+// For an object without a parent, any coordinate outside [-32768, 32768] rejects only the position and
+// makes the call return false. The requested physics, node and cluster updates still run.
 // @retail 0xb7430
 bool __stdcall object_set_placement(long object_index, point3f const *position, vector3f const *forward,
 	vector3f const *up, s_location const *location, bool update, bool physics, bool force, bool keep_partition)
@@ -68,11 +67,13 @@ bool __stdcall object_set_placement(long object_index, point3f const *position, 
 		if (object->havok_component_index != NONE)
 			simulation_entity_mark_changed(object->havok_component_index, 4);
 	}
+	// Physics treats the position as unchanged only for a null pointer, even if the move was rejected.
 	if (physics)
 	{
 		bool no_position = position == 0;
 		havok_object_sync_body_placement(object_index, no_position, force);
 	}
+	// update refreshes nodes and bounds. keep_partition preserves the original cluster entries.
 	if (update)
 		object_refresh_nodes_and_bounds(object_index);
 	if (placed && !keep_partition)

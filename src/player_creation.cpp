@@ -50,7 +50,8 @@ void __stdcall player_relocate_on_bsp_switch(long player_index, long target_inde
 	point3f const *alternate);
 void players_update_dead_flags();
 
-// Brings a returning player back in its old slot and tells the simulation and the game engine.
+// Restores a returning player in the old slot and notifies the game engine. The simulation adds the
+// player only if it is initialized and is not loading a saved game.
 // @retail 0x14bf80
 void __stdcall player_rejoin(long player_index, s_player_creation_record const *record)
 {
@@ -61,8 +62,8 @@ void __stdcall player_rejoin(long player_index, s_player_creation_record const *
 	game_engine_on_player_rejoined(player_index);
 }
 
-// Makes a player in the requested slot and, unless it has left already, tells the simulation, the AI and the
-// game engine. Returns the player's index, or -1 if the slot is taken.
+// Returns the new player's handle, or -1 for an occupied or out-of-range slot. A player who has left
+// only reserves a slot. Notify the AI and game engine of active players and the simulation when ready.
 // @retail 0x14bc00
 long player_create(long player_index, s_player_creation_record const *record)
 {
@@ -129,11 +130,9 @@ void players_prepare_for_map_reset()
 	players_pending_creation_process(iterator_reference);
 }
 
-// Moves the players after a structure BSP switch that a player set off by entering a trigger volume. The
-// scenario's record of the switch may shift all players, with what they ride, by the offset from one cutscene
-// flag (or the volume) to another. It may also name a flag to which the other players are brought, and one
-// for those in vehicles; without the first flag they go to the player who set off the switch. Last, the
-// cluster of every player is unset, to be found again.
+// After a trigger volume switches the structure BSP, the scenario can shift all players and their
+// vehicles together, then regroup the other players. Even without a switch request, the game clears
+// every player's cluster and updates the dead flags.
 // @retail 0x14b6a0
 void players_relocate_after_bsp_load()
 {
@@ -148,6 +147,7 @@ void players_relocate_after_bsp_load()
 		if (*(short *)(record + 8) != NONE)
 		{
 			byte *markers = *(byte **)(scenario + 0x1e4);
+			/* The offset runs from the origin cutscene flag or trigger volume to the destination flag. */
 			point3f const *destination = (point3f *)(markers + *(short *)(record + 8) * 0x38 + 0x24);
 			point3f const *origin;
 			if (*(short *)(record + 6) != NONE)
@@ -158,7 +158,7 @@ void players_relocate_after_bsp_load()
 			offset.i = destination->x - origin->x;
 			offset.j = destination->y - origin->y;
 			offset.k = destination->z - origin->z;
-			/* each root object moves once, also if it carries several players */
+			/* Move each root object once even if it carries several players. */
 			++g_object_masks_storage.stamp;
 			g_object_masks_storage.active = true;
 			s_data_datum_iterator player_walk;
@@ -198,6 +198,7 @@ void players_relocate_after_bsp_load()
 			bool have_destination = false;
 			bool have_alternate = false;
 			point3f destination, alternate;
+			/* Both cutscene flags must be clear of solids. The loops retry the same point unchanged. */
 			short target_marker = *(short *)(record + 0xa);
 			if (target_marker != NONE)
 			{
@@ -215,12 +216,14 @@ void players_relocate_after_bsp_load()
 				while (collision_point_is_inside_solid(0x800005, (s_vehicle_ray const *)&point, NONE, NONE)) {}
 				have_alternate = true;
 				alternate = point;
+				/* The alternate destination for vehicles is one unit above its flag. */
 				alternate.z += 1.0f;
 			}
 			{
 				point3f center;
 				real height, radius;
 				biped_get_collision_capsule(*(long *)(player + 0x2c), &center, &height, &radius);
+				/* Without a target flag, regroup near the triggering player only if the center is clear. */
 				if (have_destination)
 					destination.z += radius;
 				else if (!collision_point_is_inside_solid(0x800005, (s_vehicle_ray const *)&center, NONE, NONE))

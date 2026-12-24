@@ -150,7 +150,7 @@ c_havok_collision_group_filter::c_havok_collision_group_filter(s_havok_mask_filt
 	field_18 = settings.field_0;
 }
 
-// All group pairs start enabled. The exclusion for matching upper bits still applies.
+// All group pairs start enabled. Matching nonzero upper halves still exclude a pair.
 // @retail 0x2dfbf0
 c_havok_collision_group_filter::c_havok_collision_group_filter()
 {

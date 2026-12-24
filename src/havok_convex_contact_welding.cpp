@@ -319,7 +319,8 @@ void c_havok_convex_contact_welder::havok_convex_welder_update_contacts(void con
 	}
 	}
 
-	// Process the closest remaining contact first. Culling swaps hidden entries to the end of the array.
+	// Sort by distance even for parts that missed. Only a hit can hide later contacts in this pass.
+	// Culling swaps hidden entries to the end of the active range.
 	long count = welded.size;
 	for (long i = 0; i < count; i++)
 	{

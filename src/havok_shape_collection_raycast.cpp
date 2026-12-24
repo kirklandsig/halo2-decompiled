@@ -12,7 +12,7 @@ struct s_havok_collection_ray_hit
 	long key;
 };
 
-// The cast continues after a hit. The key identifies the last child to update the record.
+// The cast continues after a hit. The key identifies the last child whose cast reports a hit.
 // @retail 0x2fbb70
 c_havok_ray_test_result c_havok_shape_collection::havok_collection_cast_ray(s_havok_shape_ray_input const *ray, s_havok_collection_ray_hit *hit) const
 {

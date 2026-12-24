@@ -19,7 +19,7 @@ inline float havok_tetrahedron_dot3(__m128 const &a, __m128 const &b)
 
 // Internal linkage preserves the original calling convention.
 // Compare projections along the two edges at each base vertex to rule out one competing face.
-// The result is the first remaining positive face index, or -1 if none remains.
+// Return the first face index with a positive score, or -1 if none remains.
 // @retail 0x303110
 static int __cdecl havok_tetrahedron_break_face_ties(__m128 const *vertices, __m128 const *point, float *scores)
 {
@@ -63,7 +63,8 @@ inline __m128 havok_tetrahedron_cross3(__m128 const &a, __m128 const &b)
 	return _mm_sub_ps(_mm_mul_ps(a_yzx, b_zxy), second);
 }
 
-// Rank the three faces that meet at the apex by signed squared distance. Return -1 below the cutoff.
+// Rank the three faces at the apex by signed squared distance. A zero normal gets the largest
+// finite score. Return the corner opposite the selected face, or -1 below the cutoff.
 // If the largest score is at most 10 percent above the runner-up, use edge projections to decide.
 // @retail 0x303540
 static int __cdecl havok_tetrahedron_select_separating_face(__m128 const *point, __m128 const *vertices, float orientation)
@@ -130,7 +131,7 @@ static int __cdecl havok_tetrahedron_select_separating_face(__m128 const *point,
 
 #include "convex_search_internal.h"
 
-// The second shape uses a separate magnitude mask for its vertex comparisons.
+// Comparisons with the second shape's third vertex use a separate magnitude mask.
 static __declspec(align(16)) const unsigned long vertex_difference_mask[4] = {0x7fffffff,0x7fffffff,0x7fffffff,0x7fffffff};
 
 // Only the three position coordinates count when checking for duplicate vertices.

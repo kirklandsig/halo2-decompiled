@@ -149,7 +149,7 @@ struct s_scenario_structure_bsps_view
 };
 
 // In a campaign, the save sound and the message for every local player precede the
-// checkpoint write. The main loop writes the checkpoint on its next pass.
+// checkpoint write. The next pass writes it if the game is still running.
 // @retail 0x12b790
 void main_request_checkpoint_save(void)
 {
@@ -167,8 +167,9 @@ void main_request_checkpoint_save(void)
 	}
 }
 
-// A valid BSP index replaces the pending destination. Requesting the current BSP cancels
-// a pending switch and gives the first local campaign player the usual completion message.
+// If field_0_3 names a valid BSP, it replaces the pending destination.
+// Requesting the current BSP cancels a pending switch and gives the first local campaign
+// player the usual completion message.
 // @retail 0x12b850
 void main_ask_to_change_bsp(short field_0_3)
 {
@@ -254,7 +255,7 @@ void bink_playback_open_movie(char const *name, dword flags);
 extern dword g_input_gamepad_change_grace_start_time;
 #endif
 
-/* A launch from the demo disc adds xdemo to the launch string. */
+/* launch_data_check_demo appends "xdemo " with a trailing space for a demo disc launch. */
 char g_launch_argument_string[8];
 
 static inline bool main_bink_playback_active(void)
@@ -263,8 +264,8 @@ static inline bool main_bink_playback_active(void)
 }
 
 /* The menu tries the intro only if the loading screen has left the request pending.
-   A launch string equal to xdemo skips it. A true result tells the menu to wait
-   because a movie is playing. */
+   Only "xdemo" without the trailing space skips it here. The comparison ignores case.
+   A true result tells the menu to wait because a movie is playing. */
 // @retail 0x12bf90
 bool main_play_intro_movie(void)
 {

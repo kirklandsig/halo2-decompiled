@@ -409,7 +409,9 @@ void material_effects_select_tags(long tag_index, bool ignore_distance, point3f 
 	long *first_value04, long *second_value04, long *first_value, long *second_value, long *first_value0c, long *second_value0c)
 {
 	s_globals_element *element = globals_element_get((s_globals_element_block_view *)g_globals_tag, entry_element_index.m_index);
-	/* Rolling (13) uses the sliding sound (14) but looks up its own effect first. */
+	/* Rolling (13) uses the sliding sound (14) but looks up its own effect first.
+	   When a type 1 entry adds a material tag, both events use sound slot 3.
+	   Rolling uses effect slot 4 and sliding uses effect slot 3. */
 	long first_index = index == 13 ? 14 : index;
 	long first04 = NONE;
 	long second04 = NONE;

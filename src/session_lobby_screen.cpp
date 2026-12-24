@@ -186,7 +186,7 @@ void c_session_lobby_screen::v18(void *parameters)
 	g_session_lobby_countdown_requested = false;
 }
 
-/* The lobby closes any active search before releasing its child widgets. */
+/* If task_active is set, the lobby closes its search before the child widgets release their resources. */
 // @retail 0x24fd21
 void c_session_lobby_screen::v2()
 {

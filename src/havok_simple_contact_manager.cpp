@@ -3,6 +3,8 @@
 // The world receives each event before the entities.
 #include "havok_simple_contact_manager.h"
 
+// Removal sends the contact ID and the two entities stored by the manager.
+// Creation sends the two contact bodies in place of those entities.
 // @retail 0x318980
 void c_havok_simple_contact_manager::remove(unsigned short id)
 {

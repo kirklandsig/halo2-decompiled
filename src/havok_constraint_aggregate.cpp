@@ -33,8 +33,8 @@ void c_havok_default_contact_constraint::info(s_havok_constraint_info *output) c
 	}
 }
 
-// Stores a value under a new id and returns the id: the highest free one (0xff), else one at the end of the
-// array.
+// Stores the point index and returns its id. Reuses the highest id whose entry contains 0xff,
+// or appends an entry if all ids are in use.
 // @retail 0x31be20
 long s_havok_contact_id_array::allocate(unsigned char value)
 {

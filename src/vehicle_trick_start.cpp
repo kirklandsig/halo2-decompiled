@@ -22,8 +22,8 @@ struct s_trick_object_header
 	s_unit_trick_view *object;
 };
 
-// Starts a trick and sends it to the other machines of the game. The unit is the vehicle. Trick 1 is a
-// roll to the left, 2 a roll to the right and 3 a loop. Always returns true.
+// Starts the vehicle's trick and requests a network event. The sender decides whether to transmit it.
+// Trick 1 is a roll to the left, 2 a roll to the right and 3 a loop. Always returns true.
 // @retail 0xf47d0
 bool vehicle_start_trick(long unit_index, long trick)
 {

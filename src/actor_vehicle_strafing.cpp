@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* The steering of actors that drive a vehicle which can move sideways: travel straight ahead or strafing,
-   the turn toward the wanted facing, and the throttle. In the actor, +0x654 and +0x65c hold the yaw of the
-   turn on the last tick and on this one, +0x658 and +0x660 the forward throttle likewise. */
+/* Actors driving vehicles that can strafe steer and control throttle separately. On the first pass,
+   they save the previous yaw and forward throttle at +0x654 and +0x658. The current yaw and nonnegative
+   forward throttle before clamping are at +0x65c and +0x660. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -16,9 +16,8 @@
 real vector3f_normalize_get_length(vector3f *vector);
 real vector2f_signed_angle_between(vector2f const *a, vector2f const *b);
 
-/* The limits of a turn from the character's settings for its vehicle: the angle and its change per tick in
-   degrees, and the scale on the wanted angle. At 0 the angle is limited to 90 degrees, its change not at all,
-   and the scale is not used. */
+/* The character sets yaw and yaw change per tick in degrees. Nonpositive limits default to 90 degrees
+   of yaw and 360 degrees of change. Only a positive scale multiplies the requested yaw. */
 struct s_actor_vehicle_yaw_limits
 {
 	byte field_0[0x30];
@@ -50,7 +49,7 @@ __forceinline void actor_vehicle_rotate_direction(vector3f const *direction, vec
 	result->k = axis->k * axis_scale + cosine * direction->k - cross.k * sine;
 }
 
-// Turns the facing toward the desired direction. yaw_offset is a correction that is added to the angle
+// Turns the facing toward the desired direction. yaw_offset is a correction in radians added to the angle
 // between them. The settings limit the angle and its change since the last tick.
 // @retail 0x29c860
 void actor_vehicle_turn_toward(long actor_index, long object_index, real yaw_offset, point2f const *current_facing,
@@ -104,7 +103,7 @@ turn:
 
 struct s_actor_vehicle_turn_settings;
 struct s_vehicle_turn_obstacles;
-/* a turn along a circle beside the vehicle (actor_vehicle_turns.cpp) */
+/* The turn follows a circle beside the vehicle as in actor_vehicle_turns.cpp. */
 struct s_actor_vehicle_turn
 {
 	byte uses_left_circle;
@@ -159,10 +158,8 @@ __forceinline real actor_vehicle_normalize_heading(vector3f *heading)
 	return normalize3d(heading);
 }
 
-// Steers a vehicle that can strafe. It strafes while it faces an aim more than 60 degrees off the way to the
-// waypoint, near a goal with a facing of its own, or when the turn into the way is not clear; otherwise it
-// drives forward. An airborne vehicle, or one with less than 0.7 of its weight on its contacts, asks for a
-// jump, and one that leans is moved the way it leans.
+// Drives forward unless a separate aim or nearby goal requires a different facing, or the turn scores
+// below 0.9 for clearance. In those cases the vehicle can strafe toward the waypoint while turning.
 // @retail 0x29cbb0
 void actor_update_strafing_vehicle(long actor_index, long object_index, vector3f const *waypoint_offset, vector3f *facing_out,
 	short *movement_axis_out, vector3f *throttle_out, bool *is_blocked_out, bool *reached_waypoint, short pass)
@@ -183,6 +180,8 @@ void actor_update_strafing_vehicle(long actor_index, long object_index, vector3f
 	}
 	if (object->type == 1)
 	{
+		// Airborne vehicles request a jump and stop driving. Below 0.7 traction, grounded vehicles
+		// also request a jump and move into the lean if the up vector's vertical component is below 0.8.
 		if (*(byte *)((byte *)object + 0x34c) > 0)
 		{
 			should_jump = true;
@@ -242,6 +241,8 @@ void actor_update_strafing_vehicle(long actor_index, long object_index, vector3f
 			}
 			real goal_facing_distance = *(real *)(settings + 0x44);
 			bool faces_aim = *(bool *)(actor + 0x5d1);
+			// Ignore aim when its horizontal projection along the path exceeds half the full distance.
+			// For level travel and a horizontal aim this means an angle under 60 degrees.
 			if (faces_aim && dot_product2d((vector2f const *)(actor + 0x5f8), (vector2f const *)waypoint_offset) / distance > 0.5)
 				faces_aim = false;
 			vector3f movement;

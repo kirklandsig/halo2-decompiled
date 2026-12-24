@@ -42,7 +42,6 @@ struct s_particle_emission_settings
 	byte *emitters;
 };
 
-/* a particle emitter */
 class c_particle_spawn_controller
 {
 public:
@@ -58,11 +57,9 @@ public:
 		s_particle_spawn_inputs *spawn_inputs, transform4x3f const *source_transform, dword color);
 };
 
-/* Moves a particle location to the transform, works out its fade and updates one emitter for each emitter of
-   the definition, allocating and linking those that are missing. The fade is the largest one over the local
-   players; it is 1 on a first person model, for a system in the sky and while a cutscene plays. A viewer's
-   distance is multiplied by the ratio of the current field of view to the default one, so zooming in brings
-   the particles closer. The fade is also stored as input 7 of the particle properties. */
+/* Moves the location and stores its greatest fade across local viewers in property input 7.
+   First person locations always use 1. Each viewer also gives 1 for sky systems or during cutscenes.
+   Updates emitters in definition order, adding missing ones until the pool runs out. */
 // @retail 0x248970
 void particle_location_update_emitters(s_particle_location_datum *particle_location, bool is_first_person, real time_step, s_particle_system_datum *particle_system,
 	real *input_values, transform4x3f const *source_transform)
@@ -83,6 +80,7 @@ void particle_location_update_emitters(s_particle_location_datum *particle_locat
 				viewer = (s_player_state const *)((byte const *)(g_camera_observer_cameras + viewer_index) + 0xb8);
 			vector3f offset;
 			vector3d_from_points3d(&viewer->position, &location->position, &offset);
+			/* The ratio of current to default field of view makes a zoomed view count as closer. */
 			real view_distance = magnitude3d(&offset) * viewer->radius;
 			real fade = 0.f;
 			if (g_cutscene_globals && ((byte *)g_cutscene_globals)[5])

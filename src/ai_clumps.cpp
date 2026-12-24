@@ -104,8 +104,8 @@ PRIVATE __forceinline byte *clump_datum_walk_step(s_clump_datum_walk *iterator, 
 	return clump;
 }
 
-// Drops the props of deleted objects every tick. Once a second all clumps are regrouped; otherwise, ten
-// times a second, the active clump that has waited longest gets its props and its state updated.
+// Active clumps drop invalid props each tick. Once a second all clumps regroup. On other tenth-second
+// ticks, the first active clump whose wait count matches the previous maximum updates its props and state.
 // @retail 0x268510
 void clump_update_all()
 {
@@ -175,9 +175,9 @@ void clump_regroup_all()
 	clump_cull_marked_actors();
 }
 
-// Removes the actors marked for cleanup from clumps that have had no player near them for 10 seconds. A
-// marked actor that still receives updates stays while a player is within 15 units of it or sees its unit.
-// The vehicle of a removed actor goes too, unless a biped is still in it. Clumps without members are freed.
+// Checks marked actors if the clump has never recorded player contact or last did so over 10 seconds ago.
+// An actor receiving updates stays if a player is within 15 units or sees its unit. Otherwise cleanup also
+// requests deletion of its vehicle if no biped rides in it. Empty clumps are freed on every pass.
 // @retail 0x268c90
 void clump_cull_marked_actors()
 {
@@ -451,8 +451,7 @@ PRIVATE __forceinline s_clump_node *clump_next_node(s_iterator *iterator)
 	return node;
 }
 
-// Tells whether an actor of the clump other than actor_index has contact with the prop now (reference state
-// 1 or 2).
+// Another actor counts as an observer while it perceives the prop or has just lost it (states 1 and 2).
 // @retail 0x26b8a0
 bool clump_prop_has_other_observer(long prop_index, long actor_index)
 {
@@ -521,10 +520,9 @@ long clump_side_has_other_observer(long prop_index, long actor_index, long clump
 	return result;
 }
 
-// Tells whether a search for the prop may be announced: once for each prop, and never for a body. In a
-// clump friendly to the players (team 1), no player may have fired in the last second and no member may
-// have contact with its target. In a clump hostile to them, nobody else on its side may have contact with
-// the object.
+// A search requires a clump and a prop with neither a depleted body nor an announced search result.
+// For teams hostile to player team 1, no other actor on their side may have contact with the object.
+// Otherwise no player may have fired in the last second and no member may have contact with its target.
 // @retail 0x26ba60
 bool clump_can_announce_search(long prop_index, long actor_index, long clump_index)
 {
@@ -698,8 +696,8 @@ void clump_recalculate_center(long clump_index)
 	}
 }
 
-// Notes that a member has a player in view within 25 units. clump_cull_marked_actors leaves the clump alone
-// for 10 seconds after that.
+// Records player contact for clump_cull_marked_actors, delaying cleanup for 10 seconds.
+// A player less than 25 units away counts if seen or tracked at threat level 4 or higher.
 // @retail 0x268c60
 void clump_record_player_contact(long clump_index)
 {
@@ -908,14 +906,9 @@ struct s_prop_candidate_view
 	long prop_index;
 };
 
-// Decides what an object means to the clump (type) and how much (priority), and fills in the candidate if
-// one is given. The types are 1 enemy, 2 friend, 3 dangerous projectile, 4 vehicle without an actor, 6 dead
-// enemy and 7 dead friend. Enemies, players and projectiles have priority 3, bodies and empty vehicles 1,
-// other friends 0. The priority falls by one for each third of the clump's range (+0x2c) to the object, or
-// for each two thirds if the clump knows the prop. Beyond 50 units it is 0. force switches off both limits,
-// and so does a prop whose priority override has not ended. An object already marked in this search gets
-// priority 0; the creatures of a swarm are all marked with the first one, so that a swarm makes one
-// candidate.
+// Scores objects for the clump and fills the candidate for supported types. When collecting candidates,
+// each object counts once and the first creature marks its whole swarm. For existing props the override
+// timer determines force. Forced scoring ignores both distance limits.
 // @retail 0x269e60
 short clump_score_prop_candidate(long object_index, s_clump_activity_view const *clump, long prop_index,
 	s_prop_candidate_view *candidate, bool force)
@@ -949,8 +942,11 @@ short clump_score_prop_candidate(long object_index, s_clump_activity_view const 
 		delta.j = point.y - clump->center.y;
 		delta.k = point.z - clump->center.z;
 		real distance_squared = delta.i * delta.i + delta.j * delta.j + delta.k * delta.k;
+		// Objects at least 50 units away normally score zero.
 		if (*force_reference || distance_squared < 2500.0)
 		{
+			// Enemies (1), players and dangerous projectiles (3) start at priority 3. Other friends (2)
+			// start at 0. Vehicles without actors (4) and dead enemies (6) or friends (7) start at 1.
 			switch ((char)object->type)
 			{
 			case 1:
@@ -1032,6 +1028,7 @@ short clump_score_prop_candidate(long object_index, s_clump_activity_view const 
 				unsupported = true;
 				break;
 			}
+			// Each third of the range at +0x2c costs one point. Known props lose one per two thirds.
 			if (!*force_reference && priority > 0)
 			{
 				real distance = (real)sqrt(distance_squared);
@@ -1136,8 +1133,8 @@ void clump_record_grenade_throw(long clump_index)
 	}
 }
 
-// Tells whether an actor may report that it has found a target again: only if nobody else on its side has
-// contact with it.
+// An actor without a clump may always report finding its target again. Otherwise no other actor on
+// its side may have contact with the target.
 // @retail 0x26ba40
 bool clump_can_announce_reacquisition(long clump_index, long actor_index, long prop_index)
 {
@@ -1439,10 +1436,9 @@ long clump_find_prop_including_swarm(long clump_index, long object_index)
 	return result;
 }
 
-// Notes that the clump has seen an enemy. available tells that the prop is hostile, first that it is the
-// clump's first enemy, notify that it is worth announcing. Each prop counts once. A player or an immediate
-// sighting is always announced; others only when the clump is not in combat and saw no new enemy in the
-// last 5 seconds.
+// available reports hostility. Only a newly seen hostile prop can set first (the clump's first enemy)
+// or notify (worth announcing). Players and immediate sightings qualify for notification automatically.
+// Others require a clump outside combat and either no prior sighting or a gap of more than 5 seconds.
 // @retail 0x26b7a0
 void clump_record_enemy_sighting(long prop_index, long clump_index, bool immediate, bool *available, bool *first, bool *notify)
 {
@@ -1618,10 +1614,9 @@ long clump_create(point3f const *center, short team)
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : ((x) > (hi) ? (hi) : (x)))
 #endif
 
-// Allocates a prop if its priority reaches the lowest that the clump keeps (update_state). When the pool is
-// full, that limit is raised in one clump after another, which drops props there, until one is free. Clumps
-// with a low limit give way first, then inactive ones (more so for up to 5 minutes), then those in a low
-// state. The clump itself gives way only to a prop at least two above its limit.
+// Requires priority at least update_state. If the pool is full, raises the highest scoring clump's
+// minimum and prunes until a slot opens or no score is positive. Low minima add points, as does inactivity
+// (up to 5 minutes) or low alertness if active. Pruning the caller's clump requires 2 points above its limit.
 // @retail 0x26a4f0
 long clump_prop_allocate(s_clump_activity_view *clump, short priority)
 {
@@ -1791,9 +1786,8 @@ void clump_merge_knowledge(long destination_index, long source_index)
 	}
 }
 
-// Finds the actor's reference to an object. If the clump has no prop for the object, one is created and
-// shared with all members; type is the priority it gets. Returns NONE if the actor has no clump or no prop
-// is free.
+// Returns the actor's reference to the object or its swarm, or NONE if no reference is available.
+// If the clump lacks the prop, tries to create and share it, setting its priority to type after allocation.
 // @retail 0x26ace0
 long clump_ensure_actor_prop_reference(long object_index, long actor_index, short type)
 {
@@ -1891,10 +1885,9 @@ void clump_assign_active_actors(void)
 	}
 }
 
-// Adds an actor to the clump. Its references to objects that the clump knows are linked to the clump's
-// props, its other references are freed, and it gets a reference to each prop it lacks. An actor that
-// receives updates wakes the clump; one marked for cleanup marks the clump for clump_cull_marked_actors
-// (+0x3c).
+// Drops unnoticed references and links the remaining ones to matching props, freeing unmatched references.
+// The actor gets missing references as space allows. An actor receiving updates wakes the clump.
+// A cleanup mark also sets the clump flag at +0x3c for clump_cull_marked_actors.
 // @retail 0x269250
 void clump_enroll_member(long clump_index, long actor_index)
 {
@@ -1968,9 +1961,8 @@ void clump_enroll_member(long clump_index, long actor_index)
 	g_object_masks_storage.active = false;
 }
 
-// Clears an object that is being deleted from the props. The prop of a swarm passes to another creature of
-// that swarm; any other prop of the object is removed. Props and tracking records that name the object as a
-// vehicle forget it.
+// Removes props for the deleted object. If another creature in its swarm remains, that creature replaces
+// it in the prop and its references. Props and tracking records forget a deleted vehicle.
 // @retail 0x26ae30
 void clump_on_object_deleted(long object_index)
 {
@@ -2096,10 +2088,9 @@ int __cdecl clump_prop_compare_priority(void const *a, void const *b);
 void bitset_or(dword const *a, dword const *b, dword *destination, long bit_count);
 void *actor_get_character_situation_entry(long actor_index);
 
-// Renews the props of the clump. Its range becomes 50 units, or more if the settings of a member say so.
-// Then it scores the props it has, and all bipeds, vehicles, projectiles and creatures in clusters that can
-// be seen from those of its members. The best 50 stay or become props; after the first 20 only those of
-// priority 3 or above.
+// Uses the largest member range or 50 units, whichever is greater. Scores existing props and searches
+// visible clusters and objects without a cluster for bipeds, vehicles, projectiles and creatures.
+// Keeps up to 50 props in priority order. After the first 20, only priority 3 or higher qualifies.
 // @retail 0x269870
 void clump_update_prop_list(long clump_index)
 {
@@ -2214,7 +2205,7 @@ void clump_update_prop_list(long clump_index)
             {
                 existing->priority = candidate->priority;
                 /* When the type changes, sharing mode 0 of the new type makes the prop noticed at once,
-                   mode 1 does so if a member has noticed it, and any other mode changes nothing. */
+                   mode 1 does so if a member has noticed it, and other modes leave awareness alone. */
                 if (existing->type != candidate->type)
                 {
                     s_actor_object_observation *state = NULL;

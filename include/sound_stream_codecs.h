@@ -16,7 +16,7 @@ enum
 	k_maximum_stream_chunks = 2
 };
 
-/* the cache entries that the streams use: a bit and a count for each (mark_cache_usage fills it in) */
+/* For each started PCM chunk, mark_cache_usage sets its cache entry bit and increments its count. */
 struct s_sound_cache_usage
 {
 	dword flags[0x90];
@@ -49,8 +49,8 @@ struct s_sound_stream
 	c_sound_stream_codec *codec;
 };
 
-/* The steps of feeding a stream, which each codec fills in as it needs. While can_submit is true, get_packet
-   gives the next packet of data, and one of the two methods after it takes the result. */
+/* When the device is ready and can_submit allows it, get_packet tries to supply a packet.
+   The stream reports the result through packet_submitted or packet_failed and repeats on success. */
 class c_sound_stream_codec
 {
 public:

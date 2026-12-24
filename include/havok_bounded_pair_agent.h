@@ -1,13 +1,13 @@
-// The agent for a pair of shapes of which one is a tree of child shapes. It keeps an agent for each child
-// near the other shape, and the box in which it last searched the tree. Havok is a third-party physics
-// library.
+// The Havok collision agent caches the box it last searched in a tree of child shapes.
+// Each child in the search results has an entry. Children rejected by the collision filter
+// share an empty agent.
 #ifndef HAVOK_BOUNDED_PAIR_AGENT_H
 #define HAVOK_BOUNDED_PAIR_AGENT_H
 #include "pair_agent_allocation.h"
 #include "havok_sized_reference.h"
 #include <xmmintrin.h>
 
-// a child of the tree and the agent for it and the other shape
+// The key identifies the child paired with the other shape.
 struct s_havok_child_agent_entry
 {
 	long key;
@@ -15,7 +15,7 @@ struct s_havok_child_agent_entry
 	long agent;
 };
 
-// the high bit of the capacity marks storage that the array does not own
+// The high bit of the capacity marks storage that the array does not own.
 struct s_havok_child_agent_array
 {
 	s_havok_child_agent_entry *data;
@@ -32,7 +32,7 @@ struct s_havok_child_agent_array
 	}
 };
 
-// the same array with its first storage in the allocator's stack area, which it gives back when destroyed
+// The array returns its initial stack block on destruction, even if it has grown into another block.
 struct s_havok_stack_child_agents : s_havok_child_agent_array
 {
 	s_havok_child_agent_entry *stack_block;
@@ -42,7 +42,6 @@ struct s_havok_stack_child_agents : s_havok_child_agent_array
 	~s_havok_stack_child_agents();
 };
 
-// orders keys from low to high
 struct s_havok_child_key_order
 {
 };
@@ -56,7 +55,7 @@ class c_havok_tree_agent_base : public c_sized_reference_base
 {
 public:
 	c_havok_tree_agent_base(long value_) : c_sized_reference_base(c_havok_referenced_object::preserve_reference()), value(value_) {}
-	// the pair's contact manager, passed on to each child agent
+	// Each child agent receives the pair's contact manager.
 	long value;
 };
 

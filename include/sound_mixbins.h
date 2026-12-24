@@ -16,8 +16,9 @@ struct s_mixbin_settings
 	DSMIXBINVOLUMEPAIR pairs[8];
 	DSMIXBINS mixbins;
 
-	/* Both compare the settings with the list the voice has now, which may be NULL. They send nothing if
-	   the two are equal, the volumes alone if only volumes differ, and else everything. */
+	/* An unchanged list needs no update. A missing list or a change in bin count or order requires
+	   the full settings. Volume changes normally send only volumes, but a repeated bin can also
+	   require the full settings. */
 	void set_on_buffer(s_mixbin_list *list, LPDIRECTSOUNDBUFFER buffer);
 	void set_on_stream(s_mixbin_list *list, LPDIRECTSOUNDSTREAM stream);
 };

@@ -1,5 +1,5 @@
-// The arrays of 16-bit slots and box indices that the sweep uses: one that owns its storage, and one that
-// starts in the allocator's stack area.
+// The sweep stores slots and box indices in 16-bit arrays. An array can own its storage or use
+// borrowed memory, including a block on the allocator's stack.
 
 #ifndef SWEEP_SHORT_STORAGE_H
 #define SWEEP_SHORT_STORAGE_H

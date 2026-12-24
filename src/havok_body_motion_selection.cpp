@@ -12,7 +12,7 @@
 
 #include "havok_motion_accessors.h"
 
-// a body's motion, with the slots that this file calls
+// These slots read and change the motion while the body switches between motion kinds.
 class c_havok_body_motion
 {
 public:
@@ -22,26 +22,26 @@ public:
 	virtual void slot_3() {}
 	virtual void slot_4() {}
 	virtual void slot_5() {}
-	// the kind of motion
+	// Returns the motion kind.
 	virtual int slot_6() { return 0; }
-	// sets the mass
+	// Sets the mass.
 	virtual void slot_7(float value) {}
 	virtual void slot_8() {}
-	// gives the inertia matrix
+	// Copies the inertia matrix to the caller.
 	virtual void slot_9(void *matrix) {}
 	virtual void slot_10() {}
-	// sets the inertia matrix
+	// Sets the inertia matrix.
 	virtual void slot_11(void const *matrix) {}
 	virtual void slot_12() {}
 	virtual void slot_13() {}
 	virtual void slot_14() {}
-	// sets the centre of mass
+	// Sets the centre of mass.
 	virtual void slot_15(void const *vector) {}
 	virtual void slot_16() {}
 	virtual void slot_17() {}
 	virtual void slot_18() {}
 	virtual void slot_19() {}
-	// set the linear and the angular velocity
+	// These slots set linear and angular velocity, respectively.
 	virtual void slot_20(void const *value) {}
 	virtual void slot_21(void const *value) {}
 	virtual void slot_22() {}
@@ -52,9 +52,9 @@ public:
 	virtual void slot_27() {}
 	virtual void slot_28() {}
 	virtual void slot_29() {}
-	// copies the pose and the velocities into another motion
+	// Copies the pose and velocities into another motion.
 	virtual void slot_30(c_havok_body_motion *other) {}
-	// sets the moving motion that a keyframed or fixed one keeps, 0 for none
+	// Saves a dynamic motion on a keyframed or fixed motion. Passing zero clears it.
 	virtual void slot_31(c_havok_body_motion *other) {}
 
 	// Deletes the motion without a test for null. Written this way to match the original's code.
@@ -64,20 +64,19 @@ public:
 	float linear_damping;
 	float angular_damping;
 	char unknown1c[0x20 - 0x1c];
-	// the fourth component is the inverse mass
+	// The fourth component holds the inverse mass.
 	float local_center_of_mass[4];
 	float rotation[4];
 	char unknown40[0xb0 - 0x40];
 	float position[4];
 };
 
-// a 3x3 matrix, one row to a vector
+// Each row of the 3 by 3 matrix occupies a four-component vector.
 struct s_havok_body_inertia_matrix
 {
 	float rows[3][4];
 };
 
-// a rigid body's description
 struct s_havok_body_description
 {
 	char unknown0[0x20];
@@ -96,10 +95,9 @@ struct s_havok_body_description
 	char deactivator_type;
 };
 
-// Creates a motion of the given kind at a position (first) and rotation (second). value is the mass, matrix
-// the inertia and vector the centre of mass; a keyframed motion takes none of them. Kind 1 becomes a sphere
-// motion when the three differences between the diagonal terms add up to less than a tenth of the terms'
-// sum, and otherwise a diagonal inertia motion.
+// The arguments first and second give position and rotation. Keyframed motion ignores mass (value), inertia
+// (matrix) and centre of mass (vector). Kind 1 selects sphere motion if the sum of absolute pairwise
+// differences of the diagonal terms is below 10% of their sum. Otherwise it selects diagonal inertia.
 // @retail 0x311940
 static c_havok_body_motion *__cdecl havok_body_create_motion(int kind, void const *first, void const *second,
 	float value, s_havok_body_inertia_matrix const *matrix, void const *vector)
@@ -162,7 +160,6 @@ public:
 	char m_bool;
 };
 
-// the body as the functions that test and wake it see it
 class hkRigidBody
 {
 public:
@@ -170,14 +167,13 @@ public:
 	void activate(void);
 };
 
-// the body as the function that gives it a deactivator of a kind sees it
+// The body selects a shared or per-body deactivator by kind.
 class c_havok_entity_deactivator_view
 {
 public:
 	void update(long value);
 };
 
-// the body as havok_motion_compute_bounding_radius sees it
 class c_havok_motion_radius_calculator
 {
 public:
@@ -192,9 +188,8 @@ inline void c_havok_rigid_body::havok_body_activate_if_inactive()
 	}
 }
 
-// Builds a rigid body with the shape and motion of its description. A fixed body (kind 7) takes only the
-// pose, friction and restitution. The others also get velocities, damping, a deactivator and, with a shape,
-// a radius.
+// Builds a body from the described shape, pose, friction and restitution. Fixed bodies (7) skip
+// velocity, damping and deactivator settings. Only nonfixed bodies with a shape compute a radius.
 // @retail 0x311ba0
 c_havok_rigid_body::c_havok_rigid_body(s_havok_body_description const *description) : c_havok_physics_entity(description)
 {
@@ -226,19 +221,19 @@ c_havok_rigid_body::c_havok_rigid_body(s_havok_body_description const *descripti
 	restitution = description->restitution;
 }
 
-// a motion as the holder of its inverse mass; get_inverse_scale gives the mass
+// get_inverse_scale converts inverse mass to mass, returning zero for zero inverse mass.
 struct s_scale_holder
 {
 	float get_inverse_scale() const;
 };
 
-// a keyframed or fixed motion as the holder of the moving motion that it keeps, if any
+// Fixed and keyframed motions can retain a dynamic motion for later use.
 struct s_havok_saved_motion_slot
 {
 	long havok_get_saved_dynamic_motion() const;
 };
 
-// the world as it takes out and puts back a body that becomes fixed or stops being fixed
+// The world detaches and reinserts the body when it gains or loses fixed status.
 class c_havok_indexed_island_entity;
 struct s_havok_removable_constraint_list;
 class c_havok_entity_remover
@@ -257,7 +252,7 @@ public:
 	void havok_world_reinsert_constrained_entity(s_havok_world_entity *member, s_havok_entity_constraints const *added);
 };
 
-// an array of constraints; the high bit of the capacity marks storage that it does not own
+// A set high bit in the capacity means the array does not own the constraint storage.
 struct s_havok_detached_constraint_array
 {
 	long *data;
@@ -274,7 +269,7 @@ struct s_havok_detached_constraint_array
 	}
 };
 
-// the same with its first storage in the allocator's stack area (havok_constraint_stack_storage.cpp)
+// The constraint array starts with borrowed stack storage (havok_constraint_stack_storage.cpp).
 struct s_havok_constraint_stack_array : s_havok_detached_constraint_array
 {
 	long *stack_block;
@@ -284,22 +279,21 @@ struct s_havok_constraint_stack_array : s_havok_detached_constraint_array
 	~s_havok_constraint_stack_array();
 };
 
-// an inertia matrix as a motion gives it
+// The old motion supplies the inertia matrix for the new motion.
 struct s_havok_saved_inertia
 {
 	__m128 rows[3];
 };
 
-// Tells whether a kind is a moving motion. The keyframed (6) and fixed (7) kinds are not.
+// Dynamic motion excludes both keyframed (6) and fixed (7) motion.
 static inline bool havok_motion_is_dynamic(int kind)
 {
 	return !(kind == 7 || kind == 6);
 }
 
-// Changes the kind of the body's motion. A change between moving kinds builds the new motion from the old
-// one's state. A body that becomes keyframed or fixed keeps its moving motion and gets it back when it moves
-// again; without one, the request to move is ignored. Kind 1 accepts any moving motion. A body that becomes
-// fixed or stops being fixed is taken out of the world and put back, with its constraints.
+// Fixed and keyframed bodies can resume dynamic motion only if they saved a dynamic motion.
+// Kind 1 accepts any current or saved dynamic kind. Other dynamic kinds reuse or convert that motion.
+// When fixed status changes, the world detaches and reinserts the body and adjusts its constraints.
 // @retail 0x311e40
 void c_havok_body_motion_view::havok_body_set_motion_type(int kind)
 {

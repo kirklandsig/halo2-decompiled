@@ -10,9 +10,9 @@ union s_transition_scalar
 	long bits;
 };
 /* changed is set while a transition runs, active only until its first frame is drawn. index is 0 or the
-   address of a value from 0 to 1 that the transition follows. The times are game time in seconds: start is
-   when it started, elapsed when its progress first passed 0.15 (0 until then), and output is how long it
-   lasts when index is 0. */
+   address of a progress value clamped to the range 0 to 1. In game seconds, start records the start time
+   and elapsed records when progress first exceeds 0.15 (0 until then). With index zero, progress stays
+   at zero unless output gives a positive duration in seconds. */
 struct s_transition_state
 {
 	union

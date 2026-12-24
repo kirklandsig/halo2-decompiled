@@ -7,7 +7,6 @@
 #include "real_math_types.h"
 #include "vector_products.h"
 
-/* The parts of an object read here. */
 struct s_scripted_object
 {
 	long definition_index;
@@ -87,8 +86,8 @@ PRIVATE __forceinline void scripted_vector_scale(vector3f const *vector, real sc
 	result->k = vector->k * scale;
 }
 
-/* Sets an object's linear velocity from speeds along its forward, left and up axes. The object is woken
-   unless the new velocity is almost zero. */
+/* Sets an object's linear velocity from speeds along its forward, left and up axes. A squared speed
+   above 0.0001 also wakes the object and its parents and requests a late update. */
 // @retail 0x10b010
 void object_set_velocity_along_axes(long object_index, real forward_speed, real left_speed, real up_speed)
 {

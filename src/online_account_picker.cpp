@@ -152,8 +152,8 @@ inline char const *online_user_get_gamertag(XONLINE_USER const *user)
 	return gamertag;
 }
 
-/* Fills the list: the offline entry, unless an account is signed in; each account stored on the console, as a
-   guest if it is signed in already; and the entry for a new account. */
+/* Offers offline play when no slot has an online user. Lists each available account, using a guest entry
+   if the account is in use and has a free guest number. The last entry offers to create an account. */
 // @retail 0x24af1a
 void c_gamertag_select_list::v1()
 {
@@ -325,9 +325,7 @@ void c_gamertag_select_list::reload_if_changed()
 	}
 }
 
-/* ---- the screen ---- */
-
-/* the screen around the list */
+/* The screen checks for memory unit changes and lets the player back out of profile editing. */
 class c_gamertag_select_screen : public c_screen_with_menu
 {
 public:
@@ -383,7 +381,7 @@ bool c_gamertag_select_screen::v10(s_widget_event *event)
 	return result;
 }
 
-/* Updates the screen. One of its texts is shown only on consoles sold in North America (region 0). */
+/* Shows the third text widget only for region 0, which includes North America and unknown regions. */
 // @retail 0x24b584
 void c_gamertag_select_screen::v3()
 {

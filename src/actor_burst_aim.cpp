@@ -53,10 +53,10 @@ struct s_burst_actor
 	byte unknown7c4[0x888 - 0x7c4];
 };
 
-/* A firing pattern. A burst starts origin_radius beside the target, tilted by up to origin_angle, and its aim
-   moves back by return_length, tilted by up to return_angle more. duration is in seconds, angular_velocity in
-   radians a second. maximum_error_angle limits how far off the target the burst starts, and twice that angle
-   how far the aim moves. */
+/* The aim starts origin_radius to one side, tilted by up to origin_angle. It travels back by return_length
+   with up to return_angle of additional tilt. The duration is in seconds and angular_velocity in radians
+   per second. At the target distance, maximum_error_angle limits the offset and twice that angle limits
+   the return distance. */
 struct s_burst_pattern
 {
 	byte unknown00[0xc];
@@ -85,11 +85,8 @@ struct s_burst_weapon_entry
 	real special_projectile_error;
 };
 
-/* Prepares a burst: draws its duration, the point beside the target where it starts and the step by which the
-   aim moves each tick, and stores them in the actor. The burst starts on either side of the target at random.
-   If the aim cannot make up for the start's distance in that time at the pattern's angular velocity, the
-   burst lasts up to 1.5 times as long, and beyond that both distances shrink. Against a target out of sight
-   the target point is scattered. */
+/* Picks a duration and a random side of the target, then stores the starting offset and aim step per tick.
+   A prop out of sight can shift the target point before these offsets apply. */
 // @retail 0x1fe620
 void actor_prepare_burst_aim(long actor_index, byte const *pattern_data, byte const *entry_bytes)
 {
@@ -168,6 +165,8 @@ void actor_prepare_burst_aim(long actor_index, byte const *pattern_data, byte co
 		if (length > 0.0f && distance > 0.0f && (real)atan2(length, distance) > pattern->maximum_error_angle * 2.0f)
 			length = (real)tan(pattern->maximum_error_angle * 2.0f) * distance;
 
+		/* The turn allowed during the burst is capped at 45 degrees. If the starting offset exceeds
+		   that reach, extend the burst up to 1.5 times its duration, then scale both distances down. */
 		if (actor->timer > 0 && angular_velocity > 0.0f)
 		{
 			real ticks = (real)actor->timer;

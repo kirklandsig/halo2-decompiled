@@ -11,6 +11,7 @@ static inline void havok_rotate_by_transform_columns(__m128 &out, const __m128 *
 }
 
 // The result applies b first, then a. Only the last column receives the translation from a.
+// The result must be separate from a because each iteration uses all three of its rotation columns.
 // @retail 0x2da450
 void s_extent_transform::compose(s_extent_transform const *a, s_extent_transform const *b)
 {

@@ -85,8 +85,8 @@ long render_model_find_marker_group(long render_model_index, long index)
 	return result;
 }
 
-/* Moves all nodes below node_index by applying parent_matrix to their matrices. The node itself is left as it
-   is. */
+/* Applies parent_matrix to descendants only. Each sibling list stops at the first index outside
+   either the model's node array or the supplied node_count. */
 // @retail 0x16d8d0
 void __stdcall render_model_build_child_node_matrices(s_render_model_definition const *definition, transform4x3f const *parent_matrix,
 	long node_index, long node_count, transform4x3f *field_50)
@@ -165,8 +165,8 @@ void __stdcall matrix4x3_to(transform4x3f *out, rigid_transform_scaled const *or
 #define MACRO_D9C4AE 255
 #define NUMBEROF(array) (sizeof(array) / sizeof((array)[0]))
 
-/* Computes the matrices of all nodes from a pose, with the root placed at the given position and axes. The
-   nodes go through a queue, so that each parent has its matrix before its children need it. */
+/* Uses the given position and axes as the parent transform for the root's local pose.
+   The queue ensures that each parent has its matrix before its children need it. */
 // @retail 0x16d9c0
 void render_model_build_node_matrices(vector3f const *forward, vector3f const *up, point3f const *position,
 	s_render_model_definition const *definition, transform4x3f *field_50, rigid_transform_scaled const *orientations)
@@ -291,10 +291,9 @@ struct s_variant_region_choices
 	byte unknown10[0x14 - 0x10];
 };
 
-/* Collects the permutations that a variant offers for a region, or only the one at permutation_index. With
-   random, each gives one of its alternatives by chance, or itself where the weights leave room. Without
-   it, name is the damage state and value the state flags that an alternative must have; 0 and 0 give the
-   permutation itself. If nothing has the flags, a second pass looks again without them. */
+/* Appends choices for one variant permutation or all of them for NONE. Random selection uses the
+   alternatives' weights and leaves any unused probability for the base permutation. Otherwise an
+   alternative must match damage state (name) and flags (value) exactly. Two zeros select the base. */
 // @retail 0x16dad0
 void model_variant_region_get_choices(s_variant_region_choices const *region, long permutation_index, long name, long value,
 	bool random, long maximum_count, long *count, s_permutation_choice *choices)
@@ -377,6 +376,7 @@ found:
 				}
 			}
 		}
+		/* If the list is still empty, retry with zero flags and the same damage state. */
 		if (*count == 0 && value)
 		{
 			passes++;
@@ -386,8 +386,8 @@ found:
 	while (passes);
 }
 
-/* The regions of a model and their permutations. Bit 0 of a permutation's flags keeps it out of the random
-   choice. */
+/* Bit 0 excludes a permutation from the random pool used when the variant offers no choices.
+   If all permutations are excluded, the first still serves as the fallback. */
 struct s_render_model_permutation
 {
 	long name;
@@ -529,11 +529,9 @@ __declspec(noinline) void effect_parameters_initialize(s_effect_parameters *para
 long __stdcall effect_new_from_parameters(s_effect_parameters *parameters);
 void effect_pause_or_finish(long effect_index, bool flag);
 
-/* Picks the permutations of an object again, in one region or, for a region_filter of NONE, in all, and
-   tells whether any was found. name is the new damage state, NONE to keep the present one; only force lets
-   a region go back to a lower state. With a bit_index, that state flag of each region is set to the
-   region's bit in bit_mask. A change of the damage state ends the effect of the old one and starts that of
-   the new one. */
+/* Returns true if a variant choice matches in the selected region or any region for region_filter
+   of NONE. A name of NONE keeps the current damage state. Only force allows a lower state.
+   Each region's bit in bit_mask supplies the requested value of state flag bit_index, if specified. */
 // @retail 0x16d660
 bool object_change_region_permutations(long object_index, long render_model_index, long variant_index, long region_filter,
 	long name, bool force, long bit_index, short bit_mask, char *permutation_indices, s_region_permutation_choice *region_choices)
@@ -593,6 +591,7 @@ bool object_change_region_permutations(long object_index, long render_model_inde
 
 				permutation_indices[region_index] = (char)choice->permutation_index;
 				region_choice->permutation_index = (char)choice->index;
+				/* Only a change of damage state stops the old effect and starts any new one. */
 				if ((char)region_choice->name != choice->name)
 				{
 					if (region_choice->effect_index != NONE)

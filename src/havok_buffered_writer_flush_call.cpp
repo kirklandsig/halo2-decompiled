@@ -4,7 +4,6 @@
 
 #include "havok_buffered_writer.h"
 
-// Drops the number of bytes that flush returns.
 // @retail 0x2d9df0
 void c_havok_buffered_writer::flush_stream()
 {

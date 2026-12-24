@@ -7,8 +7,8 @@
 
 struct s_animation_ref;
 
-/* A pitch range of a sound (s_permutation_set), as the accessors of sound_permutation_selection.cpp take it:
-   a is the permutation played last and b the pending one. s_animation_ref is the sound's definition. */
+/* The accessors in sound_permutation_selection.cpp read an s_permutation_set through this view.
+   Field a holds the last choice and b holds the pending choice. s_animation_ref is the sound definition. */
 struct s_animation_state
 {
 	byte unknown00[4];
@@ -30,8 +30,9 @@ void sound_permutation_set_used_mask(s_packed_value *value, s_animation_ref *ref
 short sound_choose_unused_permutation(s_set_ref *ref, short offset, dword *used_mask, short previous,
 	dword *seed, bool *all_used, bool mirror);
 
-/* Gives the pending permutation if there is one, which is one that was chosen before but was not loaded in
-   time (sound_playbacks_assign_voices). Else chooses one that was not used yet and marks it as used. */
+/* Returns and clears the pending choice saved by sound_playbacks_assign_voices when the data was late.
+   Otherwise chooses an unused permutation. For classes with separate history,
+   this path starts with an empty mask and does not save the choice. */
 // @retail 0x219070
 short sound_pitch_range_next_permutation(short set_index, s_sound_definition const *definition)
 {

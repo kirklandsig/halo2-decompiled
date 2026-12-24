@@ -53,8 +53,8 @@ struct s_havok_triangle_contact_stack : s_havok_triangle_contact_array
 	~s_havok_triangle_contact_stack();
 };
 
-// The welder requests one 48-byte slot per part. The allocator takes the size in bytes,
-// rounded up to a multiple of 16.
+// The welder requests one 48-byte slot per entry in the list of part agents.
+// The allocator takes the size in bytes, rounded up to a multiple of 16.
 // @retail 0x2faeb0
 s_havok_triangle_contact_stack::s_havok_triangle_contact_stack(long capacity)
 {

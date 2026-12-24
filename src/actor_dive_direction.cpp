@@ -12,7 +12,7 @@ real normalize2d(point2f *v);
 bool actor_can_evade_along_direction(long actor_index, point2f const *direction, real distance,
     real vertical_distance, bool *vertical_out, s_path_trace_result *trace);
 
-/* The squared distance from a point to the nearest point of a segment. */
+/* Measures squared distance to the segment. A segment at most 0.01 units long counts as its start. */
 PRIVATE __forceinline real point_segment_squared_distance(point3f const *point, point3f const *start, vector3f const *segment)
 {
     real result;
@@ -48,11 +48,9 @@ PRIVATE __forceinline real vector2f_normalize_get_length(point2f *v)
     return 0.0f;
 }
 
-// Tests a dive to either side of the heading and picks the side: 0 left, 1 right, 4 if both are equally good,
-// NONE if neither is possible. Returns true if the dive ends outside the hazard's path or one of two possible
-// sides is better. The heading points against the hazard's motion, or toward a hazard slower than 1. The
-// distance comes from the unit's tag; if it is 0, the heading is left unset. No drop is allowed, so
-// is_over_drop is always false.
+// Returns true if the chosen dive clears the hazard or one of two possible dives is better.
+// Side 0 means left, 1 right, 4 either and NONE neither. Neither trace allows a drop, so is_over_drop
+// stays false. A nonpositive dive distance in the unit tag leaves the heading undefined.
 // @retail 0x1a83e0
 bool __stdcall actor_choose_dive_side(long actor_index, short *side, real *distance, point2f *heading, bool *is_over_drop)
 {
@@ -65,6 +63,7 @@ bool __stdcall actor_choose_dive_side(long actor_index, short *side, real *dista
     point2f dive_heading;
     if (dive_distance > 0.0f)
     {
+        /* Face against horizontal hazard motion. Below speed 1, face the hazard itself if possible. */
         dive_heading.x = -actor->hazard_velocity.i;
         dive_heading.y = -actor->hazard_velocity.j;
         if (vector2f_normalize_get_length(&dive_heading) < 1.0f)
@@ -105,6 +104,7 @@ bool __stdcall actor_choose_dive_side(long actor_index, short *side, real *dista
         {
             if (can_dive_right)
             {
+                /* Prefer a side that alone clears the hazard or gains over 0.3 units of clearance. */
                 real clearance_difference = left_clearance - right_clearance;
                 if (is_left_over_drop > is_right_over_drop || is_left_clear > is_right_clear || clearance_difference > 0.3f)
                 {

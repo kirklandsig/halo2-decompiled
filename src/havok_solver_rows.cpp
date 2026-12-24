@@ -89,7 +89,7 @@ void __cdecl havok_solver_add_angular_correction(s_havok_angular_alignment_input
 	row->b.m128_f32[3] = error;
 }
 
-// The friction axes share a target velocity. Each row uses its own angular error.
+// The friction axes share a scaled friction limit. Each row uses its own angular error.
 // @retail 0x31e900
 void __cdecl havok_solver_add_angular_friction(s_havok_angular_friction_input const *input,
 	s_havok_constraint_row_input const *pair, s_havok_solver_output_cursors *output)
@@ -123,7 +123,8 @@ void __cdecl havok_solver_add_angular_friction(s_havok_angular_friction_input co
 	output->operations = (unsigned long *)op;
 }
 
-// The solver halves the reciprocal diagonal for this row and applies lower and upper impulse limits.
+// The row uses half the reciprocal diagonal. The angular limits and the supplied error
+// all use the negative error scale.
 // @retail 0x31f000
 void __cdecl havok_solver_add_angular_limits(s_havok_angular_limit_input const *input,
 	s_havok_constraint_row_input const *pair, s_havok_solver_output_cursors *output)
@@ -157,7 +158,8 @@ void __cdecl havok_solver_add_angular_limits(s_havok_angular_limit_input const *
 	row->a.m128_f32[3] *= 0.5f;
 }
 
-// Both bodies use the same contact point. The velocity operation needs the diagonal and its reciprocal.
+// Both bodies use the same point. The row stores the diagonal and its reciprocal,
+// and the operation stores the scaled friction limit.
 // @retail 0x31ea90
 void __cdecl havok_solver_add_linear_friction(s_havok_linear_friction_input const *input,
 	s_havok_constraint_row_input const *pair, s_havok_solver_output_cursors *output)
@@ -476,7 +478,8 @@ static __forceinline void havok_contact_advance_operation_cursor(unsigned long *
 	cursor = position + 1;
 }
 
-// Each contact contributes a normal row. The contacts share two friction axes at their mean position.
+// Each contact contributes a normal row. A positive friction limit adds two shared friction axes
+// at the mean contact position.
 // Multiple contacts can also resist rotation about the normal.
 // @retail 0x31f620
 void __cdecl havok_contact_build(void const *points_, long count,
@@ -599,7 +602,7 @@ void __cdecl havok_contact_build(void const *points_, long count,
 		bool retry;
 		do
 		{
-			// Rebuilding a degenerate tangent disables friction for this step.
+			// Rebuilding a degenerate tangent sets the friction limit to zero for this step.
 			state->tangent_b = cross_axis(state->tangent_a, normal);
 			tangent_length = sum_three(_mm_mul_ps(state->tangent_b, state->tangent_b));
 			retry = !(tangent_length > 0.001f);

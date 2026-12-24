@@ -7,7 +7,7 @@
 
 real vector3f_normalize_get_length(vector3f *v);
 
-/* rounds by the mode of the floating point unit, not toward zero as a cast does */
+/* Uses the current floating point rounding mode. A cast always rounds toward zero. */
 static __forceinline long float_to_int_nearest(real value)
 {
 	long result;
@@ -22,13 +22,13 @@ static __forceinline long float_to_int_nearest(real value)
 
 #define PIN(value, minimum, maximum) ((value) < (minimum) ? (minimum) : ((value) > (maximum) ? (maximum) : (value)))
 
-/* maps the range minimum..maximum to the whole numbers 0..maximum_value */
+/* Maps the interval from minimum to maximum onto the integers from 0 to maximum_value. */
 static inline long quantize_real(real value, real minimum, real maximum, long maximum_value)
 {
 	return float_to_int_nearest((value - minimum) * ((real)maximum_value / (maximum - minimum)));
 }
 
-/* the reverse of quantize_real; both ends of the range come back exactly */
+/* Reverses the mapping in quantize_real and recovers both endpoints exactly. */
 static inline real dequantize_real(long value, real minimum, real maximum, long maximum_value)
 {
 	if (value == 0)
@@ -56,7 +56,7 @@ dword vector3d_compress(vector3f const *vector)
 	return (((qk << 11) | qj) << 11) | qi;
 }
 
-/* the same as dequantize_real, written this way to match the original's code */
+/* This version of dequantize_real uses a single return to match the original's code. */
 __forceinline real vector3d_dequantize_component(long value, real minimum, real maximum, long maximum_value)
 {
     real result;

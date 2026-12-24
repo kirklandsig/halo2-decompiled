@@ -149,9 +149,9 @@ s_graph_tag *s_animation_state::graph_get()
 	return graph_tag_get(graph_tag_index);
 }
 
-/* Lets only the channel with the greater share of the blend send events: bits 7, 8 and 9 of a channel's flags
-   hold back its frame events, sounds and effects. Between 0.45 and 0.55 nothing changes, so the two do not
-   take turns. Bit 5 of the state's flags is set while channel 1 leads. */
+/* With both channels active, channel 0 sends events below 0.45 and channel 1 above 0.55. Between
+   those thresholds the previous choice stands. Bits 7 to 9 suppress frame events, sounds and effects.
+   State bit 5 marks channel 1 as the source. Disabling the blend restores channel 0. */
 // @retail 0x1cb680
 void s_animation_state::update_blend_flags()
 {
@@ -228,7 +228,7 @@ c_animation_in_graph s_animation_state::current_animation_get()
 	return none;
 }
 
-// Turns the blend weight into a fraction from 0 to 1 that reaches both ends exactly.
+// Biases the weight slightly toward channel 1 and clamps it to [0, 1]. Even zero gets a small bias.
 PRIVATE __forceinline real blend_fraction(real blend)
 {
 	real fraction = PIN(blend + 0.0001f, 0.0f, 0.9999f) * 1.0002f;
@@ -242,10 +242,9 @@ real s_animation_state::blend_fraction_get()
 	return blend_fraction(movement_blend);
 }
 
-/* Fills in the names to look an animation up by. The name 0x7000101 stands for the state's current one and
-   0x7000001 for the default: mode 0x6000086, weapon class 0x7000083, weapon type 0x30000d9 (which also stands
-   for any name in the graph) and set 0x400000c. A weapon type that the graph lists with a class of its own
-   replaces the class, unless that is 0x400054b. */
+/* Each 0x7000101 requests the current name. The defaults for 0x7000001 are mode 0x6000086, class
+   0x7000083, type 0x30000d9 (the wildcard) and set 0x400000c. The weapon type's class overrides
+   the resolved class unless the latter is 0x400054b or the graph gives NONE or the wildcard. */
 // @retail 0x1cc2f0
 void s_animation_state::names_resolve(s_animation_names *names, long mode, long weapon_class, long weapon_type, long set)
 {
@@ -394,11 +393,9 @@ c_animation_in_graph s_animation_state::variant_get(c_animation_in_graph animati
 	return result;
 }
 
-/* Starts an animation on a channel. The unknown parameters are the set, the item index, the animation
-   index and the kind of source (0 a base animation, 1 an overlay, 2 one found by index, 3 a transition),
-   which channel_refresh uses to look the animation up again. Bits of channel_flags: 0 play, 1 loop, 2
-   start at the first frame, 3 play at the normal rate, 4 pick a variant, 5 pick another at each loop, 7 to
-   9 hold back events, 15 wait two ticks first. */
+/* Saves the set, item index, animation index and source kind (0 base, 1 overlay, 2 indexed, 3 transition).
+   Bits 0 and 1 enable play and looping, 2 seeks to zero and 3 resets the rate to 1. Bits 4 and 5 pick
+   variants at startup and on loops to frame zero. Bits 7 to 9 suppress events and 15 delays two ticks. */
 // @retail 0x1cb410
 inline bool s_animation_state::channel_start(c_animation_channel *channel, c_animation_in_graph animation_id, long unknown08,
 	char unknown0c, char unknown0d, char unknown0e, dword channel_flags)
@@ -529,10 +526,9 @@ bool animation_can_request_mode(void *data, long mode)
 void graph_resources_request(s_graph_tag *graph, long mode, long weapon_class, long weapon_type, bool urgent,
 	bool other);
 
-/* Looks an animation up by its resolved names and requests its resources. found gets the names it was
-   found under. With bit 1 of lookup_flags it tries the default set next. With bit 2 it then settles for a
-   mode that has the weapon type, or a stand-in for it, and succeeds without an animation. The names are
-   copied to locals first to match the original's code. */
+/* Looks up an animation, stores the matching names in found and requests their resources on success.
+   Bit 1 of lookup_flags retries with the default set. Bit 2 accepts a matching mode, class and type
+   (including wildcards) even without an animation. */
 // @retail 0x1cc3f0
 bool s_animation_state::animation_lookup(s_animation_names *names, s_animation_names *found, long mode, long weapon_class,
 	long weapon_type, long set, long lookup_flags, c_animation_in_graph *result)
@@ -543,6 +539,7 @@ bool s_animation_state::animation_lookup(s_animation_names *names, s_animation_n
 	names_resolve(names, mode, weapon_class, weapon_type, set);
 	*found = *names;
 
+	// The names are copied to locals first to match the original's code.
 	long resolved_weapon_type = names->weapon_type;
 	long resolved_weapon_class = names->weapon_class;
 	long resolved_mode = names->mode;
@@ -707,10 +704,9 @@ PRIVATE inline short animation_event_next(s_animation const *animation, long typ
 	return NONE;
 }
 
-/* Finds the transition from the current names to a mode and set. One that is tied to a frame event is
-   taken when the base animation is at the event's frame or up to two frames before it, ahead of the
-   ordinary one. If there are only tied ones and none is due, returns none and sets blend: the caller can
-   wait. */
+/* Prefers a transition tied to an event on the current base frame or either of the next two frames.
+   Otherwise the ordinary transition wins. If only events outside that window match, blend tells
+   the caller it can wait for a transition. */
 // @retail 0x1ccda0
 c_animation_in_graph s_animation_state::transition_find(long mode, long set, bool *blend)
 {
@@ -783,7 +779,7 @@ struct s_index_pair;
 bool animation_channel_has_animation(s_index_pair const *pair);
 bool animation_channel_is_stopped(c_animation_channel const *channel);
 
-// Lets a stopped channel play on.
+// Clears the pause bit on a playing channel. An ended animation stays ended.
 PRIVATE inline void channel_loop_clear(c_animation_channel *channel)
 {
 	if (channel_valid(channel) && (channel->flags & 1))
@@ -792,12 +788,9 @@ PRIVATE inline void channel_loop_clear(c_animation_channel *channel)
 	}
 }
 
-/* Changes the base animation to the one for the names, with a transition and a movement blend where the
-   graph has them. Bits of state_flags: 1 and 2 as in animation_lookup, where 2 also lets the change
-   succeed without an animation; 3 look up only; 4 clear the channels first; 5 keep the relative position
-   of the old animation, 6 the same counted from the end; 8 no movement blend; 9 no transition; 10 wait for
-   the frame at which a transition may start. While it waits, bit 0 of transition_flags is set and nothing
-   is started. */
+/* Starts the base animation and any movement blend or transition selected by state_flags.
+   A transition holds the base animation at the start. While waiting for a transition event, bit 0
+   of transition_flags is set and playback does not switch. Flag 4 accepts the names even then. */
 // @retail 0x1cd070
 bool s_animation_state::animation_set(long mode, long weapon_class, long weapon_type, long set, long state_flags, long channel_flags)
 {
@@ -939,6 +932,7 @@ bool s_animation_state::animation_set(long mode, long weapon_class, long weapon_
 			{
 				resources_request(stored_names.mode, stored_names.weapon_class, stored_names.weapon_type, true, true);
 			}
+			// The repeated channel test matches the original's code.
 			if (!channel_valid(&channels[2]))
 			{
 				channel_loop_clear(&channels[2]);
@@ -955,7 +949,7 @@ bool s_animation_state::animation_set(long mode, long weapon_class, long weapon_
 
 bool animation_graph_fits_model(long graph_tag_index, long model_tag_index);
 
-/* Sets the state up for a graph and starts its default animation. Fails if the graph does not fit the model
+/* Sets up the graph and tries to start its default animation. Fails if the graph does not fit the model
    (NONE skips that test). flag selects the deterministic random seed for variants. */
 // @retail 0x1cb0d0
 bool s_animation_state::initialize(long graph_tag_index, long model_tag_index, bool flag)
@@ -1011,6 +1005,7 @@ void s_animation_state::animation_transform_get(c_animation_in_graph animation_i
 		return;
 	}
 	s_graph_tag *graph = graph_get();
+// Written this way to match the original's code.
 #pragma inline_depth(0)
 	animation_graph_sample_frame(graph, animation_id, 1, frame, 1.0f, inheritance_get(animation_id), NULL, transform, true);
 #pragma inline_depth()
@@ -1095,7 +1090,7 @@ void s_animation_state::nodes_compute(transform4x3f *matrices, rigid_transform_s
 	animation_graph_build_node_matrices(graph_get(), matrices, orientations, root);
 }
 
-// Moves the node orientations toward their targets as far as the pose blend has come.
+// Blends from targets toward the supplied orientations and writes the result back to orientations.
 // @retail 0x1cc2b0
 void s_animation_state::orientations_blend(s_blend_orientation const *targets, short count, dword const *mask,
 	s_blend_orientation *orientations)
@@ -1140,9 +1135,9 @@ inline bool channel_is_unflagged1(c_animation_channel const *channel)
 	return result;
 }
 
-/* Advances the channels by a tick. A transition that ends is replaced by the base animation, which was held
-   until then, with a pose blend of 0.267 seconds. Channel 1 is moved to the same relative position as channel
-   0, so that their steps match. False if the state has no graph. */
+/* Advances active channels and keeps channel 1 at the same fraction of its clip as channel 0.
+   When the transition ends or is one step from ending, releases the base animation and requests a
+   pose blend of 0.267 seconds if allowed. Returns false if a channel is active but the state has no graph. */
 // @retail 0x1cb710
 bool s_animation_state::update(animation_event_callback callback, long user, long node_count,
 	s_blend_orientation *orientations, s_blend_orientation const *targets)
@@ -1221,7 +1216,7 @@ bool s_animation_state::channel_play_named(c_animation_channel *channel, long na
 
 bool animation_blend_counter_advance(s_blend_counter *p);
 
-// Advances the blend counters by a tick and resets the pose blend when it ends. True while one of them runs.
+// Resets the pose blend when it ends. Returns true if either counter advances, including its last tick.
 // @retail 0x1cd4e0
 bool s_animation_state::blend_counters_update()
 {
@@ -1283,8 +1278,8 @@ struct s_animated_object_header
 	s_animated_object *object;
 };
 
-/* Gets the movement of the animation, as a vector and a second value, for each second. Zero while the
-   object is in the first ticks after its creation. */
+/* Returns movement and turn per second for the transition or the current movement blend.
+   Both are zero while the object's awake_countdown is positive or no channel is active. */
 // @retail 0x1cd6c0
 void s_animation_state::movement_rate_get(long object_index, vector3f *vector, real *value)
 {
@@ -1615,9 +1610,8 @@ s_animation const *animation_find_weapon_set_entry(s_animation_state *state, lon
 short g_animation_index_fallback_table[11] = { 2, 0, 1, 1, 3, 0, 5, 1, 7, 0, 9 };
 short const g_animation_side_fallback_table[4] = { 1, 3, 0, 2 };
 
-/* Starts the animation at an item and animation index of a set. If it is missing, tries the other
-   animation indices in the order of the fallback table, then the same for the next item. The indices found
-   go out through the last two parameters. */
+/* Follows the fallback tables for up to 11 animation lookups per item and up to four items.
+   The optional outputs receive the matching indices. Set 0x600008b delays playback by two ticks. */
 // @retail 0x1cbb50
 bool s_animation_state::channel_play_indexed(c_animation_channel *channel, long set, short item_index,
 	short animation_index, short *found_item_index, short *found_animation_index)
@@ -1724,9 +1718,9 @@ void animation_compute_average_movement(s_anim_data *data, vector3f *sum, real *
 void c_animation_channel_data_get(c_animation_channel const *channel, s_animation_data *data);
 real magnitude3d(vector3f const *vector);
 
-/* Sets the blend between the base animation and the slower one of channel 1 so that together they move at the
-   measured speed. The blend goes a tenth of the way at each call. The base animation is slowed so that the
-   cycles of both take the same time. Does nothing while a transition is awaited or the object is new. */
+/* If channel 1 is slower, moves its weight a tenth of the way toward the share implied by speed.
+   The base rate interpolates from the frame count ratio toward 1. Rates above 0.9 become 1.
+   A pending transition event or a positive awake_countdown leaves both settings unchanged. */
 // @retail 0x1cd8a0
 bool __stdcall animation_blend_by_speed(s_animation_state *state, long object_index, vector3f const *velocity)
 {

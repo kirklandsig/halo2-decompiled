@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* Scores the spawn points of multiplayer games. Players, vehicles, projectiles, zones of the level and the
    game type each add influences: places that give their weight to the spawn points near them.
-   player_choose_spawn_location takes the point with the best score that has room for the player. */
+   player_choose_spawn_location picks the best point with room for the player and a score above -1000. */
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -11,9 +11,9 @@
 #include "object_iterator.h"
 #include "object_surface_lighting.h"
 
-/* the reach and weight of one type of influence. The types are 0 a foe, 1 a friend, 2 a vehicle with a foe in
-   it, 3 a vehicle with only friends in it, 4 an empty vehicle, 5 and 6 a ball, 7 and 8 the hill, 10 a place
-   of death and 11 a territory that the player's side holds. Nothing adds type 9 */
+/* Types 0 and 1 mark foes and friends. Vehicles use 2 for an enemy rider, 3 for riders with no enemy
+   player among them and 4 for no biped riders. Types 5 and 6 mark a ball, 7 and 8 the hill, 10 a death
+   and 11 a territory held by the player's side. Nothing adds type 9. */
 struct s_spawn_influence_type
 {
 	union
@@ -23,8 +23,7 @@ struct s_spawn_influence_type
 	};
 };
 
-/* what the influences are made with, from word 2 of g_spawn_influence_definitions on; the two heights are the
-   same for all types */
+/* The settings start at g_spawn_influence_definitions[2]. All types share the two heights. */
 struct s_spawn_influence_globals
 {
 	real upper_height;
@@ -33,8 +32,8 @@ struct s_spawn_influence_globals
 	byte const *table;
 };
 
-/* two words that nothing uses, then the s_spawn_influence_globals, which game_engine_state_allocate clears;
-   declared this way to match the original's code */
+/* The first two dwords are unused. game_engine_state_allocate clears the settings that follow.
+   The array is declared this way to match the original's code. */
 extern dword g_spawn_influence_definitions[0x29];
 
 /* a string id for each influence type, with the length of the string in its last byte */
@@ -305,8 +304,8 @@ static __forceinline real spawn_random(bool deterministic, dword *seed)
 	return (real)random * (1.f / 65535.f);
 }
 
-/* the score of a spawn point: the influences' weight at the point, plus a random share of the random weight
-   in the globals tag. With deterministic set the random number comes from the caller's seed */
+/* In multiplayer, adds a random fraction of the weight in the globals tag to the local influences.
+   Deterministic scoring uses the caller's seed. Outside multiplayer the score is zero. */
 // @retail 0x23ba90
 real spawn_point_score(point3f const *point, long player_index, bool deterministic, s_spawn_influence_list *list, dword *seed)
 {
@@ -334,7 +333,6 @@ real spawn_point_score(point3f const *point, long player_index, bool determinist
 	return weight;
 }
 
-/* a player as spawning sees it */
 struct s_spawn_player_view
 {
 	byte unknown000[0x2c];
@@ -389,8 +387,8 @@ public:
 	virtual bool accepts(long player_index, s_spawn_zone const *zone) = 0;
 };
 
-// Adds the spawn zones of the scenario that count for the player's team and the game type. The player's first
-// spawn after a map reset uses the zones at +0x58 of the settings, later spawns those at +0x50.
+// Adds zones that pass the team and game type filters and the game engine's own test.
+// The initial spawn flag selects the list at +0x58 of the scenario settings. Other spawns use +0x50.
 // @retail 0x23b170
 void spawn_influences_collect_zones(long player_index, s_spawn_influence_list *list)
 {
@@ -479,8 +477,8 @@ struct s_spawn_object_header_view
 	s_spawn_unit_view *object;
 };
 
-/* where a player last died (a player's entry in the match state, at +0x558); respawn_duration_ticks is 0 once
-   the death marker is gone */
+/* Player entries start at +0x558 in the match state. The death position counts only when valid and
+   respawn_duration_ticks are both nonzero. The latter is the timer_active field in player_marker_update. */
 struct s_spawn_player_state_view
 {
 	bool valid;
@@ -591,7 +589,6 @@ struct s_spawn_motion_settings
 	real vehicle_time;
 };
 
-/* where a point is after it moved by the vector for the time t */
 static inline void spawn_influence_predict_position(point3f const *point, vector3f const *vector, real t, point3f *result)
 {
 	result->x = vector->i * t + point->x;
@@ -599,11 +596,9 @@ static inline void spawn_influence_predict_position(point3f const *point, vector
 	result->z = vector->k * t + point->z;
 }
 
-// Adds the vehicles and projectiles. A vehicle counts where it is, by who rides in it; one that is faster
-// than the minimum speed also counts where it will soon be, with its speed (up to a limit) as the inner
-// radius. A projectile counts only where it will soon be, and only if its tag sets both the arming time at
-// +0xcc and the value at +0xd0. Destroyed vehicles and vehicles that a model variant added to another object
-// do not count.
+// Vehicles count at their current position according to their riders. Above the minimum speed, they also
+// count at their predicted position, with speed capped at maximum_radius as the inner radius.
+// Projectiles count only at the predicted position when arming time (+0xcc) and the +0xd0 value exceed 0.
 // @retail 0x23b500
 void spawn_influences_collect_moving_objects(long player_index, s_spawn_influence_list *list)
 {
@@ -626,6 +621,7 @@ void spawn_influences_collect_moving_objects(long player_index, s_spawn_influenc
 		long type_mask = 1 << object->type;
 		if (type_mask & 2)
 		{
+			// Skip destroyed vehicles and those a model variant adds to another object.
 			if (TEST_FIELD_BIT(object->unit_dead) || (bool)((object->flags >> 26) & 1))
 				continue;
 			bool no_unit_child = true;
@@ -693,8 +689,9 @@ void spawn_influences_collect(long player_index, s_spawn_influence_list *list)
 
 bool havok_shape_has_contact(transform4x3f const *matrix, void *shape, long excluded_component, long filter);
 
-// Tells whether a unit of this tag fits at the point: tests the first pill or sphere shape of the biped, held
-// a little above the point, for contact with anything. Without a tag there is always room.
+// Tests the biped's first pill shape, or its first sphere if there are no pills, 0.0701 units above
+// the spawn point. Only contacts that pass collision filter 9 block the spawn. Without a tag there
+// is always room.
 // @retail 0x23bb70
 bool spawn_point_has_room(long tag_index, point3f const *position)
 {

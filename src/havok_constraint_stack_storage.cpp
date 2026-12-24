@@ -3,8 +3,7 @@
 // change of a body's motion keeps the constraints of the body in it (src/havok_body_motion_selection.cpp).
 #include "havok_referenced_objects.h"
 
-// a block from the top of the allocator's stack area, or from allocate_stack_overflow when too little is free
-// there
+// The allocator uses allocate_stack_overflow if the block does not fit on its stack.
 inline void *havok_constraint_stack_allocate(long size)
 {
 	c_havok_memory_allocator *memory = g_havok_block_allocator;
@@ -19,7 +18,7 @@ inline void *havok_constraint_stack_allocate(long size)
 	return block;
 }
 
-// an array of constraints; the high bit of the capacity marks storage that it does not own
+// The high bit of the capacity marks storage that the array does not own.
 struct s_havok_detached_constraint_array
 {
 	long *data;

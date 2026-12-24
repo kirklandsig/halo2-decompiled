@@ -89,8 +89,8 @@ PRIVATE __forceinline bool audio_condition_parent(byte *unit)
         (g_object_headers->data + (*(long *)(unit + 0x14) & 0xffff) * 12)[3] == 1;
 }
 
-// Tests an object against a condition of a vocalization rule. Condition 0 holds for any object, but lowers
-// the weight of the line, so that more exact rules are preferred. With no object only condition 0 holds.
+// Tests an object against a vocalization rule. Condition 0 accepts any object and multiplies its weight
+// by 0.8 to favor more specific rules. With no object only condition 0 passes and the weight stays unchanged.
 // @retail 0x20bbb0
 bool __stdcall vocalization_is_object_match(short condition, long object_index, real *weight)
 {
@@ -138,7 +138,7 @@ bool __stdcall vocalization_is_object_match(short condition, long object_index, 
             if (unit)
                 result = *(long *)(unit + 0x13c) != NONE || *(long *)(unit + 0x12c) != NONE;
             break;
-        case 8: // a turret
+        case 8: // The vehicle resolves to a turret after checking its controlling parent.
             if (unit && unit[0xaa] == 1)
                 result = vocalization_is_turret(ai_resolve_vehicle_parent(object_index));
             break;
@@ -146,7 +146,7 @@ bool __stdcall vocalization_is_object_match(short condition, long object_index, 
             if (unit)
                 result = *(short *)(unit + 0x1fc) != NONE;
             break;
-        case 10: // sits in a turret
+        case 10: // The seat belongs to a vehicle that resolves to a turret.
             if (unit && audio_condition_parent(unit))
                 result = vocalization_is_turret(ai_resolve_vehicle_parent(*(long *)(unit + 0x14)));
             break;
@@ -170,7 +170,7 @@ bool __stdcall vocalization_is_object_match(short condition, long object_index, 
                 }
             }
             break;
-        case 13: // a passenger of a vehicle who neither drives nor shoots
+        case 13: // a passenger who is neither the driver nor the gunner
             if (unit)
             {
                 if (audio_condition_parent(unit))
@@ -271,7 +271,7 @@ bool __stdcall vocalization_is_object_match(short condition, long object_index, 
                     result = (g_tag_instances[definition_index & 0xffff].bytes[8] & 1) != 0;
             }
             break;
-        case 24: // a projectile whose kind of damage is 0x15 or 0x16
+        case 24: // a projectile whose attack category byte is exactly 0x15 or 0x16
             if (object[0xaa] == 5)
             {
                 byte *definition = g_tag_instances[*(long *)object & 0xffff].bytes;

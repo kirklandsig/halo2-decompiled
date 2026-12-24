@@ -157,10 +157,9 @@ long character_taunt_settings_get(long character_index)
 	return result;
 }
 
-/* This and the next nine get an actor's element of one of the variant_blocks: the one that the actor's
-   variant picks or, if it picks none, the variant's default. Without a variant, or when the block has no such
-   element, it is the first. NULL if neither the character nor any that it inherits from has the block. Here:
-   the settings for swarms (block 0). */
+/* These ten lookups search the character and its parents for the first nonempty block, or return NULL.
+   A nonzero variant choice is one-based. Zero selects default_index. Without a variant or if
+   the index reaches or exceeds the block count, the actor uses the first element. */
 // @retail 0x1e4b50
 void *actor_get_character_swarm_settings(long actor_index)
 {
@@ -526,7 +525,8 @@ done:
 	return result;
 }
 
-/* the settings of the actor's character for the weapon that the actor holds, or NULL */
+/* Returns settings for the active weapon or NULL. For a gunner, actor_find_active_weapon checks
+   the weapon holder before the actor's own unit. */
 // @retail 0x1e5240
 void *actor_get_current_weapon_settings(long actor_index)
 {

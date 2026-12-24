@@ -20,10 +20,9 @@ static __forceinline long event_team(short team)
 	return team == 8 ? NONE : team;
 }
 
-/* A player touches the item unit_index. Only the player's own flag can be returned, and in Assault (engine 9)
-   only the bomb of another team. If bit 2 of the engine flags allows returns by touch and the item is away
-   from home, it goes home, and the player gets the statistic, the medal and the message; without that option
-   there is only a warning. Neutral items (slot 8) stay where they are. */
+/* Touching an away flag of the player's team or an opposing bomb returns it if bit 2 allows it.
+   Otherwise the player gets a warning. Neutral items are ignored. Only the host or local game returns
+   items before the finish countdown. Both returns count toward statistics, but only flags earn a medal. */
 // @retail 0x241620 standard
 void c_game_engine_markers::v39(long player_index, long unit_index)
 {
@@ -59,8 +58,8 @@ void c_game_engine_markers::v39(long player_index, long unit_index)
 	}
 }
 
-/* Tells whether the dynamic lights may be drawn. With respect_engine, a multiplayer game turns them off while
-   bit 1 of its state flags is set. This is not with the lights to match the original's code. */
+/* With respect_engine set, bit 1 of the active multiplayer engine's state disables dynamic lights.
+   This function stays here to match the original's code. */
 bool lights_engine_enabled(bool respect_engine)
 {
 	bool enabled = true;

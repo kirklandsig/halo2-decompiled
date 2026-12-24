@@ -26,12 +26,8 @@ struct s_havok_model_body_result
  bool can_record_impacts;
 };
 
-// Creates one rigid body for the bodies of a node of the physics model and all bodies linked to them, and
-// marks the nodes it has gone through. A node index of NONE stands for the bodies without a node. Returns
-// false if there are none. motion_kinds holds the motion of each of the model's bodies: 2 to 5 move, 6 is
-// keyframed and 7 fixed. The first body of the group decides for all, but a link that leads to no node makes
-// the whole body fixed. The body starts in the pose of the first body's node. highest_level receives the
-// highest level of the bodies, which the collision layer depends on.
+// Combines bodies from a node and eligible linked nodes, marking visited nodes. NONE selects bodies
+// without a node. An empty group returns false. The highest body level helps select the collision layer.
 // @retail 0x1d5bf0
 bool havok_component_build_model_body(s_havok_component *component, s_physics_model_owner *owner, char const *motion_kinds,
  bool uses_sweep, long node_index, long *highest_level, dword *visited_nodes, s_physics_body_groups *body_groups, s_havok_model_body_result *result)
@@ -50,6 +46,8 @@ bool havok_component_build_model_body(s_havok_component *component, s_physics_mo
   byte *physics_model = *(byte **)((byte *)owner + 0x48);
   long first_body_index = body_indices[0];
   byte *first_definition = *(byte **)(physics_model + 0x3c) + first_body_index * 0x90;
+  // The first body sets the motion (2 to 5 movable, 6 keyframed, 7 fixed) unless a link to the
+  // world fixes the group. The starting pose comes from its node or, without a node, the owner.
   long motion_kind = is_anchored ? 7 : motion_kinds[first_body_index];
   long collision_layer = havok_component_select_collision_layer(component, motion_kind, owner, *highest_level, first_body_index);
   long first_node_index = *(short *)first_definition;
@@ -139,17 +137,13 @@ PRIVATE __forceinline bool character_physics_is_point_tracked(long physics_mode)
  return physics_mode == 4 || physics_mode == 5;
 }
 
-// Gives a character its single, main rigid body. physics_state starts with the physics mode; for a fallen
-// character its byte 0x23 chooses the collision sphere, and for one that an animation moves the place is at
-// +0x10. Bit 6 of the flags of the character's physics puts the body on collision layer 10, and bit 5 means
-// that it has no body. The body cannot turn. It is fixed (motion kind 7) while the object is not in the
-// active set, and has friction only when the character has fallen. The component's flags say that it keeps
-// contacts (1), does not turn (2), ignores gravity (4) and moving surfaces (0x40000) while it lives, is moved
-// by an animation (0x100) and has a single body (0x200).
+// Builds a rotation-locked character body that tracks contacts. Only fallen characters have friction.
+// Physics flag bit 6 forces layer 10 for both states. Bit 5 skips body creation altogether.
 // @retail 0x1d6d00
 void __stdcall havok_component_add_character_body(s_havok_component *component, void *character_physics, byte *physics_state,
  long living_layer, long fallen_layer, bool is_crouched, bool is_fallen)
 {
+ // Living characters ignore moving surfaces (0x40000) and gravity (4).
  if (!is_fallen) component->flags |= 0x40000;
  else component->flags &= ~0x40000;
  dword physics_flags = *(dword *)character_physics;
@@ -160,12 +154,14 @@ void __stdcall havok_component_add_character_body(s_havok_component *component, 
   return;
  }
  long owner_object_index = component->object_index;
+ // Objects outside the active set get fixed motion (7). The others get motion kind 5.
  long motion_kind = (~((long)g_object_headers->data[(owner_object_index & 0xffff) * 12 + 2] << 1) & 2) | 5;
  transform4x3f matrix = *g_real_math_identity_matrix4x3;
  byte no_node = 0xff;
  hkVector4 working_vector;
  working_vector.set(0.0f, 0.0f, 0.0f);
  c_havok_character_shape *shape;
+ // Byte 0x23 of the physics state selects the fallen character's sphere.
  if (is_fallen) shape = (c_havok_character_shape *)(*(byte **)((byte *)character_physics + 0x24) + physics_state[0x23] * 0x80 + 0x30);
  else shape = character_physics_get_living_shape(character_physics, is_crouched).living_collider;
  hkRotation zero_inertia;
@@ -174,6 +170,8 @@ void __stdcall havok_component_add_character_body(s_havok_component *component, 
  zero_inertia.m_col2 = working_vector;
  if (!is_fallen) component->flags |= 4;
  else component->flags &= ~4;
+ // The component tracks contacts (1), locks rotation (2) and has a single root body (0x200).
+ // In modes 4 and 5 the body follows the animation point at +0x10 (flag 0x100).
  component->flags |= 0x203;
  if (character_physics_is_point_tracked(physics_state[0])) component->flags |= 0x100;
  else component->flags &= ~0x100;
@@ -224,7 +222,7 @@ void __stdcall havok_component_add_character_body(s_havok_component *component, 
  hkRigidBody *body = (hkRigidBody *)havok_component_create_rigid_body(component, (s_havok_shape_wrapper *)shape, false, false,
   &working_vector, friction, 0.0f, &transform.rotation_part(), *(real *)((byte *)character_physics + 0x10),
   motion_kind, &transform, collision_layer, false, 0.0f, 0.0f);
- // no inverse inertia: nothing can turn the body
+ // Zero inverse inertia prevents collisions from turning the body.
  if (!body->m_fixed) ((c_havok_character_motion *)body->m_motion)->function_c(&zero_inertia);
  if (!(bool)((component->flags >> 8) & 1)) body = (hkRigidBody *)havok_component_enable_body_sweep((s_havok_sweep_body_view *)body, (s_havok_sweep_builder *)component, 0.85f);
  havok_component_rigid_body_add(body, component, &no_node, 1, true);

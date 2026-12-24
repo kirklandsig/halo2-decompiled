@@ -30,7 +30,8 @@ struct s_statborg
 	s_statborg_team teams[8];
 };
 
-/* the marks shown for a player; s_game_engine_player_info of game_engine_scoreboard.cpp has all fields */
+/* The first byte tells whether to show the death marker. For the position, timers and activity,
+   see s_game_engine_player_info in game_engine_scoreboard.cpp. */
 struct s_game_engine_player_state
 {
 	byte has_death_marker;
@@ -106,7 +107,6 @@ static inline c_engine_peer *game_engine_get()
 	return g_game_engine_table[game_engine_multiplayer_state()->engine_index];
 }
 
-/* whether the match is played in teams */
 static inline bool game_engine_is_team_variant()
 {
 	bool result = false;

@@ -1,8 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* The calls to the functions of an object's types. Each function here calls one event function of every
-   definition in the object's type hierarchy (object_dispatch.h), base type first: creation, updates, removal,
-   function values and network entities. The other events are in object_dispatch.cpp. The loops are written
-   this way to match the original's code. */
+/* Dispatch visits the object's type hierarchy base first for creation, updates, removal, function
+   values and network entities. It skips missing callbacks. Queries stop at the first answer and creation
+   stops on failure. The other events are in object_dispatch.cpp. The loops are written this way to match
+   the original's code. */
 
 #include "object_dispatch.h"
 
@@ -210,7 +210,7 @@ void object_dispatch_detach_simulation_entity(long object_index)
 	}
 }
 
-/* Tells each of the object's types that another object is being deleted. */
+/* Lets each type drop references to the object being removed. */
 // @retail 0x108ef0
 void object_dispatch_object_removed(long object_index, long deleted_object_index)
 {

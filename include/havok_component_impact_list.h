@@ -11,7 +11,7 @@
 
 extern s_record_pool *g_impact_arrays;
 
-/* the impacts of one component, a record of g_impact_arrays */
+/* Each record in g_impact_arrays lists the impacts of one component. */
 struct s_havok_impact_list
 {
 	short identifier;
@@ -24,7 +24,7 @@ static inline s_havok_impact_list *havok_impact_list_get(long list_index)
 	return &((s_havok_impact_list *)g_impact_arrays->data)[list_index & 0xffff];
 }
 
-/* the number of impacts in a list, 0 for a component without one */
+/* A component without a list counts as having zero impacts. */
 static inline long havok_impact_list_count(long list_index)
 {
 	return list_index == NONE ? 0 : havok_impact_list_get(list_index)->count;

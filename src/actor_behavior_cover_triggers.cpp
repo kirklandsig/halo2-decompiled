@@ -80,8 +80,8 @@ struct s_slot_2b
 	byte unknown10[0x40 - 0x10];
 };
 
-// Closes the area that was searched last and starts a new search of the target. If the actor may announce the
-// search for its group, it says so. Without a target the behavior does not start.
+// Records the previous search area in the target's history. In search mode zero the actor may request
+// a line announcing the search for its group. Without a target the behavior does not start.
 // @retail 0x1b6930
 bool __stdcall actor_behavior_search_area_start(long actor_index, s_slot *slot)
 {
@@ -241,7 +241,7 @@ done:
 	return result;
 }
 
-// Selects cover when a target that outmatches the actor appears to be looking its way.
+// Selects cover outside aggressive pursuit when a stronger target appears to be looking at the actor.
 // @retail 0x1b6ef0
 short __stdcall actor_behavior_cover_outmatched_trigger(long actor_index, s_slot *slot)
 {
@@ -263,7 +263,7 @@ short __stdcall actor_behavior_cover_outmatched_trigger(long actor_index, s_slot
 	return result;
 }
 
-// Selects cover when pressure is high and a recent attempt to reach the target failed.
+// Selects cover when pressure reaches the character's limit and the target is marked unreachable.
 // @retail 0x1b6f80
 short __stdcall actor_behavior_cover_unreachable_trigger(long actor_index, s_slot *slot)
 {
@@ -280,7 +280,8 @@ short __stdcall actor_behavior_cover_unreachable_trigger(long actor_index, s_slo
 	return result;
 }
 
-// Selects cover when a visible target is closer than the distance set for the character.
+// Selects cover for a target inside the character's proximity distance in state 1 or 2 (seen or just
+// lost). Close approach and aggressive pursuit both suppress this trigger.
 // @retail 0x1b70f0
 short __stdcall actor_behavior_cover_proximity_trigger(long actor_index, s_slot *slot)
 {
@@ -321,8 +322,9 @@ PRIVATE __forceinline byte actor_cover_is_enabled(long behavior_type)
 	return (g_actor_behavior_allowed_types[behavior_type >> 5] >> (behavior_type & 31)) & 1;
 }
 
-// Rolls for cover when the actor is under enough pressure, its health and shield are at or below their
-// limits, no visible target is too near and the cooldown has passed. The chance grows with the pressure.
+// Outside aggressive pursuit, rolls for cover after cooldown if pressure reaches the minimum, health and
+// shields are at or below their limits and the current target is not both visible and too close.
+// The chance per tick depends on where pressure falls between the two configured thresholds.
 // @retail 0x1b7210
 short __stdcall actor_behavior_cover_pressure_trigger(long actor_index, s_slot *slot)
 {
@@ -417,8 +419,8 @@ PRIVATE __forceinline byte actor_cover_regroup_is_enabled(long behavior_type)
 	return (g_actor_behavior_allowed_types[behavior_type >> 5] >> (behavior_type & 31)) & 1;
 }
 
-// Continues while the target's prop is of type 1. Once the group is ready to regroup, it switches to the
-// regroup behavior (0x36) if that is enabled, else it ends.
+// Losing the target or pursuing aggressively ends cover. Until ready to regroup, the group requires a
+// type 1 target. Once ready, it switches to regroup (0x36) if allowed and otherwise ends.
 // @retail 0x1b75b0
 short __stdcall actor_behavior_cover_group_evaluate(long actor_index, s_slot *slot, bool active)
 {
@@ -590,8 +592,8 @@ s_slot_handler_1 g_actor_behavior_cover_group =
 };
 static c_slot_mask_initializer actor_cover_group_initialize_mask(g_actor_behavior_cover_group.head.mask, g_actor_behavior_cover_group_mask);
 
-// Selects melee (behavior 0x10) against a close target that is not in a vehicle, once the time since the last
-// melee attack is longer than a delay scaled by difficulty.
+// Selects melee (0x10) for a target in range with visibility at least 2 and no vehicle. The first attack
+// needs no cooldown. Later attacks must wait longer than the delay scaled by difficulty.
 // @retail 0x1b7000
 short __stdcall actor_behavior_cover_melee_trigger(long actor_index, s_slot *slot)
 {

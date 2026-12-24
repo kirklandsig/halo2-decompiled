@@ -19,7 +19,7 @@ s_game_variant_settings *game_variant_settings_table(void)
 	return result;
 }
 
-/* Finds the setting tag that edits a setting index by searching every category; NULL when there is none. */
+/* Searches categories in order and returns the first tag with this setting index, or NULL if none match. */
 // @retail 0x2369b3
 s_game_variant_setting_definition *game_variant_settings_find_setting(long setting_index)
 {

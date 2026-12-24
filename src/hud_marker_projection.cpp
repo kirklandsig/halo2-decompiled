@@ -1,6 +1,6 @@
 // @flags /O1 /Oi /Gr /arch:SSE
-/* Places HUD markers over their targets. Targets outside the view's ellipse get a pointer
-   on its edge. Inside the ellipse, a blocked line of sight can change the marker's appearance. */
+/* Places HUD markers over their targets. Offscreen targets get a pointer on an ellipse
+   around the view center. A blocked line of sight can change an onscreen icon. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -116,6 +116,8 @@ void __stdcall hud_marker_draw_list(s_marker_list *list)
 	real ex = half_height * normalized.x;
 	real ey = half_width * normalized.y;
 
+	// The original compares normalized offsets with the outer rectangle's half sizes in pixels.
+	// A failed projection always takes the edge placement path.
 	if (!on_screen || half_extents * half_extents <= ey * ey + ex * ex)
 	{
 		placement.size = 1.0f;

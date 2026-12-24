@@ -10,8 +10,8 @@
 /* One recording that plays on a unit (0xa0 bytes). ticks starts at the length of the recording and counts
    down. remaining_ticks is the time not yet used up by the events of the stream at cursor. version is the
    index in g_recorded_animation_versions_table. flags: bit 0 finished, bit 1 also set when a script stops it,
-   bit 2 the value that bit 0 of the unit's own flags gets at the end, bit 3 the unit is deleted at the end,
-   bit 4 a vehicle is fixed in place at the end. */
+   bit 2 the saved active state copied to unit flag 0 before unit_set_active runs, bit 3 a request to delete
+   the unit unless tied to a player, bit 4 a request to fix a vehicle in place at the end. */
 struct s_recorded_animation
 {
 	short salt;
@@ -43,14 +43,13 @@ struct s_recorded_animation_version
 extern s_recorded_animation_version const g_recorded_animation_current_version;
 extern s_recorded_animation_version const g_recorded_animation_legacy_version;
 
-/* the recording that plays on an object, or null; datum_index may be null, else it gets the index in the
-   pool */
+/* Finds the object's recording, even if it has finished and awaits cleanup. Returns null if absent.
+   If supplied, datum_index receives the pool index or NONE. */
 s_recorded_animation *recorded_animation_find(long *datum_index, long object_index);
-/* the frames (30 a second) left of the object's recording, 0 without one */
+/* Returns the ticks left as frames at 30 per second, or zero without a recording. */
 __declspec(noinline) long recorded_animation_get_frames(long object_index);
-/* Plays a cutscene recording of the scenario on a unit; false if the unit already plays one. flags: 8
-   deletes the unit at the end unless it is tied to a player, 0x10 fixes a vehicle in place at the end, 0 does
-   neither. */
+/* Starts a scenario recording unless the unit already plays one. At the end, flag 8 requests deletion
+   unless the unit is tied to a player, and 0x10 fixes a vehicle in place. Passing 0 adds neither flag. */
 bool recorded_animation_start(long unit_index, short recording_index, long flags);
 
 #endif

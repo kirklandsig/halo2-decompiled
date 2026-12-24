@@ -4,7 +4,8 @@
 #define HAVOK_TRIANGLE_DISTANCE_H
 #include <xmmintrin.h>
 
-// The normal points from the triangle towards the query point.
+// The normal points from the triangle towards the query point. At zero distance on the face,
+// it follows the cross product of the edges from corner 1 to corners 0 and 2, in that order.
 struct s_havok_point_triangle_distance
 {
 	__m128 normal;

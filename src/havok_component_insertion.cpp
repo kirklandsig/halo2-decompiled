@@ -42,17 +42,15 @@ struct s_havok_body_contact_listeners { void havok_body_add_activation_listener(
 struct s_havok_world_constraint_view { void *havok_world_add_constraint(void *constraint); };
 extern hkWorld *g_physics_simulation_world;
 
-// the listener of all bodies of objects, a c_havok_component_listener
+// All object bodies share this c_havok_component_listener.
 byte *g_havok_component_listener;
 void __stdcall havok_world_add_entity(void *entity, bool starts_asleep);
 void havok_component_rigid_body_linear_velocity_set(long rigid_body_index, s_havok_component *component, vector3f const *velocity);
 void havok_component_rigid_body_angular_velocity_set(long rigid_body_index, s_havok_component *component, vector3f const *velocity);
 
-// Puts a component into the world. Each body gets the object's velocities, tells the listener when it wakes
-// or falls asleep, and starts asleep if the object is at rest (bit 8 of its word at +0xc0). A body that can
-// move, in a component that keeps contacts, also tells the listener about its contacts at every step; the
-// listener's part for contacts lies 4 bytes into it. The physics model can scale how little a body must move
-// before it falls asleep: the factor at +8 is for the strict limits and that at +0xc for the relaxed ones.
+// Registers each body for wake and sleep events. Bit 8 of the object's word at +0xc0 requests sleep
+// on insertion. The velocity setters then wake nonfixed bodies and copy the object's velocities,
+// skipping angular velocity when rotation is locked.
 // @retail 0x1d1540
 void havok_component_add_to_world(s_havok_component *component)
 {
@@ -63,6 +61,7 @@ void havok_component_add_to_world(s_havok_component *component)
  {
   __declspec(align(16)) hkRigidBody *body = component->rigid_bodies.data[body_index].rigid_body;
   ((s_havok_body_contact_listeners *)body)->havok_body_add_activation_listener(g_havok_component_listener);
+  // The contact listener starts four bytes into the shared listener. A zero delay reports every step.
   if (TEST_FIELD_BIT(component->tracks_contacts) && !body->m_fixed && body->m_motion->kind_code() != 6)
   {
    ((s_havok_body_observer_list *)body)->havok_body_add_contact_listener((long)(g_havok_component_listener ? g_havok_component_listener + 4 : NULL));
@@ -85,6 +84,7 @@ void havok_component_add_to_world(s_havok_component *component)
    {
     s_havok_deactivation_settings sleep_limits;
     deactivator->export_description(&sleep_limits);
+    // The model scales both distance and angle limits for the strict (+8) and relaxed (+0xc) sleep tests.
     sleep_limits.strict_distance_limit *= *(real *)(physics_model + 8);
     sleep_limits.strict_angle_limit *= *(real *)(physics_model + 8);
     sleep_limits.relaxed_distance_limit *= *(real *)(physics_model + 0xc);

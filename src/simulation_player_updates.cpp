@@ -1,8 +1,7 @@
 // @flags /O2 /Gr
-/* The players as the simulation watcher knows them: building its collection of 16 players from the game, and
-   carrying out player updates (a player joins, leaves, is removed, changes slots or settings) on the
-   collection and on the players of the game. An update names its player by slot and key; the players of the
-   game change only when the key matches. */
+/* The simulation watcher tracks 16 player slots as players join, leave, swap slots or change settings.
+   Updates to the collection use slot numbers. Changes to existing players in the game also check their
+   keys so an update cannot affect a different player who now occupies the slot. */
 
 #include "base_definitions.h"
 #include <string.h>
@@ -72,7 +71,6 @@ bool simulation_player_remove_if_left(const s_simulation_player_identity *identi
 	return result;
 }
 
-// Empties a player collection.
 // @retail 0x84a90
 void simulation_player_collection_clear(s_simulation_player_collection *collection)
 {
@@ -146,10 +144,9 @@ void simulation_player_collection_build(s_simulation_player_collection *collecti
 	}
 }
 
-// Carries out an update on a collection: a player left (type 0), two slots were swapped (1), a player was
-// removed (2), was added or came back (3), or has a new configuration (4). Type 3 goes on into type 4,
-// because an added player brings a configuration too. A swap leaves machine, controller and configuration
-// where they are.
+// Type 0 records a departure and type 2 frees the slot. Type 1 swaps occupancy, keys and departure
+// records while leaving the machines, controllers, gamepads and settings in place.
+// Type 3 adds or readmits a player and falls through to type 4 to copy the settings.
 // @retail 0x84c90
 void simulation_player_collection_apply_update(s_simulation_player_collection *collection, const s_simulation_player_update *update)
 {
@@ -389,14 +386,13 @@ static inline void creation_record_set_team(char *team, const s_simulation_playe
  *team = value;
 }
 
-// Adds the player of an update to the game, or brings back the player of its slot who left. False if the
-// controller is out of range, the machine is not in the game, another slot has a player with the same key,
-// another player of the machine uses the controller, or the slot is taken. A player who has left already is
-// added without a machine and controller. The update is read through a pointer to the parameter to match the
-// original's code.
+// Adds a player or readmits a matching player who left. No other slot may have the same key.
+// Active players need a known machine and unused controller and gamepad indices from 0 to 3 on it.
+// Records for players who already left omit the machine, controller and gamepad.
 // @retail 0x85140
 bool __stdcall simulation_player_add_or_rejoin(const s_simulation_player_update *update)
 {
+ // The extra pointer to the parameter matches the original's code.
  const s_simulation_player_update *const *update_reference = &update;
  update = *update_reference;
  s_record_pool *data = g_player_records;

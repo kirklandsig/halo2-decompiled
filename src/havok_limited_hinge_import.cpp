@@ -2,7 +2,7 @@
 // These callbacks restore ordinary and limited hinges from saved joint descriptions.
 #include "havok_constraint_types.h"
 
-// Importing the hinge fields resets the previous angle used to track turns across the wrap.
+// Import resets the previous angle to zero. The solver uses it to detect crossings of plus or minus pi.
 // @retail 0x3137f0
 void c_havok_limited_hinge::import_description(s_havok_limited_hinge_description const *d)
 {

@@ -18,7 +18,8 @@ class c_havok_debug_writer;
 
 class c_havok_stream_writer;
 
-// The factory keeps no state. Its three operations follow the deleting destructor in the virtual table.
+// The factory adds no fields to the reference-counted base. Its three operations follow
+// the deleting destructor in the virtual table.
 class c_havok_file_stream_factory : public c_havok_reference_base
 {
 public:

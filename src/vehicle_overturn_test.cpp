@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* The test for a vehicle that has turned over. Such a vehicle can be flipped upright but not entered, and
-   scripts can ask for the state too. */
+/* Players can try to flip an overturned vehicle upright instead of entering it. Scripts can also
+   test whether the vehicle is overturned. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -18,21 +18,20 @@ struct s_vehicle_tilt_header
 	s_vehicle_tilt_view *object;
 };
 
-/* angle is in radians */
+/* The threshold angle is in radians. */
 struct s_vehicle_flip_settings
 {
 	byte unknown00[0x70];
 	real angle;
 };
 
-/* the part of g_globals_tag that leads to these settings */
 struct s_vehicle_flip_globals
 {
 	byte unknown00[0xf4];
 	s_vehicle_flip_settings *settings;
 };
 
-// True when the vehicle's up axis rises less than the angle of the settings above the horizontal.
+// Returns true when the vehicle's up axis falls below the configured angle above the horizontal.
 __declspec(noinline)
 // @retail 0xf5dc0
 bool vehicle_is_overturned(long object_index)

@@ -83,7 +83,7 @@ void c_havok_timing_recorder::havok_timing_save_marks()
 			break;
 		case 'L':
 		{
-			// An L mark stores two consecutive strings. Count both null terminators.
+			// An L mark points to two consecutive strings. Their combined length includes both terminators.
 			int total = havok_string_get_length(label);
 			total += havok_string_get_length(*(char const **)mark + total + 1) + 2;
 			havok_timing_keep_label(*(char const **)mark, total);
@@ -95,7 +95,7 @@ void c_havok_timing_recorder::havok_timing_save_marks()
 			mark += 8;
 			break;
 		case 'P':
-			// The push mark has a separate case from p to match the original's code.
+			// The P and p cases stay separate to match the original's code.
 			havok_timing_keep_label(label, 0);
 			mark += 4;
 			break;

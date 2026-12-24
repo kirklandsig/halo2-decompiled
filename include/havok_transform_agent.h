@@ -85,6 +85,8 @@ public:
 	virtual void is_symmetric(bool *result);
 	virtual void update_filter(void const *a, void const *b, void *input);
 
+	// The child inherits the wrapper's shape key and positions. Only its transform changes.
+	// The child and opposing shape types select the factory that creates the agent stored in result.
 	__forceinline c_havok_transform_agent(s_havok_transform_agent_side const *description, c_havok_transform_type_view **other, s_havok_transform_factory_table **dispatcher, long pair_manager) :
 		c_havok_transform_agent_base(pair_manager)
 	{

@@ -12,7 +12,7 @@ void *c_profile_mode_list::get_item_data()
 	return entries;
 }
 
-/* the cached profiles of the four items */
+/* Returns the four cached profiles in the sign-in list. */
 // @retail 0x18f3c1
 void *c_profile_mode_list::get_items(long *count)
 {
@@ -23,14 +23,14 @@ void *c_profile_mode_list::get_items(long *count)
 c_ui_screen *__stdcall profile_mode_screen_load(s_screen_parameters *parameters);
 c_ui_screen *__stdcall profile_mode_screen_load_online(s_screen_parameters *parameters);
 
-/* tells the list whether choosing a profile signs it in online */
+/* Tells the list whether choosing a profile also starts online sign-in. */
 // @retail 0x18f4f6
 void c_profile_mode_screen::v17()
 {
 	menu.is_online_sign_in = sign_in_online;
 }
 
-/* the load procedure that opens this screen again in the same mode */
+/* Returns the procedure that reopens the screen in the same sign-in mode. */
 // @retail 0x18f503
 screen_load_proc c_profile_mode_screen::get_load_proc()
 {
@@ -43,7 +43,6 @@ screen_load_proc c_profile_mode_screen::get_load_proc()
 
 // @retail 0x18f3f0 destructor c_profile_selection_list_base
 
-/* Lists the saved profiles in four items, each with a cached copy of the profile it shows. */
 // @retail 0x18f372
 c_profile_mode_list::c_profile_mode_list(word user_flags) : c_profile_selection_list_base(user_flags)
 {
@@ -57,7 +56,7 @@ c_profile_mode_screen::c_profile_mode_screen(long a, long b, word user_flags) :
 {
 }
 
-/* opens the screen to sign a profile in locally */
+/* Opens the screen for local sign-in. */
 // @retail 0x18f42d
 c_ui_screen *__stdcall profile_mode_screen_load(s_screen_parameters *parameters)
 {
@@ -73,7 +72,7 @@ c_ui_screen *__stdcall profile_mode_screen_load(s_screen_parameters *parameters)
 	return (c_ui_screen *)screen;
 }
 
-/* opens the screen to sign a profile in online as well */
+/* Opens the screen for online sign-in. */
 // @retail 0x18f474
 c_ui_screen *__stdcall profile_mode_screen_load_online(s_screen_parameters *parameters)
 {

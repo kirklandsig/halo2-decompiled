@@ -109,7 +109,8 @@ public:
 	/* The entry type selects the keyboard rules. A variant also has a file type for name checks. */
 	long type;
 	long save_type;
-	/* Cancel restores this copy, taken before the keyboard shortens any names. */
+	/* The keyboard saves this copy before shortening any names. Cancel restores as much
+	   as the current length limit allows. */
 	word original[0x100];
 	/* The end pointer marks the insertion point. The length limit includes the terminator. */
 	word *string;
@@ -245,7 +246,9 @@ void virtual_keyboard_set_string(c_virtual_keyboard_screen *keyboard, word *stri
 	{
 		keyboard->string[length - 2] = 0;
 	}
-	/* The terminator leaves room for 16 characters in short fields and up to 149 in longer ones. */
+	/* Types 0 through 11, 15 and 16 allow at most 16 characters plus the terminator.
+	   The overall limit of 149 characters plus the terminator restricts insertion
+	   without truncating existing text in the longer fields. */
 	if (keyboard->type >= 0 && (keyboard->type <= 11 || keyboard->type > 14 && keyboard->type <= 16))
 	{
 		keyboard->maximum_length = maximum_length > 17 ? 17 : maximum_length;
@@ -312,8 +315,8 @@ c_keyboard_key_widget::c_keyboard_key_widget() :
 
 // @retail 0x23763f destructor c_keyboard_key_widget
 
-/* A (button 0) presses the focused key. For a new variant or a copy, B (button 1) deletes the file
-   created before the keyboard opened, then passes the event to the screen. */
+/* A (button 0) presses the focused key. For a new variant or a copy, B (button 1) requests
+   deletion of the edited file if its index is set, then passes the event to the screen. */
 // @retail 0x237797
 bool c_keyboard_key_widget::v10(s_widget_event *event)
 {
@@ -1042,6 +1045,7 @@ void c_virtual_keyboard_screen::backspace()
 	ui_play_sound(6);
 }
 
+/* Moving the cursor cancels the selection even if the cursor is already at the boundary. */
 // @retail 0x238a63
 void c_virtual_keyboard_screen::move_cursor(long direction)
 {
@@ -1456,7 +1460,7 @@ bool finish_message_gamertag(c_virtual_keyboard_screen *keyboard)
 	return true;
 }
 
-/* Opens a clan invitation to the typed gamertag only if the player has a clan. */
+/* Opens a clan invitation to the typed gamertag only if the cached clan identity is valid. */
 // @retail 0x2388a1
 bool finish_friend_gamertag(c_virtual_keyboard_screen *keyboard)
 {

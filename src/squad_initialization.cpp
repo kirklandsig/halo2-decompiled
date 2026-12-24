@@ -13,9 +13,9 @@ void squad_update_statistics(long squad_index);
 void squad_update_activation(void);
 void clump_regroup_all(void);
 
-// Gives the squad its first orders, once only (flag 4): those of its scenario definition, or else those of
-// its group, whose own first orders are set before that. Then binds the squad to the loaded structure bsp if
-// a member can be active there, and updates its statistics, the activation of all squads and the clumps.
+// On the first call (flag 4), initializes the group first. A valid scenario order takes precedence.
+// Only a squad still without orders inherits the group's order here. Each call sets or clears the binding
+// to the loaded structure BSP, updates squad statistics and activation, and regroups the clumps.
 // @retail 0x2011f0
 void squad_initialize_orders_and_activity(long squad_index)
 {

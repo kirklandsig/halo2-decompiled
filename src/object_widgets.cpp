@@ -302,7 +302,7 @@ void object_widgets_new(long object_index)
 	}
 }
 
-// Deletes all widgets of an object.
+// Releases each widget from its type's pool before freeing its entry in the shared widget list.
 // @retail 0xd4a60
 void object_widgets_delete(long object_index)
 {
@@ -325,8 +325,7 @@ void object_widgets_delete(long object_index)
 	object->widget_head = NONE;
 }
 
-// Deletes the one widget of an object that has the given handle, whatever its type. The first widget in the
-// list is handled apart from the others.
+// Removes the first widget with this handle, regardless of type. A handle of NONE matches nothing.
 // @retail 0xd4ae0
 void object_widget_delete(long object_index, long handle)
 {
@@ -375,9 +374,8 @@ void object_widget_delete(long object_index, long handle)
 }
 
 // Fills the sort record of a surface for one pass and stage of its material: the shader variant and the
-// shader data. Returns false when the material draws nothing in that stage. Stages 3 and 10 have their own
-// variants; that of stage 10 depends on bits 4 and 5 of the view's flags. The two tag groups tested are those
-// of the particles, whose material comes from their tag interface.
+// shader data. Variant 0xff skips the stage. Stage 3 forces variant 2. Stage 10 uses variant 0 only when
+// view bit 4 is set and bit 5 is clear. Both particle groups supply materials through their tag interface.
 // @retail 0xd4bc0
 bool __stdcall render_queue_fill_surface_record(long tag, long context, long pass, long stage,
 	long entry, long handle, void *record)
@@ -415,8 +413,8 @@ bool __stdcall render_queue_fill_surface_record(long tag, long context, long pas
 
 
 // Draws the widgets of an object in a render group, through the render queue or directly, as their type does.
-// Group 1 is drawn only when the flags have bit 0x1000, group 2 only with 0x2000. The material's level of
-// detail is always that of a distance of 640.
+// Group 1 requires flag 0x1000 and group 2 requires 0x2000. Cloth surfaces enter the render queue with a
+// fixed distance of 640 for level of detail.
 // @retail 0xd4cf0
 void __stdcall object_widgets_submit_for_draw(long object_index, short group, dword flags)
 {

@@ -1,4 +1,4 @@
-/* The storage cache lists profiles, game variants and playlists on the hard disk and memory units.
+/* The storage cache holds built-in files and one table of hard disk profiles, variants and playlists.
    A separate table keeps signed-in profiles available when the game releases the cache. */
 
 #ifndef SAVED_GAME_STORAGE_H
@@ -29,7 +29,8 @@ enum e_saved_game_type
 	k_saved_game_file_last_variant_type = _saved_game_type_territories
 };
 
-/* Each device entry pairs a directory with a display name that can include a localized type prefix. */
+/* Each entry stores the directory and up to 16 characters of the display name.
+   The scan strips a recognized type prefix and records its language separately. */
 struct s_saved_game_file_location
 {
 	char name[0x14];
@@ -98,7 +99,7 @@ typedef char assert_saved_game_storage_cache_locations[(offsetof(s_saved_game_st
 typedef char assert_saved_game_storage_cache_generation[(offsetof(s_saved_game_storage_cache, generation) == 0x4befc) ? 1 : -1];
 typedef char assert_saved_game_storage_cache_copy_buffer[(offsetof(s_saved_game_storage_cache, copy_buffer) == 0x4bf00) ? 1 : -1];
 
-/* The game saves each signed-in profile's location before releasing the cache. */
+/* Before releasing the cache, the game saves the directory details for signed-in profiles on disk. */
 struct s_saved_game_cached_profile
 {
 	void *file_index;
@@ -135,9 +136,9 @@ struct s_saved_game_storage_globals
 	/* Shutdown waits for storage to become idle. */
 	bool is_idle;
 	bool is_initialized;
-	/* Is true between the setup and the release of the saved game memory; nothing reads it */
+	/* Memory setup sets this flag and disposal clears it. Nothing reads it. */
 	byte is_memory_active;
-	/* Is true while the locations of signed-in profiles are kept because the file cache was released */
+	/* This flag stays set from cache release until player_slots_refresh_profile_indices finishes. */
 	byte has_retained_locations;
 	/* Bit zero requests a fresh list of files on the hard disk. */
 	long refresh_flags;

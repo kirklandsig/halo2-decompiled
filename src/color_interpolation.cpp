@@ -42,6 +42,7 @@ color3f *color_interpolate(color3f *result, color3f const *a, color3f const *b, 
 			}
 		}
 		hsv.hue = hsv_a.hue * one_minus_t + hsv_b.hue * t;
+		/* Exactly 1 stays unchanged, though hue_to_red_green_blue has no sector for it at nonzero saturation. */
 		if (hsv.hue > 1.0f)
 		{
 			hsv.hue -= 1.0f;
@@ -64,8 +65,8 @@ color3f *color_interpolate(color3f *result, color3f const *a, color3f const *b, 
 __declspec(noinline) color3f *color_interpolate_with_tint(color4f const *a, color4f const *b, dword flags, color3f *result, color3f const *tint, real t);
 
 // Blends two colors, then applies the tint, which may be null. The blended alpha tells how much of the
-// blended color stays; the rest is tint. If both alphas are 0 (at most 0.0001), the color is multiplied by
-// the tint.
+// blended color stays. The rest is tint. If both alphas are at most 0.0001, the tint multiplies each
+// color channel instead.
 // @retail 0x131d60
 color3f *color_interpolate_with_tint(color4f const *a, color4f const *b, dword flags, color3f *result, color3f const *tint, real t)
 {

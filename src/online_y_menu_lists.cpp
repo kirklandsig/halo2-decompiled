@@ -34,7 +34,7 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
 struct s_y_menu_friends_screen_view;
 long y_menu_friends_list_is_current(s_y_menu_friends_screen_view *screen);
 
-/* Copies the recent player the iterator stands at or the next one after it, and moves the iterator on. */
+/* Skips ineligible cache entries and advances past the next player copied into the list. */
 bool player_configuration_cache_next_recent_player(s_recent_player *player, long *iterator);
 
 /* the scenario's type at +0x10 (2 is the main menu) */
@@ -108,14 +108,12 @@ void c_y_menu_friends_list::v3()
 	((c_widget *)this)->c_widget::v11();
 }
 
-/* The widgets of the items. */
 // @retail 0x2b3ef5
 void *c_y_menu_friends_list::get_item_data()
 {
 	return items;
 }
 
-/* The friends list shows eight items at a time. */
 // @retail 0x2b2d7d
 long c_y_menu_friends_list::get_item_count()
 {
@@ -132,8 +130,8 @@ void *c_y_menu_friends_list::get_items(long *count)
 	return screen->messages;
 }
 
-/* A friend opens the screen of what can be done to the friend; the empty item asks for a gamertag to send a
-   friend request to. */
+/* Selecting a friend opens a matching message if one exists, otherwise the friend's actions.
+   The empty row asks for a gamertag for a new friend request. */
 // @retail 0x2b386f
 void c_y_menu_friends_list::handle_item(s_controller_reference **controller, long *item)
 {
@@ -182,7 +180,7 @@ void c_y_menu_friends_list::v20(c_ui_widget *item, long unused)
     }
 }
 
-/* Gets the id of the request's player or friend, or 0 when it holds neither. */
+/* Returns a pointer to the player or friend ID, or null for other request types. */
 static __forceinline unsigned __int64 *name_request_xuid(s_name_request *request)
 {
 	unsigned __int64 *xuid = 0;
@@ -232,9 +230,9 @@ void recent_player_get_name_request(s_recent_player const *player, s_player_name
 	request->name[15] = 0;
 }
 
-/* A recent player opens the screen of what can be done to the player. The first test starts at the entry's
-   salt and not at the player's id, as in the original; a player without an id is caught by the test of the
-   xuid below. */
+/* Selecting a recent player opens a pending game invitation or, if none exists, the player's actions.
+   The first check includes the slot salt in its 12 bytes. The later check requires a nonzero player ID
+   before opening either screen. */
 // @retail 0x2b3e4d
 void c_y_menu_recent_players_list::handle_item(s_controller_reference **controller, long *item)
 {

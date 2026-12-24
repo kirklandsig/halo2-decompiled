@@ -19,8 +19,8 @@ void __cdecl havok_triangle_multisphere_closest_points(void const *a, void const
 }
 
 // Sweeping the spheres in the opposite direction keeps the triangle fixed during the test.
-// Both collectors use the triangle's original motion to adjust hit positions. The optional
-// second collector receives contacts already within tolerance at the start.
+// The main collector adds the triangle's displacement times the hit fraction to the hit position.
+// The optional collector takes only the closest start hit below tolerance and scales by signed separation.
 // @retail 0x2f87a0
 void __cdecl havok_triangle_multisphere_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector)
 {

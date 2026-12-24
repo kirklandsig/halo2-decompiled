@@ -1,7 +1,7 @@
 // @flags /O2 /Gr
-/* The online tasks for clans, which the online service calls teams, and their members: create or delete a
-   team, answer an invitation, set a member's rank, remove a member, list the members, and get the results of
-   the lists. Each function that starts a task returns the task's index, or NONE. */
+/* The game manages clans through the online service's team requests. Each request needs a connected
+   user and returns a task index or NONE. Team lists can supply results while the task runs, but member
+   lists require successful completion. */
 
 #include "base_definitions.h"
 #include <string.h>
@@ -11,7 +11,8 @@
 #include "globals.h"
 #include "online_tasks.h"
 
-/* the same as online_task_try_get, but it takes the salt first to match the original's code */
+/* This version of online_task_try_get extracts the salt before checking the slot index to match
+   the original's code. */
 static inline s_online_operation_record *online_task_try_get_salted(long task_index)
 {
 	s_online_operation_record *result = 0;
@@ -64,7 +65,7 @@ long online_team_delete(XUID const *team, long controller_index)
 	return task_index;
 }
 
-/* answers the invitation to a team; answer: 0 no, 1 yes, 2 never */
+/* The invitation accepts three answers. Use 0 for no, 1 for yes and 2 for never. */
 // @retail 0xabfa0
 long online_team_answer_recruit(XUID const *team, long controller_index, long answer)
 {
@@ -257,6 +258,8 @@ long online_team_create(long controller_index, XONLINE_TEAM_PROPERTIES const *pr
 	return task_index;
 }
 
+/* Use the returned task index for online_team_members_enumerate_get_results and
+   online_team_member_get_details. Both read results only at poll status 2. */
 // @retail 0xac110
 long online_team_members_enumerate(long controller_index, XUID const *team)
 {
@@ -301,8 +304,9 @@ void online_team_members_enumerate_get_results(long task_index, DWORD *count, XU
 	*count = result;
 }
 
-/* gets the details of a member once the task is finished, otherwise zeros, and turns the privileges back
-   into the game's rank (the reverse of online_team_member_set_rank) */
+/* Returns zeroed details unless the lookup succeeds after the task finishes. Rank 3 needs only the
+   low five privilege bits, even though online_team_member_set_rank grants every bit for rank 3.
+   Otherwise 0x1c gives rank 2, 0x10 gives rank 1 and no 0x10 gives rank 0. */
 // @retail 0xac250
 void online_team_member_get_details(long task_index, XUID const *user_id, XONLINE_TEAM_MEMBER *member)
 {

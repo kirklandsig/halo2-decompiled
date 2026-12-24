@@ -356,8 +356,8 @@ found:
 	offsets->append(position->offset + offset);
 }
 
-// Follow the first branch at each split. Commands in the range 0x10 through 0x2b can select
-// different offsets from those used for the last leaf.
+// Follow the first branch at each split. Only commands 0x10 through 0x1c and 0x20 through 0x25
+// can select different offsets from those used for the last leaf.
 // @retail 0x2ff570
 void c_havok_tree_node_collector::havok_tree_append_first_leaf(s_havok_tree_position const *position, unsigned char const *commands)
 {

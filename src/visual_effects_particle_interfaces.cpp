@@ -10,10 +10,10 @@
 #include "particle_tag_views.h"
 
 /* What both kinds of tag offer. v0 and v1 are the group and index of the impact effect, v2 and v3 those of
-   the death effect, and v4 and v5 are NONE for both kinds. The particle_system functions give the systems
-   that each particle carries. v12 to v16 are flags of the tag: v12 the first material variant is used, v13
-   the particle dies at rest, v14 on a surface and v15 on an object; v16 is flag 12. The names are string
-   ids. */
+   the death effect, and v4 and v5 are NONE for both kinds. particle_system_count and particle_system_at
+   describe the systems each particle carries. v12 tests whether the first material variant is used.
+   v13, v14 and v15 test whether the particle dies at rest, on a surface or on an object, respectively.
+   v16 tests bit 12. The names are string IDs. */
 class c_particle_definition_interface
 {
 public:

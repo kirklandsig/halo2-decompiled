@@ -11,9 +11,9 @@ typedef bool (__stdcall *t_unit_request_proc)(long unit_index, s_unit_request *r
 typedef bool (__stdcall *t_unit_request_update_proc)(long unit_index, long type);
 typedef void (__stdcall *t_unit_request_end_proc)(long unit_index, long type);
 
-/* perform starts the action and returns whether it could. While the action is active, update runs each
-   tick and returns false when it is over. finished runs when the action comes to its end (unit_action_finish)
-   and interrupted when it is cut short (unit_action_interrupt). Only perform is always present. */
+/* Only perform is required. It returns whether the request succeeds. An active action's update can
+   clear it by returning false without calling finished. unit_action_finish calls finished and
+   unit_action_interrupt calls interrupted if present, even if the action is already inactive. */
 struct s_unit_request_definition
 {
 	t_unit_request_proc perform;

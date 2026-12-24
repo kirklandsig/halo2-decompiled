@@ -30,8 +30,8 @@ struct s_slot
 	byte data[24];
 };
 
-/* The slots, the number of them up to the last one in use, and for each of three frames in turn the slots
-   that were tested in it. A result is read two frames after its test. */
+/* count is one past the highest slot allocated so far. Releasing a slot leaves count unchanged.
+   Three bitsets take turns marking the slots tested each frame. Results are read two frames later. */
 struct s_visibility_storage
 {
 	s_slot slots[511];

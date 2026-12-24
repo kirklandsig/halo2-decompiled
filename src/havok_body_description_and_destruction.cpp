@@ -16,8 +16,8 @@ void __cdecl havok_body_description_initialize(void *memory)
 	new (memory) s_havok_body_description;
 }
 
-// The body's motion. The keyframed (6) and fixed (7) types can own the moving motion that they replaced,
-// which havok_get_saved_dynamic_motion returns.
+// A keyframed (6) or fixed (7) motion can own the dynamic motion it replaced.
+// havok_get_saved_dynamic_motion returns that saved motion, if any.
 class c_havok_body_motion_type
 {
 public:

@@ -29,7 +29,8 @@ enum
 typedef char assert_hs_type_count[(k_hs_type_count == _hs_type_scenery_name + 1) ? 1 : -1];
 
 /* A positive sleep_until is an absolute game tick. Zero lets the thread run at once.
-   A dormant thread needs an explicit wake. A command script resumes when its actor calls it. */
+   The scheduler skips dormant threads until a wake or a timed delay changes their sleep state.
+   The AI resumes command scripts through hs_thread_run_if_due. */
 enum
 {
 	k_hs_thread_finished = NONE,
@@ -37,15 +38,15 @@ enum
 	k_hs_thread_sleep_command_script = -3
 };
 
-/* The thread type records what started it. At map start one thread evaluates the global
-   initializers. Each scheduled scenario script then gets its own thread. */
+/* The thread type records what started it. When a map starts on a machine that runs scenario
+   scripts, one thread evaluates the global initializers. Each scheduled script then gets its own thread. */
 enum e_hs_thread_kind
 {
 	_hs_thread_kind_script = 0,
 	_hs_thread_kind_global_initialize,
 	_hs_thread_kind_runtime_evaluate,		/* An external expression can sleep between ticks. */
 	_hs_thread_kind_expression_evaluate,	/* The caller runs the expression immediately. */
-	_hs_thread_kind_static_script			/* The caller runs this thread on demand. */
+	_hs_thread_kind_static_script			/* The AI runs command scripts on demand. */
 };
 
 /* A new frame needs initialization on its first evaluation. If another script overrides a

@@ -177,7 +177,7 @@ inline bool qos_is_complete(long handle)
 }
 
 /* A target reports 0 before the first probe, 1 while probing and 2 for partial results.
-   A finished lookup reports 4 for a disabled target, 5 for a reply and 3 for no contact.
+   When that target finishes, it reports 4 if disabled, 5 for a reply or 3 for no contact.
    A missing or stale handle also returns 3. */
 // @retail 0x7b720
 long qos_target_status(long handle, long index)

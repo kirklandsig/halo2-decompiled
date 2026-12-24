@@ -16,9 +16,9 @@ typedef void *(__stdcall *block_allocate)(void *, long, long);
 typedef void (__stdcall *block_free)(void *, void *);
 long __stdcall zlib_unpack_buffer(byte *destination, long *destination_size, byte const *source, long source_size, block_allocate allocate, block_free release, void *opaque);
 
-// Unpacks a compressed block and returns its unpacked size; false if there is no memory or it is damaged. The
-// destination must have room for the size in the block's header. The original passes the size of the whole
-// block for the data behind the header, which is four bytes too many.
+// Uses the header size as the destination capacity. On success, writes the actual byte count to
+// decompressed_size and returns true. The original passes the whole block size for the data after
+// the header, which overstates the available input by four bytes.
 // @retail 0x199740
 bool __stdcall zlib_block_decompress(byte *buffer, long size, byte *destination, long *decompressed_size)
 {

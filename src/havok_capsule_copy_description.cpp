@@ -1,9 +1,8 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): copying a capsule out into the description that a capsule can be set
-// from.
+// Havok copies a capsule's settings into a description that can be used to build another capsule.
 #include <xmmintrin.h>
 
-// the user value and the radius of a shape
+// The first field holds the user value and the second holds the bits of the radius.
 struct s_havok_rounded_shape_values
 {
 	long field_0;

@@ -27,8 +27,9 @@ struct s_lighting_record
     vector3f direction2;
     dword unknown50;
 };
-// A cache record. sample_time is the render frame of the last sample and update_time the last one the object
-// was drawn in, -1 for never. The current light moves toward the target, which was sampled at position.
+// sample_time records the last sampling attempt. update_time records the last frame in which
+// the object joined a render batch. Both start at -1. The current light blends toward the target
+// sampled at position, or a child can copy its root's light directly.
 struct s_object_lighting_cache
 {
     short identifier;

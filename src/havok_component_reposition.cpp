@@ -63,14 +63,9 @@ static inline void havok_component_end_rebuild(s_havok_component *component, boo
   havok_component_add_to_world(component);
 }
 
-/* Puts the bodies in the place of the object after it has moved. A component that a joint holds to the world
-   is built again from the start. A single body takes the matrix of the object; for a biped the height offset
-   of a lunge is subtracted. Several bodies all make the move that takes the main body's old place to the new
-   one; from the second such move on (flag 0x10000), the axes of each body are made square and of length 1
-   again, so that errors do not add up.
-   matrices holds: 0 the new matrix of a body, 1 the inverse of 4, 2 the object's new matrix, 3 the body's old
-   matrix, 4 the object's old matrix as its main body gives it, 5 the move from 4 to 2.
-   The square axes are computed in this odd form to match the original's code. */
+/* Rebuilds a component constrained to the world. A single root body takes the object's transform
+   minus any biped lunge height offset. Otherwise all bodies move together from the object's old
+   transform to its new one, preserving their relative poses. */
 // @retail 0x1d3fc0
 void __stdcall havok_component_reposition_bodies(long component_index, s_havok_component *component)
 {
@@ -94,6 +89,8 @@ void __stdcall havok_component_reposition_bodies(long component_index, s_havok_c
  }
  else
  {
+  // Matrix 5 maps the old object transform (4, with inverse 1) to the new one (2).
+  // Applying it to each old body transform (3) gives the new body transform (0).
   havok_component_object_matrix_get(component, &matrices[4]);
   object_compute_world_transform(component->object_index, &matrices[2]);
   matrix4x3_invert(&matrices[4], &matrices[1]);
@@ -102,6 +99,8 @@ void __stdcall havok_component_reposition_bodies(long component_index, s_havok_c
   {
    component->rigid_body_matrix_get(body_index, &matrices[3]);
    matrix4x3_concatenate(&matrices[5], &matrices[3], &matrices[0]);
+   // Once flag 0x10000 is set, restore perpendicular unit axes to limit accumulated error.
+   // The order of the axis calculations matches the original's code.
    if (component->flags & 0x10000)
    {
     vector3f *forward = havok_component_normalize_forward(&matrices[0]);

@@ -1,6 +1,6 @@
 // @flags /O2 /GL- /GX
 // The sphere welder filters contacts with a collection of triangles. It keeps face contacts and
-// checks whether a closer contact already accounts for a hit on an edge or vertex.
+// checks whether a contact at the same or a smaller distance already accounts for an edge or vertex hit.
 #include "havok_bounded_pair_agent.h"
 #include "havok_growable_array.h"
 #include "havok_agent_queries.h"
@@ -98,7 +98,7 @@ struct s_havok_sphere_weld_body
 struct s_havok_contact_plane_settings
 {
 	char unknown0[0xc];
-	// An edge or vertex contact can lie this far in front of a closer plane and still count as redundant.
+	// An edge or vertex contact can lie this far in front of a retained plane and still count as redundant.
 	float plane_tolerance;
 };
 
@@ -273,7 +273,7 @@ static __forceinline s_havok_transform_child_factory havok_sphere_welder_get_fac
 }
 
 // The welder gathers triangle contacts and lets other shapes report directly. It selects the smallest
-// signed separation first so that each retained contact can rule out redundant hits farther away.
+// signed separation first so each retained contact can rule out redundant hits at that distance or farther.
 // @retail 0x2fb150
 void c_havok_sphere_contact_welder::havok_sphere_welder_update_contacts(void const *a_, void const *b_, void const *input_, void *collector)
 {

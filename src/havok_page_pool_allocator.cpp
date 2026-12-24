@@ -146,7 +146,8 @@ static __forceinline void *havok_pool_refill_large_class(c_havok_page_pool_alloc
 	return 0;
 }
 
-/* Requests up to 512 bytes use the small size table. Larger requests use 1024-byte steps.
+/* Requests up to 512 bytes use the small size table. Larger requests index the table in 1024-byte
+   steps to select blocks of 1024, 2048, 4096 or 8192 bytes.
    If all 118 pages are taken and a refill fails, the in-use count still includes the request. */
 // @retail 0x22c830
 void *c_havok_page_pool_allocator::allocate16(long size, long memory_class)

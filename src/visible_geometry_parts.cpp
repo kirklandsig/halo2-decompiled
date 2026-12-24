@@ -57,11 +57,8 @@ void __stdcall visible_entry_mark_parts_in_frustums(short entry_index, short sec
 void visible_geometry_mark_subparts(short index, bool ranges, s_geometry_visibility_list const *first, s_geometry_visibility_list const *second);
 void visible_entry_mark_parts_in_sphere(short entry_index, point3f const *center, real radius);
 
-// Marks the visible parts of each entry that asks for it (flag 0x40 without flag 1): of the view's entries,
-// or of those that a light or shadow added after them. A query that went by its sphere tests the parts
-// against the sphere, which is moved into the space of an instance first; its radius is not scaled with it.
-// Other queries use the view volumes of the entry's cluster, or for an instance (flag 8) those of each
-// cluster in its mask.
+// Tests entries with flag 0x40 and no visible bit (1). The camera tests its own entries and each light
+// or shadow tests only the entries it added. A sphere query transforms the center but keeps the radius.
 // @retail 0x44720
 void visible_entries_mark_parts(void)
 {
@@ -108,6 +105,7 @@ void visible_entries_mark_parts(void)
             }
             else if (entry_flags & 8)
             {
+                // Objects and instances use flag 8 to test every cluster in their mask.
                 long section = *(short *)(entry->draw_context + 8);
                 dword const *words = (dword const *)((byte *)g_material_records_storage.positions.state + (section + 0xa6) * 16);
                 s_word_bit_iterator iterator = { 4, 0, words[0], words };
@@ -122,11 +120,9 @@ void visible_entries_mark_parts(void)
     }
 }
 
-/* Puts the visible parts of the view's entries (group 0) or of a light's entries in the render queues. Only
-   entries with a flag of selection_mask in the depth group level, or 31 for none, are taken. force draws them
-   with the material that replaces those of the model. The masks change the stages that the parts are drawn
-   in. Once an object with full camouflage comes up, the fallback masks hold for it and for all entries after
-   it. */
+/* Queues visible parts for the camera (group 0) or the later pass. Entries must have nonzero opacity,
+   match selection_mask in the low 21 bits and belong to depth group level (31 for no group).
+   force or flag 0x8000 selects the replacement material when one is available. */
 // @retail 0x44c90
 void __stdcall visible_entries_queue_parts(long group, dword selection_mask, long level,
     dword and_mask, dword or_mask, dword fallback_and_mask, dword fallback_or_mask, bool force)
@@ -147,6 +143,7 @@ void __stdcall visible_entries_queue_parts(long group, dword selection_mask, lon
             material = g_material_records_storage.positions.materials[material_index];
         byte *geometry = visible_entry_geometry(&g_material_records_storage.visible_geometry_entries[(short)index], entry_flags);
         if (!geometry) continue;
+        // Full camouflage switches the draw stage masks for this and all subsequent entries in the call.
         if ((*(byte **)(entry->draw_context))[0x76] == 0xff)
         {
             and_mask = fallback_and_mask;
@@ -165,9 +162,8 @@ void __stdcall visible_entries_queue_parts(long group, dword selection_mask, lon
     }
 }
 
-/* Marks the parts of an entry that a sphere touches: through the tree of the geometry when it has one,
-   otherwise by the bounding sphere of each part, for which the center is moved into the space of the part's
-   node. */
+/* Searches the geometry tree for subparts touching the sphere. Without a tree, tests each subpart's
+   bounding sphere in node space when node transforms are available. A missing bound counts as a hit. */
 // @retail 0x45560
 void visible_entry_mark_parts_in_sphere(short entry_index, point3f const *center, real radius)
 {

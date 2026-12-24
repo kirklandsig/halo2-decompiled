@@ -45,7 +45,7 @@ void c_havok_swept_shape::get_support(__m128 const *direction, __m128 *out) cons
 	}
 }
 
-// The batch query always adds the offset, even for directions that oppose the sweep.
+// The child uses the batch input to look up vertices by ID. The sweep offset applies to every result.
 // @retail 0x2dbdb0
 void c_havok_swept_shape::support_batch(__m128 const *directions, int count, __m128 *out) const
 {

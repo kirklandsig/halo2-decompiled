@@ -221,8 +221,8 @@ void animation_sample_position_key(s_anim_data *data, vector3f *a, vector3f *b, 
 	}
 }
 
-// Adds the nodes whose rotation, translation or scale the animation sets to a mask. The node flags are three
-// masks of equal size, one for each of the three.
+// Merges the rotation, translation and scale masks into dest so each affected node has one bit.
+// Static masks contribute only when the animation also contains static data.
 // @retail 0x20adf0
 void animation_merge_node_flags(s_anim_data *data, byte *dest)
 {
@@ -255,8 +255,8 @@ void animation_merge_node_flags(s_anim_data *data, byte *dest)
 	}
 }
 
-// Reserves space for the sound permutation history in the game state, counted in its size and checksum, and
-// allocates the buffer that is really used beside it.
+// Includes the history size in the game state's allocation size and checksum and saves the address
+// of the reserved space. The history itself uses a separate allocation.
 // @retail 0x20aee0
 void sound_permutation_history_initialize(void)
 {

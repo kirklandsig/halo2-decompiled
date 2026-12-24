@@ -32,8 +32,9 @@ struct s_path_point
 	short unknown0e;
 };
 
-/* Where a path starts and what it costs (0x50 bytes). link_penalty is added to the cost of the links of types
-   1, 2, 5 and 6; distance_limit is the greatest length of the path. */
+/* The path source occupies 0x50 bytes. A positive link_penalty adds to the cost of links of types
+   1, 2, 5 and 6. When distance_limit_valid is set, distance_limit caps the distance traveled to each
+   new node before any cost adjustments. */
 struct s_path_source
 {
 	real radius;
@@ -103,7 +104,8 @@ struct s_path_node_heap_view
 	byte unknown02[0x42];
 };
 
-/* an open node; cost is ten times its estimated distance */
+/* The heap ranks open nodes by cost so far plus estimated distance to the goal, multiplied by ten
+   and truncated to an integer. */
 struct path_heap_entry
 {
 	short node;

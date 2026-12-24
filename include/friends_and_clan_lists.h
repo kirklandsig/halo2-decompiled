@@ -17,7 +17,7 @@ struct s_friend_request_data
 	byte data[0x6a2];
 };
 
-/* valid: the user has a clan and request holds it. is_clan_list_ready: its members have been listed. */
+/* When valid is set, request holds the user's clan. is_clan_list_ready marks a completed listing. */
 struct s_friend_request_globals
 {
 	s_friend_request_data request;
@@ -39,17 +39,19 @@ struct s_online_player_data_globals
 	long presence_task_index;
 	long friends_task_index;
 	long clan_members_task_index;
-	/* the network clock when the clan members task was started, 0 without a clan */
+	/* This records the network time of the last clan list request. It starts at zero without a clan. */
 	long clan_members_time;
-	/* three tasks that friends_list_reset closes, but that nothing starts */
+	/* friends_list_reset closes these three tasks, but nothing starts them. */
 	long task_index_e0;
 	long task_index_e4;
 	long task_index_e8;
-	/* the first friend, the first clan member and the newest recent player, which no other file uses */
+	/* Presence updates keep the first nonzero ID from each list. The clan list can include senders
+	   of invitations. The recent player is the newest eligible online user with a name, excluding
+	   guests. Only friends_and_clan_lists.cpp uses these IDs. */
 	XUID xuid_ec;
 	XUID xuid_f8;
 	XUID recent_player_xuid;
-	/* the window manager's time when the lists were made */
+	/* List creation records the window manager's time in milliseconds. */
 	dword start_time;
 	s_friend_request_globals friend_request;
 };

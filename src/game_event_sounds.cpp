@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* The sounds of multiplayer events. A sound plays only once while the same event repeats within 0.9 seconds.
-   Sounds that ask for it wait in a queue of five and play one after the other. */
+/* Multiplayer events can play sounds immediately or in order through a five-entry queue.
+   Most events suppress duplicate requests while their hash stays in the four-entry history
+   and requests for that event arrive less than 0.9 seconds apart. */
 
 #include "base_definitions.h"
 #include <string.h>
@@ -18,7 +19,7 @@ struct s_recent_entry
 	short value;
 };
 
-/* An event seen lately and up to four sounds that it has played. */
+/* Each event remembers up to four requested sounds, even if playback fails. */
 struct s_hash_entry
 {
 	dword hash;
@@ -56,9 +57,9 @@ long sound_play_nonspatial(real scale, long tag_index);
 void game_event_sound_enqueue(long id, short value);
 s_hash_entry *game_event_sound_get_history(s_hash_key *key);
 
-/* Plays a sound for an event unless the same event has played it lately. An event remembers four sounds; a
-   fifth does not play. Events of type 0 with the subtypes 0x14 and 0x15 always play theirs. With flag the
-   sound goes to the queue with its delay in ticks, else it plays at once and the delay is ignored. */
+/* Rejects repeats and a fifth distinct sound for the same event. Type 0 subtypes 0x14 and 0x15
+   bypass both checks. With flag set, the queue takes the sound and its delay in ticks if it has room.
+   With flag clear, the sound plays immediately and ignores the delay. */
 // @retail 0x23ef80
 void game_event_sound_request(long sound_index, long delay, s_event *event, bool flag)
 {
@@ -170,8 +171,8 @@ s_hash_entry *game_event_sound_get_history(s_hash_key *key)
 
 long sound_play_queued_event(real scale, long tag_index);
 
-/* Runs the queue for one tick: counts down the delay of the first sound and starts it. Once it has stopped,
-   or if it could not start, the next one moves up. */
+/* Only the first entry counts down. Playback starts when the delay drops from zero to NONE.
+   A later tick removes the entry once playback stops or if the sound could not start. */
 // @retail 0x23f000
 void game_event_sound_queue_update(void)
 {

@@ -231,8 +231,9 @@ real tag_function_evaluate_fraction(void const *function, real input, real range
 		case _function_spline:
 		case _function_spline2:
 		{
-			// Type 10 first bends the input: it raises it to the ratio of the lengths of the lines between
-			// the first two and the last two control points.
+			// Type 10 uses the approximate ratio of the first and last control segment lengths
+			// as an exponent. A tiny last segment leaves t alone. Otherwise a tiny first
+			// segment gives 1 and nearly equal squared lengths leave t alone.
 			real t = input;
 			if (header->type == _function_spline2)
 			{
@@ -264,6 +265,7 @@ real tag_function_evaluate_fraction(void const *function, real input, real range
 			if (header->flags & 1)
 			{
 				coefficients += 12;
+				// The second range inherits the first range's t unless it computes a new one.
 				if (header->type == _function_spline2)
 				{
 					point2f const *p0 = tag_function_get_control_point(field_4_7, 1, 0);
@@ -384,9 +386,9 @@ enum
 
 /* The pragma keeps the frame pointer, to match the original's code. */
 #pragma optimize("y", off)
-// Turns a value from 0 to 1 into a packed color. A scalar function gives a gray of that brightness. Two
-// colors are the entries 0 and 3, three colors the entries 0, 1 and 3, spread evenly over the values. White
-// if the function has no data.
+// Maps a fraction to a packed color, or to gray for scalar output after the constant case below.
+// Two colors use entries 0 and 3. Three use 0, 1 and 3. The colors are spaced evenly.
+// Returns white if the function has no data.
 // @retail 0x13bc00
 dword tag_function_get_packed_color(s_tag_data const *function, real input)
 {

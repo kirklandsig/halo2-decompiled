@@ -26,7 +26,7 @@ matrix3x3 *matrix3x3_concatenate(matrix3x3 const *right, matrix3x3 const *left, 
 void particle_emitter_spawn_from_shape(s_particle_system_datum *particle_system, s_particle_spawn_definition const *emitter_definition,
 	dword color, real step_fraction, real time_step, real position_scale, s_particle_spawn_frame *emitter, s_particle_spawn_inputs *spawn_inputs);
 
-// Angles below this magnitude count as zero.
+// The emitter skips the extra rotation only when both angles are below this magnitude.
 extern real const g_particle_emitter_angle_epsilon = 0.0001f;
 
 // A particle emitter of g_particle_emitter_pool. emission_accumulator holds the part of a particle that is
@@ -46,11 +46,9 @@ public:
 		s_particle_spawn_inputs *spawn_inputs, transform4x3f const *source_transform, dword color);
 };
 
-// Places the emitter by the source transform and the offset and angles of its definition, then spawns every
-// particle that its rate makes due in time_step seconds. A definition that emits only when empty adds nothing
-// while the emitter still has particles. If the system also emitted at the last update and its definition
-// allows it, the particles are spread evenly over the step and the way the emitter moved; otherwise all of
-// them start at the emitter's new position with no age.
+// Updates the emitter if a transform is supplied and carries fractional particles over between steps.
+// An emitter set to emit only when empty accrues no particles while it has any. Each whole particle
+// uses the emitter's shape, with a tolerance of 0.0001 in the count.
 // @retail 0x247470
 void c_particle_spawn_controller::particle_emitter_update_emission(real time_step, s_particle_system_datum *particle_system, s_particle_emitter_offsets *emitter_definition,
 	s_particle_spawn_inputs *spawn_inputs, transform4x3f const *source_transform, dword color)
@@ -90,6 +88,8 @@ void c_particle_spawn_controller::particle_emitter_update_emission(real time_ste
 	{
 		real step_fraction = 0.f;
 		real fraction_increment;
+		// If the system emitted last step and allows interpolation, space births across this step.
+		// World space births also follow the emitter's path. Otherwise use the end transform and zero age.
 		if ((byte)particle_system_has_previous_emission((s_particle_emission_flags const *)particle_system) && (byte)particle_definition_can_interpolate((s_particle_emission_flags const *)particle_system->particle_system_lookup_source_block()))
 		{
 			fraction_increment = 1.f / emission_accumulator;

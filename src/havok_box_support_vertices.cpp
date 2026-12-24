@@ -5,14 +5,13 @@
 
 extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4];
 
-// The signs of the eight corners by tag. A set bit means the negative side: bit 0 of x, bit 1 of y, bit 2 of
-// z.
+// Bits 0, 1 and 2 select the negative ends of the x, y and z axes respectively when set.
 static __declspec(align(16)) const float g_havok_box_tag_sign_table[8][4] = {
 	{1.0f, 1.0f, 1.0f, 0.0f}, {-1.0f, 1.0f, 1.0f, 0.0f}, {1.0f, -1.0f, 1.0f, 0.0f}, {-1.0f, -1.0f, 1.0f, 0.0f},
 	{1.0f, 1.0f, -1.0f, 0.0f}, {-1.0f, 1.0f, -1.0f, 0.0f}, {1.0f, -1.0f, -1.0f, 0.0f}, {-1.0f, -1.0f, -1.0f, 0.0f},
 };
 
-// the same signs with a fourth component of 1, which keeps the radius when a corner is made
+// A fourth component of 1 preserves the box radius when get_vertices builds all eight corners.
 static __declspec(align(16)) const float g_havok_box_vertex_sign_table[8][4] = {
 	{1.0f, 1.0f, 1.0f, 1.0f}, {-1.0f, 1.0f, 1.0f, 1.0f}, {1.0f, -1.0f, 1.0f, 1.0f}, {-1.0f, -1.0f, 1.0f, 1.0f},
 	{1.0f, 1.0f, -1.0f, 1.0f}, {-1.0f, 1.0f, -1.0f, 1.0f}, {1.0f, -1.0f, -1.0f, 1.0f}, {-1.0f, -1.0f, -1.0f, 1.0f},
@@ -34,8 +33,9 @@ void c_box_shape::get_bounds(void const *query, float tolerance, s_havok_convex_
 	havok_box_compute_transformed_bounds(query, &half_extents, tolerance + *(const float *)&collision_radius, out);
 }
 
-// Gives the corner farthest along the direction. The fourth component is 0.5 (0x3f000000) with the corner's
-// tag in its lowest three bits.
+// Gives the corner farthest along the direction. The fourth component starts with the bits of
+// 0.5 (0x3f000000) and carries the corner tag in the lowest three bits.
+// The initial store to out matches the original's code.
 // @retail 0x2fe450
 void c_box_shape::get_support(const __m128 *direction, __m128 *out) const
 {

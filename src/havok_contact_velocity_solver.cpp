@@ -1,5 +1,6 @@
 // @flags /O2 /GL- /Op
-// The contact solver uses the velocity in body A's property 2003 to bias the constraint rows.
+// Body A's property 0x2003 points to the surface velocity used to bias the friction rows.
+// The contact modifier supplies the sign. The solver ignores its stored velocity pointer.
 #include "havok_contact_modifiers.h"
 
 long __cdecl havok_entity_property_2003_get(hkEntity const *);

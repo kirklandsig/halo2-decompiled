@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
-// The contact builder temporarily scales both bodies' inverse masses and restores them immediately.
-// It records callbacks so the solver repeats the change and restoration for this contact.
+// The builder scales both bodies' inverse inertia and inverse mass while it builds the contact
+// constraint. It schedules callbacks on either side of the constraint so the solver applies the
+// same scales and restores the original values afterward.
 
 #include "havok_contact_modifiers.h"
 

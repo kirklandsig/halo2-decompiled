@@ -13,10 +13,9 @@
 
 s_transport_globals g_transport_globals;
 
-/* the last Ethernet link status seen */
 DWORD g_transport_ethernet_link_status;
 
-/* One session key registered with the network library. */
+/* A valid slot marks a registration that transport_shutdown must release. */
 struct s_xnet_registry_entry
 {
 	bool valid;
@@ -130,7 +129,7 @@ void transport_update(void)
 
 // Starts the network libraries and the online service, then calls the startup functions of the network
 // modules. If a library or the service fails to start, those before it are shut down again. The settings
-// allow 24 sockets with buffers of 8 KB each way and 8 registered session keys.
+// allow 24 sockets with default buffers of 8 KB each way.
 // @retail 0x8d840
 void transport_start_network_libraries(void)
 {
@@ -155,7 +154,7 @@ void transport_start_network_libraries(void)
 		{
 			if (WSAStartup(MAKEWORD(2, 0), &wsa_data) == 0)
 			{
-				/* The parameter structure has no fields; the original passes a zeroed dword. */
+				/* Passing four zero bytes matches the original's code. */
 				DWORD online_parameters = 0;
 				if (XOnlineStartup((XONLINE_STARTUP_PARAMS *)&online_parameters) == 0)
 				{
@@ -187,7 +186,7 @@ void transport_start_network_libraries(void)
 	}
 }
 
-// Calls the shutdown functions of the network modules, releases the probes and the registered session keys,
+// Calls the shutdown functions of the network modules, releases the probes and clears active registrations,
 // then shuts down the online service and the network libraries.
 // @retail 0x8d970
 void transport_shutdown(void)
@@ -218,8 +217,8 @@ void transport_shutdown(void)
 
 void __stdcall transport_title_address_forget(long unused);
 
-// Clears the console's own address and the key registry (0x144 bytes, up to the end of the registry), and
-// has the address forgotten on shutdown and reset.
+// Clears the first 0x144 bytes, including the cached addresses and all eight registration slots.
+// Shutdown and reset invalidate the cached title address.
 // @retail 0x7a840
 void transport_address_cache_initialize(void)
 {

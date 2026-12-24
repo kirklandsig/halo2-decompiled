@@ -57,10 +57,9 @@ PRIVATE __forceinline long texture_floor(real value)
     }
 }
 
-/* Binds the bitmaps of the texture stages that the shader pass marks at +0x1420, one bit a stage. A stage's
-   slot holds the bitmap tag, the detail level it was last bound with (+0x10), a detail bias (+0x14) and the
-   frame of an animated bitmap (+0x18), which wraps around at the tag's bitmap count. Levels run from 0, the
-   finest, to 2, and a stage is bound again only for a finer level than before. */
+/* Each bit at +0x1420 selects a texture stage. Its slot holds the bitmap tag, last detail level
+   (+0x10), bias (+0x14) and animation frame (+0x18), which wraps at the bitmap count.
+   Levels run from 0 (finest) to 2. A stage binds again only for a finer level. */
 // @retail 0x1b0a0
 void __stdcall shader_state_bind_textures(byte *state)
 {
@@ -102,9 +101,9 @@ void __stdcall shader_state_bind_textures(byte *state)
     }
 }
 
-/* What a visibility slot belongs to: a tells a first-person flare, b is the player index, c the kind (0 to 3
-   the flares of objects, effects, lights and the sky, 4 the second test of a flare, 5 the water), d the index
-   of the owner and e the number of the flare on it. */
+/* Field a marks first-person flares and b identifies the player. The kind in c is 0 for object flares,
+   1 for effects, 2 for lights, 3 for sky, 4 for a second flare test and 5 for water.
+   Fields d and e identify the owner and the flare on that owner. */
 struct s_slot_key
 {
 	byte a;
@@ -437,10 +436,9 @@ void visibility_slots_begin_view(long player)
 	}
 }
 
-// Reads the player's pixel counts of two frames ago and moves the visible fraction f (0 to 255) of each slot
-// toward count / k, k being the pixels of the whole shape. In a frame a flare falls by half of the way and
-// rises by an eighth, or by 15/16 and a half when its tag asks for it; the water follows at once. Any visible
-// pixel gives at least 1.
+// Reads the player's test set from two frames ago. The target is 256 times the visible pixel count
+// divided by the whole shape's pixel count k, capped at 255. Water uses it directly. Flares move
+// halfway down or 1/8 up toward it. Tag flags can increase these steps to 15/16 down or 1/2 up.
 // @retail 0x20770
 void visibility_slots_read_results(void)
 {
@@ -509,6 +507,7 @@ void visibility_slots_read_results(void)
 										slot->f = target;
 									}
 
+									// Even one visible pixel keeps the fraction above zero.
 									if (count > 0)
 										slot->f = (slot->f < 1) ? 1 : slot->f;
 								}
@@ -531,8 +530,9 @@ void visibility_slots_read_results(void)
 	}
 }
 
-// Finds the slot with a key or takes a free one and returns its index, or NONE with the tests off or all 511
-// slots taken. The data for the draw callback, at most 24 bytes, is stored on the first call in a frame.
+// Returns the matching slot index or allocates one of 511 slots. Disabled tests, a missing player,
+// a scaled frame, a depth layer or a full table with no match give NONE. The first request per frame
+// copies the callback data. Callers must fit it in 24 bytes.
 // @retail 0x209b0
 long visibility_slot_find_or_add(s_slot_key *key, const void *data, long size)
 {
@@ -617,9 +617,9 @@ void visibility_slot_set_link(long value, long index)
 	}
 }
 
-// Returns the visible fraction of a slot, 0 to 1, multiplied by that of its linked slot unless told to skip
-// it. A slot that is not in use counts as fully visible. The link 0x1ff stands for none, and only one link is
-// followed.
+// Returns visibility from 0 to 1, or 1 for an unused or invalid slot. Unless skip is set, multiply
+// by the linked slot's fraction if it is valid, in use, belongs to the same player and has no link
+// of its own. The link value 0x1ff means no link.
 // @retail 0x20d80
 real visibility_slot_get_fraction(s_slot *slot, bool skip)
 {
@@ -662,9 +662,9 @@ PRIVATE __forceinline dword blur_shader_set_alpha_stages(dword inputs, dword sta
     return outputs;
 }
 
-// Builds and sets the pixel shader that makes one color of four samples. With b at 0 the color is their mean;
-// the larger b is, the more the brighter sample of each pair counts. The alpha is the mean alpha times 1 + a.
-// Both b and a are 0 to 1.
+// Combines four samples. At b = 0 each color channel is the mean. Increasing b gives more weight
+// to the brighter value in each pair for that channel. Alpha is the mean alpha times (1 + a).
+// Both inputs are clamped to the range 0 to 1.
 // @retail 0x20f30
 void blur_shader_set(real b, real a)
 {
@@ -802,7 +802,7 @@ bool lightmap_matches_structure(void)
 	return result;
 }
 
-// Tells whether the view is the only one and covers the whole 640 by 480 screen.
+// Tests for a full 640 by 480 viewport with at most one player view.
 // @retail 0x22710
 bool render_view_is_full_screen(void)
 {
@@ -826,7 +826,7 @@ inline void spherical_harmonics_interpolate(const real *first, const real *secon
 }
 
 /* Returns how far c lies along the line from a, which gives 0, to b, which gives 1. The result is not limited
-   to that range, and it is 0 when a and b are closer than 0.0001. Inline to match the original's code. */
+   to that range, and it is 0 for lengths up to 0.0001. Inline to match the original's code. */
 // @retail 0x22c30
 inline real segment_get_point_fraction(const point3f *a, const point3f *c, const point3f *b)
 {
@@ -871,7 +871,6 @@ struct s_light_sample_source
     s_light_sample *entries;
 };
 
-/* The structure's light samples. */
 struct s_light_sample_structure
 {
     byte unknown00[0x38];
@@ -893,11 +892,9 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
     *direction = sample->direction;
 }
 
-/* The light at a position, from the structure's light samples: the nearest sample, or the nearest one blended
-   with the nearest sample on the other side of the position, along the line between them. While the samples
-   are animated (g_light_samples_animated) the current coefficients are used, and without samples a pure green
-   light from above; direction is not set in these two cases. order is the number of bands, order * order the
-   coefficients a color. */
+/* Blends the nearest light sample with the nearest on the opposite side of the point, using the
+   point's projection onto their line. Each color has order * order coefficients for order bands.
+   Animated lighting and the fallback for missing samples leave direction unchanged. */
 // @retail 0x22cf0
 void __stdcall light_samples_evaluate_at_point(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
     vector3f *direction, point3f const *position)
@@ -913,6 +910,7 @@ void __stdcall light_samples_evaluate_at_point(s_light_sample_source const *sour
                 copy_light_sample(source->entries, order, red, green, blue, direction);
                 return;
             }
+            // Both searches require distances below 1024 units. The first defaults to sample zero.
             real closest_distance = 1048576.0f;
             long nearest = 0;
             for (long i = 0; i < count; ++i)
@@ -976,6 +974,7 @@ void __stdcall light_samples_evaluate_at_point(s_light_sample_source const *sour
         }
         else
         {
+            // Animated lighting always copies all nine coefficients per color, regardless of order.
             memcpy(red, g_light_coefficients_storage.red, sizeof(g_light_coefficients_storage.red));
             memcpy(green, g_light_coefficients_storage.green, sizeof(g_light_coefficients_storage.green));
             memcpy(blue, g_light_coefficients_storage.blue, sizeof(g_light_coefficients_storage.blue));
@@ -983,6 +982,7 @@ void __stdcall light_samples_evaluate_at_point(s_light_sample_source const *sour
     }
     else
     {
+        // Without samples, use green light in the negative z direction.
         vector3f fallback = { 0.0f, 0.0f, -1.0f };
         spherical_harmonics_evaluate_directional_light(&fallback, order, 0.0f, 1.0f, 0.0f, red, green, blue);
     }
@@ -1297,10 +1297,9 @@ bool __stdcall luminance_filter_set_states(void *context)
 typedef long (__stdcall *visibility_draw_callback)(s_slot *slot, byte *data);
 bool bit_vector_has_bit(dword const *flags, long bit);
 
-// Draws the slots of a player whose kind has its bit in the mask through a callback; indices names the slots,
-// or is null for all. With query set the device counts the visible pixels, for visibility_slots_read_results
-// to read, and the callback returns the pixel count of the whole shape. A slot whose last test is not
-// finished is left out.
+// Calls draw for the player's selected slot kinds, using all slots if indices is null. With query set,
+// the device counts visible pixels and draw returns the whole shape's pixel count. The three test sets
+// rotate by frame. A pending result in the set being reused skips that slot.
 // @retail 0x20bb0
 void __stdcall visibility_slots_draw(long player, dword mask, long const *indices, long count, bool query, visibility_draw_callback draw)
 {
@@ -1364,9 +1363,9 @@ long __stdcall water_draw_visibility_quad(s_slot *slot, byte *data);
 extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
 
-// Starts the visibility test of the water plane and tells whether it may be visible. It counts as visible
-// until a finished test finds no pixel of it, but as hidden when it gets no slot. value is handed to the draw
-// callback.
+// Passes value to the water draw callback for a new test. Without a slot the water is hidden.
+// Otherwise it counts as visible unless the slot is valid, its test bit is set in the set read this
+// frame and its stored visible fraction is zero.
 // @retail 0x3c270
 bool __stdcall water_test_visibility(dword value)
 {
@@ -1591,10 +1590,9 @@ PRIVATE __forceinline void configure_filter_copy(void)
     pixel_shader_apply(&g_render_pixel_shader_definition);
 }
 
-// Blurs the near layer, render target 18, by first and the far layer, the main target, by second, then draws
-// the near layer over the far one. The amounts are blur passes; below 1 the blurred layer is also mixed with
-// the sharp one. The first rectangle, at the depth that parts the layers, sets the alpha where the near layer
-// drew something.
+// The near layer (target 18) uses first as its blur pass count. The far layer (main target) uses second.
+// The depth test marks pixels nearer than the split in alpha so the near layer can cover the far one.
+// For amounts between 0 and 1, each layer mixes its blurred and sharp images.
 // @retail 0x21a80
 void __stdcall render_filter_depth_of_field(real first, real second, real depth)
 {
@@ -1677,10 +1675,9 @@ extern s_cutscene_globals *g_cutscene_globals;
 bool g_bloom_mask_drawn;
 void surface_select_with_viewport(short index, short element, bool use_depth);
 
-// Takes the parts of the view brighter than distortion into a small target, blurs them and adds them to the
-// view, scaled by strength. With blend set, bright places of the view take up less of it; with preserve set
-// the result replaces the view. Scripts can override the values in a cutscene. first_factor scales the glow
-// mask of render mode 17, which lies in the view's alpha.
+// Blurs color above the distortion threshold and adds it back at the given strength. The glow mask
+// in the view's alpha is scaled by first_factor when enabled. Cutscene scripts can override the settings.
+// Setting blend reduces bloom over bright colors. Setting preserve discards the destination color.
 // @retail 0x214f0
 void __stdcall render_filter_bloom(real passes, real distortion, real strength, real falloff,
     real scale, bool blend, bool preserve)

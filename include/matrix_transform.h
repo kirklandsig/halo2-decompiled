@@ -1,4 +1,4 @@
-/* These transforms carry directions, points and planes from local to world coordinates.
+/* These transforms carry directions, points and planes between coordinate systems.
    Each result can replace its input. */
 
 #ifndef MATRIX_TRANSFORM_H

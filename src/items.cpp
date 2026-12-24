@@ -918,7 +918,8 @@ void matrix4x3_from_position_and_axes(transform4x3f *out, point3f const *positio
 void object_move_by_marker(long index, s_object_marker const *old_parent, transform4x3f const *new_parent);
 void quaternion_rotate_point(quaternionf const *q, point3f const *v, point3f *out);
 
-// Align the ground marker's up axis with facing. A null origin keeps the marker in place.
+// Only an unattached, uncarried item with a ground marker moves or writes to position.
+// Align the marker's up axis with facing and move it to origin, or leave it in place if origin is null.
 // When supplied, position receives the item's new world position after alignment.
 // @retail 0x10d710
 void item_align_to_surface(long object_index, vector3f const *facing, point3f const *origin, point3f *position)
@@ -994,8 +995,8 @@ void object_store_velocities(long, vector3f const *, vector3f const *, bool);
 void havok_object_set_velocity(long, void *, void *, bool);
 transform4x3f *object_node_transform(long, short);
 
-/* Bit 29 keeps the stored node orientations while physics moves the item. Clearing it first
-   rebuilds the orientations from the current node matrices, as in biped_orientation_flag_set. */
+/* Bit 29 keeps the stored node orientations while physics moves the item. As in
+   biped_orientation_flag_set, the game rebuilds them from the node matrices before clearing a set bit. */
 static inline void item_node_orientations_set_valid(long object_index, bool valid)
 {
 	s_item *item = ITEM_GET(object_index);
@@ -1081,6 +1082,7 @@ void __stdcall item_update_motion(long object_index)
 
 						// Scenery, machines, controls and light fixtures
 						// can support items regardless of their tag flags.
+						// Other objects need the carries_objects flag.
 						if ((1 << header->type) & 0x3c0)
 						{
 							can_rest = true;

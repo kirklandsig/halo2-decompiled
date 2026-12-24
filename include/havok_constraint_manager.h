@@ -14,7 +14,7 @@ public:
 	char m_bool;
 };
 
-// the world, as far as the manager needs it to take its constraint out again
+// The manager uses this view of the world to remove its constraint.
 class c_havok_component_removal_view
 {
 public:

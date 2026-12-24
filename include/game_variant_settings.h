@@ -1,7 +1,6 @@
-/* The game variant settings tag, which the shared globals of each game mode name
-   (s_user_interface_shared_globals, ui_definition.h). It holds the settings a game variant has, grouped in
-   categories, each with the values it can take; the preset variants; and the default settings of each game
-   engine type. */
+/* The shared UI globals for each map mode (s_user_interface_shared_globals in ui_definition.h) refer to
+   the game variant settings tag. It groups settings by category, lists their possible values and supplies
+   presets and defaults for each game type. */
 
 #ifndef GAME_VARIANT_SETTINGS_H
 #define GAME_VARIANT_SETTINGS_H
@@ -58,7 +57,7 @@ struct s_game_variant_default_setting
 };
 typedef char assert_game_variant_default_setting_size[(sizeof(s_game_variant_default_setting) == 0x8) ? 1 : -1];
 
-/* The settings in which one game engine type's default variant differs from the built-in defaults. */
+/* These settings override the built-in defaults for one saved variant file type. */
 struct s_game_engine_default_settings
 {
 	byte unknown00[8];
@@ -68,9 +67,9 @@ struct s_game_engine_default_settings
 };
 typedef char assert_game_engine_default_settings_size[(sizeof(s_game_engine_default_settings) == 0x14) ? 1 : -1];
 
-/* The part of the game variant settings tag that the code reads: the categories of settings, the preset
-   variants (read by game_variant_settings_add_presets) and the default settings of each game engine type.
-   Engine types run from 1 to 9, so engines is indexed by the type minus one. */
+/* game_variant_settings_add_presets reads the presets here. To build the defaults for a game type,
+   ui_game_variant_build_default indexes engines by saved file type minus one. For example, Slayer uses
+   slot 0 even though its engine type is 2. */
 struct s_game_variant_settings
 {
 	byte unknown00[0x18];
@@ -86,7 +85,6 @@ typedef char assert_game_variant_settings_categories[(offsetof(s_game_variant_se
 typedef char assert_game_variant_settings_engines[(offsetof(s_game_variant_settings, engines) == 0x30) ? 1 : -1];
 typedef char assert_game_variant_settings_size[(sizeof(s_game_variant_settings) == 0xe4) ? 1 : -1];
 
-/* game_variant_settings.cpp */
 s_game_variant_settings *game_variant_settings_table(void);
 s_game_variant_setting_definition *game_variant_settings_find_setting(long setting_index);
 s_game_variant_setting_category *game_variant_settings_find_category(long category_id);

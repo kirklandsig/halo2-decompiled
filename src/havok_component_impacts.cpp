@@ -13,8 +13,8 @@
 extern s_record_pool *g_impacts;
 extern long g_impact_lowest_sorted_position;
 
-/* An impact, a record of g_impacts. priority is the square of the distance to the nearest player, so a
-   smaller number is more important. */
+/* Each record in g_impacts has a priority equal to the squared distance to the nearest local
+   player's camera, capped at 25,000,000. Smaller values take precedence. */
 struct s_havok_impact
 {
 	short identifier;
@@ -62,13 +62,14 @@ long havok_component_impact_find(s_havok_component *component, s_havok_impact_co
 	return NONE;
 }
 
-// Makes room for a new impact and tells whether there is any. strength is the new impact's squared distance
-// to the nearest player. A full list gives up the last of its impacts that is farther away than the new one;
-// when only the pool is full, the last impact in the order of priority goes if it is farther away. A rigid
-// body without flag 1 records no impacts, and the index NONE stands for no particular body.
+// Returns whether both lists have room. A specified rigid body must have flag 1. NONE skips that test.
+// A full component list drops its last entry with priority above strength. If only the global pool
+// is full, only the last sorted impact can be dropped, under the same condition.
 // @retail 0x1d5500
 bool havok_component_impact_make_room(long rigid_body_index, s_havok_component *component, real strength)
 {
+	// The threshold is squared camera distance. Joint binding and impacts_assign_component_contacts
+	// multiply it by 1.1.
 	long weakest = NONE;
 	bool result = false;
 

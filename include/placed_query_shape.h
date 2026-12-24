@@ -1,6 +1,6 @@
-// Havok (third-party physics library): a world object that keeps the objects whose bounds overlap its own
-// (c_havok_overlap_volume), and the query volumes made from it: a shape placed by a transform and a box. The
-// placed shape is built from a description, can fill one and can be set from one.
+// Havok uses boxes and shapes placed by a transform to query the world. The common base
+// c_havok_overlap_volume reports changes in which objects overlap the volume's bounds.
+// A placed shape can read and write its placement and properties through a description.
 #ifndef PLACED_QUERY_SHAPE_H
 #define PLACED_QUERY_SHAPE_H
 #include "contact_volume_slots.h"
@@ -9,13 +9,12 @@
 #include "havok_world_object_descriptions.h"
 #include "havok_stack_arrays.h"
 
-// the smallest and largest corners of a box
 struct s_havok_query_volume_bounds
 {
 	__m128 minimum;
 	__m128 maximum;
 
-	// both corners zero, their last lanes very large
+	// Both corners start at the origin with 1e30 in the fourth lane.
 	void havok_query_bounds_reset()
 	{
 		minimum = _mm_setzero_ps();
@@ -25,7 +24,7 @@ struct s_havok_query_volume_bounds
 	}
 };
 
-// a growable array of pointers, freed when destroyed
+// The array frees its storage on destruction only if the high bit of capacity_and_flags is clear.
 struct s_havok_volume_pointer_array
 {
 	void **data;
@@ -42,16 +41,16 @@ struct s_havok_volume_pointer_array
 	}
 };
 
-// The broad phase: it finds the objects whose bounds overlap. update_bounds gives an object new bounds and
-// lists the pairs that begin and end.
+// The broad phase finds objects whose bounds overlap. When bounds change, update_bounds reports
+// which pairs start or stop overlapping.
 class c_havok_broadphase_overlap_finder
 {
 public:
 	virtual void slot_0() {}
-	// adds an object, giving the pairs it begins
+	// Adding an object reports its new overlaps.
 	virtual void slot_1(void *handle, s_havok_query_volume_bounds const *bounds, s_havok_stack_pair_array *added) {}
 	virtual void slot_2() {}
-	// removes an object, giving the pairs it ends
+	// Removing an object reports the overlaps that end.
 	virtual void slot_3(void *handle, s_havok_stack_pair_array *removed) {}
 	virtual void slot_4() {}
 	virtual void update_bounds(void **handles, s_havok_query_volume_bounds const *bounds, long count,
@@ -64,12 +63,12 @@ public:
 	virtual void slot_0() {}
 };
 
-// a reference-counted object that is told of the pairs through its second base
+// The dispatcher receives a pointer to the second base of this reference-counted listener.
 class c_havok_referenced_pair_filter : public c_havok_referenced_object, public c_havok_pair_filter_interface
 {
 };
 
-// what the dispatcher hands the pairs to while it runs
+// The dispatcher forwards pairs to the current callback.
 struct s_havok_pair_callback_interface
 {
 	void const *table;
@@ -81,14 +80,14 @@ public:
 	char unknown0[0x24];
 	s_havok_pair_callback_interface *handler;
 	char unknown28[0x100 - 0x28];
-	// the dispatcher's own handler, put back when a caller is done
+	// Callers restore this handler after using a temporary one.
 	s_havok_pair_callback_interface own_handler;
 
 	void havok_broadphase_dispatch_pair_changes(s_havok_stack_pair_entry const *added, long added_count, s_havok_stack_pair_entry const *removed,
 		long removed_count, c_havok_pair_filter_interface *listener);
 };
 
-// how far the bounds of a shape are grown
+// The world expands shape bounds by this tolerance.
 struct s_havok_volume_bounds_tolerance
 {
 	char unknown0[8];
@@ -98,8 +97,8 @@ struct s_havok_volume_bounds_tolerance
 class c_havok_overlap_volume;
 ELEMENTS_2D91D0(s_havok_volumes, c_havok_overlap_volume *);
 
-// What the volumes reach through their world: the broad phase, the bounds' tolerance, the listener that is
-// told of overlaps that begin or end, and the room to reserve for such pairs.
+// The world supplies the broad phase, the bounds tolerance and the listener for changes in overlap.
+// The two capacities size the temporary lists of pairs.
 struct s_havok_volume_overlap_world
 {
 	char unknown0[0xc4];
@@ -108,7 +107,7 @@ struct s_havok_volume_overlap_world
 	s_havok_volume_bounds_tolerance *tolerance;
 	c_havok_referenced_pair_filter *pair_listener;
 	char unknownd4[0x120 - 0xd4];
-	// the volumes in the world (c_contact_query_world::add and remove)
+	// c_contact_query_world::add and remove maintain this list of volumes.
 	s_havok_volumes objects;
 	char unknown12c[0x130 - 0x12c];
 	long next_id;
@@ -119,8 +118,8 @@ struct s_havok_volume_overlap_world
 	long pair_capacity;
 };
 
-// the object's shape and what follows it, at +0xc of the object; the broad phase's handle for the object sits
-// 0x10 into it
+// The shape header starts at offset 0xc in the world object. The broad phase uses the entry
+// immediately after this 0x10-byte header as its handle.
 struct s_havok_volume_shape_header
 {
 	c_havok_referenced_object *shape;
@@ -138,10 +137,10 @@ struct s_havok_volume_collidable : s_havok_volume_shape_header, s_havok_volume_b
 {
 };
 
-// puts the object with the smaller key first in each pair, then sorts the pairs
+// The smaller key comes first in each pair before the pairs are sorted.
 void __cdecl havok_broadphase_prepare_pair_list(s_havok_stack_pair_entry *pairs, long count);
 
-// A world object that keeps the objects whose bounds overlap its own.
+// The base volume stores listeners for overlaps and destruction.
 class c_havok_overlap_volume : public c_havok_world_object
 {
 public:
@@ -157,7 +156,7 @@ public:
 	virtual ~c_havok_overlap_volume();
 	virtual void *v3();
 	REFERENCED_NEW_2D88A0(0x2c)
-#if GAME_BUILD // the world calls a volume through these slots, so the running game needs them
+#if GAME_BUILD // The PC game needs these slots for calls from the world.
 	virtual long kind() = 0;
 	virtual void get_bounds(__m128 *out) const = 0;
 	virtual void add_body(void *body, bool check) = 0;
@@ -167,12 +166,12 @@ public:
 	void get_bounds(s_havok_query_volume_bounds *out) { get_bounds(&out->minimum); }
 #endif
 
-	// brings the pairs of overlapping objects up to date with new bounds
+	// Only volumes in a world report changes in overlap.
 	void havok_volume_update_overlaps(s_havok_query_volume_bounds const *bounds);
 };
 
-// The shape a placed object holds: slot_5 gives its kind, which the object keeps in shape_kind, and
-// get_bounds its bounds under a transform, grown by a tolerance.
+// The placed volume stores the result of slot_5 in shape_kind. The shape computes its bounds
+// under the supplied transform and expands them by the tolerance.
 class c_havok_query_volume_shape : public c_havok_referenced_object
 {
 public:
@@ -184,7 +183,7 @@ public:
 	virtual void get_bounds(s_havok_query_transform const &transform, float tolerance, s_havok_query_volume_bounds *bounds) const {}
 };
 
-// A shape placed by a transform, with the bounds it has there.
+// The placed volume computes bounds from its shape, transform and the world's tolerance.
 class c_havok_placed_query_shape : public c_havok_overlap_volume
 {
 public:
@@ -192,8 +191,7 @@ public:
 	virtual ~c_havok_placed_query_shape();
 	virtual void *v3();
 #if GAME_BUILD
-	// The world asks a placed shape through these slots. Only get_bounds is defined for this class; the classes
-	// derived from it define the others.
+	// The PC game calls these methods through the placed shape. Derived classes supply all but get_bounds.
 	virtual void get_bounds(__m128 *out) const;
 	virtual void cast_bodies(__m128 const *start, s_havok_volume_cast_request const *cast, void *collector, void *start_collector) = 0;
 	virtual void query_second(long collector) = 0;
@@ -205,12 +203,12 @@ public:
 	s_havok_query_volume_bounds bounds;
 	s_havok_query_transform transform;
 
-	// fills the description from the object
+	// The caller supplies an empty property list because the object appends its properties.
 	void havok_query_shape_get_description(s_havok_placed_shape_description *description) const;
 	void havok_query_shape_get_bounds(s_havok_query_volume_bounds *bounds_out) const;
-	// sets the object from the description
+	// Transform changes within 0.0001 leave the current pose intact.
 	void havok_query_shape_apply_description(s_havok_placed_shape_description const *description);
-	// gives the object another shape, its bounds brought up to date
+	// Replacing a shape updates overlaps only if the volume belongs to a world.
 	void havok_placed_shape_replace(c_havok_query_volume_shape *shape);
 };
 
@@ -218,7 +216,7 @@ typedef char assert_placed_word_array[offsetof(c_havok_placed_query_shape, overl
 typedef char assert_placed_listeners[offsetof(c_havok_placed_query_shape, destruction_listeners) == 0x48 ? 1 : -1];
 typedef char assert_placed_base_size[sizeof(c_havok_placed_query_shape) == 0xc0 ? 1 : -1];
 
-// a description with bounds, whose corners are zero when built
+// Both corners start at the origin.
 struct c_contact_query_bounds_info : s_havok_query_volume_description
 {
 	c_contact_query_bounds_info();
@@ -226,7 +224,6 @@ struct c_contact_query_bounds_info : s_havok_query_volume_description
 	s_havok_query_volume_bounds bounds;
 };
 
-// a description with a transform
 struct c_contact_query_transform_info : s_havok_placed_shape_description
 {
 	c_contact_query_transform_info();
@@ -237,7 +234,6 @@ class c_contact_query_transform_volume : public c_havok_placed_query_shape
 {
 public:
 	c_contact_query_transform_volume(c_contact_query_transform_info const *info);
-	// defined in havok_transform_volume_destruction.cpp
 	virtual ~c_contact_query_transform_volume();
 	CONTACT_VOLUME_SLOTS
 

@@ -51,8 +51,8 @@ void interface_render_textured_widget(s_widget_quad const *quad, s_float_rect co
     long bitmap_tag, long bitmap_index, long shader_tag);
 
 // Draws the warning icons of a local player that flash or fade out, in a centered row 50 pixels below the
-// center anchor. An icon keeps its size while it fades, but the room it takes in the row closes. g_hud_warning_flash_timer_scale is
-// 2.0, so the timer value is the part left of a half-second flash.
+// center anchor. An icon fades at full size before its space in the row closes.
+// g_hud_warning_flash_timer_scale is 2.0, so the timer measures time left in half-second units.
 // @retail 0x200462
 void new_hud_warning_icons_draw(long user_index)
 {

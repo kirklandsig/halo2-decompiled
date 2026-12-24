@@ -62,8 +62,8 @@ PRIVATE inline long hs_data_iterate_next(s_record_pool *data, long index)
 
 void object_lists_garbage_collect(void);
 
-/* The scheduler checks each wake time against the same game tick and skips static scripts,
-   which run on demand. After the pass it frees object lists that no script variable holds. */
+/* The scheduler checks each wake time against the same game tick and skips command scripts,
+   which the AI runs on demand. After the pass it frees object lists with a reference count of zero. */
 // @retail 0x209310
 void hs_scheduler_update(void)
 {
@@ -186,9 +186,9 @@ extern long g_loaded_scenario_datum; /* NONE means no scenario is loaded. */
 void hs_bind_string_literals(void);
 void hs_scheduler_map_begin(void);
 
-/* At map start the node pool uses the scenario's own records. Binding string literals
-   replaces offsets with pointers to the scenario's strings. The scheduler starts with
-   empty object lists. */
+/* At map start the node pool uses the scenario's own records. String binding turns source offsets
+   into pointers to scenario strings unless there are no scripts and block_1d0_count is positive.
+   The scheduler starts with empty object lists. */
 // @retail 0x20a750
 void hs_map_begin(void)
 {

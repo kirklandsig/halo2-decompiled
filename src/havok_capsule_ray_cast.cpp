@@ -5,7 +5,6 @@
 #include <math.h>
 #include <xmmintrin.h>
 
-// three-term dot product of two vectors
 inline float havok_line_pair_dot3(__m128 const &a, __m128 const &b)
 {
 	__m128 const product = _mm_mul_ps(a, b);
@@ -64,7 +63,6 @@ public:
 	void havok_segment_closest_point(__m128 const &point, __m128 const &start, __m128 const &end, __m128 &out);
 };
 
-// three-term dot product of two vectors
 inline void havok_segment_store_dot3(float *result, __m128 const &a, __m128 const &b)
 {
 	__m128 const product = _mm_mul_ps(a, b);
@@ -160,7 +158,6 @@ __forceinline __m128 havok_capsule_direction_inverse_sqrt(__m128 const &value)
 	return _mm_mul_ss(_mm_mul_ss(half, estimate), _mm_sub_ss(three, _mm_mul_ss(_mm_mul_ss(value, estimate), estimate)));
 }
 
-// the point a fraction of the way from a to b
 __forceinline __m128 havok_capsule_interpolate_point(__m128 const &a, __m128 const &b, float fraction)
 {
 	__m128 const scale = _mm_set_ps1(fraction);
@@ -180,9 +177,9 @@ public:
 	s_havok_sphere_cast_answer havok_capsule_cast_segment(s_havok_sphere_cast_segment const *segment, s_havok_sphere_ray_hit *hit);
 };
 
-// Gives the fraction along the segment and the normal where the segment enters the capsule. A segment that
-// starts inside misses. The entry into the endless cylinder around the capsule's axis decides whether the
-// side is hit; elsewhere the end cap on that side is cast as a sphere around its end point.
+// Returns the entry fraction and outward normal. A segment starting inside the capsule misses.
+// Entry into the infinite cylinder selects the side or an end cap. The side accepts a hit at fraction 1.
+// The sphere test for an end cap excludes that fraction.
 // @retail 0x2de1b0
 s_havok_sphere_cast_answer c_havok_capsule_cast_view::havok_capsule_cast_segment(s_havok_sphere_cast_segment const *segment, s_havok_sphere_ray_hit *hit)
 {

@@ -92,7 +92,6 @@ public:
 	virtual long vertex_count() const { return 1; }
 };
 
-/* a shape that points at another */
 class c_part_linked : public c_part_registry
 {
 public:
@@ -145,7 +144,7 @@ public:
 	virtual long vertex_count() const { return 2; }
 };
 
-/* an element of the first and third blocks: a sphere and the shape that places it */
+/* The first and third blocks in biped and creature physics tables pair each sphere with its transform. */
 struct s_pair_element
 {
 	byte unknown00[0x20];
@@ -153,7 +152,7 @@ struct s_pair_element
 	c_part_b b;
 };
 
-/* an element of the second block: a capsule */
+/* The second block in those tables holds capsules. */
 struct s_single_element
 {
 	byte unknown00[0x20];

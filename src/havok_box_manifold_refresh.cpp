@@ -23,10 +23,10 @@ struct s_havok_box_manifold_entry
 	unsigned short point_id;
 };
 
-// The contacts kept for a pair of boxes: their shared normal in the first box's frame and in the second box's
-// frame (local_normal), and up to eight entries. An entry with a point_slot of 5 or less is a corner on a
-// face, and face_contact_count counts these; the others are pairs of crossing edges. changed says that the
-// manifold needs no more contacts, and has_normal that local_normal is valid.
+// The manifold keeps up to eight contacts and a shared normal in the first box's frame.
+// If has_normal is set, local_normal holds that normal in the second box's frame too.
+// Entries with point_slot up to 5 pair a corner with a face and contribute to face_contact_count.
+// The others pair two edges. The changed flag marks the manifold as complete.
 class c_havok_box_contact_manifold
 {
 public:
@@ -41,7 +41,6 @@ public:
 	void remove(int index, long a, long b);
 };
 
-// a vector whose assignment copies all four components at once
 struct s_havok_contact_vector
 {
 	__m128 value;
@@ -53,7 +52,7 @@ struct s_havok_contact_vector
 	}
 };
 
-// a contact in the world; the fourth component of position is the distance between the boxes there
+// The fourth component of the world position stores the signed separation at this contact.
 struct s_havok_box_contact_point
 {
 	s_havok_contact_vector position;
@@ -69,7 +68,7 @@ struct s_havok_box_contact_buffer
 	int size;
 };
 
-// the contact manager, which is told when a contact is dropped
+// The contact manager receives the ID of each discarded contact.
 class c_havok_box_contact_listener
 {
 public:

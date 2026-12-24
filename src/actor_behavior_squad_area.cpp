@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* The squad area behavior (type 0x6b): the actor goes from one firing position to the next in the areas of
-   its squad. Also the evaluate callback of all behaviors that never end by themselves. */
+   its squad. Several behaviors share the callback here that always tells them to continue. */
 
 #include "base_definitions.h"
 #include "slot_handler.h"
@@ -34,10 +34,9 @@ short __stdcall actor_behavior_squad_area_priority(long actor_index)
 	return result;
 }
 
-// Moves the actor to a position in its squad's areas. The position it holds is done with when the route ends
-// or less than 0.6 of the path is left, 1.2 when the actor pursues aggressively. It is then remembered, so
-// that the search passes it over. The same is done with a new position that the actor cannot get to when it
-// is in a vehicle or its path_exclusion_mask is above 4. Returns false when no position is found.
+// Remembers the claimed position when the route ends or less than 0.6 world units remain (1.2 during
+// aggressive pursuit). If the actor cannot adopt a new position, it remembers it only in a vehicle or
+// with path_exclusion_mask above 4. Returns false only when the search finds no position.
 // @retail 0x1bcd00
 bool __stdcall actor_behavior_squad_area_move(long actor_index, s_slot *slot)
 {
@@ -97,7 +96,6 @@ void __stdcall actor_behavior_squad_area_control(long actor_index, s_slot *slot)
 		actor->speed_scale = 0.6f;
 }
 
-// Keeps the behavior running; shared by the behaviors that never end by themselves.
 // @retail 0x1bced0
 short __stdcall actor_behavior_evaluate_continue(long actor_index, s_slot *slot, bool active)
 {

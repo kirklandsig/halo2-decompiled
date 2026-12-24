@@ -5,13 +5,13 @@
 
 struct s_havok_component;
 
-/* the box: the lower and upper bound on x, then on y, then on z */
+/* Each local axis has a lower and an upper bound, in x, y, z order. */
 struct s_physics_vector_pair
 {
 	real values[6];
 };
 
-/* bit 0 of flags: the definition has the box */
+/* Bit 0 of flags indicates that the box is present. */
 struct s_physics_vector_source
 {
 	byte unknown00[0x3c];
@@ -20,7 +20,6 @@ struct s_physics_vector_source
 	s_physics_vector_pair vectors;
 };
 
-/* the vehicle's physics definition, as far as it is read here */
 struct s_physics_vector_block
 {
 	byte unknown00[0x4c];
@@ -28,8 +27,8 @@ struct s_physics_vector_block
 	s_physics_vector_source *data;
 };
 
-/* Copies the box of the first element to the buffer, which holds six reals; false if the definition has none.
-   The component is not used. The order of the parameters matches the original's code. */
+/* Copies six bounds into the buffer. Returns false if the block is empty or its first element lacks a box.
+   The component is unused. The parameter order matches the original's code. */
 // @retail 0x205510
 bool vehicle_get_contact_query_bounds(s_havok_component *component, void const *definition_physics, void *buffer)
 {

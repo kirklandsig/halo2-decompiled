@@ -60,8 +60,9 @@ struct s_matchmaking_hopper_teams
 struct s_surface_description
 {
 	long type;
-	/* In game_variant_get_map_status, 0 means unchecked, 1 means all maps are present,
-	   2 means a map is missing or the list is unreadable and 3 means the hopper is invalid. */
+	/* In game_variant_get_map_status, 0 means unchecked or no hopper selected (NONE).
+	   A result of 1 means all maps are present, 2 means a map is missing or the list is unreadable
+	   and 3 means the hopper is invalid. */
 	long map_status;
 	dword identifier; /* Identifiers range from 1 to 100 and are independent of the slot index. */
 	char names[k_matchmaking_hopper_language_count][0x10];
@@ -92,8 +93,8 @@ typedef char assert_matchmaking_hopper_ratings[(offsetof(s_matchmaking_hopper, h
 typedef char assert_matchmaking_hopper_start_delays[(offsetof(s_matchmaking_hopper, start_delays) == 0x5a4) ? 1 : -1];
 typedef char assert_matchmaking_hopper_limits[(offsetof(s_matchmaking_hopper, required_level) == 0x5e4) ? 1 : -1];
 
-/* Sign-in starts the hopper file request. The first 0x2c bytes match s_pending_message_header
-   up to the capacity field. Here count holds the request kind and flag 0x2 marks the hoppers as loaded. */
+/* Sign-in starts the hopper file request. The fields through size occupy the first 0x2c bytes
+   of s_pending_message_header. Here count holds the request kind and flag 0x2 marks the hoppers as loaded. */
 struct s_game_variant_globals
 {
 	dword unknown0;

@@ -1,7 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* The two sound effect tracks, which change the whole sound output for a while. Track 0 plays the effect of
-   damage that a local player takes, track 1 one that a script starts. Each plays a sound effect and an
-   impulse and sets the effects of the sound processor. */
+/* Track 0 plays the sound effect for damage to a local player. Track 1 plays a scripted effect.
+   Each track can start an impulse and change the sound processor settings for the whole mix. */
 
 #include "base_definitions.h"
 #include "game_state_memory.h"
@@ -297,8 +296,8 @@ struct s_sound_effect_stop_flags
 	word field_6 : 11;
 };
 
-// Advances both tracks by the time passed in seconds, updates the scales of their effects and sends the
-// parameters to the sound processor. If both have some, those of track 1 win. Track 0 ends with its response.
+// Samples both tracks before adding elapsed seconds. Track 0 stops after a sample past its duration.
+// Only the last nonempty parameter buffer goes to the sound processor, so track 1 takes precedence.
 // @retail 0x225b60
 void __stdcall sound_effect_tracks_update(real elapsed)
 {

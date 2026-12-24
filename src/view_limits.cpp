@@ -1,10 +1,10 @@
-/* The limits of the cameras, which are set when the program starts. The PC version also sets some values of
-   other files here. */
+/* Startup sets the camera limits here. The PC version also initializes behavior masks, detail model
+   distances, the default projectile response and online file flags. */
 
 #include "base_definitions.h"
 
-/* the default field of view (70 degrees) and its range (1 to 110 degrees), all in radians, and the largest
-   distance of a camera from what it follows */
+/* The field of view defaults to 70 degrees and ranges from 1 to 110 degrees, stored in radians.
+   The distance limit applies to the distance from the camera to what it follows. */
 real g_camera_default_fov;
 real g_camera_minimum_fov;
 real g_camera_maximum_fov;
@@ -90,7 +90,7 @@ struct c_default_response_initializer
 };
 static c_default_response_initializer initialize_default_response;
 
-/* bit 0 of the flags of the four files in online storage, which is set from the start */
+/* All four online file requests start with bit 0 set. */
 struct s_online_file;
 struct s_game_variant_globals;
 extern s_online_file g_network_configuration_online_file;

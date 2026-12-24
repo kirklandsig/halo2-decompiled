@@ -312,7 +312,6 @@ void game_engine_event_format_text(word const *string, long size, word *buffer, 
 	}
 }
 
-/* whether the match is played in teams */
 static inline bool game_engine_event_is_teamplay()
 {
 	bool result = false;
@@ -322,9 +321,9 @@ static inline bool game_engine_event_is_teamplay()
 	return result;
 }
 
-/* Writes the text of one token and returns its length. A token matches the first name that it begins. What
-   this function does not know is offered to the game type, and copied as it stands if that does not know it
-   either. The scores of the Oddball, King of the Hill and Territories games (3, 4 and 8) are shown as times.
+/* Expands one token and returns its length. The first eligible name that starts with the token wins.
+   The game type gets a chance to expand unrecognized tokens. If it writes nothing, the token is copied.
+   The scores of the Oddball, King of the Hill and Territories games (3, 4 and 8) are shown as times.
    In events 0x17 and 0x2d of type 0 a team token gives a name even if there is no team. The tokens with
    "local" in their names are about the local player whose view is drawn. */
 // @retail 0x19e1c0
@@ -491,9 +490,9 @@ long game_engine_event_expand_token(s_event *event, long token_length, word cons
 	return count;
 }
 
-/* Plays the sound of a response. If the response has random sounds, the first one up to which the weights add
-   up to less than a random number takes its place. Only a sound that goes through the queue waits for the
-   delay, which is in seconds, and only a response that uses the queue has its sounds in several languages. */
+/* The response's queue flag selects the current language or language 0. The first variation whose
+   cumulative weight is below the random draw replaces the default sound and queue flag, but keeps that
+   language. Only queued sounds use the delay, which is given in seconds. */
 // @retail 0x19e770
 void game_engine_event_play_sound(s_event_response *response, s_event *event)
 {

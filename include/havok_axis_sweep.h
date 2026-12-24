@@ -3,7 +3,7 @@
 // Havok (third-party physics library): the three-axis sweep, which finds the pairs of boxes that overlap.
 // Box corners are quantized to 16 bits, each axis keeps the endpoints of all boxes sorted, and each box
 // records where its endpoints sit. Optional grid cells at even steps along x list the boxes that reach across
-// them, so that a search can start at the nearest cell instead of at the start of the axis.
+// them, so a search can start at the preceding grid boundary instead of at the start of the axis.
 #include <xmmintrin.h>
 #include <stddef.h>
 #include "havok_growable_array.h"
@@ -79,8 +79,8 @@ struct s_havok_sweep_grid_cell
 	s_havok_indices boxes;
 };
 
-// An overlapping pair, given by the owners of its two boxes. `first` is null when the sweep is asked about
-// bounds that are not one of its boxes.
+// A pair identifies overlapping boxes by their owners. havok_sweep_query_bounds leaves first null
+// because the query supplies only bounds.
 struct s_havok_sweep_overlap_pair
 {
 	long *first;
@@ -98,14 +98,13 @@ struct s_havok_sweep_bounds
 
 ELEMENTS_2D91D0_ALIGNED(s_havok_aabbs, s_havok_sweep_bounds);
 
-// three lists of endpoints and their storage (src/havok_sweep_queries.cpp)
+// havok_sweep_queries.cpp stores the three lists of matching endpoints here.
 struct s_havok_overlap_endpoints;
 
-// a box swept along a segment, and what takes the boxes it reaches
-// (src/havok_sweep_casts.cpp)
+// In havok_sweep_casts.cpp the collector receives boxes reached by a moving box or by rays
+// that share a starting point.
 struct s_havok_sweep_box_cast;
 class c_havok_sweep_cast_collector;
-// segments from one point (src/havok_sweep_casts.cpp)
 struct s_havok_sweep_ray_bundle;
 
 struct s_havok_sweep_grid_entry;
@@ -132,7 +131,7 @@ public:
 	// the cells lie 2 to the power (16 - cell_shift) quantized steps apart on x
 	long cell_shift;
 	union { s_havok_sweep_grid_cell *cells; s_havok_sweep_grid_entry *entries; };
-	// how far from a whole number a scaled value starts to quantize to it
+	// Casts use this signed offset from an integer to the threshold where rounding reaches it.
 	float quantization_bias;
 
 	void havok_sweep_get_box_bounds(s_havok_sweep_box const *element, s_havok_sweep_bounds *bounds);

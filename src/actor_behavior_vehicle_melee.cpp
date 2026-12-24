@@ -122,9 +122,9 @@ PRIVATE __forceinline real point2f_distance(point2f const *a, point2f const *b)
 	return (real)sqrt(dx + dy * dy);
 }
 
-// Returns priority three when the target is a vehicle or sits in one, is in range, the last melee is long
-// enough ago (times[3]), and a random draw allows it. The range is measured over the ground. All limits are
-// the character's.
+// Priority three requires both attack markers and a vehicle or rider within horizontal initiation range.
+// The character's cooldown since the last melee ended (times[3]) must have expired, and a random draw
+// must pass the character's per-tick attack probability test.
 // @retail 0x1c0300
 short __stdcall actor_behavior_vehicle_melee_priority(long actor_index)
 {
@@ -149,9 +149,9 @@ short __stdcall actor_behavior_vehicle_melee_priority(long actor_index)
 	return result;
 }
 
-// Ends when the actor has another target, the target leaves its vehicle or gets out of range, the approach
-// takes longer than the character's limit, or the attack itself takes longer than 4 seconds. The behavior is
-// then not chosen again in the same decision. The volatile read matches the original's code.
+// Requires the same target and both markers. A blocking animation postpones the vehicle and limit checks.
+// Pursuit range and approach time apply only before the attack starts. The attack has a four-second limit.
+// Ending disables another selection this decision. The volatile read matches the original's code.
 // @retail 0x1c04f0
 short __stdcall actor_behavior_vehicle_melee_evaluate(long actor_index, s_slot *slot, bool active)
 {
@@ -206,9 +206,9 @@ short __stdcall actor_behavior_vehicle_melee_evaluate(long actor_index, s_slot *
 	return result;
 }
 
-// Sends the actor to a point 2.5 units above the surface under the target, which is its vehicle if it sits in
-// one. Asks its unit to strike (request 0x1a) when it is within 2 units of the target over the ground and no
-// higher above it than the strike range.
+// A downward trace from one unit above the target sets a goal 2.5 units above the hit, which may be
+// on the target's vehicle. The actor can request a strike (0x1a) less than 2 units away horizontally
+// if its height above the target is nonnegative and strictly below the strike range.
 // @retail 0x1c0670
 bool __stdcall actor_behavior_vehicle_melee_move(long actor_index, s_slot *slot)
 {
@@ -228,6 +228,7 @@ bool __stdcall actor_behavior_vehicle_melee_move(long actor_index, s_slot *slot)
 		height = actor->position.z - position.z;
 		if (height >= 0.0f && entry->strike_range > height)
 		{
+			// Entering strike range starts the timer even if the animation blocks the request.
 			if (!state->has_started_attack)
 			{
 				s_game_time_globals *game = g_game_time_globals;
@@ -313,8 +314,9 @@ PRIVATE __forceinline void actor_vehicle_melee_offset2d(point2f const *a, point2
 	out->y = b->y - a->y;
 }
 
-// Requests an action of the unit (flag 0x2000) while the actor is over the target. On the way there it allows
-// the flight boost when the actor faces the target with a cosine above 0.9.
+// Sets action flag 0x2000 within horizontal range regardless of height. Farther away, a valid path with
+// route_status 1 allows a flight boost if the horizontal facing and target directions have a cosine
+// above 0.9.
 // @retail 0x1c0a30
 void __stdcall actor_behavior_vehicle_melee_control(long actor_index, s_slot *slot)
 {

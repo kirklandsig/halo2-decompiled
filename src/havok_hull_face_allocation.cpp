@@ -111,7 +111,8 @@ struct s_havok_hull_expansion_faces
 	}
 };
 
-// The hull begins with a face pool that supplies one triangle per horizon edge.
+// The face pool occupies the start of the hull object. The caller counts discarded faces
+// as available slots when checking for room for one triangle per horizon edge.
 // A failed link leaves the new vertex in the hull.
 // @retail 0x30ae70
 int c_havok_penetration_hull::havok_hull_expand_with_vertex(long count, s_havok_hull_half_edge *horizon, __m128 const *position)

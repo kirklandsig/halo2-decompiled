@@ -8,7 +8,8 @@
 
 void text_set_color(color4f const *color);
 
-/* The text becomes left justified and white, in the first font, without a shadow and tab stops. */
+/* Selects the first font with left justification, no shadow and no tab stops. The brightness limit
+   in text_set_color reduces white to 0.68 in each RGB channel. */
 inline void text_style_clear()
 {
 	memset(&g_text_draw_state, 0, sizeof(g_text_draw_state));

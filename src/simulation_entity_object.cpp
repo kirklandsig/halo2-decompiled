@@ -6,7 +6,7 @@
 #include "simulation_objects.h"
 #include "simulation_world_entities.h"
 
-/* Gets the entity with an identifier, or null if the salt is old because another entity has the slot now.
+/* Returns null if the slot holds a different identifier, even if only the salt differs.
    This is simulation_entity_try_get, repeated here to match the original's code. */
 static __forceinline s_simulation_entity *entity_try_get(s_simulation_entity_table *table, long entity_index)
 {
@@ -16,7 +16,7 @@ static __forceinline s_simulation_entity *entity_try_get(s_simulation_entity_tab
 	return result;
 }
 
-/* Gets the object of an entity. The result is NONE if the identifier is NONE or old, if the entity has no
+/* Returns NONE if the identifier is NONE or differs from the one in the slot, if the entity has no
    object, or if its definition says that it has no live object (v7). */
 // @retail 0xa58d0 standard
 long simulation_entity_get_object(long entity_index)

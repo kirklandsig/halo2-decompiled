@@ -19,7 +19,8 @@
 #include "player_team_colors.h"
 #include "view_context_storage.h"
 
-/* Each 0x21c-byte record in g_player_records tracks consecutive ticks inside the hill. */
+/* Each 0x21c-byte record in g_player_records holds the player's hill timer in ticks.
+   Team scoring can reset it to one tick while the player is still inside. */
 struct s_hill_player_unit_view
 {
 	byte unknown00[0x2c];
@@ -625,7 +626,7 @@ struct s_hill_marker_player
 	byte unknown30[0x21c - 0x30];
 };
 
-/* The center marker fades in as the player moves away, from invisible at one hill radius to
+/* The center marker fades in with horizontal distance, from invisible at one hill radius to
    fully visible at two. A view without a unit gets full opacity. */
 // @retail 0x2be6d0
 void hill_marker(long local_player, s_hill_polygon *hill)
@@ -1024,9 +1025,9 @@ struct s_territory_weapon_definition
 	short objective_type;
 };
 
-/* Tests each player against the territory cylinders. Leaving costs three ticks of progress
-   per tick outside. Returning to the same territory keeps the remaining progress, while
-   entering a different one starts both timers over. */
+/* The last matching cylinder wins where territories overlap. Outside all cylinders, a player
+   with a unit loses three ticks of progress per tick. Reentering the previous territory keeps
+   the remaining progress. Entering a different one resets both timers. */
 // @retail 0x2bfc40
 void territories_update_players()
 {
@@ -1332,6 +1333,7 @@ long territory_create_item(long player_index, long territory)
 	return result;
 }
 
+// A flag keeps its current colors until its territory has a holder with a valid player record.
 // @retail 0x2c0b70
 void territory_update_item_colors(long object_index)
 {
@@ -1548,7 +1550,7 @@ void territories_update_holders()
 	}
 }
 
-// Each tick the host releases territories whose holders have left before deciding captures
+// Each tick the host releases territories whose holders have left the game before deciding captures
 // and scores. The finish countdown stops these updates.
 // @retail 0x2c0230
 void c_territories_game_engine::v40()
@@ -1802,8 +1804,9 @@ void game_results_record_objective_holder(long player_index, long value14, long 
 long game_engine_get_player_score(dword player_index);
 void player_announce_points_to_win(long player_index, long score);
 
-// Players score once per second on the hill. Teams share a timer, and individuals use their
-// own time inside. Bit 0 requires sole control by one team or one player.
+// Each team scores at whole seconds on its shared timer. Individuals use their own time inside.
+// When bit 0 is set, only a single team or a lone player can score. An empty or contested
+// hill then leaves team timers untouched.
 // @retail 0x2beee0
 void hill_update_scores()
 {

@@ -141,9 +141,9 @@ bool __stdcall path_find_firing_position_detour(point3f const *start_position, l
                             }
                         }
                         if (nearest_point == NONE) continue;
-                        /* The points of a group stand in the list one after the other. When the group is
-                           missing from a full list, first_cached_index stays NONE and the walks read the
-                           entries of other groups, as in the original. */
+                        /* Each group's cache entries must be consecutive. If the group is missing,
+                           first_cached_index stays NONE. The walk can then use another group's
+                           entry at the point index minus one, as in the original. */
                         for (short cached_index = 0; cached_index < reachability->point_count; ++cached_index)
                             if (reachability->points[cached_index].group_index == group) { first_cached_index = cached_index; break; }
                         short walk_step = 1;
@@ -251,7 +251,7 @@ struct s_actor_flight_request
 };
 struct s_flight_path_actor_view { byte field_0[0x18]; long unit_index; byte field_1c[0x38]; long character_index; };
 
-// The route ends at the start of the arrival animation for a perch (goal 6) or landing (goal 4).
+// Perches (goal 6) and landings (goal 4) use the animation start when available, else the requested point.
 // A clear segment needs no detour. If reachability is NULL, the search builds its own cache.
 // The result says whether a route exists, even if the last step does not fit.
 // @retail 0x29e730
@@ -287,7 +287,7 @@ bool __stdcall path_build_flight_route(s_actor_flight_request *request, long act
         if (!path_node_point_from_world(((s_path_node_position *)position_definition)->output_index, &animation_position, &final_point.point)) goto use_requested_point;
         final_point.output_index = ((s_path_node_position *)position_definition)->output_index;
         point3f approach_position;
-        /* Until the final approach, the actor flies to a point 1.5 units in front of the animation start. */
+        /* The optional approach point lies 1.5 units from the animation start along the perch facing. */
         approach_position.x = animation_position.x + facing.i * 1.5f;
         approach_position.y = animation_position.y + facing.j * 1.5f;
         approach_position.z = animation_position.z + facing.k * 1.5f;
@@ -397,7 +397,7 @@ plan_route:
     route->is_valid = is_found;
     if (!is_found)
     {
-        /* The actor's path_exclusion_mask counts failed routes and wraps to zero after 32. */
+        /* A failed route advances path_exclusion_mask, which wraps to zero after 32. */
         short *failed_route_count = (short *)(g_actors->data + (actor_index & 0xffff) * 0x888 + 0x5b4);
         if (++*failed_route_count > 32) *failed_route_count = 0;
     }

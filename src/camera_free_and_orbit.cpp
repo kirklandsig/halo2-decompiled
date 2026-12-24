@@ -87,9 +87,9 @@ PRIVATE __forceinline void camera_director_get_forward(s_camera_director_state c
 	direction->k = (real)sin(state->pitch);
 }
 
-// Turns the orbit camera around the point that the player looks from. The pitch stays within 72 degrees of
-// level and the distance is never below 0.6. While the look input is active, the byte at +0x56 of the
-// player's camera mode entry is set; player_control_build_action then drops all input but the confirm button.
+// Orbits the player's viewpoint at a distance of at least 0.6 units. Active look input clamps pitch
+// to 72 degrees above or below level and sets byte +0x56 in the player's camera mode entry.
+// player_control_build_action then drops all input but the confirm button.
 // @retail 0x23d790
 void __stdcall camera_orbit_on_update(void *state, void *input, void *output)
 {
@@ -135,9 +135,9 @@ byte g_camera_free_roll_enabled;
 real g_camera_free_speed = 1.f;
 extern byte g_camera_free_snap_frames_remaining;
 
-// Moves the free camera by the look, roll and movement input. The pitch stays just short of straight up and
-// down, and the movement follows the yaw only. With a reference object the position is kept in the space of
-// that object. While g_camera_free_snap_frames_remaining lasts, the view jumps to the camera without a blend.
+// Active look input limits pitch to just short of vertical. Movement follows yaw alone, even when look
+// input is inactive. With a reference object the camera keeps its offset in that object's coordinates.
+// While g_camera_free_snap_frames_remaining lasts, the view jumps to the camera without a blend.
 // @retail 0x23d260
 void __stdcall camera_free_on_update(void *state, void *input, void *output)
 {

@@ -5,10 +5,10 @@
 
 #include "base_definitions.h"
 
-/* Where a block lies in the cache file, its size, the tag that owns it and its state in the geometry cache.
-   cache_block_index is NONE while the block has no memory; runtime_linked is set once its pointers are fixed
-   up and it can be used; bit 2 of flags is set while it waits in the request list. fixup_group_apply
-   (timing_counters_and_fixups.h) reads the same 0x24 bytes as s_fixup_group. */
+/* This 0x24-byte record locates a block in the cache file and identifies its owner. cache_block_index
+   is NONE until memory is assigned. Bit 2 of flags marks a queued request. Once fixup_group_apply
+   has fixed the pointers, runtime_linked is true. The fixup code reads the start of this record as
+   s_fixup_group (timing_counters_and_fixups.h). */
 struct s_geometry_block_info
 {
 	long block_offset;
@@ -25,8 +25,8 @@ struct s_geometry_block_info
 	long cache_block_index;
 };
 
-/* True when the block is ready to use. Bits of flags: 0 wait for the read, 1 start the read if needed,
-   2 the block is optional, 3 read it in the background. */
+/* Returns true when the block is ready. In the flags argument, bit 0 requests a wait, bit 1 starts
+   a read if needed, bit 2 makes the block optional and bit 3 requests a background read. */
 bool geometry_cache_block_acquire(s_geometry_block_info *block, dword flags);
 
 #endif

@@ -5,8 +5,9 @@
 #include "globals.h"
 #include "havok_components.h"
 
-// Gets the places that the two bodies of a joint (contact_index in the component's constraints) have in their
-// components. property_b is NONE if the second body belongs to no component, as the world's fixed body.
+// Returns the body indices within their components for the joint at contact_index. A component
+// index of NONE on the second body gives property_b = NONE for a world joint. A missing property
+// reads as zero, so it does not by itself identify a world joint.
 // @retail 0x0dc3a0
 void havok_component_contact_properties_get(
 	s_havok_component const *component,

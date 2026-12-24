@@ -23,7 +23,7 @@ void __stdcall object_refresh_nodes_and_bounds(long object_index);
 struct s_object_list;
 extern s_object_list *g_object_globals;
 
-/* the part of an object that these steps use */
+/* The field named hidden here is bit 7. object_or_parent_hidden tests bit 0. */
 struct s_object_default_placement_view
 {
 	byte unknown000[4];
@@ -48,8 +48,9 @@ inline s_object_default_placement_view *object_default_placement_get(long object
 	return ((s_object_default_placement_header *)g_object_headers->data)[object_index & 0xffff].object;
 }
 
-/* Detaches an object, moves it to the default placement and shows it, enters it in the clusters of the map if
-   it is in none, and makes it active. reset_velocity also stops its motion. */
+/* Detaches the object, resets its transform and wakes it. If the map is connected, the object
+   rejoins the clusters before activation unless it is already registered. With reset_velocity set,
+   the object also loses its linear and angular velocity. */
 __forceinline void object_reset_default_placement(long object_index, s_object_default_placement_view *object,
 	bool reset_velocity)
 {

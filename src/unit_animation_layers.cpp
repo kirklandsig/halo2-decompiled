@@ -1,7 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* The two layers of a unit's animation control from tick to tick: the one that a playing sound drives with
-   its curves, and the blend of 13 named channels. Also the reset of the control's overlay channels and a few
-   questions about the unit's current animations. */
+/* Updates the sound layer and the blend of 13 named channels on each tick. The unit also uses this
+   code to reset its overlay channels and check which animations are playing. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -17,8 +16,8 @@ extern real const g_unit_animation_weight_scale;
 real g_unit_animation_periodic_weight_scale = g_unit_animation_weight_scale;
 real g_unit_animation_channel_weight_scale = g_unit_animation_weight_scale;
 
-/* the unit definition: the part of its weights that the sound layer keeps each tick, 0 for the default of
-   0.9 */
+/* The unit definition sets the fraction of each curve weight kept per tick without a sound.
+   Nonpositive values select 0.9. */
 struct s_unit_sound_layer_decay
 {
 	byte unknown00[0x1e8];
@@ -46,7 +45,7 @@ static inline byte real_to_byte(real x)
 	return (byte)v;
 }
 
-/* The magnitude of a real, by clearing its sign bit. Written this way to match the original's code. */
+/* Clears the sign bit to get the magnitude. Written this way to match the original's code. */
 static inline real real_sign_cleared(real x)
 {
 	*(dword *)&x &= 0x7fffffff;
@@ -91,7 +90,7 @@ struct s_vibration_state
 	byte weights[13];
 };
 
-/* an object, with the offsets of its animation state and its animation control */
+/* The object stores offsets to its animation state and animation control. */
 struct s_object
 {
 	dword tag_index;
@@ -115,10 +114,9 @@ static inline s_vibration_state *vibration_state(long object_index)
 	return VIBRATION_STATE(OBJECT_FROM_INDEX(object_index));
 }
 
-// Moves the layer that sounds drive on by a tick. With a sound it stays close to 0 for four ticks and then
-// fades in by 0.15 a tick; without one it fades out by 0.075 and its weights die down. Then a countdown runs
-// to the next time that the periodic animation shows, each time a random 30 to 254 ticks. Returns true while
-// a sound drives the layer or its weights are not yet 0.
+// From zero, a sound adds 0.000033 per tick for four ticks, then 0.15 per tick up to a weight of 1.
+// Without a sound the weight falls by 0.075 per tick and the curve weights decay. Returns true
+// for a sound or any remaining curve weight, even if the layer weight is zero.
 // @retail 0x10dc70
 bool unit_animation_periodic_layer_update(long object_index)
 {
@@ -171,6 +169,8 @@ bool unit_animation_periodic_layer_update(long object_index)
 				result = true;
 			}
 		}
+		/* Fade-out holds the countdown at 255. At zero weight it counts down to zero,
+		   then restarts at a random 30 to 254 ticks. */
 		if (vibration_state(object_index)->periodic_animation_index != NONE)
 		{
 			if (state->weight != 0.0f)
@@ -191,14 +191,14 @@ bool unit_animation_periodic_layer_update(long object_index)
 	return result;
 }
 
-/* a curve: the number of its keys and the place of the first one */
+/* Each curve counts its keys and gives the offset of its first key in the shared array, in keys. */
 struct s_vibration_channel
 {
 	short key_count;
 	short key_offset;
 };
 
-/* a key: the time in units of the time_scale, the value in units of 0.0001 */
+/* Multiply time by time_scale for seconds and value by 0.0001 for the curve weight. */
 struct s_vibration_key
 {
 	short time;
@@ -216,15 +216,15 @@ struct s_vibration_curves
 	s_vibration_channel channels[1];
 };
 
-/* the curves of a sound and their size in bytes */
+/* The set gives the size of the sound curve data in bytes. */
 struct s_vibration_curve_set
 {
 	dword size;
 	s_vibration_curves *curves;
 };
 
-/* The sound layer as the curves write it: the time in the sound, and the twelve curves with the largest
-   values and those values, 128 for 1. */
+/* The sound layer stores the playback time and up to twelve frame indices with signed weights
+   in units of 1/128. */
 struct s_vibration_output
 {
 	byte unknown00[0xc];
@@ -236,7 +236,7 @@ struct s_vibration_output
 
 inline real smoothstep(real t);
 
-/* the only version of the curve data that is read */
+/* Only this version of the curve data is read. */
 #define VIBRATION_VERSION 0x96c
 
 /* Reads the time in seconds and the value of a key. Data of another version leaves both as they are. */
@@ -249,9 +249,9 @@ static inline void vibration_key_read(s_vibration_curves const *curves, s_vibrat
 	}
 }
 
-/* Moves the output toward the values of the curves at a time in seconds, by the part that blend gives, and
-   keeps the twelve largest. skip_special leaves out the curves 18 to 20. The last values are kept for 24
-   curves; the original does not check that a sound has no more. */
+/* Samples the curves at time in seconds and blends toward them by blend. Keeps up to twelve weights
+   with the largest absolute values. Setting skip_special omits curves 18 through 20.
+   The original assumes at most 24 curves when reading previous weights. */
 // @retail 0x10de40
 void unit_animation_sound_curves_blend(s_vibration_curve_set *set, s_vibration_output *output, real time, real blend, bool skip_special)
 {
@@ -283,7 +283,7 @@ void unit_animation_sound_curves_blend(s_vibration_curve_set *set, s_vibration_o
 			long channel_count = curves->channel_count;
 			s_vibration_channel *channels = curves->channels;
 			s_vibration_key *keys_base = (s_vibration_key *)(channels + channel_count);
-			real t_first, v_first, t_last, v_last, t_key, t0, v0, t1, v1;
+			real t_first, v_first, t_last, v_last, t_key, t0, left_value, t1, right_value;
 			for (long c = 0; c < channel_count; c++)
 			{
 				s_vibration_channel *channel = &channels[c];
@@ -327,15 +327,15 @@ void unit_animation_sound_curves_blend(s_vibration_curve_set *set, s_vibration_o
 							if (curves->version == VIBRATION_VERSION)
 							{
 								t0 = (real)keys[prev].time * curves->time_scale;
-								v0 = (real)keys[prev].value * 0.0001f;
+								left_value = (real)keys[prev].value * 0.0001f;
 								t1 = (real)keys[prev + 1].time * curves->time_scale;
-								v1 = (real)keys[prev + 1].value * 0.0001f;
+								right_value = (real)keys[prev + 1].value * 0.0001f;
 							}
 							if (t1 - t0 > 0.0001f)
 							{
 								real fraction = (time - t0) / (t1 - t0);
 								real smooth = smoothstep(fraction);
-								result = (v1 - v0) * smooth + v0;
+								result = (right_value - left_value) * smooth + left_value;
 								if (fabs(result) < 0.0001f)
 								{
 									result = 0.0f;
@@ -343,7 +343,7 @@ void unit_animation_sound_curves_blend(s_vibration_curve_set *set, s_vibration_o
 							}
 							else
 							{
-								result = v0;
+								result = left_value;
 							}
 						}
 					}
@@ -401,10 +401,9 @@ inline real smoothstep(real t)
 	return result < 0.0f ? 0.0f : result > 1.0f ? 1.0f : result;
 }
 
-// Starts a blend toward one of the 13 channels, or to none with NONE, over a time in seconds. Without a time
-// the channel gets its weight at once. If there is no channel either, the write lands in front of the
-// weights, in the channel field, which nothing reads until the next blend sets it. This odd behaviour is the
-// original's.
+// Blends toward one of 13 channels over time in seconds. NONE fades all channels out.
+// A nonpositive time applies the weights immediately using the original channel index unchecked.
+// With NONE this writes zero into the last byte of channel, which the next blend resets before use.
 // @retail 0x10e9f0
 void unit_animation_channel_blend_set(long object_index, short channel, real value, real time)
 {
@@ -522,7 +521,6 @@ byte *s_animation_data::get_animated_position_flags()
 	return data + (((node_count + 0x1F) >> 3) & ~3) + layout->static_data_size + layout->animated_data_size + layout->static_node_flags_size;
 }
 
-// Tells whether the animation moves the position of a node.
 // @retail 0x10eea0
 bool s_animation_data::has_animated_position(short bit)
 {
@@ -531,7 +529,7 @@ bool s_animation_data::has_animated_position(short bit)
 	return (*(dword *)(data + offset) & (1 << (bit & 0x1F))) != 0;
 }
 
-/* an animation channel; c_animation_channel in animation_playback_sampling.h describes the fields */
+/* See c_animation_channel in animation_playback_sampling.h for the fields of this channel. */
 struct s_trigger_state
 {
 	long graph_tag_index;
@@ -553,17 +551,17 @@ struct s_trigger_state
 	real frame_position;
 };
 
-/* a c_animation_in_graph: the graph and the animation in it */
+/* This pair stores the graph and animation indices of a c_animation_in_graph. */
 struct s_short_pair
 {
 	short a;
 	short b;
 };
 
-/* The animation control with its overlay channels: triggers 0 plays the unit's actions, 1 those of the
-   weapon in its other hand, 2 flinches. weapon_class and weapon_type are kept while the unit has two
-   weapons: the class that the first one had before and the type of the second one. cached_animations and
-   overlays are the animations that unit_animation_find_overlays has looked up. */
+/* The three channels in triggers play the unit's actions, off-hand weapon actions, and flinches or
+   the default overlay, in that order. While dual wielding, weapon_class holds the first weapon's
+   previous class and weapon_type holds the second weapon's type. unit_animation_find_overlays fills
+   cached_animations and overlays. */
 struct s_weapon_state
 {
 	struct

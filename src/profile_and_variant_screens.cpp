@@ -17,7 +17,6 @@
 #include "saved_preferences.h"
 #include "saved_game_storage.h"
 
-/* the load procedures */
 c_ui_screen *__stdcall message_display_screen_load(s_screen_parameters *parameters);
 c_ui_screen *__stdcall variant_category_screen_load(s_screen_parameters *parameters);
 c_ui_screen *__stdcall variant_category_screen_load_session(s_screen_parameters *parameters);
@@ -47,7 +46,7 @@ struct s_variant_screen_ids_view
 	long category_id;
 };
 
-// Opens the screen that lists the settings of one category; a and b are the channel and index of its window.
+// Opens the settings for one category. Parameters a and b give the window channel and index.
 // Categories 0x16 to 0x1e show the variant of the session, all others the variant being edited. The reference
 // to type is there to match the original's code.
 // @retail 0x2c83e6 standard
@@ -119,8 +118,6 @@ void player_emblem_get_available_mask(dword *bits, long small)
 	bit_vector_fill_ones(count, bits);
 }
 
-/* ---- the settings of a variant's category ---- */
-
 // @retail 0x2c4e9c
 long c_campaign_level_handles_list::get_item_count()
 {
@@ -138,6 +135,8 @@ long c_xbox_live_message_list::get_item_count()
 {
 	return 14;
 }
+
+/* ---- the settings of a variant's category ---- */
 
 /* the settings of one category; alternate is set for the variant of the session */
 class c_variant_category_options_list : public c_ui_item_list
@@ -303,16 +302,15 @@ class c_xbox_live_message_display_screen : public c_screen_with_menu
 public:
 	c_xbox_live_message_display_screen(long a, long b, word user_flags);
 
-	/* stops the voice mail and the online tasks and gives the voice port its old mode back */
+	/* Stops any voice mail, closes the message tasks and restores the voice port mode. */
 	virtual void v2();
-	/* shows the message once its details are read, or opens the screen
-	   the message list goes back to */
+	/* Updates the message and voice meter or returns to the previous menu. */
 	virtual void v3();
-	/* reads the user's messages, sorts them and shows the first */
+	/* Sorts the user's messages and finds the first one that matches the selected player and menu. */
 	virtual void v19();
 	virtual screen_load_proc get_load_proc();
 
-	/* reads the message's details when their task is done, and shows them */
+	/* Shows the standard message text until the message details supply text of their own. */
 	void update_details();
 	void read_details();
 	/* checks the voice attachment once its download is done */
@@ -370,6 +368,7 @@ c_xbox_live_message_list::~c_xbox_live_message_list()
 
 // @retail 0x2c6a81 deleting c_xbox_live_message_list
 
+// Looks up the action label by item number because each message offers a different set of actions.
 // @retail 0x2c6dd8
 void c_xbox_live_message_list::v20(c_ui_widget *item, long unused)
 {
@@ -409,10 +408,9 @@ void c_xbox_live_message_list::v20(c_ui_widget *item, long unused)
 bool session_party_has_xuid(XUID const *xuid);
 bool online_title_is_this_title(DWORD title_id);
 
-// Shows a message and lists what can be done with it. The items are 0 accept, 1 decline and 2 block a friend
-// request; 3 accept, 4 decline and 5 block a clan invitation; 6 or 8 accept and 7 or 9 decline a game
-// invitation (6 and 7 if it is for another title); 10 the next message, 11 reply, 12 delete and 13 feedback
-// on the sender.
+// Items 0 to 2 accept, decline or block friend requests. Items 3 to 5 do the same for clan invitations.
+// Items 6 and 7 accept and decline game invitations for another title, 8 and 9 for this one.
+// Items 10 to 13 show the next message, reply, delete and give feedback on the sender, respectively.
 // @retail 0x2c6b65
 void c_xbox_live_message_list::set_message(s_online_message_view *message)
 {
@@ -503,7 +501,6 @@ void __stdcall message_list_reply(c_xbox_live_message_list *list, s_controller_r
 	online_message_delete((*controller)->controller_index, list->message->message_id, false);
 }
 
-/* declines the friend request */
 // @retail 0x2c6fe5
 void message_list_decline_friend_request(c_xbox_live_message_list *list, s_controller_reference **controller)
 {
@@ -533,12 +530,11 @@ void message_list_ask_block_friend(c_xbox_live_message_list *list, s_controller_
 	dialog_choice_show(1, 0xa4, 4, 1 << (*controller)->controller_index, message_list_block_friend_confirmed, 0, 0);
 }
 
-/* who sent the clan invitation that the clan_invite functions answer; a field of the window manager */
+/* The invitation's context identifies the clan to which the window manager sends the answer. */
 #define g_clan_invite_sender (*(s_clan_task_target *)g_window_manager.clan_invite_sender)
 void __stdcall clan_invite_decline(long controller_index);
 void __stdcall clan_invite_block(long controller_index);
 
-/* declines the clan invitation */
 // @retail 0x2c7089
 void message_list_decline_clan_invite(c_xbox_live_message_list *list, s_controller_reference **controller)
 {
@@ -573,7 +569,6 @@ void message_list_ask_block_clan(c_xbox_live_message_list *list, s_controller_re
 	dialog_choice_show(1, 0xa4, 4, 1 << (*controller)->controller_index, message_list_block_clan_confirmed, 0, 0);
 }
 
-// Creates the screen that shows the Xbox Live messages from its parameters.
 // @retail 0x2b54b2
 c_ui_screen *__stdcall message_display_screen_load(s_screen_parameters *parameters)
 {
@@ -752,9 +747,9 @@ void c_xbox_live_message_display_screen::update_details()
 	}
 }
 
-// Reads the details once their task is done. The numbers name the properties of a message: 0 the voice
-// recording, 1 its format, 2 its length in milliseconds, 3 the text, 4 the text's language and 5 the session
-// of a game invitation. A recording that does not come with the details is downloaded by a second task.
+// Voice permission gates both message text (property 3, language 4) and voice mail (0, format 1,
+// duration 2 in milliseconds). A recording too large for the property read starts a separate download.
+// The screen reads the invitation's session ID (5) even without voice permission.
 __forceinline void c_xbox_live_message_display_screen::read_details()
 {
 	if (details_task_index != NONE)
@@ -808,7 +803,8 @@ __forceinline void c_xbox_live_message_display_screen::read_details()
 	}
 }
 
-// Plays the voice mail as soon as it is downloaded completely, and forgets it if the download failed.
+// Plays a complete download. If the result is missing or short, clears the recording length and format
+// and resets the duration used by the meter.
 // @retail 0x2c77fe
 void c_xbox_live_message_display_screen::update_attachment()
 {
@@ -962,7 +958,6 @@ void c_xbox_live_message_display_screen::show_next_message()
 	is_return_pending = true;
 }
 
-/* shows the next message once the present one is dealt with */
 // @retail 0x2c7215
 void message_list_show_next(c_xbox_live_message_list *list)
 {
@@ -972,7 +967,6 @@ void message_list_show_next(c_xbox_live_message_list *list)
 void online_friend_request_accept(long controller_index);
 void clan_invite_begin_acceptance(long controller_index);
 
-// Accepts the friend request of the message and shows the next message.
 // @retail 0x2c6fcf
 void message_list_accept_friend_request(s_controller_reference **controller, c_xbox_live_message_list *list)
 {
@@ -980,7 +974,7 @@ void message_list_accept_friend_request(s_controller_reference **controller, c_x
 	message_list_show_next(list);
 }
 
-// Accepts the clan invitation of the message, with the checks that go with it, and shows the next message.
+// Starts the clan invitation checks and shows the next message before any confirmation dialog is answered.
 // @retail 0x2c705c
 void message_list_accept_clan_invite(c_xbox_live_message_list *list, s_controller_reference **controller)
 {
@@ -995,7 +989,6 @@ void __stdcall online_message_join_invited_game(long controller_index, void *mes
 void __stdcall online_message_decline_game_invite(void *message, long controller_index, unsigned __int64 value);
 void live_feedback_open_for_message(long controller_index);
 
-/* joins the game that the message invites to */
 // @retail 0x2c7142
 void message_list_join_game(c_xbox_live_message_list *list, long controller_index)
 {
@@ -1097,8 +1090,8 @@ bool c_xbox_live_message_list::v10(s_widget_event *event)
 	return handled;
 }
 
-// The voice mail's meter is full at 15 seconds, the longest recording. When the screen is to go back, it
-// opens the menu it came from as soon as no window of a lower channel is in use.
+// The voice mail meter is full at 15 seconds, the longest recording. Before reopening the previous menu,
+// the screen waits for the same window index to be free on every lower channel.
 // @retail 0x2c7410
 void c_xbox_live_message_display_screen::v3()
 {
@@ -1185,6 +1178,7 @@ void c_xbox_live_message_display_screen::v19()
 	voice_set_port_mode(get_controller_index(), 3);
 }
 
+// Skipping a message leaves it alone. Declining a game invitation or deleting a message also advances.
 // @retail 0x2c6ecf
 void c_xbox_live_message_list::handle_item(s_controller_reference **controller, long *item)
 {
@@ -1410,6 +1404,8 @@ public:
 	bool alternate;
 };
 
+/* The deleting destructor of c_variant_parameter_setting_screen shares code with that of
+   c_variant_editing_screen in the original. */
 class c_variant_parameter_setting_screen : public c_screen_with_menu
 {
 public:
@@ -1500,6 +1496,7 @@ void c_variant_parameter_setting_list::v17()
 	((c_widget *)this)->c_widget::v1();
 }
 
+// Each option takes its label from the string list of the setting it belongs to.
 // @retail 0x2c803b
 void c_variant_parameter_setting_list::v20(c_ui_widget *item, long unused)
 {
@@ -1676,8 +1673,6 @@ c_ui_screen *__stdcall variant_setting_screen_load_session(s_screen_parameters *
 	return screen;
 }
 
-/* the original shares the code of the deleting destructor with c_variant_editing_screen's */
-
 // @retail 0x2c7ab3
 screen_load_proc c_variant_parameter_setting_screen::get_load_proc()
 {
@@ -1799,7 +1794,7 @@ c_player_emblem_screen::c_player_emblem_screen(long a, long b, word user_flags, 
 {
 }
 
-// On the foreground's screen, X switches the lowest of the emblem's flags.
+// X toggles the emblem flag only on the foreground screen.
 // @retail 0x2cb1d4
 bool c_player_emblem_screen::v10(s_widget_event *event)
 {
@@ -2275,6 +2270,7 @@ c_multiplayer_settings_edit_list::c_multiplayer_settings_edit_list(word user_fla
 	delegate_register(&item_handlers, &handler);
 }
 
+// Opens the model picker, one of four color pickers or the foreground or background emblem picker.
 // @retail 0x2c8cfc
 void c_multiplayer_settings_edit_list::handle_item(s_controller_reference **controller, long *item)
 {
@@ -2516,6 +2512,7 @@ void c_thumbstick_settings_edit_list::v20(c_ui_widget *widget, long index)
 	}
 }
 
+// An unknown thumbstick layout falls back to the first layout.
 // @retail 0x2c6118
 void c_thumbstick_settings_edit_list::handle_item(s_controller_reference **controller, long *item)
 {
@@ -2751,6 +2748,7 @@ void c_button_settings_edit_list::v20(c_ui_widget *widget, long index)
 	}
 }
 
+// An unknown button layout falls back to the first layout.
 // @retail 0x2c6567
 void c_button_settings_edit_list::handle_item(s_controller_reference **controller, long *item)
 {
@@ -2889,7 +2887,8 @@ void c_vibration_settings_edit_list::v20(c_ui_widget *widget, long index)
 	}
 }
 
-// Item 0 turns the vibration off, item 1 on.
+// Item 0 enables vibration and item 1 disables it. The input code reads the vibration bit as
+// vibration_disabled for signed-in players.
 // @retail 0x2c67d7
 void c_vibration_settings_edit_list::handle_item(s_controller_reference **controller, long *item)
 {
@@ -2933,6 +2932,7 @@ c_subtitle_setting_list::c_subtitle_setting_list(word user_flags) :
 	delegate_register(&item_handlers, &handler);
 }
 
+// An unknown subtitle setting selects the default language rule.
 // @retail 0x2c8e7d
 void c_subtitle_setting_list::v1()
 {
@@ -2983,6 +2983,8 @@ void c_subtitle_setting_list::v20(c_ui_widget *widget, long index)
 	}
 }
 
+// For cutscenes, 0 requests subtitles when the map and game languages differ, 1 always requests them
+// and 2 never requests them. Any signed-in player's request is enough.
 // @retail 0x2c8ef5
 void c_subtitle_setting_list::handle_item(s_controller_reference **controller, long *item)
 {
@@ -3006,7 +3008,6 @@ void c_subtitle_setting_list::handle_item(s_controller_reference **controller, l
 
 // @retail 0x2b4bd2 deleting c_choose_player_color_list
 
-// Checks whether one bit of a bit vector is set.
 bool bit_vector_has_bit(const dword *flags, long bit);
 
 // Lists the emblems that can be chosen, each with its own number as its index.
@@ -3031,6 +3032,7 @@ c_choose_emblem_list::c_choose_emblem_list(word user_flags, long mode) :
 	delegate_register(&item_handlers, &handler);
 }
 
+// The same item number selects a foreground in mode 0 and a background in mode 1.
 // @retail 0x2cb102
 void c_choose_emblem_list::handle_item(s_controller_reference **controller, long *item)
 {
@@ -3081,8 +3083,8 @@ struct s_map_definition
 };
 
 
-// Lists the multiplayer maps and loads their pictures ahead of time. A downloaded map is listed only when a
-// signed in player has reached the last level of the campaign.
+// Preloads pictures for listed maps. Downloaded maps appear if a signed-in player has
+// reached the last map of campaign 1 or if the campaign has no maps.
 // @retail 0x2c9928
 c_custom_game_maps_list::c_custom_game_maps_list(word user_flags) :
 	c_ui_item_list(user_flags),
@@ -3284,8 +3286,8 @@ struct s_campaign_load_screen_view
 	long loading_mode;
 };
 
-/* Sets the campaign's difficulty. Then the squad's list closes and the solo campaign's opens the loading
-   screen. */
+/* Choosing a difficulty cancels the resume request. Only the leader updates the session difficulty.
+   The lobby list closes, while the solo list opens the loading screen. */
 // @retail 0x2c9d38
 void c_difficulty_list::handle_item(s_controller_reference **controller, long *item)
 {
@@ -3404,9 +3406,9 @@ struct s_campaign_level
 	long bitmap_tag_index;
 };
 
-/* Lists the campaign's levels up to the one after the furthest that a signed in player has reached. The
-   squad's list (alternate) leaves out the levels below map 0x69 and always has at least one. The reference to
-   alternate is there to match the original's code. */
+/* Includes the first level beyond the furthest progress of any signed-in player. The squad list skips
+   map IDs below 0x69 but includes the first eligible map even if nobody has reached it.
+   The reference to alternate is there to match the original's code. */
 // @retail 0x2c4ea0 standard
 c_campaign_level_handles_list::c_campaign_level_handles_list(word user_flags, bool alternate) :
 	c_ui_item_list(user_flags),
@@ -3502,9 +3504,9 @@ void c_campaign_level_handles_list::v20(c_ui_widget *widget, long index)
 	}
 }
 
-/* Chooses the level. The profile first needs room for its saved game; without it only the squad's list goes
-   on. The map starts to be copied, then the squad's list closes and the campaign's opens the difficulty
-   screen. */
+/* Solo play requires a saved game reservation. The squad can proceed even if the reservation fails.
+   Both request the map without waiting for a copy. The squad list closes and solo play continues to
+   the difficulty screen. */
 // @retail 0x2c509c
 void c_campaign_level_handles_list::handle_item(s_controller_reference **controller, long *item)
 {
@@ -3703,6 +3705,7 @@ void c_game_engine_variant_category_list::select_variant_engine()
 	}
 }
 
+// Uses the game type stored in the row so that hiding game types does not shift the labels.
 // @retail 0x2c5823
 void c_game_engine_variant_category_list::v20(c_ui_widget *widget, long index)
 {
@@ -3904,8 +3907,8 @@ c_clan_member_privileges_list::~c_clan_member_privileges_list()
 	g_clan_member_privileges_list = 0;
 }
 
-/* the selected member of the clan; packed, since the window manager keeps it at an offset that is only
-   two-byte aligned */
+/* The window manager stores the selected member on a two-byte boundary. This local copy uses
+   four-byte packing. */
 #pragma pack(push, 4)
 struct s_clan_member
 {
@@ -4216,8 +4219,8 @@ char *window_manager_campaign_map_name();
 long map_location_progress_get(char const *map_name);
 void screen_transition_reset();
 
-// Closes the loading screen and ends the screen transition. A map that is still being copied is asked for
-// again without a wait, so that the copy goes on in the background.
+// In loading mode 0, a queued or active map copy gets another request without a wait.
+// All modes reset the screen transition on exit.
 // @retail 0x2c52af
 void c_campaign_options_screen::v2()
 {
@@ -4236,7 +4239,8 @@ void network_session_manager_leave_session_b(bool close);
 void player_slots_sign_out_all();
 void __stdcall main_menu_request(long reason);
 
-// Leaves both sessions after the message that a map failed to load, and goes back to the menu.
+// Leaves both sessions after a load failure. If the menu cannot be reached through the window history,
+// signs out all players and requests the main menu.
 // @retail 0x2c55c4
 bool __stdcall campaign_load_failed_acknowledged(long unused)
 {

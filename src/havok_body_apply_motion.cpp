@@ -5,7 +5,7 @@
 #include "havok_motion_description.h"
 #include "havok_components.h"
 
-// the body's motion, with the slots that the function below calls
+// These motion slots let the body apply the settings in its description.
 class c_havok_motion_settings_target
 {
 public:
@@ -15,25 +15,25 @@ public:
 	virtual void slot_3() {}
 	virtual void slot_4() {}
 	virtual void slot_5() {}
-	// the motion's kind
+	// Returns the motion kind.
 	virtual int slot_6() { return 0; }
-	// sets the mass
+	// Sets the mass.
 	virtual void slot_7(float mass) {}
 	virtual void slot_8() {}
 	virtual void slot_9() {}
 	virtual void slot_10() {}
-	// sets the inertia matrix
+	// Sets the inertia matrix.
 	virtual void slot_11(void const *matrix) {}
 	virtual void slot_12() {}
 	virtual void slot_13() {}
 	virtual void slot_14() {}
-	// sets the centre of mass
+	// Sets the centre of mass.
 	virtual void slot_15(__m128 const *center) {}
 	virtual void slot_16() {}
 	virtual void slot_17() {}
 	virtual void slot_18() {}
 	virtual void slot_19() {}
-	// set the linear and the angular velocity
+	// These slots set linear and angular velocity, respectively.
 	virtual void slot_20(__m128 const *velocity) {}
 	virtual void slot_21(__m128 const *velocity) {}
 
@@ -48,8 +48,9 @@ public:
 	void update(long value);
 };
 
-// A fixed body (kind 7) takes only friction and restitution, and a keyframed one (kind 6) no mass properties.
-// A body asleep in an island is woken before each velocity is set.
+// The resulting motion kind determines which settings apply. Fixed bodies (7) take only friction and
+// restitution. Keyframed bodies (6) skip the mass, inertia and centre of mass. Before setting each
+// velocity, the body requests activation if its island is asleep.
 // @retail 0x312150
 void c_havok_body_motion_view::havok_body_apply_motion_settings(s_havok_body_motion_description const *description)
 {

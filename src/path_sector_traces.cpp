@@ -60,7 +60,7 @@ static inline void point_from_line2d(point2f const *point, vector2f const *vecto
 	result->y = vector->j * t + point->y;
 }
 
-/* Starts walking the edges of a sector; with surfaces set, those of its surface records come first. */
+/* With surfaces set, the iterator visits edges from type 0 records before the sector boundary. */
 __forceinline void edge_iterator_new(s_edge_iterator *iterator, s_pathfinding_data const *pathfinding,
 	long sector_index, bool surfaces)
 {
@@ -133,10 +133,9 @@ inline bool path_trace_edge_crossing(s_pathfinding_data const *pathfinding, poin
 	return success;
 }
 
-// Follows a direction across sector edges until it is blocked, out of range or in the target sector. True
-// when it is blocked. Running out of range in another sector than the target counts as blocked at distance 0,
-// unless the next sector is the target and begins less than 0.01 beyond the range. After more than 200 edges,
-// or when a crossing lies more than 0.1 behind the last one, the trace ends as if nothing were in the way.
+// Returns true if blocked while crossing sectors toward the target or distance limit. A crossing
+// more than 0.1 units behind the last one or another clear crossing after 201 crossings ends the
+// trace as clear.
 // @retail 0x26c590
 bool path_trace_sectors(s_pathfinding_data const *pathfinding, point3f const *origin, long sector_index,
 	long target_sector_index, vector3f const *direction, real distance, s_path_location const *location,
@@ -253,6 +252,9 @@ bool path_trace_sectors(s_pathfinding_data const *pathfinding, point3f const *or
 								goto finish;
 							}
 							last_distance = result->distance;
+							// More than 0.0001 units past the limit, accept the target sector
+							// only if it starts less than 0.01 units past the limit. A miss
+							// reports distance zero but leaves the point at the requested end.
 							if (result->distance - distance > 0.0001)
 							{
 								if (target_sector_index != NONE && target_sector_index != result->sector_index)
@@ -335,7 +337,7 @@ done:
 	return success;
 }
 
-// How far along the direction a line crosses a plane; false when the two are nearly parallel.
+// Returns false if the absolute dot product with the plane normal is at most 0.01.
 // @retail 0x26d370
 bool line_plane_intersection_parameter(point3f const *point, vector3f const *direction, plane3f const *plane, real *distance)
 {
@@ -384,7 +386,7 @@ bool path_trace_horizontal_segment(s_pathfinding_data *pathfinding, s_path_node_
 		&direction, distance, (s_path_location const *)location, trace);
 }
 
-// Whether something is in the way from the origin to the target; false when they are the same point.
+// A zero-length segment is clear. Otherwise the trace uses the full 3D distance and direction.
 // @retail 0x26cbe0
 bool path_is_segment_blocked(s_pathfinding_data const *pathfinding, point3f const *origin,
 	point3f const *target, long sector_index, long target_sector_index,
@@ -410,7 +412,8 @@ struct s_obstacle_hit
 	short group;
 };
 
-/* what stops a route: an edge (0xffff for none) or an obstacle with its group, and the sector it ends in */
+/* The trace records the blocking edge (0xffff for none) or obstacle and its group.
+   The sector comes from the center line at the reported distance. */
 struct s_avoidance_trace
 {
 	real distance;
@@ -423,11 +426,9 @@ struct s_avoidance_trace
 bool obstacle_list_cast_ray(s_obstacle_list const *list, short ignore_index, point2f const *origin,
 	point2f const *direction, real radius, real maximum_distance, bool ignore_flagged, s_obstacle_hit *hit);
 
-// Tests a route of the given radius for the nearest edge or obstacle in its way: first along its center, then
-// along both sides, then against the obstacles. A hit on a side counts only when the center is blocked too or
-// when the way from there to the end is blocked. first skips the edges, stop_at_goal ignores what lies within
-// a radius of the end. Also true when the start has no sector or, unless first is set, one that does not face
-// up.
+// Finds the nearest blocking edge or obstacle across the width of the route. A missing start sector
+// always blocks. Unless first is set, also require an upward-facing start and test the center and
+// both sides for edges. A side hit counts only if the center or the way from the hit to the end is blocked.
 // @retail 0x26ccb0
 bool __stdcall avoidance_trace_clearance(s_pathfinding_data const *pathfinding, s_obstacle_list const *obstacles,
 	short ignored_obstacle, point2f const *origin, long sector, long target_sector, point2f const *direction,
@@ -442,6 +443,8 @@ bool __stdcall avoidance_trace_clearance(s_pathfinding_data const *pathfinding, 
 	trace->group = NONE;
 	if (sector == NONE || sector == 0xffff)
 		return true;
+	// stop_at_goal discounts hits in the final radius, except a blocked center trace that
+	// stops outside the requested target sector.
 	real limit = stop_at_goal ? distance - radius : distance;
 	point3f start = {origin->x, origin->y, 0.0f};
 	vector3f forward = {direction->x, direction->y, 0.0f};
@@ -504,7 +507,7 @@ bool __stdcall avoidance_trace_clearance(s_pathfinding_data const *pathfinding, 
 	return hit;
 }
 
-/* the pathfinding data of the structure bsp */
+/* The current structure supplies the pathfinding data for ground traces. */
 struct s_trace_structure_view
 {
 	byte unknown00[0xc4];
@@ -545,7 +548,7 @@ bool path_find_reachable_sector(point3f const *origin, point3f const *target, lo
 
 struct s_collision_test_result;
 
-/* the start of a collision result, with the fields the ground lookup reads */
+/* The ground lookup reads the hit point and surface identifiers from this collision result. */
 struct s_path_collision
 {
     long type;
@@ -573,10 +576,9 @@ long pathfinding_find_contact_sector(long structure_index, long surface_index, l
 short path_get_object_node_index(long object_index, long a);
 bool path_node_point_from_world(short output_index, point3f const *point, point3f *out);
 
-// Finds the ground below a point: casts 4 units against the up direction, from half a unit above it, and
-// returns the sector that is hit, or NONE. The third parameter is an optional path point that gets the place
-// of the hit, relative to the object's node if that has a path node binding, or the point itself when nothing
-// is hit.
+// Casts four units down from half a unit above the point along the supplied axis. Returns the contact
+// sector or NONE. The sector lookup uses the ray start. The optional third argument receives the
+// hit in object node coordinates when possible, otherwise in world space, or the original point on a miss.
 // @retail 0x26d100
 long path_probe_ground_along_axis(vector3f const *up, point3f const *point, long *unknown, s_collision_test_result *collision)
 {

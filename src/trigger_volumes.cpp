@@ -153,7 +153,7 @@ void object_list_prepend(long list_index, long object_index);
 void location_find_for_position(s_location *location, point3f const *point);
 short __stdcall objects_search_by_radius(long a, unsigned long type_mask, void const *location, point3f const *position, float radius, long *objects, short maximum_count);
 
-/* transform4x3f_apply_point of matrix4x3.cpp, written out here to match the original's code */
+/* This copy of transform4x3f_apply_point from matrix4x3.cpp matches the original's code. */
 static inline point3f *transform4x3f_apply_point(transform4x3f const *matrix, point3f const *point, point3f *out)
 {
 	real x = point->x;
@@ -176,8 +176,8 @@ static inline point3f *transform4x3f_apply_point(transform4x3f const *matrix, po
 }
 
 /* Makes a new object list of the objects whose center is inside a trigger volume. type_mask chooses the
-   object types, NONE all of them. The search takes in at most 128 objects, and the list stays
-   empty when the center of the volume is outside the level. */
+   object types, NONE all of them. The radius search returns at most 128 candidates. The list stays
+   empty if the volume has no world transform or its center has no cluster. */
 // @retail 0x11c5f0
 long trigger_volume_list_objects(long trigger_volume_index, long type_mask)
 {

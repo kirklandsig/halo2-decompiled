@@ -1,4 +1,4 @@
-/* The font bitmap and the ring of up to 512 characters that are drawn into it.
+/* The font cache keeps up to 511 characters in a 512-entry ring.
    font_render_cache_add_character (render_device.cpp) adds a character and takes off the oldest ones that
    are in its way. */
 #ifndef GLYPHS_STORAGE_H
@@ -17,9 +17,9 @@ union s_font_render_cursor
     struct { short next, x; } fields;
 };
 
-/* The entries form a ring: those from oldest up to cursor.fields.next hold characters, and next is filled
-   next. The next character goes to cursor.fields.x and y in the bitmap, and line_height is the height of
-   the line it is on. The bitmap is 256 by 256 pixels. */
+/* Cached entries run from oldest up to but excluding cursor.fields.next. One slot stays free so
+   equal indices mean the ring is empty. The cursor's x and the row's y give the next position in
+   the 256 by 256 bitmap. line_height includes one pixel of spacing below the tallest character. */
 struct s_glyphs_storage
 {
     byte active;

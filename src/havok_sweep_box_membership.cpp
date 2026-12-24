@@ -42,7 +42,8 @@ __forceinline void havok_sweep_mark_x_overlaps(c_havok_axis_sweep *sweep, int co
 	s_havok_sweep_endpoint *endpoint = data + 1;
 	if (sweep->cells_used)
 	{
-		// Start with the preceding cell and exclude boxes that begin inside it.
+		// Reconstruct the overlaps at the preceding cell's lower endpoint.
+		// The scan will pick up boxes that start inside the cell when it reaches them.
 		int const slot = low_value >> (16 - sweep->cell_shift);
 		if (slot > 0)
 		{

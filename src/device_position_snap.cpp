@@ -23,8 +23,8 @@ struct s_device_position_header
 void object_wake_with_parents(long object_index);
 void device_group_snap_value(long group_index, real value);
 
-// Puts the group of a device's position, and so the device, at a value at once and wakes the device. Flag
-// 0x80 makes its next tick update it even if nothing changed.
+// Snaps the position group to a value clamped to [0, 1]. Even without a group, the device wakes and
+// gets flag 0x80 so its next update can run without a change in position.
 // @retail 0x107370
 void device_snap_position(long device_index, real value)
 {

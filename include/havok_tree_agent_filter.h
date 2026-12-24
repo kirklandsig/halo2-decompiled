@@ -95,7 +95,8 @@ struct s_havok_tree_filter_context
 	s_havok_tree_child_filter *filter;
 };
 
-// The filter update releases rejected agents through slot 5 and refreshes accepted ones through slot 7.
+// The filter update releases a child's agent through slot 5 if the filter now rejects the child.
+// Slot 7 refreshes an existing agent for a child that remains accepted.
 struct s_havok_tree_child_agent
 {
 	virtual void slot_0() {}

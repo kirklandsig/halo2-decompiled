@@ -108,7 +108,7 @@ void c_object_type_definition::v11(long a, long b, long c)
 	((s_object_update_flags const *)b)->object_minimum_update_bits((long *)c, this);
 }
 
-// After the common part comes a bit that tells whether the turret is mounted on an entity, then that entity.
+// A bit after the common creation data tells whether the mount's entity identifier follows.
 // @retail 0xa3b90
 void c_turret_entity_definition::v12(long a, s_entity_info *info, long c, s_bitstream *stream)
 {
@@ -124,6 +124,7 @@ void c_turret_entity_definition::v12(long a, s_entity_info *info, long c, s_bits
 	}
 }
 
+// Rebuilds the mount's identifier from a 10-bit index and a 4-bit salt. NONE means no mount was sent.
 // @retail 0xa3c00
 bool c_turret_entity_definition::v13(long a, s_entity_info *info, s_bitstream *stream)
 {
@@ -144,7 +145,8 @@ bool c_turret_entity_definition::v13(long a, s_entity_info *info, s_bitstream *s
     return false;
 }
 
-// Returns false when there was no room for the common parts of the object.
+// Returns false if the ten presence bits and the reserved bits do not fit. Individual fields may be
+// omitted for lack of space even on success.
 // @retail 0xa3cd0
 bool c_object_type_definition::v14(long is_creation, long requested_flags, long written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits)
 {
@@ -196,7 +198,8 @@ bool c_object_type_definition::v19(long a, long b, long c, s_entity_data *data)
 	return result;
 }
 
-// A vehicle has only the ten flags of the common parts.
+// For an existing object, replaces the mask at index with the fields v27 selects for transmission.
+// Vehicles use only the ten common object flags. Weapons can report unchanged ammunition and heat.
 // @retail 0xa5a00
 bool c_object_type_definition::v20(s_entity *entity, long *index, long c, long d)
 {
@@ -324,7 +327,7 @@ long c_object_type_definition::v27(long a, long b, long c, long d)
 	return simulation_object_collect_changes(a, b & 0x3ff, d, this);
 }
 
-// Every object is needed, except a dead one that was made during the game.
+// For a machine without observers, the base type excludes only dead objects created during play.
 // @retail 0xa09b0
 bool c_object_type_definition::v28(long index)
 {
@@ -433,7 +436,8 @@ const char *c_generic_type::v1()
 	return "generic";
 }
 
-// An object that was made during the game is needed only if it is a vehicle that is not dead.
+// For a machine without observers, generic objects with placement_source 2 qualify only if they are
+// live vehicles. All other placement sources qualify.
 // @retail 0xa06b0
 bool c_generic_type::v28(long index)
 {
@@ -502,6 +506,7 @@ void c_device_type::v10(s_creation_request *request, long parameter, long size, 
                                  heat (0x2000)
    The flags below 0x400 are those of s_object_state in simulation_object_changes.cpp. */
 
+// Checks the requested item fields and adds bit 10 if the physics rest state changed.
 // @retail 0xa02e0
 long c_item_type::v27(long a, long b, long c, long d)
 {
@@ -519,7 +524,7 @@ long c_item_type::v27(long a, long b, long c, long d)
  return result;
 }
 
-// The same as for an item.
+// Like an item, a projectile reports a change in its rest state under bit 10.
 // @retail 0xa0be0
 long c_projectile_type::v27(long a, long b, long c, long d)
 {
@@ -622,7 +627,7 @@ PRIVATE inline real z_read_impact_scale(s_bitstream *stream)
  return result;
 }
 
-/* the sorted list of the definitions that the scenario uses */
+/* The scenario keeps a sorted list of definitions that a message can name. */
 struct s_z_impact_scenario
 {
  byte unknown000[0x3d8];
@@ -714,9 +719,9 @@ void __stdcall device_mark_moved(long object_index);
 void device_snap_position(long device_index, real value);
 bool __stdcall device_group_request_value(long group_index, real value);
 
-// Sets the position of a device and the value of its position group, each if asked and within 0 to 1. The
-// position changes at once. The value of the group, called power here, is where the device moves to; with
-// immediate the device is put there at once.
+// Position stops the device and sets both its position and its position group value. The power argument
+// requests a target for that same group. The group can reject a request unless immediate is set, in which
+// case all devices in the group snap to the target. Each value is optional and must be in the range 0 to 1.
 // @retail 0xa3fd0
 void device_apply_network_values(long index, bool immediate, bool set_position, real position, bool set_power, real power)
 {
@@ -765,9 +770,9 @@ bool c_projectile_impact_effect_event::v11(long a, long const *entities, long c,
 
 bool weapon_has_ammunition(long weapon_index);
 
-// Adds the four flags (bits 8 to 11 of the weapon's flags at +0x16c), the team, the rounds and the heat. The
-// flags and the team are only sent for a weapon with a special use, such as a flag (+0x290 of its
-// definition). The rounds and the heat of a weapon that has nothing left to fire are always sent.
+// Only objective weapons (nonzero kind at +0x290) report bits 8 to 11 at +0x16c and the objective slot.
+// When 0x2000 is requested, heat of at least 1 forces an update even if nothing changed. So does an
+// empty first magazine with positive capacity and no reserve.
 // @retail 0xa1f70
 long c_weapon_type::v27(long a, long b, long c, long d)
 {
@@ -871,6 +876,7 @@ PRIVATE inline real z_read_object_fraction(s_bitstream *stream, long bits, long 
  return result;
 }
 
+// Reads the device position and group target independently as 14-bit fractions after the common fields.
 // @retail 0xa4320
 bool c_device_type::v15(long a, long b, long c, long d, s_bitstream *stream)
 {
@@ -889,7 +895,8 @@ bool c_device_type::v15(long a, long b, long c, long d, s_bitstream *stream)
  return false;
 }
 
-// The team must be NONE or 0 to 8.
+// Reads the item update and any weapon flags, objective slot, round counts and heat that follow.
+// The slot is sent as its value plus one and must decode to NONE or 0 to 8.
 // @retail 0xa26d0
 bool c_weapon_type::v15(long a, long b, long c, long d, s_bitstream *stream)
 {
@@ -944,6 +951,7 @@ bool item_type_write_update(c_object_type_definition *definition, long a, long r
  return result;
 }
 
+// Reserves one bit after the common fields to say whether the projectile rest state follows.
 // @retail 0xa1250
 bool c_projectile_type::v14(long is_creation, long requested_flags, long written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits)
 {
@@ -973,6 +981,7 @@ PRIVATE inline void z_write_device_fraction(s_bitstream *stream, real value)
  bitstream_write_number(stream, real_to_long(value * 16383.0f), 14);
 }
 
+// Reserves two presence bits so the device position and group target can be sent independently.
 // @retail 0xa41b0
 bool c_device_type::v14(long is_creation, long requested_flags, long written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits)
 {
@@ -1031,6 +1040,7 @@ PRIVATE inline void z_write_weapon_fraction(s_bitstream *stream, real value)
  bitstream_write_number(stream, real_to_long(value * 126.0f), 7);
 }
 
+// Reserves three presence bits after the item update. The two round counts and heat travel together.
 // @retail 0xa2470
 bool c_weapon_type::v14(long is_creation, long requested_flags, long written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits)
 {
@@ -1125,7 +1135,7 @@ bool c_device_type::v16(long a, long b, long c)
 void game_engine_unregister_objective(long object_index);
 void game_engine_register_objective(long object_index, short value);
 
-/* the weapon fields that an update changes; the two counts are those of the first magazine */
+/* The two round counts in a weapon update belong to the first magazine. */
 struct s_z_weapon_update_object
 {
  long definition_index;
@@ -1155,8 +1165,9 @@ struct s_z_weapon_update_object
  short loaded_round_count;
 };
 
-// Applies an update to a weapon. A change of its team or place makes it an objective again under the new
-// one. The rounds are only taken when they fit the first magazine of the definition, and the heat always.
+// For objective weapons, changing slots removes the old registration. NONE leaves the weapon unregistered.
+// An ammunition update always sets heat, but sets both round counts only if the first magazine exists
+// and neither count exceeds its limit.
 // @retail 0xa2140
 void c_weapon_type::v31(long a, long b, long c, long d)
 {
@@ -1215,8 +1226,8 @@ void c_weapon_type::v31(long a, long b, long c, long d)
  }
 }
 
-// Reads what a projectile has beside the common creation data: the player who fired it (0 to 15), the entity
-// of its target with a node of it, whether it is a tracer, and whether its speed is overridden.
+// Reads the optional firing player (0 to 15) and target entity after the common creation data.
+// A target may include a node index. The tracer and speed override flags always follow.
 // @retail 0xa1120
 bool c_projectile_type::v13(long a, s_entity_info *info, s_bitstream *stream)
 {
@@ -1297,6 +1308,8 @@ void c_item_type::v12(long a, s_entity_info *info, long c, s_bitstream *stream)
     simulation_object_write_creation(info, stream, this);
 }
 
+// Writes the firing player and target when known. Only a target can have a node. The tracer and
+// speed override bits always follow.
 // @retail 0xa0f50
 void c_projectile_type::v12(long a, s_entity_info *info, long c, s_bitstream *stream)
 {
@@ -1331,7 +1344,8 @@ long c_item_type::v29(long a, s_entity_info *info, long *flags, long size, long 
     return index;
 }
 
-// Creates a device in the same way and puts it at its position at once.
+// Creates the device and applies any supplied position and group target immediately. Clearing their
+// flags keeps the later update from requesting the same movement again.
 // @retail 0xa3eb0
 long c_device_type::v29(long a, s_entity_info *info, long *flags, long size, long state)
 {
@@ -1363,8 +1377,8 @@ void projectile_set_target(long index, s_projectile_target const *target);
 
 void dword_flag_set(dword *flags, long bit, bool value);
 
-// Creates a projectile in the same way. Its owner is the player who fired it, with that player's unit and
-// team. The target is given to it only if the target's entity has an object here.
+// For a projectile without a scenario placement, a known firing player supplies the owner, unit and team.
+// The projectile gets a target only if the target entity has an object here.
 // @retail 0xa0c50
 long c_projectile_type::v29(long a, s_entity_info *info, long *flags, long size, long state)
 {

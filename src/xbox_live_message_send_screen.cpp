@@ -1,5 +1,5 @@
 // @flags /O1 /Oi /Gr
-/* The screen that writes an Xbox Live message, with a text and a voice recording, and sends it to the chosen
+/* The screen that writes an Xbox Live message, with optional text and voice, and sends it to the chosen
    players. The message is a friend request, a clan or game invitation, or a plain message. */
 
 #include <string.h>
@@ -131,7 +131,7 @@ c_xbox_live_message_send_screen::c_xbox_live_message_send_screen(long a, long b,
 // @retail 0x2b8186 deleting c_xbox_live_message_send_screen
 // @retail 0x2b81a4 destructor c_xbox_live_message_send_screen
 
-/* Swallows all input once the message is sent. */
+/* Blocks input as soon as the screen is marked sent, even while the task is running. */
 // @retail 0x2b81b9
 bool c_xbox_live_message_send_screen::v10(s_widget_event *event)
 {
@@ -140,8 +140,8 @@ bool c_xbox_live_message_send_screen::v10(s_widget_event *event)
 	return c_ui_screen::v10(event);
 }
 
-/* Updates the title, the text and the recording's meter, which is full at 15 seconds. Once the message is
-   sent, the screen closes when the online task has ended. */
+/* Updates the title, the text and the recording's meter, which is full at 15 seconds. After a send attempt,
+   only task states 0 and 1 delay the closing animation. A missing or failed task allows it to start. */
 // @retail 0x2b81cb
 void c_xbox_live_message_send_screen::v3()
 {
@@ -286,7 +286,7 @@ void c_xbox_live_message_send_list::v20(c_ui_widget *widget, long index)
 	list_item_set_table_text(this, widget, table, 0, 3);
 }
 
-/* Runs the chosen item, or only plays a sound if the message is already sent or nobody is logged on. */
+/* Runs the chosen item, or only plays a sound if the screen is marked sent or nobody is logged on. */
 // @retail 0x2b7d40
 void c_xbox_live_message_send_list::handle_item(s_controller_reference **controller, long *item)
 {
@@ -359,8 +359,9 @@ void xbox_live_message_send_record_voice(s_controller_reference **controller)
 	}
 }
 
-/* Sends the message to the opener's players, the typed name or the selected player. The online task then owns
-   the block, so the list forgets it. */
+/* A typed gamertag takes priority over the recipient list and the selected player. The send routine
+   passes the block to the task or frees it if no task starts. Even a missing block marks the screen
+   sent, but an empty plain message with a block leaves the editor open. */
 // @retail 0x2b7e69
 void c_xbox_live_message_send_list::send(s_controller_reference **controller)
 {
@@ -431,7 +432,7 @@ void c_xbox_live_message_send_list::send(s_controller_reference **controller)
 	((c_xbox_live_message_send_screen *)get_screen())->sent = true;
 }
 
-/* Sets the text a message of this type starts with. */
+/* Loads the default text for this message type and expands its substitutions. */
 // @retail 0x2b7fc5
 void c_xbox_live_message_send_list::set_default_text()
 {

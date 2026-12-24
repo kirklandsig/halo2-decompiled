@@ -10,7 +10,8 @@
 
 long matchmaking_get_stage(c_session_state_matchmaking *state);
 
-// Stages 1 through 3 cover searching, gathering players and joining. Stage 4 means the round is registered.
+// Stages 1 through 3 cover searching, gathering players and joining.
+// In party modes 11 through 13, a live match with a round ID reports stage 4 even during registration.
 // Stage 5 covers the start of the match. Zero means there is no stage to display.
 // @retail 0x59570
 long network_session_manager_matchmaking_stage(void)

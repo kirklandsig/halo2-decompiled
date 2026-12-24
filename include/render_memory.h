@@ -1,6 +1,6 @@
-/* The render memory of a frame (g_render_memory_arena.workspace): 0x27000 bytes that are handed out in
-   pieces, each known by a handle. No piece is ever given back alone: draw_all_views empties the whole memory
-   at the start of each frame. */
+/* The frame's render memory comes from the 0x27000 bytes in g_render_memory_arena.workspace.
+   Each allocation has a handle. At the start of each frame, draw_all_views resets the allocation
+   offset so all the space can be reused without clearing the bytes. */
 
 #ifndef RENDER_MEMORY_H
 #define RENDER_MEMORY_H
@@ -49,7 +49,8 @@ static inline long render_memory_allocate(long bytes)
     return result;
 }
 
-/* Tells whether a handle names a piece of the render memory: it is not NONE and its highest bit is clear. */
+/* Accepts any handle other than NONE with its highest bit clear. This does not check whether the
+   offset lies within the space allocated this frame. */
 static inline bool render_memory_handle_valid(long handle)
 {
     return handle != NONE && (handle & 0x80000000) == 0;

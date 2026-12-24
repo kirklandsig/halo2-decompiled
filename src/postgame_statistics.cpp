@@ -39,7 +39,6 @@ struct s_picture_widget_view;
 void bitmap_widget_set_frame(s_picture_widget_view *widget, short index);
 c_ui_screen *__stdcall screen_load_none(s_screen_parameters *parameters);
 c_ui_screen *__stdcall postgame_create_match_report(s_screen_parameters *parameters);
-/* hides the voice icon of the item (network_session_screens.cpp) */
 void player_list_item_hide_voice_icon(c_ui_widget *item);
 word *unicode_string_append(word *destination, const word *source, long maximum_count);
 bool network_session_interface_has_user(const XUID *xuid);
@@ -78,8 +77,7 @@ s_postgame_player::s_postgame_player()
 long g_postgame_player_count;
 long g_postgame_team_count;
 
-/* The base of the six lists (vtable 0x459560), with a row for each player or team. The lists differ in how
-   they fill a row. */
+/* The six lists share one entry per player or team. Each list fills its own columns. */
 class c_postgame_statistics_list : public c_ui_item_list
 {
 public:
@@ -163,9 +161,9 @@ public:
 	virtual void fill_row(c_ui_widget *item, long row);
 };
 
-/* The six tabs. They pass every event up to the statistics screen, so that B does not leave the tab alone,
-   and they cannot be created on their own. The original shares one copy of v10 and one of get_load_proc
-   among them. */
+/* Each tab passes events to the tab bar, which switches tabs and forwards other events such as B to
+   the statistics screen. Tabs cannot load on their own. The original shares one copy of v10 and one
+   of get_load_proc among them. */
 class c_postgame_team_standings_tab : public c_ui_screen
 {
 public:
@@ -238,8 +236,7 @@ public:
 	c_postgame_accuracy_list list;
 };
 
-/* The postgame statistics screen (vtable 0x4596e0): screen 0x10 after a game, 0xb9 when the lobby opens it
-   for the last game. */
+/* Screen 0x10 shows the results after a game. The lobby opens 0xb9 to review the last game. */
 class c_postgame_statistics_screen : public c_ui_screen
 {
 public:
@@ -314,6 +311,7 @@ void c_postgame_team_standings_tab::v18(void *parameters)
 	}
 }
 
+/* Shows the player heading and the two directions of the kill comparison. */
 // @retail 0x233b81
 void c_postgame_versus_tab::v18(void *parameters)
 {
@@ -342,6 +340,7 @@ void c_postgame_versus_tab::v18(void *parameters)
 	}
 }
 
+/* Labels the player, medal count and medal names on the medals tab. */
 // @retail 0x233c35
 void c_postgame_medals_tab::v18(void *parameters)
 {
@@ -370,6 +369,7 @@ void c_postgame_medals_tab::v18(void *parameters)
 	}
 }
 
+/* Labels the player, kills, assists, deaths and suicides on the combat tab. */
 // @retail 0x233a7e
 void c_postgame_combat_totals_tab::v18(void *parameters)
 {
@@ -412,6 +412,7 @@ void c_postgame_combat_totals_tab::v18(void *parameters)
 	}
 }
 
+/* Labels the player, hits, shots, hit percentage and headshots on the accuracy tab. */
 // @retail 0x233d07
 void c_postgame_accuracy_tab::v18(void *parameters)
 {
@@ -454,7 +455,7 @@ void c_postgame_accuracy_tab::v18(void *parameters)
 	}
 }
 
-/* Shows the title and the headings; the two extra columns are named after the game type. */
+/* The game type determines the headings for the two extra columns between place and score. */
 // @retail 0x2338cf
 void c_postgame_player_scores_tab::v18(void *parameters)
 {
@@ -598,7 +599,7 @@ void postgame_statistics_build_rows()
 				unicode_string_copy(g_postgame_teams[i].place, place, 0x10);
 			}
 		}
-		/* here place holds the score as text, and score the text of the place */
+		/* For player rows, place holds the score copied to team_name and score holds the standing. */
 		for (long row = 0; row < g_postgame_player_count; row++)
 		{
 			long player = players[row];
@@ -608,8 +609,8 @@ void postgame_statistics_build_rows()
 				g_postgame_players[row].values[column] = game_results_get_player_versus_statistic(player, players[column], 0);
 			g_postgame_players[row].medal_count = 0;
 			g_postgame_players[row].medals = 0;
-			/* from the highest medal down, so that of the runs of kills (13 to 17) and of the quick kills
-			   (0 to 5) only the best gets its bit; the count takes all of them */
+			/* Count every medal, but show only the highest medal earned in each of two groups,
+			   kill streaks (13 to 17) and rapid kills (0 to 5). */
 			bool group13 = false, group0 = false;
 			for (long medal = 31; medal >= 0; medal--)
 			{
@@ -652,11 +653,11 @@ void postgame_statistics_build_rows()
 			game_engine_get_standing_text(g_postgame_players[row].standing, score);
 			unicode_string_copy(g_postgame_players[row].standing_text, score, 0x10);
 			g_postgame_players[row].id = *(s_id_triplet *)game_results_get_player_identifier(player);
-			/* Slayer: the average life in seconds, which is the time alive divided by the number of lives,
-			   and the most kills in a row. Capture the flag: flag carriers killed and flags grabbed.
-			   Oddball: ball carriers killed and kills with the ball. King of the hill: kills of players
-			   inside the hill and kills from inside it. Juggernaut: juggernauts killed and kills as the
-			   juggernaut. Territories: taken and lost. Assault: bombs grabbed and bomb carriers killed. */
+			/* Slayer shows seconds alive divided by (deaths + 1), then the longest kill streak.
+			   Capture the flag shows carriers killed and flags grabbed. Oddball shows carriers killed
+			   and kills while carrying the ball. King of the hill shows kills of occupants and kills
+			   from inside the hill. Juggernaut shows juggernauts killed and kills as juggernaut.
+			   Territories shows territories taken and lost. Assault shows bombs grabbed and carriers killed. */
 			if (g_postgame_statistics_game_type == 2)
 			{
 				long deaths = game_results_get_statistic(player, NONE, 9) + 1;
@@ -716,8 +717,8 @@ color3f team_get_color(short team_index);
 hsv3f *red_green_blue_to_hue(const color3f *rgb, hsv3f *hsv);
 color3f *hue_to_red_green_blue(const hsv3f *hsv, color3f *rgb);
 
-/* Shows the row's player on the item: name, emblem, level and team color, in gray when the player has left
-   the session. The original looks up whether the player is local and does nothing with the answer. */
+/* Shows the player's name, emblem, level and team color. The row is gray if the player is absent
+   from the current live session. The original checks whether the player is local and ignores the result. */
 // @retail 0x233f0f
 void c_postgame_statistics_list::show_row(long row, c_ui_widget *item)
 {
@@ -1065,6 +1066,7 @@ void c_postgame_player_scores_list::fill_row(c_ui_widget *item, long row)
 	}
 }
 
+/* Shows the player's kills, assists, deaths and suicides in separate columns. */
 // @retail 0x234527
 void c_postgame_combat_totals_list::fill_row(c_ui_widget *item, long row)
 {
@@ -1152,7 +1154,8 @@ void c_postgame_versus_list::fill_row(c_ui_widget *item, long row)
 	}
 }
 
-/* Writes the name, the number of medals and the names of up to eight kinds, from the highest bit down. */
+/* Shows the player's name and total medal count. Only bits 23 through 0 have names here.
+   The list shows up to eight of them, starting at bit 23. */
 // @retail 0x23482c
 void c_postgame_medals_list::fill_row(c_ui_widget *item, long row)
 {
@@ -1439,7 +1442,7 @@ screen_load_proc c_postgame_statistics_screen::get_load_proc()
 	return postgame_create_match_report;
 }
 
-/* Passes the call on to the six tabs. */
+/* Gives all six tabs a chance to prepare before the window gives the statistics screen focus. */
 // @retail 0x2333dd
 void c_postgame_statistics_screen::v17()
 {
@@ -1523,10 +1526,9 @@ void c_postgame_statistics_screen::v18(void *parameters)
 	}
 }
 
-/* Chooses the subtitle, which tells what the buttons do, and shows a text on the current tab when there are
-   no players. The first two strings are for tabs where a player can be chosen, the last two for the team
-   tab and for games that are not online. The first of each pair is for a player who would leave the game
-   with B, the second for the party leader and for the screen that the lobby opened. */
+/* Shows the empty-list message when there are no players. Online player tabs use the first subtitle
+   pair unless the lobby is offline or in campaign. All other cases use the second pair. In each pair,
+   nonleaders viewing the end of a match get the first prompt and everyone else gets the second. */
 // @retail 0x2335b7
 void c_postgame_statistics_screen::v3()
 {
@@ -1583,7 +1585,6 @@ void c_postgame_statistics_screen::v3()
 	c_ui_widget::v3();
 }
 
-/* The player confirmed the dialog that asks whether to leave. */
 // @retail 0x233786
 bool __stdcall postgame_on_leave_confirmed(long controller_index)
 {

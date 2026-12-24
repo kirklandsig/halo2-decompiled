@@ -10,6 +10,7 @@ void online_task_close(long task_index);
 
 s_session_searches g_session_searches;
 
+// The type selects the registry slot for the listing, 4 for the match and 3 for the party.
 static inline void session_search_initialize(c_helper_a *search, s_session_owner *owner, long type)
 {
 	search->source = (s_helper_source *)owner;

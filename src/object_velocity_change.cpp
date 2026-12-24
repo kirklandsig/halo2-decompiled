@@ -11,8 +11,9 @@ void __stdcall object_set_physics_at_rest(long object_index, bool disable);
 void object_wake_with_parents(long object_index);
 void object_request_late_update(long object_index);
 
-// Sets an object's velocities, also on its physics bodies. A velocity that is not given stays as it is. The
-// object is woken, with its parents, if one of the two is faster than 0.01 (its square is over 0.0001).
+// Sets the supplied velocities on the object and its movable physics bodies. Vehicles use only the main body.
+// The physics call activates bodies in the world even at zero speed. If either supplied vector has length
+// over 0.01 (squared length over 0.0001), the game also wakes the object and its parents for a late update.
 // @retail 0xb77d0
 void __stdcall object_change_velocities_and_wake(long object_index, vector3f const *linear_velocity, vector3f const *angular_velocity)
 {

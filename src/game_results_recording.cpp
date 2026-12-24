@@ -227,8 +227,8 @@ void game_results_record_flag_score(long player_index, long value14, long value1
 }
 
 // Records where a player holds a flag, bomb, ball or hill, at most once a second for all players together.
-// The two times are subtracted the wrong way round as unsigned numbers, so the result is above 3 as soon as
-// the second changes. value14 is the type of the objective and value10 its index.
+// Subtracting the current second from the previous one wraps past 3 as soon as the second advances.
+// A failed position lookup still resets the timer. value14 gives the objective type and value10 its index.
 // @retail 0x1972a0
 void game_results_record_objective_holder(long player_index, long value14, long value10)
 {

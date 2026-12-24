@@ -1,6 +1,5 @@
 // @flags /O2 /Ob1 /GL-
-// Havok (third-party physics library): the part that the descriptions of all constraints share, which is the
-// two bodies and the priority, and its exchange with a constraint.
+// Havok constraints export both bodies and the priority to a description.
 #include "havok_constraint_types.h"
 
 // @retail 0x319280

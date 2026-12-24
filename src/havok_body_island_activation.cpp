@@ -4,12 +4,11 @@
 // physics library.
 #include "havok_referenced_objects.h"
 
-// a simulation island
 class c_havok_body_group
 {
 public:
 	char unknown0[0x24];
-	// its place in the world's list of active or of inactive islands, -1 for the island of the fixed bodies
+	// This indexes the active or inactive island list. The fixed island has index -1.
 	long index;
 	char unknown28;
 	bool active;
@@ -40,7 +39,7 @@ public:
 	void activate(void);
 };
 
-// a byte-sized truth value, returned by value
+// The island returns its activity flag as a single byte.
 struct s_havok_island_active_flag
 {
 	bool value;
@@ -66,7 +65,8 @@ public:
 
 #include "havok_constraint_entities.h"
 
-// Cancels the requests to put the body to sleep and wakes its island. A body outside a world is left alone.
+// For a body in a world, cancels pending sleep requests and wakes the island unless its index is -1.
+// A duplicate request can survive if cancellation moves it into a slot already checked.
 // @retail 0x30bc60
 void hkRigidBody::activate(void)
 {
@@ -81,8 +81,8 @@ void hkRigidBody::activate(void)
 	}
 }
 
-// Despite the name, this asks for the body's island to be put to sleep: an active island's body is queued in
-// the world for deactivation.
+// Despite the name, this queues the body for deactivation. It must belong to a world and its island
+// must be active with an index other than -1.
 // @retail 0x30bc90
 void c_physics_body_island_view::activate(void)
 {
@@ -96,7 +96,7 @@ void c_physics_body_island_view::activate(void)
 	}
 }
 
-// Clears the listener's slot and queues the entity in its world, which later closes the gaps in its lists.
+// Clears the listener's slot. If the entity belongs to a world, it queues the entity for list compaction.
 // For a listener that is not in the list the original writes the zero into the word before the list.
 // @retail 0x30bcc0
 void c_havok_constraint_entity_view::havok_entity_remove_constraint_listener(void *listener)

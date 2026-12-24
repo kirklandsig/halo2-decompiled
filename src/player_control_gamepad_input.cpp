@@ -39,8 +39,8 @@ struct s_player_input_sample
     /* Bits 0 and 1 request the next weapon and grenade. Bits 2 and 3 record a zoom press and hold.
        Bits 4 and 5 mean confirm and cancel. Bit 6 tracks the button that lowers the weapon. */
     dword request_flags;
-    /* Bits 0 and 1 mark a press and a long hold of the first interaction button. Bits 4 and 5 do the
-       same for the second button. Bit 8 marks a new confirm press. */
+    /* Bits 0 and 4 stay set while the respective interaction buttons are down. Bits 1 and 5 mark
+       hold times at or above the threshold. Bit 8 marks a new confirm press. */
     word interaction_flags;
     byte field_22[2];
     real uninverted_pitch;
@@ -385,9 +385,9 @@ void __stdcall player_control_read_gamepad(long controller_index, long user_inde
             input_sample->main_fire_pressure = mapped_input.right_trigger_pressure;
             input_sample->offhand_fire_pressure = mapped_input.left_trigger_pressure;
         }
-        /* stick_yaw saves the second trigger's frame count. stick_pitch points to its mapped action.
-           With two weapons the trigger only fires the offhand weapon. After one hand empties, the
-           player must release the trigger before using it again. */
+        /* stick_yaw saves the second trigger's frame count for offhand fire. With two weapons,
+           clearing the count through stick_pitch suppresses the trigger's usual action. If one hand
+           empties while the trigger is down, both counts stay zero until release. */
         long stick_yaw = button_frames[mapped_input.dual_fire_button_index];
         byte *stick_pitch = &button_frames[mapped_input.dual_fire_button_index];
         if (control_state->unit_index != NONE && *(char *)(player_control_lookup_object_record(control_state->unit_index) + 0x212) != NONE && *(char *)(player_control_lookup_object_record(control_state->unit_index) + 0x213) != NONE)
@@ -412,7 +412,7 @@ void __stdcall player_control_read_gamepad(long controller_index, long user_inde
         SET_FLAG(input_sample->action_buttons, 2, button_frames[5] != 0);
         SET_FLAG(input_sample->action_buttons, 20, button_frames[5] != 0);
         SET_FLAG(input_sample->action_buttons, 25, button_frames[5] != 0);
-        /* A jump pressed while byte 5 of the cutscene globals is set stays blocked until release. */
+        /* If cutscene byte 5 is set while jump is down, even a held jump is blocked until release. */
         control_state->is_jump_blocked = (button_frames[0] && ((g_cutscene_globals && ((byte *)g_cutscene_globals)[5]) || control_state->is_jump_blocked)) ? 1 : 0;
         SET_FLAG(input_sample->action_buttons, 1, button_frames[0] && !control_state->is_jump_blocked);
         SET_FLAG(input_sample->action_buttons, 4, button_frames[4] != 0);

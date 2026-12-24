@@ -176,7 +176,8 @@ short __stdcall actor_behavior_priority_high(long actor_index)
 	return 3;
 }
 
-// Signals the group to rally once at least two actors have joined or ends the attempt if too few joined.
+// In joint state 1 the initiator signals a rally if at least two actors have joined, or gives up.
+// Other participants wait for the rally or abort signal.
 // @retail 0x1adce0
 short __stdcall actor_behavior_joint_rally_evaluate(long actor_index, s_slot *slot, bool active)
 {
@@ -492,7 +493,7 @@ void __stdcall prop_update_path_location(long prop_index);
 bool actor_plan_grenade_throw(long actor_index, s_path_node_position const *point, long target_index, bool unknown);
 
 // Plans a throw at a perceived target on foot, after the cooldown and by chance, both scaled by difficulty.
-// While g_campaign_modifiers_active[9] is set there is no cooldown and the chance is one half each time.
+// In campaign, g_campaign_modifiers_active[9] removes the cooldown and sets the chance to one half.
 // The last argument of the plan has the throw aimed at the target again when it is released.
 // @retail 0x1ae680
 short __stdcall actor_behavior_infantry_grenade_trigger(long actor_index, s_slot *slot)
@@ -556,7 +557,8 @@ struct s_character_vehicle_grenade_chance
 };
 
 // Plans a throw at the place a target in a vehicle reaches in a second and a half, and calls out if it can.
-// Cooldown and chance work as for targets on foot, but g_campaign_modifiers_active[9] makes the chance one.
+// Difficulty scales the chance after conversion to a per-tick probability. In campaign,
+// g_campaign_modifiers_active[9] removes the cooldown and sets the chance to one.
 // @retail 0x1ae440
 short __stdcall actor_behavior_vehicle_grenade_trigger(long actor_index, s_slot *slot)
 {
@@ -642,9 +644,9 @@ bool path_find_approach_point(s_path_search_state *state, s_path_node_position c
 bool path_search_run(byte *buffer);
 bool unit_dialogue_request_entry(short entry_index, short fallback_index, long unit_index, long priority, void const *extra);
 
-// Keeps the actor crouched and watching a point on the route from its threat to it. Retreats again (type
-// 0x3a) when the threat is in sight, else chooses a child once the initial delay is over, else idles (type 2)
-// with a callout every two to three seconds.
+// Crouches at rest and aims along the threat's approach if a watch point is available. A visible,
+// trackable threat can trigger another retreat (0x3a) even during the initial delay. After the delay
+// other children can run. Idle time (type 2) counts toward a callout every two to three quiet seconds.
 // @retail 0x1adff0
 short __stdcall actor_behavior_retreat_wait_choose(long actor_index, short level, t_slot_choice_argument active)
 {

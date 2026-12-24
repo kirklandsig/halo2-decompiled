@@ -4,7 +4,7 @@
 #include "base_definitions.h"
 #include "globals.h"
 
-/* the object fields that this file reads; an object's children are a chain from first_object_index */
+/* The child list starts at first_object_index and follows next_object_index. */
 struct s_rider_object_view
 {
 	byte unknown00[0xc];

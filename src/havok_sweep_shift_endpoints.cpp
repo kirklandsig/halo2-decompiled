@@ -52,7 +52,8 @@ public:
 };
 
 // Clearing the low bit of each step preserves the distinction between lower and upper endpoints.
-// Endpoints already at either boundary stay fixed. The same owner can appear more than once.
+// The applied offset reports the rounded steps in world units before individual endpoints are clamped.
+// Values 0 and 1 and values at or above 0xfffc stay fixed. The same owner can appear more than once.
 // @retail 0x2e1640
 void c_havok_endpoint_shifter::havok_sweep_shift_all_endpoints(__m128 const *offset, __m128 *applied, s_havok_clamped_owner_array *clamped)
 {

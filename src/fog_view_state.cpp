@@ -63,7 +63,7 @@ struct s_view_fog_state
 	real first_layer_priority;
 };
 
-/* the first byte of the tag of a plane fog (which uses the first flag) or of fog sheets (the second) */
+/* Plane fog uses the first bit of its tag. Fog sheets use the second bit of theirs. */
 struct s_fog_tag_flags
 {
 	byte draws_layers_with_plane : 1;
@@ -71,7 +71,7 @@ struct s_fog_tag_flags
 	byte field_2 : 6;
 };
 
-/* cleared for each view; nothing reads them */
+/* Each view clears these three flags. Nothing reads them. */
 bool g_4e64b8;
 bool g_4e64b9;
 bool g_4e64ba;
@@ -86,11 +86,9 @@ static __forceinline real fog_color_channel_pin(real channel)
 	return channel;
 }
 
-// Works out the fog of a view from its cluster, position and direction, and writes it to output, which holds
-// an s_view_fog_state. has_sky tells whether a sky can be seen from the cluster; it is not drawn if the flat
-// fog hides it all. Without a sky and plane fog, a layer that gets fully dense hides all that is behind it:
-// its color becomes the background, and the view need not reach beyond its end. No step sets
-// first_layer_priority, so it is 0 here.
+// Writes the view's fog to output as an s_view_fog_state. Opaque flat fog hides the sky if present.
+// Without sky or plane fog, an opaque layer sets the background and far clip. With first_layer_priority
+// at zero, a translucent second layer over an opaque first mixes their colors and uses the farther end.
 // @retail 0x12e5e0
 void fog_state_compute_for_view(long cluster_index, byte *output, point3f const *position, vector3f const *view_direction, byte has_sky, bool enabled)
 {

@@ -73,9 +73,9 @@ long object_type_find_by_tag(long tag_index)
 	return result;
 }
 
-// Links all object types and the types they build on in one list, each once, and runs their setup functions.
-// A type counts as linked when its next pointer is set. A type at the end of the list has none yet, so its
-// own handlers entry can link it to itself; the next link or the final NULL overwrites that.
+// Appends each table entry and any handlers whose next pointer is still NULL, then runs setup in list order.
+// A handler at the tail can link to itself when it appears in its own handlers array.
+// The next link or the final NULL overwrites that link.
 // @retail 0x1088e0
 void object_type_list_link(void)
 {

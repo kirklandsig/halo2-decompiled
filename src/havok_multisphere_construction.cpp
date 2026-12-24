@@ -4,7 +4,7 @@
 
 #include "allocated_primitive_shapes.h"
 
-// The description supplies at most eight spheres. The constructor trusts its count.
+// The shape has room for eight spheres. The constructor copies the description's count without checking it.
 // @retail 0x2fca10
 c_havok_allocated_sphere_set::c_havok_allocated_sphere_set(s_havok_sphere_set_info const &info) : c_havok_shape_base(info)
 {

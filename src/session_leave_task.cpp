@@ -1,5 +1,5 @@
 // @flags /O1 /arch:SSE /Gr
-/* The player sees this task screen while leaving the squad to return to the main menu.
+/* This task screen appears when the whole local machine leaves the squad.
    session_lobby_begin_leave asks to leave the party and match before opening the screen. */
 
 #include "base_definitions.h"
@@ -13,7 +13,7 @@ public:
 void online_task_screen_finish(c_online_task_screen *screen);
 long session_lobby_get_menu_state(void);
 
-/* A menu state of zero means there is no session left to wait for. */
+/* The task finishes immediately if networking is off or the session manager is in state zero. */
 // @retail 0x2523bc
 void __stdcall session_leave_task_screen_begin(c_online_task_screen *screen)
 {

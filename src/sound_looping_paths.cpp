@@ -199,7 +199,7 @@ __forceinline s_decibels loop_path_logarithmic(real gain)
 	return loop_path_decibels(s_decibels(decibels));
 }
 
-// The seconds a background sound takes to fade, 2 if its definition says 0.
+// The fade lasts two seconds when the absolute value of the specified time is below 0.0001 seconds.
 PRIVATE inline real loop_path_fade_time(long source)
 {
 	s_loop_path_sound *definition = &((s_loop_path_bsp *)g_loaded_level_section)->sounds[source];
@@ -249,8 +249,8 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 	return index;
 }
 
-// Fades the two nearest ambient loops toward gains that depend on the listener's distance to their portals,
-// fades all other ambient loops out, and switches the listener's detail loop. elapsed is in seconds.
+// Fades the nearest two distinct ambient loops toward distance-based gains and fades the rest out.
+// Switches the listener's detail loop and applies any override. elapsed is in seconds.
 // @retail 0x18ae80
 void __stdcall sound_ambience_update_loops(s_loop_path_bsp *bsp, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)
@@ -315,8 +315,8 @@ void __stdcall sound_ambience_update_loops(s_loop_path_bsp *bsp, long listener, 
 			}
 		}
 
-		// Inside means that the nearest background sound is that of the listener's own cluster. If another
-		// one near has the same loop, the distance to the portal of that one counts.
+		// Both choices use inside gains if the first path belongs to the listener's cluster.
+		// A later path with the first choice's tag can supply its portal distance and replacement gains.
 		bool inside = cluster == clusters[0];
 		if (count > 1 && choices.count && inside)
 		{
@@ -512,8 +512,8 @@ struct s_sound_environment
 void sound_environments_update(s_sound_environment const *requests);
 long sound_play_request(s_sound_request const *request, long tag_index);
 
-/* A sound environment of the level. radius is the distance from the portal within which it is heard from the
-   other side, transition_time the seconds of its fade, 2 if that is 0. */
+/* The radius limits the path distance from another cluster. The fade defaults to two seconds when
+   the absolute value of transition_time is below 0.0001 seconds. */
 struct s_listener_environment_definition
 {
 	byte field_0[0x24];
@@ -563,8 +563,9 @@ PRIVATE __forceinline void sound_environment_play_cue(long tag)
 	sound_play_request(&request, tag);
 }
 
-// Updates the ambient loops and the two sound environments from the camera of the first local player. elapsed
-// is in seconds. The cues of the environments never play: tags is set to NONE and not changed after that.
+// Updates ambient loops and up to two environments from the first local player's active camera.
+// elapsed is in seconds. Since tags stays at NONE, a stored environment can play its exit cue
+// before it is cleared, but no enter cue plays.
 // @retail 0x18bb80
 void __stdcall sound_listener_update_environments(real elapsed)
 {

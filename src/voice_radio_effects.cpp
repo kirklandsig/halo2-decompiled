@@ -31,8 +31,8 @@ long voice_get_player_unknown14(long index);
 
 bool player_slot_can_use_voice(long index);
 
-/* a radio sound of the multiplayer globals: number 0 when a talk starts, 1 when it ends, 2 when a teammate
-   dies while talking */
+/* The multiplayer globals supply sound 0 for the start of a transmission, 1 for the end and 2 for
+   a transmission cut short by death. */
 struct s_voice_radio_effect
 {
 	long unknown0;
@@ -46,9 +46,10 @@ struct s_voice_radio_effects
 	s_voice_radio_effect *effects;
 };
 
-/* The same object as s_voice_player_settings of globals.h. local_masks has for each local player a bit for
-   each player who receives the radio talk; recent_times is when each player was last heard over the radio. A
-   talk time is the tick at which the talk started or was last kept up, or 0. */
+/* This is the same object as s_voice_player_settings in globals.h. Each local_masks entry marks the
+   remote recipients of one local player's radio transmission. Each recent_times entry records the last
+   tick a radio route was requested for that talker. The two talk timers record the start and the last
+   button or speech activity in game ticks. Zero means the timer is clear. */
 class c_voice_observer
 {
 public:
@@ -67,15 +68,14 @@ public:
 	long last_talk_times[16];
 };
 
-/* whether the voice chat and its engine are running */
 static inline bool voice_available(void)
 {
 	return g_voice_globals.initialized && g_voice_xhv.initialized;
 }
 
-// Plays a sound for a local player, unless the player's voice output is off (port state 3). The sound gets
-// the label of the player's controller when the player's voice can be used and does not always go to the
-// speakers (state 1).
+// A local player needs voice permission and an output setting other than 3 (off).
+// The sound uses the controller label if the player's voice bit is set and output is not forced to
+// the speakers (state 1). Otherwise it plays without a label.
 // @retail 0x57530
 void c_voice_observer::play_sound(long player_index, long tag_index)
 {
@@ -143,7 +143,7 @@ void c_voice_observer::play_radio_effect(long player_index, long radio_effect_in
 	}
 }
 
-/* whether the player started a radio talk less than the longest talk time ago (10 seconds by default) */
+/* The radio time limit runs from the start of the transmission and defaults to 10 seconds. */
 // @retail 0x57790
 bool voice_observer_talked_recently(c_voice_observer *observer, long player_index)
 {
@@ -162,9 +162,9 @@ bool voice_observer_talked_recently(c_voice_observer *observer, long player_inde
 bool voice_player_is_alive(long player_index);
 bool voice_player_is_speaking(long player);
 
-// Starts and ends a local player's radio talk from the two talk buttons, with a sound at each end. A talk
-// ends when the player dies, reaches the longest talk time, or neither holds a button nor speaks for the
-// radio silence time. After the longest talk time the button must be let go before a new talk can start.
+// Either button starts a transmission. Holding it or speaking resets the silence timer.
+// Silence, the time limit or a failed voice_player_is_alive check ends the transmission.
+// At the time limit the player must release both buttons before starting again.
 // @retail 0x57620
 void voice_observer_update_talk_button(c_voice_observer *observer, long player, short controller)
 {
@@ -215,8 +215,9 @@ bool voice_player_is_in_world(long player_index);
 bool voice_players_on_same_side(long player, long other);
 bool voice_test_unknownF0(long port, long bit);
 
-// Plays the cut-off sound to the local teammates of a remote player who died within 0.3 seconds of talking
-// over the radio. Local players who muted that player, or were muted by that player, do not hear it.
+// When voice chat considers a remote player dead, play the cutoff sound for local players on the
+// same side if the last radio request was less than 0.3 seconds ago. A mute in either direction
+// suppresses the sound. The test also accepts a cleared timestamp in the first 0.3 seconds of play.
 // @retail 0x56f60
 void __stdcall voice_observer_play_death_cutoff(c_voice_observer *observer)
 {
@@ -336,11 +337,8 @@ static __forceinline real vector_length_from_components(real z, real y, real x)
  return sqrtf(z * z + y * y + x * x);
 }
 
-// Works out how loud a voice at a position is at each speaker for the listening player. Volumes are in
-// hundredths of a decibel, from -10000 to 0. The quietest of the five speakers is left out, which leaves
-// four entries. The voice falls off by about distance_volume over the proximity range and about 150 times
-// as fast beyond it. Without a camera for the player the voice goes to the center speaker alone at full
-// volume.
+// Keeps the four strongest speaker gains and clamps volumes to -10000 through 0 hundredths of a decibel.
+// Without an active camera only the center speaker plays at full volume.
 // @retail 0x586f0
 void voice_observer_compute_mix_bins(long player, c_voice_observer *observer, long *count, DSMIXBINVOLUMEPAIR *bins, const point3f *position)
 {
@@ -357,6 +355,8 @@ void voice_observer_compute_mix_bins(long player, c_voice_observer *observer, lo
    point3f direction = point3f_duplicate(&local);
    real distance = vector_length_from_components(direction.z, direction.y, direction.x);
    real range = voice_get_proximity_range();
+   // The base volume change per unit is distance_volume / (range + 1.5).
+   // Beyond the range each extra unit also adds 150 * distance_volume / range.
    real attenuation;
    if (distance > range)
    {

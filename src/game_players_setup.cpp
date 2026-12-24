@@ -44,8 +44,9 @@ extern byte g_simulation_loading_game_state;
 
 #define GAME_GLOBALS ((s_game_globals_players_view *)g_current_game_options)
 
-// Sets the machines of the game, creates the players, hands them to the simulation's watcher and loads their
-// progress with the hints from their profiles. Does nothing while the map restarts, as the players are kept.
+// A map restart keeps the players and skips setup. Otherwise this sets the machines, creates the players
+// and loads hint progress from local profiles. It rebuilds the watcher's player list after creation only
+// if the simulation is initialized and is not loading a saved state.
 // @retail 0x137e40
 void game_add_from_options(void)
 {

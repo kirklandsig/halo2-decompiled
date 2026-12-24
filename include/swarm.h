@@ -22,8 +22,8 @@ enum e_swarm_target_type
 	_swarm_target_type_actor
 };
 
-/* A swarm. position is the average of the creatures' positions. gather_position is where that was when the
-   swarm was last left without an order; creatures that stray more than 3 units from it come back. */
+/* The swarm position is the average of its creatures' positions. The first creature to gather saves
+   that position in gather_position. Any creature following a different order invalidates it. */
 struct s_swarm
 {
 	byte unknown00[4];
@@ -32,7 +32,8 @@ struct s_swarm
 	short creature_count;
 	short initial_creature_count;
 	long first_creature_index;        /* the chain runs through s_object_ai_data::next_creature_index */
-	short event_count;                /* recent deaths of creatures, cleared 2 seconds after the last one */
+	/* The death count resets when scattering ends or more than 2 seconds pass without a death. */
+	short event_count;
 	byte unknown1e[2];
 	long last_event_time;             /* game time of the last death, in ticks */
 	point3f gather_position;
@@ -49,8 +50,8 @@ inline s_swarm *swarm_get(long swarm_handle)
 	return (s_swarm *)(g_swarms->data + (swarm_handle & 0xffff) * sizeof(s_swarm));
 }
 
-/* A swarm that was spawned at a node of an object. The slot is free while count is 0.
-   swarm_initialize_spawn_slot fills it in, through a type of its own that shows the other fields. */
+/* An effect can spawn a swarm at an object node. The slot is free when count, the delay in ticks,
+   is zero or negative. swarm_initialize_spawn_slot fills it through a more detailed view. */
 struct s_swarm_spawn_slot
 {
 	long object_index;

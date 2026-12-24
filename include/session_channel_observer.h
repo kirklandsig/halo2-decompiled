@@ -217,8 +217,9 @@ void network_observer_set_owner_key(s_network_observer *observer, long owner, lo
 long network_observer_find_channel(s_network_observer *observer, long owner, long remote_index);
 void network_observer_close_channel(s_network_observer *observer, long channel_index);
 
-/* Out-of-band messages go directly to the remote address. Other messages enter the
-   connection's unreliable stream and clear the mark for their type. */
+/* Both paths require a connection index. Out-of-band messages go to the remote address.
+   Only in connection states above 2 do other messages clear the mark for their type
+   and enter the unreliable stream. */
 void network_observer_send_message(s_network_observer *observer, long owner, long channel_index, bool out_of_band, long message_type, long message_size, const void *message);
 
 /* A true result tells the sender to wait. On an established connection, the sender

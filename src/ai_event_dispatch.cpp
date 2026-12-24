@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* Passes events (shots, explosions, messages between actors) on to the actors that can notice them: works out
-   which clumps an event reaches, who of their members hears it and how each of them reacts. */
+/* Routes shots, explosions and messages to actors. The delivery mode selects the recipients, and an
+   optional hearing test filters out actors that cannot hear the event. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -11,8 +11,8 @@
 #include "ai_clumps.h"
 #include <string.h>
 
-/* The clusters that hear g_ai_event_audible_source_cluster, one bit each. They are kept until another cluster
-   is asked about; ai.cpp resets that cluster. */
+/* Each bit marks a cluster that can hear events from g_ai_event_audible_source_cluster.
+   The mask is reused until the source cluster changes or ai.cpp resets the source index. */
 dword g_ai_event_audible_clusters[0x10];
 extern short g_ai_event_audible_source_cluster;
 
@@ -52,8 +52,8 @@ bool __stdcall actor_update_object_knowledge(long actor_index, long object_index
 void joint_on_invitation_event(long actor_index, s_joint_header const *behavior);
 void actor_on_ally_death(long actor_index, long other_index, long prop_index);
 
-// Tells whether an actor hears an event. It must receive updates, be in the loaded part of the level and
-// not be the source itself. clusters may be NULL, which leaves out the test by cluster.
+// The listener must receive updates, have a cluster in the loaded structure and differ from the source.
+// A NULL clusters mask skips only the mask test. The actor still needs an audibility rating of at least 1.
 // @retail 0x1fba10
 bool ai_event_actor_can_hear(long actor_index, long source_index, s_location const *location,
 	s_ai_unit_event const *event, dword const *clusters, point3f const *point)
@@ -123,8 +123,8 @@ bool ai_event_apply_message(long actor_index, long source_index, s_actor_event_r
 long actor_resolve_object_prop(long object_index, long actor_index, bool create);
 void actor_look_at_contact(long actor_index, long prop_index);
 
-// Tells an actor that a unit is touching it. If the actor has a reference to the unit, it renews what it
-// knows of the unit, sets its notice of it to 3 and looks at it.
+// Contact refreshes an existing prop reference and makes the actor look at the unit.
+// Both perception priority and visibility are set to 3.
 // @retail 0x1fc210
 void __stdcall ai_event_on_unit_contact(long object_index, long actor_index)
 {
@@ -150,7 +150,7 @@ void __stdcall ai_event_on_unit_contact(long object_index, long actor_index)
 	}
 }
 
-/* a squad, as ai_event_deliver_to_actor reads it; flag bit 1 makes the squad deaf */
+/* Bit 1 of the squad flags blocks delivery of all event kinds, even without a hearing test. */
 struct s_event_squad
 {
 	byte unknown0[2];
@@ -301,7 +301,7 @@ void __stdcall ai_event_notify_clump(long clump_index, long source_index, long o
 s_ai_player *ai_player_get(long player_index);
 void flock_on_nearby_event(point3f const *point);
 
-/* a walk over all clumps, which finds none while the ai is inactive */
+/* The iterator skips all clumps while the AI is inactive. */
 struct s_clump_walk
 {
 	s_data_datum_iterator iterator;
@@ -331,11 +331,9 @@ static inline s_actor_clump *clump_walk_step(s_clump_walk *iterator)
 	return clump;
 }
 
-// Sends out an event made by a unit, and by its actor when it has one. Mode 0 tells the invited members of
-// the joint that the event names, mode 1 the actor's own clump, mode 2 and above every clump near enough:
-// the center within 36 units for messages, within 46 for other events. Mode 2 leaves out clumps that are
-// hostile to the team of the actor. With filter set, only actors that can hear the event from where they
-// are get it. A shot by a player is noted with its time, and an explosion also disturbs flocks.
+// Mode 0 targets invited actors and mode 1 targets the sender's clump. Higher modes reach clumps whose
+// centers are less than 36 units away for messages or 46 for other events. Mode 2 skips hostile teams
+// only when an actor sends the event. The optional hearing test applies in every mode.
 // @retail 0x1fbac0
 void __stdcall ai_event_dispatch(long actor_index, long unit_index, short mode, bool filter,
 	s_ai_unit_event *event)
@@ -414,6 +412,7 @@ void __stdcall ai_event_dispatch(long actor_index, long unit_index, short mode, 
 		}
 	}
 
+	// Explosions disturb flocks and player shots update the global shot time even if no actor heard them.
 	if (event->stimulus_kind == 3)
 		flock_on_nearby_event(&position);
 	else if (event->stimulus_kind == 1 && ((1 << unit->type) & 3) && unit->player_index != NONE)

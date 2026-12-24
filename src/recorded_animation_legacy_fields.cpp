@@ -1,7 +1,7 @@
 // @flags /O2 /Gr /arch:SSE
-/* The readers of the single fields in a recorded animation of the older format. Each copies the data of an
-   event, which follows its type and delay (4 bytes), into the control state that drives the unit and moves
-   the cursor past the event. recorded_animation_legacy_decoder.cpp calls them by event type. */
+/* Legacy animation events start with a four-byte header giving the type and delay. Each reader
+   updates the unit's controls and advances past the whole event. A turn can supply a vector or
+   a pair of angles for several directions. recorded_animation_legacy_decoder.cpp selects the reader. */
 
 #include "base_definitions.h"
 #include <math.h>

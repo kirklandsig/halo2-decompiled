@@ -108,9 +108,9 @@ long zlib_inflate_stream_free(s_inflate_stream *stream)
 	return 0;
 }
 
-/* Sets up a stream for inflating with a window of 2^window_log bytes. window_log is 8 to 15, or -8 to -15 for
-   data without header and checksum. Returns 0 on success, -2 for a bad argument, -4 when out of memory, or
-   -6 if version does not start with '1' or stream_size is not the size of the stream. */
+/* The window holds 2^abs(window_log) bytes. Values 8 to 15 select a wrapped stream and -8 to -15
+   select raw data without a header or checksum. Returns 0 on success, -2 for a missing stream or bad
+   window size, -4 for allocation failure or -6 for a missing initial '1' in version or wrong stream size. */
 // @retail 0x2cc8d0
 long zlib_inflate_stream_initialize(s_inflate_stream *stream, long window_log, char const *version, long stream_size)
 {

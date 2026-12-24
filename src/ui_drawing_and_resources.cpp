@@ -14,21 +14,21 @@
 
 #pragma intrinsic(memset)
 
-/* a reference to a sound tag */
+/* Each UI sound slot references a sound tag. */
 struct s_interface_sound_reference
 {
 	long index;
 	byte unknown04[4];
 };
 
-/* the user interface globals tag, as far as its sounds */
+/* The UI globals reserve 13 sound slots. */
 struct s_interface_sound_globals
 {
 	byte unknown00[0x94];
 	s_interface_sound_reference sounds[13];
 };
 
-/* the part of a sound tag read here; the sets are its pitch ranges in the sound globals */
+/* The sets in a sound tag are pitch ranges in the sound globals. */
 struct s_sound_tag_view
 {
 	byte flags;
@@ -37,14 +37,14 @@ struct s_sound_tag_view
 	char set_count;
 };
 
-/* a pitch range of a sound, with an index into the names */
+/* Each pitch range indexes the shared table of names. */
 struct s_sound_set_view
 {
 	short name;
 	byte unknown02[0xa];
 };
 
-/* the names and pitch ranges that all sound tags share */
+/* All sound tags share these names and pitch ranges. */
 struct s_sound_globals_view
 {
 	byte unknown00[0x14];
@@ -53,8 +53,8 @@ struct s_sound_globals_view
 	s_sound_set_view *sets;
 };
 
-/* A request to play a sound that has no place in the world. The first byte of set is the pitch range, the
-   second the permutation in it. */
+/* sound_play_nonspatial_with_label reads object_index as a playback label. The first two bytes of set
+   hold the pitch range and permutation, but that function passes a null variant to sound_play_request. */
 struct s_sound_play
 {
 	long object_index;
@@ -67,20 +67,20 @@ struct s_ui_globals_definition;
 s_ui_globals_definition *ui_definition_get(void);
 void localized_text_copy(long tag_index, long string_handle, word *buffer);
 
-/* the user interface globals tag, as far as its string list */
+/* The UI globals reference the string list used by ui_definition_get_string. */
 struct s_user_interface_globals_strings
 {
 	byte unknown00[0x11c];
 	long string_list_index;
 };
 
-/* one image of a bitmap tag */
+/* Each image in a bitmap tag occupies 0x74 bytes. */
 struct s_bitmap_view
 {
 	byte unknown00[0x74];
 };
 
-/* the part of a bitmap tag read here */
+/* The group lists the images to preload together. */
 struct s_bitmap_group_view
 {
 	byte unknown00[0x44];
@@ -93,7 +93,6 @@ D3DTexture *bitmap_request_texture(s_bitmap_view *bitmap, real priority);
 long language_get_current(void);
 struct s_sound_definition;
 short sound_pitch_range_next_permutation(short set_index, s_sound_definition const *definition);
-/* sound_play_requests.cpp */
 struct s_sound_label_play;
 long sound_play_nonspatial_with_label(s_sound_label_play const *play);
 long sound_play_nonspatial(real scale, long tag_index);
@@ -133,9 +132,9 @@ void ui_preload_bitmap_group(long tag_index)
 	}
 }
 
-// Plays one of the 13 sounds of the user interface globals, such as 0 for a moved selection and 1 for a
-// press. A sound with flag 0x80 has a pitch range for each language, found by the language's name. It stays
-// silent if the current language has none.
+// Plays a UI sound from slots 0 through 12. List selection uses 0 and activation uses 1.
+// With flag 0x80, playback requires a pitch range named for the current language. The call still
+// advances the permutation selection even though sound_play_nonspatial_with_label ignores the result.
 // @retail 0x236299
 void ui_play_sound(long sound)
 {
@@ -210,7 +209,7 @@ void ui_play_sound(long sound)
 struct s_bitmap_element;
 s_bitmap_element *bitmap_tag_get_sequence_bitmap(long group_index, short sequence_index, short frame_index);
 
-/* the user interface globals tag, as far as its cursor bitmap */
+/* The UI globals supply the cursor bitmap tag. */
 struct s_user_interface_globals_cursor
 {
 	byte unknown00[0x114];
@@ -231,15 +230,14 @@ s_bitmap_element *ui_get_cursor_bitmap(short frame_index, short sequence_index)
 	return result;
 }
 
-/* true when a value is too close to zero to divide by */
 static __forceinline bool real_is_tiny(real value)
 {
 	return (real)fabs(value) < 0.0001f;
 }
 
-// Projects a widget's point into its window. Before, x and y count from the center of the window and y grows
-// upward; after, they count from the top left corner and y grows downward. A widget at z = 0 keeps its size,
-// and a larger z moves it away from the eye. A point less than 1 in front of the eye counts as 1 away.
+// Projects centered widget coordinates with y increasing upward into window coordinates measured
+// from the top left with y increasing downward. The scale is depth divided by depth + z.
+// Distances within one unit of the eye become -1 behind it and 1 otherwise, also changing the returned z.
 // @retail 0x2360c3
 void ui_project_point(point3f *point, short_rectangle2d const *bounds)
 {
@@ -353,7 +351,7 @@ void ui_get_split_screen_offset(short_rectangle2d const *bounds, short *x, short
 	}
 }
 
-/* a machine's network hardware address */
+/* The session identifies a machine by its six-byte hardware address. */
 struct s_machine_address
 {
 	byte bytes[6];
@@ -362,7 +360,7 @@ struct s_machine_address
 struct s_profile_record;
 void player_slot_get_session_record(long index, dword *xuid, s_profile_record *record);
 
-/* a signed in local player as the session is told of it (0xe4 bytes) */
+/* Each signed-in local player occupies 0xe4 bytes in the session player array. */
 struct s_local_player_entry
 {
 	bool valid;
@@ -374,8 +372,8 @@ struct s_local_player_entry
 	byte record[0xe4 - 0x1c];
 };
 
-/* Lists the signed in players of this machine for a game that is about to start. c is an array of 16
-   s_local_player_entry, a receives this machine's address and b the number of players. */
+/* Lists signed-in players on this machine for the next game. The first argument points to space for
+   16 s_local_player_entry records. The other two receive the machine address and player count. */
 // @retail 0x23654b
 void __stdcall player_slots_list_local_players(void *c, void *a, void *b)
 {
@@ -477,7 +475,7 @@ void campaign_start_selected_map(void)
 	}
 }
 
-/* a dialog of the user interface globals; a field that is 0 takes its group's value */
+/* Zero text handles and a zero choice count inherit the group defaults. */
 struct s_dialog_entry
 {
 	long dialog_id;
@@ -491,7 +489,7 @@ struct s_dialog_entry
 	long second_choice;
 };
 
-/* a group of dialogs that share a string list and default texts */
+/* Dialogs in a group share a string list and default texts. */
 struct s_dialog_group
 {
 	byte unknown00[4];
@@ -508,7 +506,7 @@ struct s_dialog_group
 	s_dialog_entry *dialogs;
 };
 
-/* the user interface globals tag, as far as its dialogs */
+/* The UI globals group dialogs by their shared defaults. */
 struct s_dialog_globals_view
 {
 	byte unknown00[0x88];
@@ -516,9 +514,9 @@ struct s_dialog_globals_view
 	s_dialog_group *groups;
 };
 
-/* Fills in the definition of a dialog: its own texts, or its group's where it has none. Flag 1 of the dialog
-   or its group picks screen 0xf0 instead of screen 7. A dialog that does not exist is replaced by
-   dialog 1. */
+/* Uses the first matching dialog and inherits missing text and choice count from its group.
+   Bit 0 in either set of flags selects screen 0xf0 instead of 7. A failed lookup retries with
+   dialog 1. If that also fails, the result keeps ID 1, screen 7 and no string list. */
 // @retail 0x23661f
 void ui_definition_get_dialog(s_dialog_definition *definition, long dialog_id)
 {
@@ -643,7 +641,7 @@ void ui_draw_rectangle_outline(short_rectangle2d const *rectangle, real depth,
     immediate_draw_finish();
 }
 
-/* the part of an image to draw; 0 to 1 spans the image, unless it takes its coordinates in pixels */
+/* Coordinates span 0 to 1 across the image unless the bitmap uses pixels. */
 struct s_texture_rect
 {
 	real left, top, right, bottom;
@@ -656,7 +654,7 @@ struct s_interface_draw_vertex
 	dword color;
 };
 
-/* what interface_quad_draw needs besides the vertices */
+/* This request supplies the bitmap, scales and drawing mode to interface_quad_draw. */
 struct s_interface_draw_request
 {
 	dword flags;
@@ -714,9 +712,9 @@ void ui_draw_textured_rectangle(s_bitmap_view *bitmap, s_texture_rect const *tex
 	}
 }
 
-/* Draws a sprite in the rectangle to. The size of from, in pixels, is the part of the image that shows. A
-   size larger than the image goes past its edge, or stops there if clamp is set. Flag 0x10 in byte 0xe marks
-   an image that takes its texture coordinates in pixels instead of 0 to 1. */
+/* Samples from the image's top left using only the width and height of the source rectangle in pixels.
+   A nonzero low byte of clamp limits sampling to the right and bottom edges. Flag 0x10 in byte 0xe
+   selects texture coordinates in pixels instead of 0 to 1. */
 // @retail 0x235e5e
 void ui_draw_sprite(s_sprite_element *element, s_float_rect *from, s_float_rect *to, dword color, long clamp, long mode)
 {

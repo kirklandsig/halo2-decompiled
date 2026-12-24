@@ -5,7 +5,7 @@
 
 #include "havok_type_descriptor.h"
 
-// A descriptor whose fields are all 0 but for the table of operations.
+// The constructor passes zero for every type description field except the callback table.
 struct registered_descriptor
 {
 	c_havok_type_descriptor descriptor;

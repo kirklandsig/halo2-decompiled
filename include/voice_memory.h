@@ -1,5 +1,5 @@
-/* What the files need that take physical memory for a stage of the game: the pools and caches set up by the
-   callbacks of g_game_memory_stage_callback_table. */
+/* Supplies the physical memory allocator used by the stage callbacks in g_game_memory_stage_callback_table
+   to reserve space for buffers and caches. */
 
 #ifndef VOICE_MEMORY_H
 #define VOICE_MEMORY_H

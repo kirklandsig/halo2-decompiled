@@ -14,7 +14,7 @@
 #include <math.h>
 #include <stddef.h>
 
-/* the placement a spawned creature starts from; its constructor is in squad_management.cpp */
+/* The constructor in squad_management.cpp supplies the defaults for the creature's starting position. */
 struct s_actor_position_state
 {
 	s_actor_position_state();
@@ -48,7 +48,7 @@ void swarm_creatures_set_object_flag(long perception_index, bool flag);
 void object_wake_with_parents(long object_index);
 real distance_sq3f(point3f const *a, point3f const *b);
 
-// Steps to the next swarm and returns its entry, or null at the end or while the ai is not active.
+// Steps to the next swarm and returns its entry, or null at the end or while the AI is inactive.
 static inline byte *actor_creature_release_next_swarm(s_swarm_iterator *iterator)
 {
 	byte *entry = NULL;
@@ -64,17 +64,16 @@ static inline byte *actor_creature_release_next_swarm(s_swarm_iterator *iterator
 	return entry;
 }
 
-/* the damage flags of an object, at +0x10a */
+/* Bit 6 of the object's damage flags suppresses the death reaction. */
 struct s_creature_release_flags
 {
 	word unknown0 : 6;
 	word should_die_without_reaction : 1;
 };
 
-// When the delay is up, launches the creature that the unit's tag names from the unit's marker, the way the
-// actor faces. A creature that lives in swarms joins the nearest swarm within 5 units; without one, or for
-// any other creature, a new actor is made in the same squad. The actor's own unit is then marked to die
-// without a reaction, even if no creature could be made.
+// When the delay ends, tries to spawn the creature named by the unit's tag at the marker or, if missing,
+// at the actor's head. Swarm creatures use the nearest swarm less than 5 units away. Without a selected
+// swarm the game tries to create an actor in the same squad.
 // @retail 0x256bd0
 short __stdcall actor_behavior_release_creature_evaluate(long actor_index, s_slot *slot, bool active)
 {
@@ -152,12 +151,14 @@ short __stdcall actor_behavior_release_creature_evaluate(long actor_index, s_slo
 				}
 				if (object_index != NONE)
 				{
+					// Launch the creature along the actor's horizontal facing.
 					vector3f velocity;
 					vector3f_scale(&direction, 0.03f, &velocity);
 					object_change_velocities_and_wake(object_index, &velocity, 0);
 				}
 			}
 		}
+		// Even if spawning fails, the original unit or its swarm is marked to die without a reaction.
 		actor = g_actors->data + (actor_index & 0xffff) * 0x888;
 		if (actor[7])
 		{

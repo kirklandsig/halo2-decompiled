@@ -54,14 +54,14 @@ c_havok_allocated_capsule::c_havok_allocated_capsule(s_havok_rounded_primitive_s
 }
 
 #if GAME_BUILD
-/* The virtual functions declared above. The original's table holds the functions of c_part_c and its bases
-   themselves. Here each one passes the capsule on to them, which works because the two classes have the same
-   layout from the user value on. */
+/* The original capsule uses the virtual functions of c_part_c and its bases. The PC version returns
+   the shape kind and vertex count directly. The other queries can use the same functions as c_part_c
+   because the two layouts agree from the user value onward. */
 #include <stddef.h>
 #include "physics_part_tables.h"
 #include "havok_sphere_cast.h"
 
-/* the same struct as in havok_capsule_vertex_layout.cpp */
+/* The descriptor matches the definition in havok_capsule_vertex_layout.cpp. */
 struct s_havok_capsule_vertex_layout
 {
 	long kind;

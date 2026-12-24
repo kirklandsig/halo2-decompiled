@@ -8,9 +8,9 @@
 #include "base_definitions.h"
 #include "visibility_slot.h"
 
-/* active says whether tests run in this frame, can_read_visibility whether their results are read as well.
-   frame is the last frame with tests, frames the last one whose results each player's view has read.
-   player_index is the player whose view is drawn, or NONE, and only that player's slots are used. */
+/* active enables tests for the current frame. Modes 4 through 7 disable reads via can_read_visibility.
+   frame records the last frame that enabled tests. Each entry in frames records when that player last
+   read results from two frames earlier. player_index selects the player's slots or is NONE. */
 struct s_render_state_storage
 {
     byte active;

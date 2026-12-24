@@ -45,7 +45,7 @@ struct s_font_character
 	long render_index;
 };
 
-/* A character is loaded in two reads: first where its header is in the file, then the header. */
+/* The ready state covers the header only. A separate read loads the pixels. */
 enum
 {
 	_font_character_state_none,
@@ -57,7 +57,6 @@ enum
 
 extern s_record_pool *g_font_glyph_records;
 
-/* an entry of the ring of characters drawn into the font bitmap */
 static inline s_font_render_entry *font_render_entry_get(long index)
 {
 	return &g_glyphs_storage.entries[index];
@@ -68,7 +67,7 @@ static inline s_font_character *font_character_at_index(long character_index)
 	return (s_font_character *)(g_font_glyph_records->data + (character_index & 0xffff) * sizeof(s_font_character));
 }
 
-/* the character's header, once it is read */
+/* Returns NULL until the header has been checked. */
 static inline s_font_character_header *font_cache_character_get_header(long character_index)
 {
 	s_font_character_header *header = NULL;
@@ -79,7 +78,7 @@ static inline s_font_character_header *font_cache_character_get_header(long char
 	return header;
 }
 
-/* the ring entry of a character, or NONE if there is no character or it is not drawn in the bitmap */
+/* Returns NONE if the character index is NONE or the character has no slot in the bitmap. */
 static inline long font_cache_character_render_index_get(long character_index)
 {
 	long render_index = NONE;

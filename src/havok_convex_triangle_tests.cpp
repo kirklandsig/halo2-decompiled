@@ -101,7 +101,7 @@ public:
 
 // Bits 0, 1 and 2 test the edges opposite corners 0, 1 and 2. A mask of 7 means the point projects
 // inside the triangle. If requested, save the normal and reverse an enclosing triangle whose normal
-// opposes the search direction.
+// points against the vector from first_vertex_a to first_vertex_b.
 // @retail 0x303360
 int c_havok_convex_feature_reducer::havok_convex_test_triangle_edges(__m128 const *point, s_havok_oriented_triangle *triangle, int orient)
 {
@@ -155,6 +155,7 @@ int c_havok_convex_feature_reducer::havok_convex_test_triangle_edges(__m128 cons
 // @retail 0x3037a0
 int c_havok_convex_feature_reducer::havok_convex_reduce_segment_triangle(s_havok_search_segment *segment, s_havok_triangle_with_sources *triangle, int *segment_count, int *facet_total, s_havok_triangle_plane_priority own_plane, long value)
 {
+	// A new plane requires fresh height tests. For endpoints on the same side, try the nearer one first.
 	if (own_plane.value)
 	{
 		__m128 const second_edge = _mm_sub_ps(triangle->corners[1], triangle->corners[2]);
@@ -191,6 +192,7 @@ int c_havok_convex_feature_reducer::havok_convex_reduce_segment_triangle(s_havok
 				return 0;
 			}
 		}
+		// Keep the nearer of the two edges that meet at corner 2.
 		int dropped;
 		{
 			__m128 direction = _mm_sub_ps(segment->ends[1], segment->ends[0]);
@@ -205,6 +207,8 @@ int c_havok_convex_feature_reducer::havok_convex_reduce_segment_triangle(s_havok
 		(*facet_total)--;
 		return 2;
 	}
+	// Reuse the saved normal. Copy the first endpoint's edge tests before the next test overwrites
+	// edge_dots so both endpoints can guide the choice of corner to drop.
 	__m128 const old_dots = edge_dots;
 	__m128 const corner = triangle->corners[0];
 	__m128 const end = segment->ends[1];

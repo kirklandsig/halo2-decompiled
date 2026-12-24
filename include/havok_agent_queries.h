@@ -31,8 +31,8 @@ public:
 typedef c_havok_part_agent *(__cdecl *s_havok_pair_agent_factory)(void const *a, void const *b, void const *input, void *collector);
 c_havok_part_agent *__cdecl havok_create_pair_agent(void const *a, void const *b, void const *input, void *collector);
 
-// Brings the list of agents up to date with the parts of the container that the other side overlaps, or, for
-// a swept query, comes across on its whole path. query creates the agent of a new part.
+// Both updates find parts of the second shape that overlap the first shape's expanded bounding box.
+// The swept query extends the box along the entire path. query creates agents for new candidates.
 class c_havok_tree_overlap_updater
 {
 public:

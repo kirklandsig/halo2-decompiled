@@ -132,7 +132,8 @@ struct s_default_color_view
 extern s_default_color_view *g_color_argb_black;
 extern long g_render_cache_view_index, g_render_last_cluster_indices[4], g_render_last_leaf_indices[4];
 
-// Finds the cluster, sky, fog and camera shake of a player view, then draws the world from it.
+// Finds the cluster, sky and fog for a player view and evaluates the local player's screen fade.
+// Fog can shorten the far distance. The world is drawn only if the view scale exceeds 0.0001.
 // @retail 0x2b790
 void render_player_view(s_render_player_view *view, bool enabled)
 {
@@ -152,6 +153,7 @@ void render_player_view(s_render_player_view *view, bool enabled)
 		location.invalid = false;
 	}
 	else location.invalid = true;
+	// The union reuses the sky color's space for the clip bounds to match the original's code.
 	union { vector3f color; real bounds[4]; } sky;
 	sky.color = *(vector3f const *)&g_color_argb_white->red;
 	bool found = false;
@@ -190,9 +192,9 @@ extern s_cutscene_globals *g_cutscene_globals;
 s_render_player_view g_render_object_camera_player_view;
 dword g_render_object_camera_view_initialized;
 
-// Draws the view from the object camera, if one is set, and copies it to its render target. Returns true if
-// it did. Unless a cutscene is playing, the camera is forgotten afterward and has to be set again for each
-// frame.
+// Returns true if a player view has a valid object camera transform. The camera view is copied to an
+// available target unless it replaces the player view. Outside a cutscene the camera is cleared afterward,
+// so it must be set again each frame.
 // @retail 0x25820
 bool render_object_camera_view(s_render_player_view const *source)
 {
@@ -284,7 +286,7 @@ struct s_bucket_source
 
 /* An object that is lit in this frame: its index (key) and the handle of its lighting in the render memory.
    For each section of its model, data_offset is the place of the lighting in reals and data_count the
-   number of nodes, at most two. scale is the direction of the light. */
+   number of nodes, at most two. Static samples store the last sampled light direction in scale. */
 struct s_table_entry
 {
 	long key;
@@ -309,7 +311,7 @@ extern bool g_light_samples_animated;
 void spherical_harmonics_interpolate(real const *first, real const *second, long size, real t, real *out);
 real *spherical_harmonics_rotate(real *result, real const *rotation, real const *coefficients, unsigned long order);
 
-/* Tells whether there are light samples and they belong to the current structure bsp. */
+/* Checks that the baked lighting matches the loaded structure. The sample count is checked separately. */
 static inline bool structure_has_matching_samples(void)
 {
     byte const *structure = (byte const *)g_level_baked_lighting;
@@ -344,10 +346,9 @@ struct s_structure_light_samples_view
 
 typedef char assert_22850_samples[(offsetof(s_structure_light_samples_view, samples) == 0x3c) ? 1 : -1];
 
-// Prepares the light for a new frame: forgets the objects that were lit in the last one and turns the light
-// of each sample that has a turning angle. If the samples are the steps of a cycle, the current light is
-// blended from the two samples around the present point of the cycle; its length is the real at 0x34 of the
-// lighting.
+// Clears the list of lit objects and rotates each light sample by its angle for this frame.
+// A positive cycle length at offset 0x34 in the baked lighting makes all objects share the current light.
+// A single sample supplies it directly. Otherwise the phase selects two adjacent samples to blend.
 // @retail 0x22850
 void light_samples_update(void)
 {
@@ -430,8 +431,8 @@ void __stdcall render_interface_view(byte const *source);
 void havok_overflow_pools_dispose(void);
 void havok_scratch_pool_initialize(void);
 
-// Draws a frame: empties the render memory, then draws each view; a view with a mode other than 0 is one of
-// the interface. The scratch pool of the physics is given back while this runs.
+// Resets the frame's render memory and draws player views for mode zero and interface views otherwise.
+// If the physics scratch pool is in use, it is released before drawing and restored afterward.
 // @retail 0x2b5d0
 void draw_all_views(long mode, long count, long players, long layout, s_render_frame_view const *source)
 {
@@ -634,10 +635,9 @@ __inline void clip_depth_terms(
 	out[3] = w;
 }
 
-// This and the other functions ending in _vertex are callbacks of screen_quad_draw. They give the value of
-// one attribute of a corner, or false if it has none: mode 0 is the position and 1 to 4 the texture
-// coordinates. bounds is left, right, top and bottom, and t the place in it from 0 to 1. This one is for
-// the brightness picture of 64 by 48 pixels.
+// The vertex callbacks of screen_quad_draw return false for unused attributes. Mode 0 gives the position
+// and modes 1 to 4 give texture coordinates. The two components of t run from 0 to 1 within bounds
+// (left, right, top, bottom). This callback maps the view onto a 64 by 48 brightness image.
 // @retail 0x24860
 bool __stdcall exposure_sample_vertex(
 	long mode,
@@ -888,7 +888,7 @@ void *light_transfer_get_vertex_stream(long key, s_light_transfer_definition *de
 	return NULL;
 }
 
-// Returns the data of a piece of render memory from its handle, or null for a handle that names none.
+// Uses the low 28 bits of a render memory handle as a byte offset. A set sign bit gives null.
 // @retail 0x1d6b0
 real *table_entry_data(
 	long handle)
@@ -939,7 +939,7 @@ struct s_sample_point
 };
 
 // Works out the light color at a point in a triangle of a lit object, each part from 0 to 1. scale_out gets
-// the direction of the light, shortened to 0.8. Returns false if the object is not lit in this frame.
+// the stored light direction multiplied by 0.8. Returns false if the object has no entry this frame.
 // @retail 0x241c0
 bool light_transfer_sample_triangle(
 	long key,
@@ -1099,9 +1099,9 @@ PRIVATE __forceinline real histogram_blend(real previous, real value)
     return result;
 }
 
-// Finds the lowest, highest and average brightness in the histogram and moves the smoothed values to them.
-// The highest leaves out the brightest hundredth of the pixels. The test for the lowest is true at once, so
-// it is always 0, as is its smoothed value; the smoothed highest stays between 0.7 and 1.
+// Measures the brightness range and average. The high end is the first bin to reach a cumulative 1%
+// counting from the brightest bin down. The low test succeeds at once, so the low end is always zero.
+// The smoothed low is fixed at zero and the smoothed high is limited to 0.7 through 1.
 // @retail 0x24c70
 void exposure_histogram_measure_range(real const *histogram, s_exposure_range *range)
 {
@@ -1480,7 +1480,7 @@ bool __stdcall fog_sheets_composite_begin(void *context)
 
 
 
-// Sets the states for drawing the screen again, tinted and displaced by the offset picture.
+// Tints the screen and optionally displaces the samples using the offset picture.
 // @retail 0x29080 standard
 bool __stdcall screen_transition_distort_begin(long context)
 {
@@ -2015,7 +2015,7 @@ struct s_exposure_curve_state
 byte g_exposure_curve_table[2][3][256];
 extern long g_render_player_view_count;
 
-/* Returns the texture of a render target, or null while the target has no memory. */
+/* Returns null if the target has no memory or is pending release. */
 static __forceinline void *surface_texture_get(long index)
 {
     s_render_target *entry = &g_render_targets[index];
@@ -2025,10 +2025,9 @@ static __forceinline void *surface_texture_get(long index)
     return result;
 }
 
-// Builds the curve that stretches the smoothed brightness range to the full one; outside mode 0 it bends
-// more the brighter the view is on average. In mode 1 with a single view the curve goes into
-// g_exposure_curve_table, else that table changes nothing. In mode 2 the screen is drawn through the curve
-// and copied back.
+// Stretches the smoothed brightness range to the full range. Outside mode 0, a higher average raises gamma.
+// Mode 1 with one player writes the curve to g_exposure_curve_table. Other cases store an identity mapping.
+// Mode 2 applies the curve through a texture and copies the result back.
 // @retail 0x24ee0
 void exposure_curve_build(s_exposure_curve_state const *state, short mode)
 {
@@ -2205,7 +2204,8 @@ void __stdcall screen_quad_draw_textures(long target, long blend, dword color_wr
     screen_quad_draw(NULL, bounds, (t_34770_vertex)screen_quad_get_vertex_attribute, NULL, (long)&parameters);
 }
 
-// Draws a grid on a target with four textures, each pulled to the center more with the distance from it.
+// Draws a 20 by 30 grid with four textures. The default callback uses each weight to pull samples toward
+// the center. If low and high differ, the weight varies with distance from the center.
 // @retail 0x34d90
 void screen_grid_draw_radial(long target, real const *weights, long blend, dword color_write,
     bool use_depth, bool depth_write, real depth, real low, real high,
@@ -2268,8 +2268,8 @@ static __forceinline void histogram_callback_insert(s_exposure_state *state)
 }
 
 __declspec(noinline) void exposure_update(s_exposure_state *state, real *histogram, short mode);
-// Measures the brightness of the screen in every eighth frame and then rebuilds the curve that corrects it,
-// in mode 2 in every frame. A mode other than 1 to 3 resets the brightness range instead of measuring.
+// Modes 1 to 3 request a brightness measurement every eighth frame. Mode 2 rebuilds the curve every
+// frame, modes 1 and 3 every eighth frame. Other modes reset the range and rebuild the curve.
 // @retail 0x245c0
 void exposure_update(s_exposure_state *state, real *histogram, short mode)
 {
@@ -2553,10 +2553,9 @@ static inline real basis_determinant(matrix3x3 const *basis)
     return determinant;
 }
 
-// Works out the lighting of an object, once in a frame, and keeps it in the render memory. Each section
-// gets the light of the samples at its nodes, or white light from straight above if there are no samples,
-// turned into the space of the node. At most 24 objects are lit in a frame. Returns false only if the
-// render memory is full. center is never read.
+// Caches lighting in node space for up to 24 objects per frame. A full table skips the object and returns
+// true. Only a failed render memory allocation returns false. Each section uses up to two node positions
+// to sample the light. The center parameter is unused.
 // @retail 0x23690
 bool __stdcall light_transfer_light_object(s_coefficient_layout const *layout, long order, long object_index,
     s_render_model_matrix_set const *vertices, long count, byte const *indices, long tag, point3f const *center)
@@ -2572,6 +2571,8 @@ bool __stdcall light_transfer_light_object(s_coefficient_layout const *layout, l
         bool use_samples = false;
         if (structure_has_matching_samples()) use_samples = true;
         real red[16], green[16], blue[16];
+        // Unmatched lighting gives white light from above. A matching structure with no samples
+        // gives green light from above in light_samples_evaluate_at_point.
         if (!use_samples)
         {
             vector3f direction = { 0.0f, 0.0f, -1.0f };
@@ -2970,16 +2971,14 @@ PRIVATE __forceinline void set_filter_blending(bool additive)
 }
 #pragma inline_depth(255)
 
-// Sets a pixel shader that compares the depth of the scene with a range of distances, low to high, and
-// turns it into a ramp from 0 to 1. mode is the use: 0 sprites, 1 the fog by depth, 2 the fog sheets, 3 a
-// layer of weather; configuration holds the colors and amounts for it. If the range is too short for the
-// precision of the depth, center keeps its middle, shift its far end and clip its near end. Returns false
-// if the range is empty or cannot be shown. depth_out gets the distance where the ramp starts. The order of
-// the declarations and the single way out match the original's code.
+// Maps scene depth from low to high onto a ramp from 0 to 1. Modes 0 to 3 select sprites, layered fog,
+// fog sheets and weather. The configuration supplies effect settings. An empty or unusable range fails.
+// On success, depth_out receives the adjusted start distance clamped to the camera's near plane.
 // @retail 0x3a5c0
 bool __stdcall depth_ramp_set_pixel_shader(byte const *configuration, real low, real high, long mode,
     bool center, bool shift, bool clip, bool skip_state, real *depth_out)
 {
+    // The declaration order and single exit match the original's code.
     bool small = false;
     byte allow_small = false;
     bool allow_negative = false;
@@ -3011,6 +3010,8 @@ bool __stdcall depth_ramp_set_pixel_shader(byte const *configuration, real low, 
     {
         real width = 1.0f / maximum;
         inverse_span = maximum;
+        // A narrow ramp in the magnified range fails. Otherwise center preserves the midpoint,
+        // shift preserves the far end and clip permits widening from the near end.
         if (small) goto failure;
         if (center) low = (low + high) * 0.5f - width * 0.5f;
         else if (shift) low = high - width;
@@ -3273,7 +3274,8 @@ failure:
 
 
 void layered_fog_update();
-// Loads the fog color, ranges and plane of the view into the vertex shader, and moves the fog sheets.
+// Loads the fog ranges, amounts and plane into the vertex shader, sets the device fog color and updates
+// the moving fog sheets.
 // @retail 0x25a10
 void fog_set_shader_constants(byte const *state, point3f const *position, vector3f const *direction)
 {
@@ -3613,11 +3615,11 @@ void render_world_view(s_render_camera_viewport const *view, long cluster, long 
     g_render_view_storage.view_context.invalid = invalid;
     g_render_view_storage.view_context.local_user = object;
     g_render_view_storage.view_context.object_index = object_index;
-    ++*(dword *)&g_render_world_view_count; /* this form matches the original's code */
+    ++*(dword *)&g_render_world_view_count; /* This form matches the original's code. */
     g_render_view_storage.view_context.kind = kind;
     g_render_view_storage.view_context.sky_index = sky_index;
     memcpy(&g_render_view_storage.view_context.mode, geometry, 0x120);
-    *(byte *)&g_render_view_storage.is_interface_scene = 0; /* this form matches the original's code */
+    *(byte *)&g_render_view_storage.is_interface_scene = 0; /* This form matches the original's code. */
     memcpy(&g_render_view_storage.camera.position, view, 0x74);
     view_compute_projection_matrices((s_view_camera_fields const *)&g_render_view_storage.camera.position, (box2f const *)sky_color, (byte *)&g_render_view_storage.projection.camera);
     first_person_render_models_update();

@@ -16,8 +16,8 @@ struct s_vehicle_sphere_set_child
     long collision_filter;
 };
 
-// Uses an array of children that the list does not own, which the top bit of capacity_and_flags says. The
-// volatile stores match the order of the original's code.
+// The high bit of capacity_and_flags marks the child array as externally owned.
+// The volatile stores match the order of the original's code.
 inline c_havok_shape_list::c_havok_shape_list(s_vehicle_sphere_set_child *list, long count)
 {
     *(long volatile *)&user_value = 0;
@@ -33,9 +33,9 @@ inline c_physics_model_shape_list::c_physics_model_shape_list(s_vehicle_sphere_s
 
 typedef c_physics_model_shape_list c_havok_vehicle_sphere_list;
 
-// Constructs the sphere sets and their list in place when a map is loaded. The parameter is the physics part
-// of the vehicle's definition. The sets are numbered from 1, and c_query_batch_collector::collect finds the
-// friction point of a hit sphere from the number of its set.
+// At map load, builds the list in place in the physics part of the vehicle definition.
+// Sets are numbered from 1. For numbered hits, c_query_batch_collector::collect adds eight times
+// the number of preceding sets to the sphere index to find the friction point.
 // @retail 0x205550
 void vehicle_construct_sphere_shapes(void *vehicle_physics)
 {

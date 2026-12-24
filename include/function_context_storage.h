@@ -1,6 +1,6 @@
-/* The context that effect beams are drawn with. render_world_view resets it for each view and sets callback
-   to effect_beam_on_shader_input, which gives a shader its input values; effect_beam_render.cpp puts the
-   queue index of the beam that it draws into entry. */
+/* Before drawing a world scene, render_world_view resets the beam context and sets callback to
+   effect_beam_on_shader_input, which supplies shader inputs. The drawing code in effect_beam_render.cpp
+   stores the beam's queue index in entry. */
 
 #ifndef FUNCTION_CONTEXT_STORAGE_H
 #define FUNCTION_CONTEXT_STORAGE_H

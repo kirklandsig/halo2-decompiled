@@ -26,7 +26,7 @@ void text_set_color(color4f const *color);
 long font_table_entry_line_spacing(long font);
 
 // Draws the subtitle, if a player wants it, at the bottom of the area between the letterbox bars, with a
-// black copy of the text behind it as a shadow. The area is kept inside x 48 to 592 and y 36 to 444.
+// black copy of the text behind it as a shadow. The initial bounds stay within x 48 to 592 and y 36 to 444.
 // @retail 0x13cf00
 void cutscene_draw_subtitle(void)
 {
@@ -43,7 +43,7 @@ void cutscene_draw_subtitle(void)
 		g_text_draw_state.flags = 1;
 		if (scenario && *(long *)(scenario + 0x35c) != NONE)
 		{
-			/* the string handle of the subtitle, then the seconds it has left (s_display_text) */
+			/* The s_display_text record holds the subtitle handle and the seconds left. */
 			byte *subtitle = (byte *)g_cutscene_globals + 0x18;
 			short_rectangle2d bounds, top_bar, bottom_bar;
 			cutscene_letterbox_get_rectangles(&bounds, &top_bar, &bottom_bar);
@@ -70,7 +70,7 @@ void cutscene_draw_subtitle(void)
 					line_count = (end_bounds.bottom - bounds.top) / line_spacing;
 				}
 			}
-			/* the top moves so that the last line of the text ends at the bottom of the area */
+			/* Moving the top aligns the last line with the bottom of the area. */
 			short text_bottom = bounds.bottom;
 			bounds.top = (short)(text_bottom - line_spacing * line_count);
 			string_handle = *(long *)subtitle;
@@ -123,8 +123,8 @@ struct s_cutscene_title_definition
 #include "slot_handler.h"
 static __forceinline long real_to_long(real value);
 
-// Draws the letterbox bars, the titles that are showing, with their fade, and the subtitle. The bars are left
-// out while a window has a menu screen. A title that waits to appear has negative ticks and is transparent.
+// Draws the bars, fading titles and subtitle. A current or pending window screen suppresses the bars.
+// Titles waiting to appear have negative ticks and are transparent.
 // @retail 0x13c780
 void cutscene_draw_overlay(void)
 {
@@ -143,7 +143,7 @@ void cutscene_draw_overlay(void)
 		for (long slot_index = 0; slot_index < 4; slot_index++)
 		{
 			cutscene = (byte *)g_cutscene_globals;
-			/* the index of the title in the scenario, then the ticks it has been shown */
+			/* Each slot holds a scenario title index and a signed tick count. */
 			short *title_state = (short *)(cutscene + 8 + slot_index * 4);
 			if (title_state[0] != NONE)
 			{
@@ -159,7 +159,7 @@ void cutscene_draw_overlay(void)
 					{
 						real opacity = 1.0f;
 						short_rectangle2d const *bounds = &title->text_bounds;
-						/* a title with an empty rectangle gets the default one of the HUD settings */
+						/* An empty rectangle selects the default HUD bounds. */
 						if (bounds->right == bounds->left || bounds->bottom == bounds->top)
 							bounds = (short_rectangle2d *)((byte *)g_hud_tag_settings + 0x29c);
 						real seconds_shown = title_state[1] * g_game_time_globals->rate;
@@ -171,7 +171,7 @@ void cutscene_draw_overlay(void)
 						else if (opacity > 1.0f) opacity = 1.0f;
 						color4f text_color, shadow_color;
 						unpack_color3f(title->foreground_tint, (color3f *)&text_color.red);
-						/* pure white is dimmed to 0.8 */
+						/* White text is dimmed to 0.8. */
 						if (fabs(text_color.red - 1.0f) < 0.0001f && fabs(text_color.green - 1.0f) < 0.0001f && fabs(text_color.blue - 1.0f) < 0.0001f)
 						{
 							if (text_color.red > 0.8f) text_color.red = 0.8f;

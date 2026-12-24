@@ -74,7 +74,7 @@ struct s_interpolating_object_header
 /* Read through the global at each use, to match the original's code. */
 #define INTERPOLATED_VALUES ((s_interpolated_values *)g_object_interpolated_values)
 
-/* Rounds to the nearest integer. Declared twice to match the original's code. */
+/* Uses the current floating-point rounding mode. Declared twice to match the original's code. */
 static __forceinline long real_to_long(real value);
 static inline long real_to_long(real value)
 {

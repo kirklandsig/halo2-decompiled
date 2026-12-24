@@ -1,9 +1,8 @@
 // @flags /O1 /Oi /Gr
-// The step of a widget group that gives it and its children new ids.
+// A widget group starts hidden. Initialization assigns fresh IDs to the group and its children.
 
 #include "screen_widgets.h"
 
-// Gives the group and its children new ids and hides the group.
 // @retail 0x2afea0
 void c_widget_group::v1()
 {

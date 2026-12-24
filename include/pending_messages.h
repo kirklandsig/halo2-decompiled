@@ -14,18 +14,16 @@ struct s_pending_message_values
 	long value2;
 };
 
-/* A request to send or receive a file.
-   transfer_definition: the address of the definition of the file.
-   flags: bit 1 the data is there, bit 2 the last download ended with result 6, bit 3 the data is the default
-   contents.
-   retry_flags: bit 0 an incomplete transfer is not repeated at once, bit 1 a failure is not followed by a new
-   try.
-   kind: 1 and 2 use a buffer of fixed size, 3 a file on the disk, 4 memory that is borrowed for the download,
-   capacity bytes at most.
-   state: 0 idle, 1 receiving, 2 sending.
-   last_operation_and_result: the low half is the state that ended last, the high half its result: 1 success,
-   2 to 6 an error of the online task, 7 incomplete, 8 wrong checksum, 9 wrong size, 10 damaged header, 11
-   older version, 12 newer version, 13 cancelled. */
+/* A request sends or receives a file described by the definition at transfer_definition.
+   In flags, bit 1 marks available data and bit 3 marks default contents. Download result 6 sets bit 2,
+   which survives other failures and clears on an accepted success.
+   In retry_flags, bit 0 suppresses the immediate retry of an incomplete transfer. Bit 1 skips the
+   fallback callback and retry after failure or rejection.
+   Kinds 1 and 2 use a fixed buffer, kind 3 a disk file and kind 4 a borrowed buffer of capacity bytes.
+   State 0 is idle, 1 is receiving and 2 is sending. The low half of last_operation_and_result stores
+   the last operation and the high half stores its result. Result 1 means success, 2 to 6 indicate task
+   errors, 7 an incomplete transfer, 8 a bad checksum, 9 a size mismatch and 10 a damaged header.
+   Results 11 and 12 indicate an older or newer version respectively, and 13 means cancellation. */
 struct s_pending_message_header
 {
 	dword transfer_definition;

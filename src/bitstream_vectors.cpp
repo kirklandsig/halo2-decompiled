@@ -1,7 +1,6 @@
 // @flags /O2 /Gr /arch:SSE
 /* The part of the bit stream that packs vectors as a direction and a length, and orientations as a direction
-   and an angle, with the table of icosahedron faces that directions are packed with. The functions they call
-   are in bitstream_reading_and_writing.cpp. */
+   and an angle. The table of icosahedron faces maps packed directions back to points in space. */
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -85,8 +84,8 @@ void bitstream_write_direction_and_length(s_bitstream *stream, vector3f const *v
 		bitstream_write_flag(stream, true);
 }
 
-/* Gets the point on the icosahedron that a direction index names: one of 64 by 64 points on a face, whose
-   side is 2 long. The result is not of unit length. */
+/* Maps two 6-bit coordinates to a 64 by 64 grid in the plane of the selected icosahedron face. Each
+   coordinate runs from 0 to 2, the length of an edge. The caller normalizes the result. */
 static __forceinline void decode_direction(long index, vector3f *direction)
 {
 	direction->k = 0.f;
@@ -109,9 +108,9 @@ static __forceinline void decode_direction(long index, vector3f *direction)
 	direction->k = z * face->axes[2].k + y * face->axes[1].k + x * face->axes[0].k + face->origin.k;
 }
 
-// Writes a forward direction, or a single set bit if it is straight up, and the angle of the up vector around
-// it in 8 bits, with 254 steps to a turn. The angle is measured around the direction as the reader will
-// unpack it.
+// A single set bit represents straight up if each forward component differs from world up by less than
+// 0.0001. Otherwise a clear bit precedes the direction index. The 8-bit roll angle uses 254 steps per turn
+// and is measured around the direction as the reader will unpack it.
 // @retail 0x194d30
 void bitstream_write_forward_and_up(s_bitstream *stream, vector3f const *up, vector3f const *forward)
 {
@@ -157,8 +156,9 @@ void bitstream_read_direction_and_length(s_bitstream *stream, vector3f *out, rea
 		*out = *g_real_math_zero_vector3d;
 }
 
-// Tells whether two vectors have about the same direction and length once written to a stream. Two that are
-// shorter than lo always match. If only one is, the other must be less than one step longer than lo.
+// Two lengths below lo always match. Otherwise the directions must pass quantized_equal and the lengths
+// must differ by less than one logarithmic step before clamping to hi. If only one length is below lo,
+// the other must also be within one step of lo.
 // @retail 0x195370
 bool __fastcall vectors_match_when_encoded(vector3f const *a, vector3f const *b, real lo, real hi, long bits)
 {

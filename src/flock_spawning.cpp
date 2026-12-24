@@ -17,8 +17,8 @@ struct s_flock_spawn_state
 	byte field_12[0x16];
 };
 
-/* A place where members appear: anywhere up to axis_spread from position along each axis, facing yaw. weight
-   is its share in the random choice between the active points. */
+/* Each creature faces yaw. Its x and y offsets range from -axis_spread to axis_spread.
+   Only flying creatures (physics flag bit 4) get the same random spread in height. */
 struct s_flock_spawn_point
 {
 	point3f position;
@@ -28,7 +28,6 @@ struct s_flock_spawn_point
 	real weight;
 };
 
-/* the flock's definition in the scenario */
 struct s_flock_spawn_definition
 {
 	byte field_0[0xc];
@@ -125,10 +124,9 @@ __forceinline void vector3f_rotate_in_place(real angle, vector3f const *axis, ve
 	vector->k = projected_term_k - cross_term_k;
 }
 
-// Creates a member of a flock near one of its active spawn points and returns its object index, or NONE. The
-// point is chosen at random by weight, or with equal chances when no active point has a weight. Only a flying
-// creature (flag bit 4 of its physics) also gets a random height. The member heads for a random destination
-// of the flock if there are any. A wander duration of NONE makes it choose a new wander direction at once.
+// Returns the new member's object index or NONE. Active spawn points are chosen by weight, with
+// equal chances if their total weight is nonpositive. The member gets a random destination if any
+// are available and a wander duration of NONE so it picks a direction on its first steering update.
 // @retail 0x293130
 long __stdcall flock_spawn_member(long flock_datum_index)
 {

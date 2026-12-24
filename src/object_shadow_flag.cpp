@@ -5,7 +5,6 @@
 #include "globals.h"
 #include "object_memory_and_update.h"
 
-/* The parts of an object read here. */
 struct s_object_shadow_flag_view
 {
 	long definition_index;
@@ -24,8 +23,8 @@ struct s_object_definition_shadow_view
 	byte flags;
 };
 
-/* Sets or clears flag 16 of an object, which turns its shadow off. The flag cannot be cleared on an object
-   whose definition has flag 0, so such an object never casts a shadow. */
+/* Bit 16 disables the object's shadow. If bit 0 is set in the definition flags, even a request to
+   enable the shadow sets bit 16. */
 // @retail 0xb9d70
 void object_set_shadow_disabled(long object_index, bool flag)
 {

@@ -40,8 +40,8 @@ PRIVATE inline real bounds_vector_length(vector3f const *vector)
 	return (real)sqrt(vector->k * vector->k + vector->j * vector->j + vector->i * vector->i);
 }
 
-// Widens a cylinder about an axis through origin until it holds the bounding spheres of the object, its
-// children and its siblings. radial is its radius and axial its half length.
+// Expands a cylinder centered at origin along a unit axis to enclose the bounding spheres of this object,
+// its following siblings and their descendants. The outputs are the radius and half length.
 // @retail 0x31f50
 void __stdcall object_shadow_bounds_extend(long index, point3f const *origin, vector3f const *axis, real *radial, real *axial)
 {
@@ -89,10 +89,9 @@ __inline void transform_vector(s_camera const *camera, vector3f const *v, vector
 	out->k = camera->right.k * x + camera->up.k * y + camera->forward.k * z;
 }
 
-/* The bounds in pixels of a sphere (center p) seen through the camera, from its tangents in the horizontal
-   and the vertical plane. A side whose tangent runs behind the eye is unbounded, and a sphere behind the eye
-   gives empty bounds, with the low sides above the high ones. y is not turned over as in
-   render_project_point_to_screen. */
+/* Projects a sphere to pixel bounds without flipping y as render_project_point_to_screen does.
+   A tangent point at camera depth 0.01 or less leaves that side unbounded. If the entire sphere
+   lies at or below that depth, the bounds are empty (each minimum exceeds its maximum). */
 // @retail 0x30290
 void render_sphere_get_screen_bounds(point3f const *p, s_view const *view, s_camera const *camera, real radius, box2f *bounds)
 {
@@ -234,10 +233,9 @@ __inline void transform_point(s_camera const *camera, point3f const *p, point3f 
 	out->z = camera->right.k * x + camera->up.k * y + camera->forward.k * z + camera->position.z;
 }
 
-/* Projects the displacement d at the point a onto the screen: the difference between the projections of the
-   point and of the point moved along it, or moved the other way when that one falls on the eye plane. scale
-   is used only with negate, which also turns the result round. False when the result has no length or cannot
-   be found. */
+/* Computes the screen displacement from a to a + d. In perspective, it tries a - d if a + d is
+   within 0.0001 of the eye plane. Only negate applies scale and reverses the result.
+   Returns false if the projection fails or the displacement on screen is zero. */
 // @retail 0x30830
 bool render_project_displacement(vector3f const *d, point3f const *a, s_camera const *camera, point2f const *scale, bool perspective, bool negate, point2f *out)
 {
@@ -540,9 +538,9 @@ static __forceinline void light_update_visibility_flags(s_visibility_lists_flags
     }
 }
 
-// Marks what the light shines on and what casts a shadow in it, by the flags of its definition: 0x10000 takes
-// the shadows from the level, 0x20000 from the objects. For the two given objects, the light's parent and
-// root, 0x800 takes the light away and 0x1000 the shadow, both only together with 0x2000.
+// Flags 0x10000 and 0x20000 keep level geometry and objects lit but disable their shadows, respectively.
+// Any bit in 0x3800 then recomputes both flags for the parent and root. With 0x2000 set, 0x800 disables
+// lighting and 0x1000 disables shadow casting. Either object index set to NONE selects all objects.
 // @retail 0x31660
 void light_mark_shadow_casters(long index, long tag, s_visibility_lists_flags_view *state,
     long first_group, long second_group, bool skip, bool *output)

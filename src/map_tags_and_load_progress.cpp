@@ -88,8 +88,6 @@ long cache_file_find(char const *map_name);
 bool cache_file_read_and_wait(unsigned __int64 location, long size, void *buffer);
 bool __stdcall version_is_compatible(char const *version);
 
-
-/* The PC build updates the cache version in the saved preferences so the change survives a restart. */
 #include "saved_preferences.h"
 
 extern long g_loaded_scenario_datum;
@@ -377,6 +375,7 @@ extern char const *g_map_campaign_shared_path;
 extern char const *g_map_main_menu_path;
 extern char const *g_map_introduction_path;
 
+// A cached map counts as complete. Only the current copy can contribute partial progress.
 static __forceinline void cache_map_progress(char const *name, real *output)
 {
 	*output = 0.0f;

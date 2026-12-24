@@ -26,8 +26,8 @@ struct s_havok_overlap_object_header
  byte *instance;
 };
 
-// A body of another object inside one of this object's phantoms, which are volumes that push what is in them.
-// volume_index is the phantom's place in the physics model.
+// Each overlap pairs another object's index with the index of a phantom in this object's physics model.
+// A phantom is a volume that can push objects inside it.
 struct s_havok_phantom_overlap
 {
  char volume_index;
@@ -67,10 +67,8 @@ PRIVATE __forceinline byte *havok_object_get_if_valid(long object_index)
  return object;
 }
 
-// Takes a component out of the world. Its bodies stop reporting to the listener. The objects inside its
-// phantoms are woken, and a walking biped (physics mode 1 at +0x3dc) that this object carried by a phantom of
-// a type with flag 0x1000000 forgets its carrier (+0x3e4). A component that keeps contacts (flag 1) loses
-// them and its impacts.
+// Detaches listeners and removes the component from the world. Objects in its phantoms wake up.
+// If the component tracks contacts (flag 1), it also discards its contacts and impacts.
 // @retail 0x1d1260
 void havok_component_remove_from_world(s_havok_component *component)
 {
@@ -90,7 +88,7 @@ void havok_component_remove_from_world(s_havok_component *component)
  {
   byte *owner_object = ((s_havok_overlap_object_header *)g_object_headers->data)[component->object_index & 0xffff].instance;
   byte *tag_data = (byte *)g_tag_instances[*(long *)owner_object & 0xffff].data;
-  // from the object's definition to its model and then to the physics model
+  // Follow the object's model reference to the physics model that defines the phantoms.
   tag_data = (byte *)g_tag_instances[*(long *)(tag_data + 0x38) & 0xffff].data;
   tag_data = (byte *)g_tag_instances[*(long *)(tag_data + 0x24) & 0xffff].data;
   for (long overlap_index = component->phantom_overlaps->size - 1; overlap_index >= 0; --overlap_index)
@@ -102,6 +100,8 @@ void havok_component_remove_from_world(s_havok_component *component)
    if (havok_object_get_if_valid(overlap->object_index))
    {
     object_set_physics_at_rest(overlap->object_index, false);
+    // For phantom types with flag 0x1000000, a walking biped (mode 1 at +0x3dc) clears its
+    // support index at +0x3e4 if it names this object.
     if (*(dword *)phantom_type & 0x1000000)
     {
      s_havok_overlap_object_header *other_header = &((s_havok_overlap_object_header *)g_object_headers->data)[overlap->object_index & 0xffff];

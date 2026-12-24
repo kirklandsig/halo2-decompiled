@@ -1,12 +1,11 @@
 #ifndef HAVOK_BOUNDING_VOLUME_AGENTS_H
 #define HAVOK_BOUNDING_VOLUME_AGENTS_H
 // Havok (third-party physics library): the agents and queries for a shape inside a bounding volume (shape
-// type 0x11). An agent keeps a child agent for the bounding volume and, while that volume is hit, another one
-// for the shape inside it.
+// type 0x11). The agent always keeps a child agent for the bounding volume. Penetration queries
+// stop at that volume and leave the agent for the inner shape alone.
 #include "havok_wrapper_agents.h"
 #include "havok_timer_marks.h"
 
-// a bounding volume and the shape inside it
 struct s_havok_bounding_volume_shape
 {
 	char prefix[0xc];
@@ -22,7 +21,7 @@ public:
 	virtual void add(s_havok_child_query_body const *a, s_havok_child_query_body const *b);
 };
 
-// a point found between two bodies: its position, with the distance in the fourth component, and its normal
+// The fourth component of the contact position holds the distance.
 struct s_havok_point_contact
 {
 	__m128 position;
@@ -63,14 +62,14 @@ public:
 	virtual void get_closest_points(s_havok_child_query_body const *a, void const *b, void const *input, void *collector);
 	virtual void linear_cast(s_havok_child_query_body const *a, void const *b, void const *input, void *collector, void *start_collector);
 	virtual void process_collision(s_havok_child_query_body const *a, void const *b, void const *input, void *collector);
-	// cleans up both child agents, then deletes itself
+	// Releases the bounding agent and any inner agent before deleting itself.
 	virtual void cleanup();
-	// whether this is the kind used with the two bodies the other way round
+	// Reports whether the agent swaps the two bodies.
 	virtual void is_symmetric(bool *result);
 	virtual void update_filter(s_havok_child_query_body const *a, void const *b, void const *input);
 
 	c_havok_child_agent *bounding_agent;
-	// null until the bounding volume is hit, and again once it is no longer hit
+	// Collision steps, closest-point queries and casts create this agent on a hit and release it on a miss.
 	c_havok_child_agent *child_agent;
 };
 

@@ -520,9 +520,9 @@ struct s_player_action_triggers
 #define FLAG(bit) (1 << (bit))
 #define SET_FLAG(flags, bit, value) ((value) ? ((flags) |= FLAG(bit)) : ((flags) &= ~FLAG(bit)))
 
-// Notes in action_mask what the player does, for scripts to ask about, then removes what scripts block. An
-// interaction, confirm or cancel stays blocked after a script took it until its button is let go. Scripts can
-// also force the view up or down and stop turns in any of the four directions.
+// Records input in action_mask before applying script restrictions. Once suppression ends, each lock
+// clears when its tested bit is off (interaction press, confirm down or cancel down). Scripts can
+// reverse vertical input to force its sign and block turns in any of the four directions.
 // @retail 0x187b30
 void player_control_update_action_flags(s_player_action *action, s_player_action_triggers const *triggers)
 {
@@ -740,9 +740,9 @@ PRIVATE inline void player_control_ease_pitch_limit(real target, real *value)
 	*value += control_pitch_pin(target - *value, -0.012271847f, 0.012271847f);
 }
 
-// Turns the view of a local player within the limits of its seat. The pitch limits of the camera are taken
-// over by at most 0.7 degrees a call. While the unit moves, the pitch drifts to the camera's target angle, or
-// to level when the player may recenter, at a rate that grows with the speed.
+// Limits yaw relative to the seat marker and moves each pitch limit by at most 1/512 turn per call.
+// Motion pulls pitch toward a nonzero camera target, or toward level if the target is zero and
+// recentering is enabled. The pull grows with speed and angular error.
 // @retail 0x187510
 void __stdcall player_control_apply_look_delta(long player_index, real yaw_delta, real pitch_delta)
 {
@@ -795,7 +795,8 @@ void __stdcall player_control_apply_look_delta(long player_index, real yaw_delta
 		{
 			minimum = definition->minimum;
 			maximum = definition->maximum;
-			/* in a vehicle that is not on its side the limits follow its slope along the view */
+			/* Adjust the limits and target for the slope along the view while the vehicle is upright
+			   enough for its up vector to have a vertical component above 0.2. */
 			if (camera.seat_index != NONE && unit->up.k > 0.2f)
 			{
 				vector3f direction;

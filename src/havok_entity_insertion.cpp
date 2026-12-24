@@ -12,8 +12,9 @@ extern hkWorld *g_physics_simulation_world;
 void havok_recover_pending_islands();
 void havok_enforce_entity_limit(long component_index);
 
-// At 850 entities, eviction reduces the count to 846 or fewer and spares the incoming component.
-// Despite its name, activate queues deactivation for an active island with a valid index.
+// At 850 entities or more, eviction reduces the count to 846 or fewer and spares the incoming component.
+// Only motion type 1 honors starts_asleep. Despite its name, activate queues the body for deactivation
+// if its island is active and has a valid index.
 // @retail 0x1c39c0
 void __stdcall havok_world_add_entity(void *entity, bool starts_asleep)
 {

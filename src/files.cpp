@@ -1,7 +1,6 @@
 // @flags /O2 /Gr
-/* File references, each a path and whether it names a file or a directory, and the operations on them:
-   create, delete, test, open, close, seek, read, write and query. When one fails, it reads the system's last
-   error, makes no use of it and clears it. */
+/* File references name files and directories by path and track the position of an open file.
+   Most failures clear the system error after reading it. Silent opens, seeks and reads skip that step. */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -84,6 +83,7 @@ bool file_ref_delete(s_file_path_record *file)
 	return false;
 }
 
+/* Accepts either a file or a directory. A missing file or path leaves the system error set. */
 // @retail 0x1368f0
 bool file_ref_exists(s_file_path_record *file)
 {
@@ -103,8 +103,8 @@ bool file_ref_exists(s_file_path_record *file)
 	return success;
 }
 
-/* Opens the file that a reference names, which must exist. flags are e_file_open_flags. On failure error
-   gets the reason (e_file_open_error). */
+/* Opens an existing file using e_file_open_flags and reports an open failure through error.
+   If the append seek fails, the file closes and the call returns false with error still zero. */
 // @retail 0x136970
 bool file_ref_open(s_file_path_record *file, dword flags, dword *error)
 {
@@ -204,7 +204,7 @@ bool file_ref_close(s_file_path_record *file)
 	return success;
 }
 
-/* Moves the position in an open file, counted from the file's start. */
+/* Seeks to a byte offset from the start. A failed seek stores the failure value as the position. */
 // @retail 0x136bf0
 bool file_ref_seek(s_file_path_record *file, dword position, bool silent)
 {
@@ -280,7 +280,7 @@ bool file_ref_read(s_file_path_record *file, dword size, void *buffer, bool sile
 	return success;
 }
 
-/* Writes at the present position. */
+/* A short write advances the position by the bytes written and returns false. */
 // @retail 0x136d00
 bool file_ref_write(s_file_path_record *file, dword size, const void *buffer)
 {
@@ -309,6 +309,8 @@ bool file_ref_read_at(s_file_path_record *file, dword position, dword size, bool
 }
 #pragma inline_depth(255)
 
+/* Seeks only if the cached position differs. A failed seek skips the write and leaves the failure
+   value in the cached position. */
 // @retail 0x136d90
 bool file_ref_write_at(s_file_path_record *file, dword position, dword size, const void *buffer)
 {

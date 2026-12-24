@@ -29,7 +29,7 @@ struct s_players_globals
 	byte unknown97;
 	long local_machine_index;
 	/* why the cooperative respawn waits: 0 nothing, 2 a cutscene, 3 the delay, 4 a unit that attacks or
-	   dies, 5 an enemy too close, 6 a teammate in the air, 8 a revert of the game */
+	   dies, 5 an enemy threat, 6 a teammate in the air, 8 a revert of the game */
 	short respawn_block_reason;
 	bool is_respawn_pending;
 	bool bypass_respawn_checks;
@@ -142,7 +142,8 @@ struct s_player_settings_block
 	long rating_points;
 };
 
-/* A starting profile or starting location of the scenario (0x34 bytes each). */
+/* Each scenario starting location occupies 0x34 bytes. The starting_profiles pointer below refers
+   to the same locations as starting_locations in s_scenario_spawn_view. */
 struct s_scenario_starting_profile_view
 {
 	byte unknown00[0x2c];
@@ -259,8 +260,8 @@ static inline bool game_has_teams()
 	return result;
 }
 
-// Brings the settings of a player into their valid ranges. In a campaign the team is always 1 and the model
-// comes from the first starting profile that names one. A team that is not in the match becomes NONE.
+// Clamps the player's settings. Campaign starts with team 1 and uses the first starting location that
+// specifies a model, or model 0 if none does. In team games, a team outside the match becomes NONE.
 // @retail 0x14bc80
 void player_configuration_verify(s_player_settings_block *configuration)
 {
@@ -344,9 +345,9 @@ bool player_get_function_value(long player_index, long name, real *value)
 	return found;
 }
 
-// Turns an appearance into the value of one named function: the emblem's foreground and background images as
-// fractions of 64 and 32, and its flags as 1 or 0 (reversed) or as 1 or -1. An unknown name gives 0, and the
-// result is true all the same.
+// Returns the emblem's foreground index divided by 64 or background index divided by 32 for those names.
+// Flag bit 0 gives 0 when set and 1 when clear. Bits 1 and 2 give 1 when set and -1 when clear.
+// One name always gives 1. Unknown names give 0 and still return true.
 // @retail 0x14ccf0
 PRIVATE bool player_appearance_get_function_value(long name, s_player_appearance const *appearance, real *value)
 {
@@ -457,7 +458,7 @@ struct s_unit_weapon_set
 
 /* The input of a player for one tick (0x5c bytes). In flags, bits 0, 2 and 3 tell that the action input is
    down, pressed or released in this tick, and bit 1 asks to use the target. Bits 4, 6 and 7 are the same
-   three for the action input of the second weapon, and bit 8 is the confirm button. */
+   three for the second weapon. Bit 5 requests a weapon pickup and bit 8 is the confirm button. */
 struct s_player_action
 {
 	union
@@ -560,8 +561,8 @@ static inline bool player_action_target_valid(s_player_action_target const *targ
 	return true;
 }
 
-// Tells whether an action may be applied: numbers finite and in range, slots that exist, and a target object
-// where the targeting weights need one.
+// Checks input ranges, slot numbers and target references. Both weapon pressures must be finite, but only
+// the main pressure must be between 0 and 1. A nonzero targeting score or weight flag bit 0 needs a target.
 // @retail 0x14d0a0
 bool player_action_input_has_valid_values(s_player_action const *action)
 {
@@ -661,8 +662,9 @@ static inline void player_connection_changed(long player_index)
 	}
 }
 
-// Marks each player as connected or not by whether its machine is ready, and tells the game engine of
-// changes. A network client (mode 4) leaves the marks alone; they come from the host.
+// Network clients (mode 4) leave connection updates to the host. For players still in the game, a change
+// in machine readiness marks the simulation slot for update if present. Only a new connection calls the
+// engine directly.
 // @retail 0x14d2a0
 void players_update_connections(void)
 {
@@ -1085,8 +1087,9 @@ bool players_any_flashlight_is_on(void)
 }
 
 
-/* Gets the unit tag and the unit variant of the player's model, NONE for both when there is no such model.
-   Multiplayer has models of its own: 2 and 3 take the place of 0 and 1. Either result may be left out. */
+/* Clamps the model index, then substitutes models 2 and 3 for 0 and 1 in multiplayer. Returns the unit tag
+   through field_b4 and the variant through third_person, or NONE for both if the final index is invalid.
+   Either output may be omitted. */
 // @retail 0x14f040
 void player_get_representation(long player_index, long *field_b4, long *third_person)
 {
@@ -1305,10 +1308,9 @@ static inline s_players_globals *players_get_globals()
 	return (s_players_globals *)g_local_player_assignments;
 }
 
-/* Gives a player a unit and resets its spawn state. In a campaign this is the unit kept for the player, if it
-   is still alive. Otherwise it is the reserved unit, moved to a starting location, or a new unit made there.
-   In multiplayer the unit gets the starting equipment; elsewhere a new unit gets a saved loadout or a
-   starting profile. A network client (mode 4) makes no unit and succeeds. */
+/* Restores a living unit kept for the campaign player or uses a reserved or new unit at a spawn point.
+   Multiplayer supplies starting equipment. Elsewhere a new unit can use a saved loadout or starting profile.
+   Clients (mode 4) succeed without creating a unit. Success sets the spawn protection timer to one second. */
 // @retail 0x14f2e0
 bool __stdcall player_spawn_unit(long player_index)
 {
@@ -1487,6 +1489,7 @@ void players_set_local_machine(s_machine_address const *machine_address)
 	{
 		s_players_globals *globals = (s_players_globals *)g_local_player_assignments;
 
+		/* The loop repeats the bound check to match the original's code. */
 		{ long i = 0; if (i < 16) { do {
 			if (TEST_FLAG(globals->machine_valid_mask, i) &&
 				memcmp(machine_address, &globals->machine_addresses[i], sizeof(s_machine_address)) == 0)
@@ -1752,8 +1755,8 @@ static inline s_player *player_get_absolute(long index)
     return result;
 }
 
-// Swaps the players of two slots, either of which may be empty. Both get new indices, which are passed on to
-// the match statistics, the game engine and the AI.
+// Swaps two slots, either of which may be empty. Match statistics follow the slot swap.
+// The game engine and AI receive each moved player's new index.
 // @retail 0x14c320
 void players_swap_slots(long first, long second)
 {
@@ -1899,6 +1902,8 @@ void game_engine_on_player_handicap_changed(short old_value, short new_value, lo
 
 void __stdcall player_set_configuration(long player_index, dword const *configuration);
 
+// Keeps the original settings and checks the new team before replacing the active settings.
+// The name comparison has no effect on the result and stays to match the original's code.
 static __forceinline void player_configuration_apply(long player_index, dword const *configuration)
 {
     s_player *player = player_get(player_index);
@@ -1941,8 +1946,9 @@ real spawn_point_score(point3f const *point, long player_index, bool determinist
     s_spawn_influence_list *list, dword *seed);
 bool spawn_point_has_room(long tag_index, point3f const *position);
 
-// Returns the starting location with the best score that has room for the player's unit, or NONE. The random
-// part of the scores depends on the player's spawn counter, which goes up unless the caller keeps it.
+// Chooses the highest scoring location with room and a score above -1000, or NONE. Only deterministic
+// scoring uses the spawn counter as part of the seed. Success advances the counter unless preserve_counter
+// is set.
 // @retail 0x14ef00
 long player_choose_spawn_location(long player_index, long tag_index, bool deterministic, bool preserve_counter)
 {
@@ -2039,6 +2045,7 @@ void __stdcall player_initialize_from_record(long index, bool reuse, s_player_cr
     s_record_pool_iterator iterator;
     iterator.data = g_player_records;
     iterator.index = NONE;
+    /* The empty loop matches the original's code. */
     while (data_iterator_next_inlined(&iterator)) {}
     *(word *)(player + 2) = 0;
     *(long *)(player + 0x10) = NONE;
@@ -2268,6 +2275,7 @@ void __stdcall player_apply_unit_action(long player_index, long unit_index, s_pl
 		s_player *record = player_get(player_index);
 		record->flags_word |= 0x20;
 		player_clear_weapon_view(record);
+		/* The secondary pickup clears the primary request bit to match the original's code. */
 		action->flags &= ~2;
 	}
 	if ((action->flags & 0x80) && (player_put_away_hand_weapon(player_index, false) || player_drop_hand_weapon(player_index, false)))
@@ -2572,8 +2580,9 @@ static inline bool player_datum_iterator_next(s_data_datum_iterator *iterator)
     return datum != 0;
 }
 
-// Counts down the cooperative respawn and, when nothing blocks it, spawns the missing players beside a
-// teammate who is not in the air. It stays pending until every missing player has a place.
+// Cutscenes pause the cooperative respawn timer and block even a forced respawn. Once checks pass, the
+// last teammate who passes the airborne checks supplies the spawn position. The request stays pending
+// if none qualifies or any connected player still in the game fails to spawn or teleport.
 // @retail 0x14cdd0
 void players_update_respawn_countdown(void)
 {
@@ -2723,11 +2732,9 @@ struct s_unit_damage_flags
 	word bit8 : 1;
 };
 
-/* Updates every player late in the tick. A unit that stays outside the world for half a second dies, and a
-   player who blocks a teleporter is warned for three seconds and then damaged. The function also runs the
-   timers of the player, asks for a BSP switch when the unit is in a switch volume, and lets the player touch
-   nearby items. The rumble is cleared in place in one branch and by a call in the other to match the
-   original's code. */
+/* Updates player timers, BSP switch requests, pickups and hints late in the tick. Outside client mode,
+   more than half a second of detected time outside the world marks a unit for death. Blocking a teleporter
+   builds up a warning and causes damage at three seconds unless death is already pending. */
 // @retail 0x14d8b0
 void players_late_update(void)
 {
@@ -2741,6 +2748,7 @@ void players_late_update(void)
             byte *globals = *(byte **)((byte *)g_globals_tag + 0x134);
             long effect = *(long *)(globals + 0xb4);
             long unit = *(long *)(player + 0x2c);
+            /* The effect test compares the unit index with zero instead of NONE in the original code. */
             if (unit != 0 && effect != NONE) effect_start_at_object_position(effect, (s_effect_owner const *)NULL, unit, 0.0f, 0.0f, NULL, NULL);
             player[3] &= ~0x20;
         }
@@ -2748,6 +2756,7 @@ void players_late_update(void)
         if (unit != NONE && g_current_game_options->mode != 4)
         {
             long counter;
+            /* Check once every 16 ticks per player, then every tick while outside. */
             if (((g_game_time_globals->game_time + (short)index) % 16 == 0 || player[0x3e]) && object_root_is_outside_world(unit))
             {
                 counter = player[0x3e] + 1;
@@ -2801,6 +2810,7 @@ void players_late_update(void)
             else camera_effects_warn_of_damage(*(short *)(player + 0x28), time * 0.3333333432674408f);
             if (g_current_game_options->mode != 4) player[2] &= ~4;
         }
+        /* The warning counter drops one tick at a time. Clearing rumble in place matches the original. */
         else if (ticks > 0 && --ticks == 0)
         {
             if (game_engine_get())
@@ -2884,9 +2894,8 @@ void simulation_event_request_player_boot(long, long);
 void game_engine_boot_player(long);
 #include "main_globals.h"
 
-// Runs the players for one tick: updates their connections, spawns those who may spawn (in random order in
-// multiplayer) and applies the input of each. A player without a unit can use the input to boot the teammate
-// who betrayed them.
+// Updates connections and spawns, rechecking multiplayer respawns in random order. Applies valid input
+// to controllable units. A local player without control can respond to a prompt to boot a betrayer.
 // @retail 0x14d3a0
 void __stdcall players_update_spawns_and_actions(byte const *input)
 {

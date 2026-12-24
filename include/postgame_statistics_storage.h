@@ -1,5 +1,6 @@
-/* The rows of the postgame statistics screen: what postgame_statistics_build_rows (postgame_statistics.cpp)
-   copies from the results of the finished game for each player and each team, sorted by standing. */
+/* For the postgame statistics screen, postgame_statistics_build_rows copies the final results into
+   player rows and, in team games, team rows. Each list is sorted by standing, with higher scores
+   first among ties. */
 
 #ifndef POSTGAME_STATISTICS_STORAGE_H
 #define POSTGAME_STATISTICS_STORAGE_H
@@ -10,39 +11,39 @@ struct s_postgame_player
 {
 	s_postgame_player();
 	word name[0x20];
-	/* the player's score as text, not the name of a team */
+	/* Despite its name, this field holds the player's score as text. */
 	word team_name[0x10];
 	long kills;
 	long times_killed;
 	long assisted_kills;
 	long self_kills;
-	/* the place, 0 for the first */
+	/* First place is 0. */
 	short standing;
-	/* NONE when the game has no teams */
+	/* Outside team games, team_index is always NONE. */
 	short team_index;
+	/* The row uses default colors when the results list no team for this player. */
 	bool has_no_team;
 	byte unknown75[3];
-	/* the matchmaking level, NONE when the hopper does not limit the parties */
+	/* The matchmaking level is NONE when the hopper has no party limits. */
 	long level;
-	/* the number of medals of every kind together */
+	/* The total includes every medal earned, even those omitted from the display. */
 	long medal_count;
-	/* a bit for each kind of medal to show; of the medals for quick kills (0 to 5) and of those for kills
-	   in a row (13 to 17) only the highest has its bit */
+	/* Each bit marks a kind of medal for display. For quick kills (0 to 5) and kills in a row
+	   (13 to 17), only the highest medal earned in each group has its bit set. */
 	dword medals;
-	/* the shots fired */
+	/* The next three fields total shots fired, shots that hit and headshots, respectively,
+	   across damage categories 5 through 38. */
 	long count;
-	/* the shots that hit */
 	long value;
-	/* the headshots */
 	long head_hits;
-	/* how often this player killed the player of each row */
+	/* Each entry counts this player's kills against the player at that row in the sorted list. */
 	long values[0x10];
-	/* the emblem and the colors */
+	/* The row uses the player's emblem and colors. */
 	dword appearance[4];
 	word standing_text[0x10];
-	/* the online identity; the low two bits of c are the guest number */
+	/* The low two bits of c in the online identity give the guest number. */
 	s_id_triplet id;
-	/* the two extra columns of the player scores, chosen by the game type */
+	/* The game type selects the two extra columns on the player scores screen. */
 	long primary_mode_statistic;
 	long secondary_mode_statistic;
 };
@@ -52,11 +53,11 @@ struct s_postgame_team
 	s_postgame_team();
 	word name[0x20];
 	word score[0x10];
-	/* the place, 0 for the first */
+	/* First place is 0. */
 	short standing;
-	/* the index of the team, which gives the color */
+	/* The team index determines the row color. */
 	short color_index;
-	/* the place as text */
+	/* The screen shows the localized text for the team's place. */
 	word place[0x10];
 };
 

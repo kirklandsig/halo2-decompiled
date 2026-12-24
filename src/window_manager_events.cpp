@@ -29,7 +29,7 @@ long player_slot_find_signed_in(long mode);
 void __stdcall online_friend_join_selected(long user_index);
 void __stdcall online_friend_join_with_mode(long user_index, long type);
 
-/* the screen IDs that count as dialogs: 7 and 8 are the choice and "ok" dialogs of dialog_screens.cpp */
+/* Screens 7 and 8 are the choice and OK dialogs in dialog_screens.cpp. Screen 0xf0 also counts. */
 enum
 {
 	k_choice_dialog_screen_id = 7,
@@ -213,8 +213,9 @@ void window_manager_online_menu_open(long user_index)
 	parameters.load(&parameters);
 }
 
-/* Handles an event in the main menu. An event of type 5 is a button press, with the button's number in param.
-   Button 3 opens the user's online menu if the user is signed in online and channels 0 to 4 are empty. */
+/* For a button press (type 5), param identifies the button. Button 3 opens the online menu for a
+   connected user who is not a guest. Channels 0 through 4 must be empty, matchmaking must be outside
+   stages 6 and 7, and no screen transition may be running. */
 // @retail 0x1494af
 void window_manager_handle_main_menu_event(s_event const *event)
 {
@@ -282,8 +283,8 @@ void window_manager_send_pending_join(void)
 	}
 }
 
-/* Tells whether button 3 may open a user's online menu outside the main menu: the user is signed in online,
-   channels 0 to 4 are empty, channel 5 is in use, and the focused screen takes the user's input. */
+/* Outside the main menu, button 3 requires a connected online user who is not a guest.
+   Channels 0 through 4 must be empty, channel 5 must be in use and the UI must accept this user's input. */
 // @retail 0x14a0d7
 bool window_manager_online_menu_can_open(long user_index)
 {
@@ -322,7 +323,7 @@ void window_manager_reset_all_windows(void)
 	}
 }
 
-/* Leaves the dialogs and the menus open and clears all other windows, the background among them. */
+/* Keeps channel 1 dialogs and channel 5 menus. All other windows close, including the background. */
 // @retail 0x14a1c3
 void window_manager_reset_windows_except_channels_1_and_5(void)
 {
@@ -370,7 +371,6 @@ bool window_manager_main_menu_focused(void)
 	return result;
 }
 
-/* the window manager's clock, in milliseconds */
 #if !GAME_BUILD // The PC version keeps this in the window manager (globals.h).
 extern dword g_window_manager_time_ms;
 #endif
@@ -507,7 +507,7 @@ void ui_play_sound(long sound);
 c_ui_screen *__stdcall campaign_pause_screen_create(s_screen_parameters *parameters);
 c_ui_screen *__stdcall mp_pause_game_open(s_screen_parameters *parameters);
 
-/* the start of a player slot: its flags and the user's player, or NONE when the user has none */
+/* The player index at the start of the slot is NONE until the user has a player. */
 struct s_player_slot_player_view
 {
 	dword flags;
@@ -515,9 +515,9 @@ struct s_player_slot_player_view
 };
 typedef char assert_player_slot_player_view_size[(sizeof(s_player_slot_player_view) == 0x8) ? 1 : -1];
 
-/* Handles an event in a campaign. Button 12 opens the pause screen for a user with a player, but only plays a
-   sound if any screen is open, and does nothing in a cutscene. Button 3 opens the user's online menu in place
-   of the screens of channel 5. */
+/* For a user with a player, button 12 plays a sound if any screen is current or pending. Otherwise it
+   opens the shared pause screen unless a cutscene is playing. If the online menu can open, button 3
+   clears all channel 5 windows and opens it. */
 // @retail 0x149366
 void window_manager_handle_campaign_event(s_event const *event)
 {
@@ -556,8 +556,9 @@ void window_manager_handle_campaign_event(s_event const *event)
 	}
 }
 
-/* Handles an event in multiplayer. It is the same as in a campaign, but the pause screen opens in the user's
-   own window, and not while the simulation waits to run. */
+/* Button 12 uses the campaign's player and window checks, then checks whether the simulation is waiting
+   to run in place of the cutscene check. It opens the pause screen in the user's own window (0 to 3).
+   Button 3 works as in the campaign. */
 // @retail 0x1493ef
 void window_manager_handle_multiplayer_event(s_event const *event)
 {

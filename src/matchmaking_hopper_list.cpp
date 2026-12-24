@@ -236,8 +236,9 @@ long matchmaking_hopper_lowest_matched_rating(long count, s_surface_description 
 	return index;
 }
 
-// The place parameter is the player count. The host measures the delay in milliseconds from
-// the last increase. A full game has no delay. Outside the hopper's limits, 0x7fffffff blocks a start.
+// The place parameter is the player count. Only a new high in player count restarts the host's
+// delay timer. The delay is in milliseconds, with zero for a full game and 0x7fffffff for a
+// count outside the hopper's limits.
 // @retail 0x1931d0
 long matchmaking_hopper_get_start_delay(s_surface_description *p, long place)
 {
@@ -441,7 +442,8 @@ bool game_variants_file_write(s_game_variants_file *variants_file)
 	return result;
 }
 
-// Only the hopper descriptions stay in memory. The index locates the corresponding map block on disk.
+// Only the hopper descriptions stay in memory. The caller must supply a slot from 0 to 15
+// to locate the corresponding map block on disk.
 // @retail 0x1943d0
 bool game_variant_block_read(long index, s_game_variant_block *block)
 {
@@ -562,7 +564,8 @@ static inline short random_range(dword *seed, short lower, short upper)
 }
 
 // The host draws a map and its game settings together. Missing maps get no weight and each
-// available entry gets a weight from 1 to 1000.
+// available entry gets a weight from 1 to 1000. The draw casts the total plus one to a signed
+// 16-bit limit, so totals above 32766 can distort the choice.
 // @retail 0x192eb0
 bool game_variant_choose_map(long index, long *map_id, byte *settings)
 {
@@ -865,7 +868,7 @@ static __forceinline s_game_variants_file *variants_buffer_allocate(void)
 	return result;
 }
 
-/* pending_message_request_finish stores the result in the high half of the word. */
+/* pending_message_request_finish stores the result in the upper 16 bits of last_operation_and_result. */
 static inline short pending_request_last_result(s_pending_message_header const *header)
 {
 	return ((short const *)&header->last_operation_and_result)[1];

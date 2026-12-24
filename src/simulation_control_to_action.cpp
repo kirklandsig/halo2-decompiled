@@ -19,8 +19,8 @@ static __forceinline void player_action_reset_before_unpack(s_player_action *act
 }
 #pragma inline_depth(8)
 
-// The packet carries four button flags and two triggers per hand. The aim target names a simulation
-// entity, so the action keeps its default target unless the entity maps to a local object.
+// The packet carries four button flags and two triggers per hand. The action keeps its default
+// target unless at least one aim weight is positive and the entity maps to a local object.
 // @retail 0x825e0
 void simulation_control_to_player_action(const s_weapon_activity_result *input, s_player_action *action)
 {

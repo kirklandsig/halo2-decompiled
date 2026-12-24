@@ -14,7 +14,7 @@
 #include "axis_rotation.h"
 #include <math.h>
 
-// texture_scale fits the sprite of a segment to its length; it is 0 without a bitmap.
+// The texture_scale value fits the sprite to the segment length. It is 0 without a bitmap.
 struct s_chain_node
 {
 	point3f position;
@@ -98,7 +98,6 @@ void transparent_queue_add_object_callback(long object_index, long chain_index, 
 void __stdcall antenna_simulate(s_chain_record *record, s_chain_definition *definition, real dt);
 void antenna_follow_marker(s_chain_record *record, s_chain_definition *definition, s_location *location, point3f *origin, vector3f *direction);
 
-// Creates the pool of 12 antennas.
 // @retail 0x115d10
 void __stdcall antennas_pool_create()
 {
@@ -184,15 +183,14 @@ long __stdcall antenna_chain_create(long tag_index, long object_index)
 	return result;
 }
 
-// Gives an antenna back to the pool.
 // @retail 0x115ff0
 void __stdcall antenna_chain_release(long index)
 {
 	record_pool_release(g_antennas, index);
 }
 
-// Marks an antenna as in use. One that has stood still for more than five ticks first gets three steps of a
-// twentieth of a second, so that it does not start from its old shape.
+// Resets the idle counter of a swinging antenna. If more than five ticks have passed since the last
+// reset, the antenna first catches up with three steps of a twentieth of a second each.
 // @retail 0x116010
 void __stdcall antenna_catch_up(long unused, long index)
 {
@@ -249,10 +247,9 @@ void __stdcall antennas_chains_advance_all(real dt)
 	}
 }
 
-// Moves an antenna on by dt seconds. Each node first moves by its own physics, then goes to a place between
-// two others: the one at the segment's length from the node before, and the one the rest shape would give it
-// when turned to the direction of the segment before. The higher the stiffness, the nearer it goes to the
-// second. The velocity of a node is what it has moved, divided by dt.
+// Anchors the first node to the marker. After optional physics, each other node blends a position
+// one segment length from its predecessor with the rotated rest position. Higher stiffness favors
+// the rest position. Each node's displacement over dt seconds gives its new velocity.
 // @retail 0x1161f0
 void __stdcall antenna_simulate(s_chain_record *record, s_chain_definition *definition, real dt)
 {

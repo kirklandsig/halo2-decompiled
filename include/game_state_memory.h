@@ -14,7 +14,7 @@ struct s_arena_header
 	char version[0x20];
 	dword map_identifier;
 	dword unknown12c;
-	long session_options[0x446];  /* the options of the game */
+	long session_options[0x446];  /* The saved session options occupy 0x1118 bytes. */
 	short loaded_level_part;      /* the index of the loaded structure BSP */
 	byte unknown124a[0x1288 - 0x124a];
 };
@@ -26,7 +26,7 @@ struct s_game_state_globals
 	bool flag1;
 	bool has_valid_save;
 	bool has_previous_save;
-	short slot;                        /* the slot of the last save, 0 or 1 */
+	short slot;                        /* The fifth quick revert switches the selected slot (0 or 1). */
 	short unknown6;
 	s_arena_header saved_headers[2];   /* the header of the save in each slot */
 	dword time;                        /* the game time of the last save, in ticks */
@@ -37,7 +37,7 @@ struct s_game_state_globals
 	dword allocation_size_checksum;
 	long game_time;                    /* the game time right after the last load, or -1 */
 	s_arena_header *arena;             /* the header at the start of the game state */
-	bool was_loaded_from_profile;                   /* set when the state was loaded from a profile */
+	bool was_loaded_from_profile;        /* A profile load sets this until the next map. */
 	long unknown253c;
 };
 

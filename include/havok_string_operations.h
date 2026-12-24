@@ -11,7 +11,7 @@ int __cdecl havok_string_format_with_limit(char *buffer, unsigned int count, cha
 // A source of count characters or more leaves the copy without a terminator. A zero count does nothing.
 void __cdecl havok_string_copy_bounded(char *destination, char const *source, unsigned int count);
 
-// Havok calls the C library through this out-of-line length routine.
+// The length counts bytes before the first zero byte.
 unsigned int __cdecl havok_string_get_length(char const *string);
 
 // The search returns null if the character is absent.

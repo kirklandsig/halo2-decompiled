@@ -42,10 +42,9 @@ struct s_tag_data
     byte *address;
 };
 
-/* A function of an object definition, found by its output_name. input_name and enable_name are values that
-   the object's types give; enable_name, if any, must be on. scale_name, if any, is a value or another
-   function that scales the result. A threshold above 0 must be passed too. object_function_evaluate explains
-   the flags. */
+/* The definition maps input_name to output_name through a curve. If present, scale_name supplies
+   a multiplier and enable_name must be on. The scaled result must exceed
+   a positive threshold unless mask 4 is set. See object_function_evaluate for the script override. */
 struct s_object_function_ab
 {
     dword flags;
@@ -79,18 +78,17 @@ bool __stdcall object_find_named_value(long object_index, long name, real *value
     s_object *object = headers[object_index & 0xffff].object;
     if ((bool)(((dword)object->physics_and_script_flags >> 9) & 1) && object_interpolated_value_get(object_index, name, value, &index))
         return true;
-    // When found is set, the value is the object's own and `enabled` is returned; otherwise it is a constant
-    // and `result` is returned.
+    // A type or definition supplies enabled. The constant one and an unsuccessful lookup use result.
     bool found = true;
     bool result;
-    // no name, or the name of the constant 1
+    // An empty name also means the constant one.
     if (name == 0 || name == 0x030005a6)
     {
         *value = 1.0f;
         result = true;
         found = false;
     }
-    // the name of the constant 0
+    // The constant zero counts as off.
     else if (name == 0x040005a7)
     {
         *value = 0.0f;
@@ -103,6 +101,7 @@ bool __stdcall object_find_named_value(long object_index, long name, real *value
         {
             object = ((s_object_header *)g_object_headers->data)[object_index & 0xffff].object;
             s_object_functions_definition_ab *definition = (s_object_functions_definition_ab *)g_tag_instances[*(long *)object & 0xffff].bytes;
+            // If several functions have the same output name, the last result wins.
             for (long i = 0; i < definition->count; ++i)
             {
                 s_object_function_ab *function = &definition->functions[i];

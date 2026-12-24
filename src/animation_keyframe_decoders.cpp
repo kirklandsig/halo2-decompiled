@@ -1,9 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* The decoders of the keyframe animation codecs (byte_keyframe_lightly_quantized,
-   word_keyframe_lightly_quantized and their reverse forms). Each channel of a node keeps a sorted run of
-   frame numbers, bytes or words, with a key for each; a decoder finds the last key at or before the frame by
-   binary search and blends it toward the next key. The byte decoders for a position between two frames are in
-   src/animation_channel_decoders.cpp. */
+/* The byte and word keyframe codecs share their decoders with their reverse forms. Each node channel
+   pairs its keys with sorted byte or word frame numbers. A binary search finds the last key at or before
+   the requested frame for blending toward the next key. The byte decoders for positions between frames
+   are in src/animation_channel_decoders.cpp. */
 
 #include "base_definitions.h"
 #include <xmmintrin.h>

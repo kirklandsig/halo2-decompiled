@@ -6,7 +6,7 @@
 #include "globals.h"
 #include "units.h"
 
-/* where a block of an object's data is: its size and its offset from the start of the object */
+/* The offset is measured from the start of the object. */
 struct s_object_header_block_reference
 {
 	short size;
@@ -179,9 +179,9 @@ inline void unit_flags_set(dword *flags, long bit, bool value)
 		*flags &= ~FLAG(bit);
 }
 
-/* Makes a unit active or inactive in its flags 0 and 1. A unit with an actor, an actor slot or a player is
-   always active, and a dead one never is. Then it updates which of the unit's weapons count as held by a
-   player, and the unit's driver and gunner. */
+/* Death forces flags 0 and 1 off even if the unit has an actor, an actor slot or a player.
+   Otherwise any of those forces both flags on. After setting the flags, the game updates which
+   weapons count as held by a player and checks the unit's driver and gunner. */
 // @retail 0xcbf60 standard
 void __stdcall unit_set_active(long unit_index, bool active)
 {

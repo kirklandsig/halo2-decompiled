@@ -35,9 +35,9 @@ struct s_garbage_header_view
 
 void object_list_update(long object_index, bool add, long delta);
 
-/* The creation callback: puts the object on the garbage list, sets its flags deleted_when_deactivated and
-   shadowless, and lets it expire at a random time 10 to 20 seconds from now. The last two arguments are part
-   of the callback's form and are not used. */
+/* Adds the object to the garbage list unless it is exempt from cleanup. Sets deleted_when_deactivated
+   and shadowless and schedules expiration 10 to 20 seconds from now, rounded to the nearest tick.
+   The last two callback arguments are unused. */
 // @retail 0x11bb40
 bool __stdcall garbage_create(long object_index, long creation_argument1, long creation_argument2)
 {

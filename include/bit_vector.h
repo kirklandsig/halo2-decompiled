@@ -1,5 +1,5 @@
-/* Tests and sets single bits: of a bit vector that is stored as dwords, with any bit index, and of the flags
-   in one byte, word or dword. The functions that set a bit clear it when value is false. */
+/* Tests individual bits in a dword or an array of dwords. The setters change one bit in an array,
+   byte or word, clearing it when value is false. Callers must supply an index within the storage. */
 
 #ifndef BIT_VECTOR_H
 #define BIT_VECTOR_H

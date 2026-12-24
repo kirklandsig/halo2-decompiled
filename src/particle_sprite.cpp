@@ -105,6 +105,7 @@ PRIVATE inline real interpolate_linear(real a,real b,real t)
 {
 	return (1.0f-t)*a+b*t;
 }
+
 // Writes the corner and the size of the bounds. A flipped side starts at its far end and has a negative size.
 PRIVATE inline void particle_sprite_encode_uv(box2f const *bounds,long flip,real *out)
 {
@@ -116,7 +117,8 @@ PRIVATE inline void particle_sprite_encode_uv(box2f const *bounds,long flip,real
 }
 
 // Works out the color, size, angle and animation frame of a particle and submits its quad. The proportions
-// and the pivot of the quad are blended between the current frame and the next, like the picture.
+// and pivot follow the animation. Only the shorter axis of the next frame changes the aspect ratio
+// during blending. For a square next frame the code adjusts the horizontal axis.
 // @retail 0x224550
 void __stdcall particle_on_sprite_draw(s_draw_sprite_seed const *seed,s_particle_value_cache *values,
 	point3f *position,point3f *direction,real scale,color4f const *color,s_draw_sprite_context *context)

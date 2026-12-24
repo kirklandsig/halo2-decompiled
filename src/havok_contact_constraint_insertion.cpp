@@ -64,11 +64,8 @@ static __forceinline s_havok_contact_property *havok_contact_properties_insert_s
 	return havok_contact_property_at_offset(elements, offset);
 }
 
-// Adds a point, gives back pointers to it and to its cleared properties, and returns its id. The owner is
-// told how much more solver space the constraint needs: each point takes one row, and the second point also
-// brings the row for turning friction, which needs two points. A property with flags 1 is solved together
-// with the one before it, so the points form pairs. havok_contact_build reads only bit 4 of the solver flags,
-// which makes it compute the friction radius anew.
+// Returns the id and supplies pointers to the point and its properties. Only impulse and bias start
+// at zero unconditionally. A flag of 1 pairs the point with the preceding point for the solver.
 // @retail 0x31be80
 long s_havok_contact_constraint_prefix::add(s_havok_solver_contact_point **point,
 	s_havok_contact_property **property)
@@ -78,6 +75,7 @@ long s_havok_contact_constraint_prefix::add(s_havok_solver_contact_point **point
 	sizes.op_bytes = 0;
 	sizes.results = 0;
 	sizes.total = property_count * 0x30 + 0xb0;
+	// Each point needs a row. The second also reserves a row for turning friction.
 	if (property_count == 1)
 	{
 		sizes.op_bytes = 4;
@@ -88,6 +86,7 @@ long s_havok_contact_constraint_prefix::add(s_havok_solver_contact_point **point
 	sizes.term_bytes += 0x30;
 	++sizes.results;
 	owner->add(this, &sizes);
+	// havok_contact_build tests only mask 0x04 to recompute the radius for turning friction.
 	solver_data.flags |= 6;
 	long index = points.size;
 	s_havok_solver_contact_point *added_point = havok_constraint_append_contact_point(points);

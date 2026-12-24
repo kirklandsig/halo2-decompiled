@@ -6,18 +6,18 @@
 
 #include "base_definitions.h"
 
-/* what a presence is built from */
 struct s_online_presence_source
 {
 	long state;  /* 1 in a menu, 5 in a campaign, 6 in a multiplayer game */
 	long lobby_privacy;  /* 0 without a session, else the choice of session_lobby_get_privacy plus one */
 	long multiplayer_mode;
 	short minutes_a;  /* the minutes spent in this state */
-	short minutes_b;  /* used in place of minutes_a when that is 0 */
+	short minutes_b;  /* Session minutes apply only if minutes_b > 0 and minutes_a <= 0. */
 };
 
-/* a packed presence: magic is 0xfcf1, time is a count of minutes that gets coarser as it grows, and the low
-   four bits of the last byte give the state */
+/* The signature is 0xfcf1. The time byte uses larger steps for longer durations. Session minutes add
+   127 to the encoded time. The low four bits of the last byte encode the activity, and the high four
+   hold lobby privacy and multiplayer mode. */
 union s_online_presence
 {
 	struct

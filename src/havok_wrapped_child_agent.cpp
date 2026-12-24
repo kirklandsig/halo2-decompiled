@@ -218,6 +218,8 @@ void __cdecl havok_wrapped_child_query_linear_cast_swapped(s_havok_child_query_b
 	}
 }
 
+// The wrapper comes second, so its child agent casts along the reversed path.
+// The collectors use the original path to return hits in the caller's frame.
 // @retail 0x2e6b20
 void c_havok_symmetric_wrapper_agent::linear_cast(s_havok_child_query_body const *a, void const *b, void const *input, void *collector, void *start_collector)
 {

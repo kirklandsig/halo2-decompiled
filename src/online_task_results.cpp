@@ -8,7 +8,7 @@
 #include <xtl.h>
 #include <xonline.h>
 
-/* a result of the online service and the string of the error dialog that shows it */
+/* Each entry pairs a service result with the string ID for the error dialog. */
 struct s_online_error_string
 {
 	dword result;
@@ -16,7 +16,6 @@ struct s_online_error_string
 };
 typedef char assert_online_error_string_size[(sizeof(s_online_error_string) == 8) ? 1 : -1];
 
-/* the results that have a string of their own */
 s_online_error_string g_online_error_string_table[40] =
 {
 	{ 0x80152100, 0x5e },
@@ -61,8 +60,8 @@ s_online_error_string g_online_error_string_table[40] =
 	{ 0x80151300, 0x9b },
 };
 
-/* gets how much of a storage transfer is done, from 0 to 1; false when the task is gone or its progress
-   cannot be read */
+/* Reports storage transfer progress from 0 to 1. If the task is gone or the progress cannot be read,
+   it sets progress to zero and returns false. */
 // @retail 0xb49a0
 bool online_task_transfer_get_fraction_done(long task_index, real *progress)
 {
@@ -91,7 +90,7 @@ bool online_task_transfer_get_fraction_done(long task_index, real *progress)
 	return success;
 }
 
-/* gets the string of the error dialog for a result, 0x6f for one that the table does not list */
+/* The error dialog uses string 0x6f for results missing from the table. */
 // @retail 0xb4a20
 dword online_result_get_error_string(dword result)
 {

@@ -44,8 +44,8 @@ struct s_havok_bounds_tree
 	unsigned char nodes[1];
 };
 
-// The range uses whole cells relative to the current corner. Depth counts the levels
-// below the root, and the key base gives the first key in this subtree.
+// The range uses whole cells relative to the current corner. Depth counts the extra bits
+// of precision since the root. The walk adds each leaf offset to the current key base.
 struct s_havok_bounds_walk
 {
 	long upper[3];
@@ -84,7 +84,7 @@ public:
 	void havok_tree_query_transformed_box(void const *tree, const c_query_transform *matrix, const __m128 *extent, float tolerance, s_surface_key_array *keys);
 };
 
-// The second virtual method supplies the error stream. Flushing it ends the report.
+// The walk reports unknown commands on the first standard output and flushes it before stopping.
 class c_havok_output_stream_source
 {
 public:
@@ -468,7 +468,7 @@ found:
 	((s_havok_surface_key_list *)keys)->append(range->key_base + offset);
 }
 
-// Project the half extents onto the world axes and expand the resulting box by the tolerance
+// Project the half extents onto the tree's axes and expand the resulting box by the tolerance
 // on each side. Search from the root using these bounds in grid coordinates.
 // @retail 0x2fff90
 void c_havok_tree_box_query::havok_tree_query_transformed_box(void const *tree_, const c_query_transform *matrix, const __m128 *extent, float tolerance, s_surface_key_array *keys_)
@@ -542,7 +542,7 @@ void c_havok_tree_bounds_query::havok_tree_query_bounds(void const *tree_, const
 }
 
 // The centre is relative to the current corner in whole cells. The shift counts the grid bits
-// discarded at this level. Leaf offsets are relative to the first key in the subtree.
+// discarded at this level. Leaf offsets are relative to the current key base.
 struct s_havok_sphere_walk
 {
 	long centre[3];

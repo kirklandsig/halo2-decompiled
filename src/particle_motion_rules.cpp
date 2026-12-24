@@ -50,9 +50,9 @@ extern s_record_pool *g_particle_pool;
 
 /* A particle, as far as its motion. normalized_age goes from 0 to 1 over its life. The flags used here:
    bit 0: it is dead and is removed at the next update
-   bit 1: its last impact has been reported
+   bit 1: suppress repeat impact effects until a sweep misses or the mode skips the test
    bit 3: it is at rest and no longer moves
-   bit 4: it lies on a surface that faces up
+   bit 4: the last hit permits a rest test because the normal's upward component exceeds 0.8
    bits 13 to 15: how many updates to wait before the next collision test */
 struct s_particle_dynamics_view
 {
@@ -178,10 +178,9 @@ struct s_particle_motion_rule
     void particle_apply_flocking(void const *origin, long first, real scale, void *system) const;
 };
 
-/* The particle inputs that the properties are evaluated with; bit i of valid says that values[i] is up to
-   date. The functions below split the inputs in two: 0x107f0 are those of the system, its location, its
-   effect and the time, which are worked out once, and 0xf80f are those of the particle, worked out again for
-   each one. */
+/* Bit i of valid marks values[i] as current. The rules evaluate shared inputs (0x107f0) once and
+   particle inputs (0xf80f) for each particle. They pass no location to particle_evaluate_inputs,
+   so the distance fade, location random value and both view inputs are zero. */
 struct s_particle_motion_input_cache
 {
     real values[17];
@@ -219,10 +218,9 @@ void particle_apply_motion_rules(s_particle_motion_rules const *group, long firs
 long game_time_clock_tick_count(void);
 real device_tick_length(); /* the length of a game tick in seconds, from src/devices.cpp */
 
-/* Blows the particles about with the wind of the system's cluster. How hard it blows swings between plus and
-   minus one half over time. The properties are: 0 how much the wind changes the velocity, 1 an offset in
-   time, times scale, and 2 how much it changes the spin, which needs no wind. Dead and resting particles are
-   left out. */
+/* Skips dead and resting particles. A periodic factor from -0.5 to 0.5 scales both the wind's
+   effect on velocity (property 0) and the change in spin (property 2), which needs no wind.
+   Property 1 offsets the sample time by that many update steps. */
 // @retail 0x2ba100
 void particle_apply_wind(s_particle_motion_rule const *definition, void *system, long first, real scale)
 {
@@ -323,8 +321,8 @@ void particle_add_obstacle_avoidance(s_particle_dynamics_view const *particle, r
     }
 }
 
-/* Makes a velocity unit length with the approximate reciprocal square root. This and the next function do the
-   same but sum in another order. Written this way to match the original's code. */
+/* Both helpers normalize nonzero velocities with an approximate reciprocal square root.
+   The separate forms match the original's code. */
 PRIVATE __forceinline vector3f *normalize_particle_velocity_2b(vector3f *v)
 {
     real squared = v->i * v->i + v->j * v->j + v->k * v->k;
@@ -351,15 +349,9 @@ PRIVATE __forceinline void normalize_particle_speed_2b(vector3f *v)
     }
 }
 
-/* Makes the particles of a chain fly like a flock. Each is steered by its nearest neighbor, by the emitting
-   location, which pulls harder the farther away it is, and by surfaces ahead of it. A quarter of the change
-   goes into the velocity at each update. Dead and resting particles are steered too. The properties are:
-   0, 1: the distance to keep from the neighbor, and how strongly
-   2, 3: the distance at which the location pulls with its full strength, and that strength
-   4: how strongly the neighbor's heading is followed
-   5: how far to look ahead for surfaces
-   6, 7: the lowest and highest speed
-   8: the largest change of the velocity */
+/* Steers every particle, including dead and resting ones, using its nearest neighbor, the emitting
+   location and obstacles ahead. Adds a quarter of the limited change to the velocity before
+   enforcing the speed limits. */
 // @retail 0x2b9b10
 void s_particle_motion_rule::particle_apply_flocking(void const *origin, long first, real scale, void *system) const
 {
@@ -391,6 +383,7 @@ void s_particle_motion_rule::particle_apply_flocking(void const *origin, long fi
         cache.valid |= requested;
         next = particle->next;
         s_particle_dynamics_view *nearest = particle_find_nearest_neighbor(particle, first);
+        /* Properties 6 and 7 bound speed. Property 8 limits the change before blending. */
         real minimum_speed = particle_evaluate_scalar_property(&properties[6].property, cache.values);
         real maximum_speed = particle_evaluate_scalar_property(&properties[7].property, cache.values);
         real maximum_change = particle_evaluate_scalar_property(&properties[8].property, cache.values);
@@ -398,12 +391,14 @@ void s_particle_motion_rule::particle_apply_flocking(void const *origin, long fi
         change.k = change.j = change.i = 0.0f;
         if (nearest)
         {
+            /* Properties 0 and 1 set spacing and its strength. Property 4 sets alignment strength. */
             particle_add_spacing_force(particle, nearest,
                 particle_evaluate_scalar_property(&properties[0].property, cache.values),
                 particle_evaluate_scalar_property(&properties[1].property, cache.values), &change);
             particle_add_alignment_force(particle, nearest,
                 particle_evaluate_scalar_property(&properties[4].property, cache.values), &change);
         }
+        /* The pull equals property 3 at the radius in property 2 and keeps growing beyond it. */
         real attraction_scale = particle_evaluate_scalar_property(&properties[3].property, cache.values);
         real attraction_radius = particle_evaluate_scalar_property(&properties[2].property, cache.values);
         if (attraction_radius > 0.0f)
@@ -416,6 +411,7 @@ void s_particle_motion_rule::particle_apply_flocking(void const *origin, long fi
             normalize_particle_direction_2b(&delta);
             vector3f_add(&change, vector3f_scale(&delta, amount, &delta), &change);
         }
+        /* Property 5 sets the distance to look ahead. */
         particle_add_obstacle_avoidance(particle, particle_evaluate_scalar_property(&properties[5].property, cache.values), &change);
         change.i *= scale;
         change.j *= scale;
@@ -454,8 +450,8 @@ void s_particle_motion_rule::particle_apply_flocking(void const *origin, long fi
 PRIVATE __declspec(noinline) void particle_damping_update_2b(s_particle_motion_rule const *definition,
     void *system, long first, real scale);
 
-// Applies gravity and drag. The properties are: 0 the share of gravity that the particles feel, 1 the part of
-// the velocity and 2 the part of the spin that is lost each second. Dead and resting particles are left out.
+// Applies gravity scaled by property 0, then drag. Properties 1 and 2 give the linear and angular
+// drag rates per second. Each loss is capped at 100% per step. Dead and resting particles are skipped.
 // @retail 0x2b8e10
 PRIVATE void particle_damping_update_2b(s_particle_motion_rule const *definition,
     void *system, long first, real scale)
@@ -564,14 +560,9 @@ extern real const g_particle_immediate_impact_fraction;
 // The part of the sweep, one sixth, in which a hit counts as an impact now. It is set when the game starts.
 real g_particle_collision_sweep_fraction = g_particle_immediate_impact_fraction;
 
-/* Lets the particles bounce. Each is swept along twelve steps of its motion, from one step behind it. A hit
-   in the first sixth, so before its next step, puts it on the surface and turns its velocity: property 0 is
-   the part lost along the surface (and of the spin), property 1 the part given back along the normal. The
-   first such hit starts the particle's impact tag. A hit farther off means the next update tests again; no
-   hit at all skips the next five updates.
-   A property that differs between particles stays 0, because only the constant ones are ever evaluated.
-   The bits of mode: 0x2 the level and its instances, 0x4 fog planes, 0x8 scenery, 0x10 vehicles, 0x20 bipeds.
-   With none of 0x1, 0x2, 0x4 and 0x8 set there is no test. */
+/* Sweeps twelve steps from one step behind the particle. Only hits in the first sixth cause a
+   bounce and can trigger an impact effect. A later hit leaves the next test due on the next update.
+   A miss clears the effect suppression bit and skips five eligible updates. */
 // @retail 0x2b9060
 void __stdcall particle_resolve_collisions(s_particle_motion_rule const *definition, void *system,
     long first, real scale, long mode)
@@ -585,6 +576,8 @@ void __stdcall particle_resolve_collisions(s_particle_motion_rule const *definit
     cache.current_system = 0;
     cache.current_emitter = 0;
     cache.current_particle = 0;
+    /* Property 0 removes a fraction of tangential velocity and spin. Property 1 sets the fraction
+       of normal velocity reflected. Only constant properties are evaluated, so the others stay zero. */
     real coefficients[2] = { 0.0f, 0.0f };
     dword remaining = definition->constant_mask;
     if (system)
@@ -626,7 +619,9 @@ void __stdcall particle_resolve_collisions(s_particle_motion_rule const *definit
             requested = definition->input_mask & 0xf80f;
             particle_evaluate_inputs(requested & ~cache.valid, cache.current_system, cache.current_emitter, cache.current_particle, cache.values);
             cache.valid |= requested;
-            /* turns the bits of mode into the flags of collision_trace_line */
+            /* Mode bits select level geometry and instances (2), fog planes (4), scenery (8),
+               vehicles (0x10) and bipeds (0x20). At least one of the low four bits must be set
+               for collision_trace_line to run, even for vehicles and bipeds. */
             long mode2 = mode & 2;
             dword collision_flags = 0x800000 + (mode2 != 0);
             if (mode2) collision_flags |= 4;
@@ -696,7 +691,8 @@ void __stdcall particle_resolve_collisions(s_particle_motion_rule const *definit
                     particle->velocity.j = tangent.j * keep - perpendicular.j * coefficients[1];
                     particle->velocity.k = tangent.k * keep - perpendicular.k * coefficients[1];
                     particle->angular_velocity *= keep;
-                    /* a system with location mode 1, only on first person models, has no impact effects */
+                    /* The first hit sets bit 1 even if there is no tag or location mode 1
+                       (first person weapons only) suppresses the effect. */
                     if (!(particle->flags & 2))
                     {
                         if (((s_particle_system_datum *)system)->particle_system_lookup_source_block()->location_mode != 1 && material->tag_index() != NONE)

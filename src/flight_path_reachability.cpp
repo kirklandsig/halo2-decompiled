@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* Tells whether a flying actor can get to a place in a straight line: to a point, to a flight point of the
-   level, or to a firing position, directly or by way of the flight points linked to its area. */
+/* Tests straight flight paths for obstacles. A blocked firing position also counts as reachable
+   if the actor can reach a flight point linked to its area. */
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -175,9 +175,9 @@ PRIVATE __forceinline long firing_position_reference_value(s_reference reference
     return *(long *)&reference;
 }
 
-// Tells whether an actor can fly to a firing position: in a straight line, or by way of a clear flight point
-// in a group linked to its area. origin is a point3f. Without a cache (reachability is NULL) or a valid
-// reference only the straight line counts.
+// Tests the direct path from origin (a point3f) to the firing position. If blocked, a valid zone
+// reference and a cache allow a second test. Reaching any linked flight point suffices, without
+// checking the rest of the route from that point to the firing position.
 // @retail 0x29e050
 bool firing_position_has_flight_access(byte *origin, long ignored_object_index, s_firing_position_source_record *position_record,
     s_reference reference, long *reachability)

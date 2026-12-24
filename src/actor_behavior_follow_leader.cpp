@@ -109,8 +109,9 @@ void actor_follow_squared_distances(long actor_index, long object_index, real *d
 		*maximum_distance_squared = result * 2.25f;
 }
 
-// Returns priority three when the actor has fallen behind a friendly leader, is not on its way to a position
-// near it, and there is a firing position near the leader that the actor can use.
+// Returns priority three if the actor is too far from a nonhostile leader and a candidate lies within
+// the limit of the leader. A moving actor skips this behavior if its claimed position is within the
+// same distance of the actor itself.
 // @retail 0x1b0780
 short __stdcall actor_behavior_follow_priority(long actor_index)
 {

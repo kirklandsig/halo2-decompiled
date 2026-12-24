@@ -3,8 +3,8 @@
 // world.
 #include "havok_bounds_volume.h"
 
-// Adds the body unless a listener rejects it or, when check is set, it is in the list already. The listeners
-// are asked in both cases and are told whether the body was found in the list.
+// Each listener can change the previous answer. A duplicate found by the optional check is skipped
+// even if the final answer allows it. Without the check, listeners always receive a false flag.
 // @retail 0x30b2a0
 void c_contact_query_bounds_volume::havok_bounds_volume_add_body(s_havok_bounds_volume_body *value, bool check)
 {

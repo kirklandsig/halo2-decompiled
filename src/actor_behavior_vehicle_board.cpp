@@ -10,9 +10,9 @@
 #include "actor_path_movement.h"
 #include "unit_requests.h"
 
-/* What the behavior keeps in its slot: the target, its vehicle, its seat (seat_index) and the boarding seat
-   for it (vehicle_seat_index). boarding is set once the actor has got into that seat, requested once it has
-   asked to go on into the target's seat. */
+/* The slot records the target's seat (seat_index) and the attacker's boarding seat
+   (vehicle_seat_index). The actor sets boarding after the entry animation and requested
+   after asking to move into the target's seat, even if the request fails. */
 struct s_slot_vehicle_board
 {
 	s_slot_header header;
@@ -158,9 +158,9 @@ void __stdcall actor_behavior_vehicle_board_stop(long actor_index, s_slot *slot)
 	}
 }
 
-// Goes on while the target and its vehicle stay the same. Until the actor is aboard, the target must keep its
-// seat, the abort distance and 1.2 times the boarding speed. Once aboard, the behavior ends when the target
-// has left its seat after the request to change to it.
+// Requires the same target in state 1 or 2 or with threat level at least 5. On approach the target
+// must stay seated and the vehicle may reach 1.2 times the boarding speed limit. Only actors able
+// to fire check the abort distance. After the request, boarding ends if the target leaves its seat.
 PRIVATE __forceinline word actor_behavior_vehicle_board_status(long actor_index, s_slot *slot, bool active)
 {
 	s_actor_view *actor = actor_get(actor_index);
@@ -311,9 +311,9 @@ bool __stdcall vehicle_find_approach_point(long actor_index, long object_index, 
     s_path_node_position *out_point, long *out_sector, bool vertical, bool *is_detour);
 bool actor_set_direct_point_goal(long actor_index, s_path_node_position const *point, long target_index, bool can_pass_through);
 
-// Brings the actor to the boarding seat and has it get in once it is close and faces the seat. Aboard, it
-// first asks to go on into the target's seat (request 0x1f), and after that strikes while the target still
-// sits there.
+// Requests entry when the actor is close and facing the boarding seat. Once aboard, the actor
+// waits for the rest animation to request the target's seat (0x1f). On later returns to rest
+// it requests a melee strike if the target is still seated.
 // @retail 0x1bff80
 bool __stdcall actor_behavior_vehicle_board_move(long actor_index, s_slot *slot)
 {

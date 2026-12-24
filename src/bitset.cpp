@@ -65,7 +65,7 @@ static dword popcount32(dword v)
 	return (v >> 16) + (v & 0xffff);
 }
 
-/* Counts the set bits of a bit vector. */
+/* Requires a positive bit_count. Unused high bits in the last dword do not count. */
 // @retail 0x13e420
 long bit_vector_count_bits(const dword *bits, long bit_count)
 {
@@ -88,7 +88,7 @@ static long highest_set_bit(dword value)
 	return result;
 }
 
-/* Returns the index of the highest set bit of a bit vector, or -1 if none is set. */
+/* Returns the highest set bit index below bit_count, or -1 if none is set. Requires a positive bit_count. */
 // @retail 0x13e530
 long bit_vector_highest_set_bit(const dword *bits, long bit_count)
 {

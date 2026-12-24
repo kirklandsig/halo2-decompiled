@@ -60,7 +60,7 @@ struct s_saved_game_header
 	byte unknown25c[0x1288 - 0x25c];
 };
 
-/* The list offers a new campaign or sign-in. It also offers to resume play when the profile
+/* The list offers campaign level selection or sign-in. It also offers to resume play when the profile
    has a saved campaign. The list's virtual table is at 0x45af18. */
 class c_campaign_options_list : public c_ui_item_list
 {

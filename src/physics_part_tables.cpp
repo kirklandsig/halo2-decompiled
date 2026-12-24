@@ -1,9 +1,7 @@
 // @flags /O2 /Gr
-/* The collision shapes that biped (at +0x264) and creature (at +0xd4) tags hold in three blocks: the first
-   and third have spheres, each with a shape that places it, and the second has capsules. The shapes have
-   virtual functions, so map_construct_physics_shapes has them constructed where they lie. Those functions
-   call the ones of the physics library's own sphere, capsule and transform shapes, which have the same
-   layout. */
+/* Biped and creature tags store their physics tables at +0x264 and +0xd4 respectively. The first
+   and third blocks hold spheres with transforms and the second holds capsules. The shapes share
+   their layouts with the physics library's shapes so they can use the same query functions. */
 
 #include "base_definitions.h"
 #include "ai_clumps.h"
@@ -33,7 +31,6 @@ c_part_c::~c_part_c()
 	__assume(0);
 }
 
-/* a tag's physics data, with the three blocks */
 struct s_part_table
 {
 	byte unknown00[0x20];
@@ -48,6 +45,8 @@ struct s_part_table
 	c_part *get_shape(long index);
 };
 
+// map_construct_physics_shapes calls this to install the virtual functions in place and link each
+// transform to its sphere without overwriting the geometry stored in the tag.
 // @retail 0x1c2390
 void s_part_table::construct_shapes()
 {

@@ -78,7 +78,8 @@ struct s_structure_geometry_resource
 
 __declspec(noinline) long structure_geometry_get_sections(s_structure_geometry_resource *resource);
 
-// Returns the sections of a structure geometry block if it is loaded, else 0.
+// Returns the sections directly when the geometry cache is absent. With a cache, returns zero
+// if the block is unavailable.
 // @retail 0x16e290
 long structure_geometry_get_sections(s_structure_geometry_resource *resource)
 {
@@ -115,7 +116,7 @@ struct s_structure_instance_lists_view
 	s_structure_instance_view *permutations;
 };
 
-// Asks for the geometry of one structure instance and tells whether it is loaded.
+// Requests the instance's geometry and returns true if it was already linked to a cache block.
 // @retail 0x16e770
 bool structure_bsp_request_instance_geometry(long render_model_index, long permutation_index)
 {
@@ -194,7 +195,8 @@ extern long g_geometry_cache_last_recovery_time;
 extern long g_texture_cache_wait_frame_count;
 long g_texture_cache_wait_mode;
 
-// Outside network games, a request makes the next three frames wait for geometry and textures.
+// Outside multiplayer, a request gives geometry and texture loads priority for three frames.
+// The last frame waits for the selected loads.
 // A full wait takes precedence when both requests are pending.
 // @retail 0x16f200
 void resource_loading_start_requested_waits(void)
@@ -567,7 +569,7 @@ static inline s_bitmap_data *bitmap_group_bitmap(s_bitmap_tag_bitmaps_view *grou
 	return (s_bitmap_data *)(group->bitmaps + bitmap_index * 0x74);
 }
 
-// Requests the cluster bitmap. A missing bitmap or a lightmap for a different structure counts as ready.
+// Requests the cluster bitmap. An absent bitmap reference or a mismatched lightmap counts as ready.
 // @retail 0x16e7b0
 bool lightmap_request_cluster_bitmap(long index)
 {
@@ -720,7 +722,8 @@ struct s_sound_pitch_range_list_view
 struct s_sound_globals;
 extern s_sound_globals *g_sound_globals_definition;
 
-// Asks for the first chunk of every permutation of a sound and tells whether all are loaded.
+// Checks whether the first chunk of every sound permutation is loaded. The cache ignores flag 8,
+// so the call touches existing entries without starting reads for missing chunks.
 // @retail 0x16ea60
 bool sound_request_first_chunks(long sound_index)
 {
@@ -1197,7 +1200,7 @@ struct s_structure_collision_shapes_view
 
 void collision_bsp_construct_shapes(long unknown, void *block);
 
-// Builds the collision shape of every instance geometry of a structure that was just loaded.
+// Builds collision shapes for instance definitions with a positive collision count.
 // @retail 0x16e2c0
 void structure_bsp_build_instance_shapes(long tag_index)
 {
@@ -1416,6 +1419,7 @@ void camera_observer_step_velocity(long player_index);
 void camera_observer_step_state(long player_index);
 
 // Blends a local camera towards its command by one time step and counts down the blend times.
+// Command flag 0x20 skips this blend step and leaves the timers unchanged.
 // @retail 0x16fe90
 void camera_observer_advance(long user_index)
 {
@@ -1567,7 +1571,7 @@ static inline bool local_user_exists(long user_index)
 	return g_local_player_assignments->entries[user_index] != NONE;
 }
 
-/* This follows location_find_for_position and clears all three indices if no structure is loaded. */
+/* Like location_find_for_position, this clears all three indices if no structure is loaded. */
 static inline void camera_observer_find_location(s_location *location, point3f *point)
 {
 	if (g_scenario_loaded_structure == NONE)
@@ -1586,7 +1590,8 @@ static inline void camera_observer_find_location(s_location *location, point3f *
 }
 
 /* Updates each local view before predicting resources from its final position. Outside cutscenes,
-   the first update after a reset predicts visible clusters and later updates predict adjacent ones. */
+   the first update after a reset predicts visible clusters. Later updates request the camera's
+   cluster and potentially visible neighbors of clusters seen this frame. */
 // @retail 0x16f280
 void __stdcall camera_observer_update_all(real dt)
 {

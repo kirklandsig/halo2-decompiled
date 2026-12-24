@@ -112,7 +112,7 @@ PRIVATE inline long next_request_player(long current)
 	return result;
 }
 
-/* asks for a hint by its bit: 1 the light or camouflage button, 2 crouch, 4 the first again with priority */
+/* Mask 1 requests the light or camouflage hint, 2 requests crouch and 4 gives the first hint priority. */
 PRIVATE inline void set_request_flag(long local_index, byte flag)
 {
 	long player_index = local_index == NONE ? NONE : g_local_player_assignments->entries[local_index];
@@ -145,7 +145,7 @@ void player_hint_request_crouch(void)
 		set_request_flag(index, 2);
 }
 
-// Requests the hint for the light or camouflage button that replaces any other active hint.
+// Requests the light or camouflage hint that takes priority when it first qualifies.
 // @retail 0x1e7960
 void player_hint_prioritize_toggle_button(void)
 {
@@ -157,11 +157,12 @@ void player_hint_prioritize_toggle_button(void)
 struct s_player_hint_definition
 {
 	long value; /* its text */
-	word field_04; /* how long it is drawn, 0 without end */
+	word field_04; /* Zero removes the time limit on display. */
 	word limit; /* how often the player must follow it to complete it, 1 to 3 */
 	word grace_period_time; /* how long it stays after its conditions end */
 	short duration; /* the pause after the player followed it */
-	byte display_delay_time[8]; /* a real: how long its conditions must hold before it shows */
+	/* The first four bytes hold the delay in seconds as a real. Bit 0 of the next byte excludes multiplayer. */
+	byte display_delay_time[8];
 };
 
 struct s_player_hint_table
@@ -360,8 +361,8 @@ struct s_request_object_header
 
 bool game_is_team_hostile(short team_a, short team_b);
 
-// Keeps the last two actions of a local player, counts its interaction attempts and, on foot, its changes of
-// weapon. The count of changes goes back to 0 two seconds after the last one.
+// Saves the last two actions and tracks interaction attempts. Outside a seat, each action requesting
+// a different main hand slot counts as a switch. Two seconds without another request reset the count.
 // @retail 0x1e6b00
 void player_hint_record_action(long player_index, s_request_source *source)
 {
@@ -515,8 +516,8 @@ struct s_request_profile
 	byte field_148[0x1e0 - 0x148];
 };
 
-// Loads the progress of the hints from the profile of each local player, or none without a profile. A
-// completed hint starts in state 5, the others in state 0.
+// Skips players without a controller. For each remaining player, load hint progress from the profile
+// or clear it if no profile is available. Completed hints start in state 5 and the rest in state 0.
 // @retail 0x1e73b0
 void player_request_state_load_profiles()
 {
@@ -655,10 +656,9 @@ PRIVATE inline long request_weapon(s_player_request_view *player, bool secondary
 
 long game_time_seconds_to_ticks(real seconds);
 
-// Runs the hints of a local player for a tick. Each hint is in a state: 0 waiting, 1 chosen but not shown
-// yet, 2 shown, 3 shown for the grace period after its conditions ended, 4 pausing, 5 complete. The lowest
-// number whose conditions hold is chosen, but hint 31 before all others. There are no hints at the campaign
-// difficulties 2 and 3. Hints 15, 17, 18, 23 and 30 count as followed even while they are not shown.
+// Updates enabled hints except on campaign difficulties 2 and 3. A lower-numbered waiting hint can
+// replace the current hint. Hint 31 wins the tick it starts but can itself be replaced next tick.
+// States are waiting (0), display delay (1), active (2), grace period (3), pause (4) and complete (5).
 // @retail 0x1e6bd0
 void player_hint_update(long player_index)
 {
@@ -772,6 +772,7 @@ void player_hint_update(long player_index)
     break;
    }
   }
+  /* Kill, reload and team chat goals also count when their hints are not selected, even in a pause. */
   for (long i = 0; i < 32; ++i)
   {
    if (i != state->current_request)
@@ -810,9 +811,9 @@ struct s_request_profile_slot
 	byte field_1fc[0xc70 - 0x1fc];
 };
 
-// Copies the progress of the hints back to the profile of each local player. Without flush, a changed profile
-// is updated and marked as unsaved at +0x19d; with flush, a marked or changed one is stored. The alignment of
-// the local settings is written this way to match the original's code.
+// Saves hint progress only if the same profile is still in the slot. Without flush, changes update
+// the slot and set the local hint state's unsaved flag at +0x19d. A flush stores any pending changes.
+// The local settings are aligned this way to match the original's code.
 // @retail 0x1e75d0 standard
 void __stdcall player_request_state_save_profiles(dword flush)
 {

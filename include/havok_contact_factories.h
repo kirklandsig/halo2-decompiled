@@ -1,8 +1,8 @@
+// These factories make contact managers for pairs of colliding bodies. The owner is the world.
+// Both factories use allocation tag 0x1d and share the deleting destructor of
+// c_havok_null_contact_manager in the original.
 #ifndef HAVOK_CONTACT_FACTORIES_H
 #define HAVOK_CONTACT_FACTORIES_H
-// Havok (third-party physics library): the two factories that make the contact manager of a pair of colliding
-// bodies. owner is the world they were made for. Their memory has the usage tag 0x1d, and in the original
-// they share the deleting destructor of c_havok_null_contact_manager.
 #include "havok_reference_base.h"
 
 class c_havok_simple_contact_manager;

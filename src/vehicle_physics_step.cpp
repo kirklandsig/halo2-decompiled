@@ -17,8 +17,7 @@ struct s_vehicle_step_definition
 	long contact_count;
 };
 
-/* A contact of the physics state. vehicle_compute_ground_forces sets both fields; lifted is the one that it
-   sets for a contact that touches the ground but slides. */
+/* vehicle_compute_ground_forces sets touching for ground contact and lifted for sliding. */
 struct s_vehicle_step_contact
 {
 	byte unknown00[0x80];
@@ -40,7 +39,7 @@ struct s_vehicle_step_state
 	s_vehicle_step_contact contacts[16];
 };
 
-/* the vehicle object as this step reads it; contact_flags has a bit for each contact that does not grip */
+/* Each set bit in contact_flags marks a contact that is sliding or off the ground. */
 struct s_vehicle_step_object
 {
 	byte unknown000[0xb4];
@@ -92,7 +91,7 @@ PRIVATE __forceinline void vector_limit_length(vector3f *v, real maximum)
 	}
 }
 
-/* the same limit with the scale rounded to a real first, as the original does for the linear brake */
+/* The linear brake rounds the scale to a real first to match the original's code. */
 PRIVATE __forceinline void vector_limit_length_real_scale(vector3f *v, real maximum)
 {
 	real length_squared = v->k * v->k + v->j * v->j + v->i * v->i;
@@ -122,10 +121,9 @@ PRIVATE __forceinline void motion_inverse_inertia_local(c_vehicle_step_motion *m
 	out->up.k = inertia.m_col2(2);
 }
 
-// Changes the vehicle's velocities by one tick of the ground forces, the caller's force and torque (either
-// may be NULL) and the parking brake, whose strength braking is 0 to 1. At 1 the brake would stop the
-// vehicle in one tick, but it is limited to 270 units and 18 radians per second squared, never slows the
-// vertical speed, and works only when vehicle_compute_ground_forces allows it.
+// Applies ground forces and optional force and torque for one tick. If vehicle_compute_ground_forces
+// permits braking, braking (0 to 1) gives the fraction of horizontal and angular velocity to remove.
+// Deceleration is capped at 270 units per second squared and 18 radians per second squared.
 // @retail 0x2056e0
 void __stdcall vehicle_apply_physics_step(long vehicle_index, s_vehicle_physics_state *state, real braking,
 	vector3f const *force, vector3f const *torque)
@@ -153,12 +151,12 @@ void __stdcall vehicle_apply_physics_step(long vehicle_index, s_vehicle_physics_
 	matrix3x3 inverse_inertia;
 	motion_inverse_inertia_local(motion, &inverse_inertia);
 
-	/* the inverse inertia turned from the axes of the vehicle into those of the world */
+	/* Rotate the inverse inertia tensor from vehicle axes to world axes. */
 	matrix3x3 rotation = step->rotation;
 	matrix3x3_concatenate(&rotation, &inverse_inertia, &inverse_inertia);
 	matrix3x3_concatenate(&inverse_inertia, matrix3x3_swap_rows_and_columns(&rotation, &rotation), &inverse_inertia);
 
-	vector3f local_461a4b_2; /* the angular acceleration */
+	vector3f local_461a4b_2; /* This holds the angular acceleration. */
 	long axis = 0;
 	while (axis < 3)
 	{
@@ -189,7 +187,7 @@ void __stdcall vehicle_apply_physics_step(long vehicle_index, s_vehicle_physics_
 	vehicle->contact_flags = 0;
 	for (long i = 0; i < step->definition->contact_count; i++)
 	{
-		/* never true with at most 16 contacts; it matches the original's code */
+		/* With at most 16 contacts this test never succeeds. It matches the original's code. */
 		if (i >= 0x10000)
 			break;
 		if (!step->contacts[i].lifted && step->contacts[i].touching)

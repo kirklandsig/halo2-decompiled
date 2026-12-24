@@ -103,9 +103,9 @@ static __forceinline bool network_session_interface_get_active_session(c_network
  return false;
 }
 
-/* Status 4 means the game is already running on this map. Otherwise the status is 1 for a
-   copied map, 2 for a queued or ongoing copy and 3 for an open map. A missing map stays
-   at 0 on the tick that requests it. */
+/* Status 4 means the game is already running on this map. Otherwise the status is 1 after
+   three failed copy attempts, 2 for a queued or ongoing copy and 3 for an open map.
+   A missing map stays at 0 on the tick that requests it. */
 // @retail 0x65340
 void network_session_interface_update_map_status(void)
 {

@@ -36,12 +36,9 @@ void __stdcall ai_event_dispatch(long actor_index, long unit_index, short mode, 
 long clump_find_object_prop(long clump_index, long prop_index);
 extern s_record_pool *g_clumps;
 
-/* Reports the death of a unit that belongs to an actor or a player. Its waiting dialogue is dropped, a line
-   about the death is asked for (type 0), the clump of its actor is told (message 6), and the damage, at most
-   1, is added to what the clump knows the killer has dealt. If an ally has killed the unit of an actor, the
-   line carries an incident between the teams (message 1) with the killer's team, the victim's team and the
-   kind of incident: 1 when the clump is not in combat (alert below 3), else 0. Damage types 3, 4 and 9 give
-   no incident in combat, and for type 3 the kind is always 0. */
+/* Drops queued speech for a dead actor or player unit and requests a death line (type 0).
+   The actor's clump gets a death message (6) subject to hearing and adds at most 1 damage
+   to its record of the killer if it has one. */
 // @retail 0x1c95d0
 void ai_on_unit_killed(long unit_index, long attacker_index, short damage_type, real amount)
 {
@@ -60,6 +57,9 @@ void ai_on_unit_killed(long unit_index, long attacker_index, short damage_type, 
     if (unit->team != killer->team &&
         game_has_team_alliance(unit->team, killer->team))
     {
+     /* A kill by a different allied team can attach an incident (message 1) to the line.
+        Only a clump below alert level 3 counts as outside combat. Types 3, 4 and 9 require
+        that state, but type 3 always reports the incident as in combat. */
      bool is_outside_combat = false;
      bool counts_as_incident = true;
      if (actor->clump_object_index != NONE)
@@ -79,6 +79,7 @@ void ai_on_unit_killed(long unit_index, long attacker_index, short damage_type, 
      }
      if (counts_as_incident)
      {
+      /* The incident stores the killer's team first and the victim's team second. */
       incident_payload.message_type = 1;
       incident_payload.unknown04 = NONE;
       ((short *)&incident_payload.target_index)[0] = killer->team;

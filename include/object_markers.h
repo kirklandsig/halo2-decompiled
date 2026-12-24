@@ -20,7 +20,7 @@ struct s_object_marker
    flag is set, the markers are taken from the object that object_get_marker_source gives. */
 short object_find_markers(long object_index, long marker_name, s_object_marker *markers, short count, bool flag);
 
-/* Gets the first marker of a name on an object; false when it has none. */
+/* If no marker matches, the first node supplies the transform. Only an empty name accepts this fallback. */
 static inline bool object_marker_get(long object_index, long marker_name, s_object_marker *marker)
 {
 	bool found;

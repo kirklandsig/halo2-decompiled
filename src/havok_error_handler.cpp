@@ -12,7 +12,7 @@ void c_havok_default_error_handler::havok_error_handler_report_level2(char const
 	}
 }
 
-// Either list can silence a report. The location check ignores directories and file name case.
+// Either list can silence a report. The location check ignores directories and the case of ASCII letters.
 // @retail 0x2d81f0
 s_havok_boolean_flag c_havok_default_error_handler::is_silenced(char const *file, long line, long id)
 {
@@ -45,6 +45,7 @@ void c_havok_default_error_handler::havok_error_handler_report_level3(char const
 	}
 }
 
+// Enabling an ID leaves any filters on source locations in effect.
 // @retail 0x2d8380
 void c_havok_default_error_handler::set_enabled(long id, bool enabled)
 {

@@ -1,6 +1,6 @@
 // @flags /O2 /GL- /GX
 // The sphere and triangle agents cache the triangle's barycentric terms in either body order.
-// The contact test uses these terms to find the point nearest the sphere's centre in world space.
+// The contact test uses these terms to decide whether the sphere's centre projects onto the face.
 #include <xmmintrin.h>
 #include "havok_transform_agent.h"
 #include "havok_triangle_distance.h"
@@ -83,7 +83,7 @@ struct s_havok_sphere_triangle_test_contact
 
 // The test returns 0 when separation reaches or exceeds the tolerance.
 // A contact returns 1 for a projection within the face tolerance or 2 for an edge or corner.
-// The normal points from the triangle towards the sphere's centre.
+// The normal faces the sphere's centre. At zero face distance the corner order sets its direction.
 // @retail 0x2f0f70
 int __cdecl havok_sphere_triangle_get_contact(s_havok_sphere_triangle_test_body const *a, s_havok_sphere_triangle_test_body const *b, s_havok_sphere_triangle_test_input const *input, float const *terms, s_havok_sphere_triangle_test_contact *contact)
 {

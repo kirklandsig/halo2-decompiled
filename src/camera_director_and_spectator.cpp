@@ -142,9 +142,8 @@ void __stdcall camera_free_on_update(void *a, void *b, void *c);
 void __stdcall camera_orbit_on_update(void *a, void *b, void *c);
 void __stdcall camera_orbit_on_exit(s_view_state *state);
 
-/* The cameras of the director by g_camera_director_mode: 0 flies freely and 1 circles the player. Each has an
-   update and two callbacks that hand the view over, set_state on leaving the camera and report_state on
-   entering it. No code here changes the mode from 0. */
+/* Mode 0 flies freely and mode 1 circles the player. Only orbit mode has callbacks to save the view
+   on exit (set_state) and restore it on entry (report_state). The mode stays at 0 in this file. */
 typedef void (__stdcall *camera_update_proc)(void *, void *, void *);
 typedef void (__stdcall *camera_state_proc)(s_view_state *);
 
@@ -226,9 +225,9 @@ extern byte g_camera_director_scripting_enabled;
 struct s_observer_command;
 void __stdcall camera_scripting_on_director_update(long user_index, long unused, s_observer_command *command);
 
-// Runs the director for one frame and remembers its view. A scripted view is shown until the player uses the
-// controls (byte 4 of input); then the free camera goes on from there and cuts at once (flags 1 and 8 and a
-// time of zero). start is not checked for null, as in the original.
+// With scripting enabled and input byte 4 clear, the director copies camera 0 after the script runs.
+// It assumes a structure is loaded and dereferences start even if it is null. Active input restores
+// the saved position and facing to the primary view and requests an immediate cut with flag mask 9.
 // @retail 0x23d090
 void __stdcall camera_director_on_update(void *state, void *input, s_observer_command *command)
 {
@@ -309,7 +308,7 @@ void __stdcall camera_orbit_on_enter(s_view_state *state)
 	view_face_direction(state, &g_camera_director_last_view.forward);
 }
 
-/* moves index on to the next slot of the pool that is in use; false at the end */
+/* Advances index to the next occupied slot and returns false at the end of the pool. */
 PRIVATE __forceinline bool camera_spectator_has_next_slot(s_record_pool *players, long *index)
 {
 	++*index;
@@ -336,7 +335,7 @@ PRIVATE __forceinline s_player *camera_spectator_next_player_record(s_record_poo
 	return player;
 }
 
-// Checks whether any other player belongs to the same team as the specified player.
+// A teammate counts even if that player has no unit to watch.
 // @retail 0x23dba0
 bool camera_spectator_has_teammate(long player_index)
 {
@@ -358,9 +357,9 @@ bool camera_spectator_has_teammate(long player_index)
 	return result;
 }
 
-// Returns the next player after last_index who has a unit, but not player_index, and only a teammate if
-// same_team is set. After the last player it starts again with the first. Returns last_index when there is
-// nobody.
+// Skips player_index, players without units and, if same_team is set, opponents. The first eligible
+// player is the fallback. Only later candidates are tested for a slot above the low 16 bits of last_index.
+// If nobody qualifies, the spectator keeps last_index.
 // @retail 0x23dc40
 long camera_spectator_find_next_player(long player_index, long last_index, bool same_team)
 {
@@ -399,8 +398,8 @@ long camera_spectator_find_next_player(long player_index, long last_index, bool 
 	return result;
 }
 
-// Returns the last scenery object that is attached to nothing and lies in a cluster, or NONE. The spectator
-// watches it when there is no player to watch.
+// Returns the last scenery object that is attached to nothing and lies in a cluster, or NONE. Outside
+// multiplayer the spectator uses it when no player has a unit to watch.
 // @retail 0x23dd30
 long camera_spectator_find_scenery(void)
 {
@@ -425,8 +424,8 @@ long camera_spectator_find_scenery(void)
 }
 
 /* The state of the spectator camera. timer is the time left of the move to a new target and delay the time
-   until the next target, in seconds. reset counts the ticks since the target began to fall to its death;
-   after a third of a second the camera stays at locked_position. */
+   until the next target, in seconds. reset counts camera updates after the fall flag appears.
+   At the tick count for 0.33 seconds, locked_position takes the previous camera position. */
 struct s_observer_state
 {
 	point3f position;
@@ -452,9 +451,9 @@ PRIVATE inline real camera_spectator_random_range(real minimum, real maximum)
 	return minimum + (maximum - minimum) * random;
 }
 
-// Starts the spectator for a local user, 2 to 6 units from its target and looking down on it by 27 to 63
-// degrees. The target is the unit of the user's player, the last one it had, or another player. The next one
-// follows after 3 seconds, 15 in multiplayer, or never when target is given.
+// Starts at the local camera and aims 27 to 63 degrees down, with a desired distance of 2 to 6 units.
+// Watches the player's current or last unit. A non-NONE target suppresses the usual 3-second delay
+// countdown (15 in multiplayer) until another target search resets it. It does not select a unit.
 // @retail 0x23da00
 void camera_spectator_initialize(s_observer_state *observer, long local_index, long target)
 {
@@ -576,7 +575,7 @@ struct s_camera_spectator_input
 PRIVATE __forceinline void camera_spectator_get_forward(s_observer_state const *observer, vector3f *direction)
 {
 #if GAME_BUILD
-	double cosine = cos(observer->pitch); /* not rounded to a float, as in the original */
+	double cosine = cos(observer->pitch); /* The PC keeps the original precision here. */
 	direction->i = (real)(cos(observer->yaw) * cosine);
 	direction->j = (real)(sin(observer->yaw) * cosine);
 #else
@@ -671,9 +670,9 @@ PRIVATE __forceinline s_object *camera_spectator_get_target_object(long object_i
 	return object_try_get(object_index, -1);
 }
 
-// Builds the view around the watched object. When a biped falls to its death, the camera stops after a third
-// of a second and only turns to look after it. It goes on to the next target when the time is up, or when the
-// player presses button 0 and the target has been watched for more than a second.
+// Starts a move half a unit from the target. Once the fall counter reaches its limit, the camera
+// looks at the target from the previous view position. The delay expires even while paused, but only
+// button 0 can advance then. It works when the delay is over a second below the usual starting value.
 // @retail 0x23de50
 void __stdcall camera_spectator_on_update(void *state, void *input, s_observer_command *output)
 {
@@ -806,7 +805,7 @@ bool input_is_button_down(long index)
 	return result;
 }
 
-// Uploads the vertex shader constants for sprites if others have overwritten them. They hold the sine and
+// Refreshes the sprite vertex shader constants when marked stale. They hold the sine and
 // cosine of 16 angles from 0 to 360 degrees, each with the difference to the next, from which the shader
 // works out the rotation of a sprite, and the rotation of the view.
 // @retail 0x23e460
@@ -852,7 +851,7 @@ void effect_sprite_upload_shader_constants(void)
 	}
 }
 
-/* not inlined, to match the original's code */
+/* The call stays separate to match the original's code. */
 __declspec(noinline) void effect_sprite_set_attribute_slots(void);
 
 // Sets the vertex inputs that the attributes of sprites and beams go to.

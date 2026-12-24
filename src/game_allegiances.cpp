@@ -1,9 +1,8 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* The alliances between the teams of a campaign, and what happens to the actors when one is made or broken.
-   Two bit vectors with a bit for each pair of teams hold them: ally_bits (game_has_team_alliance reads it)
-   and peace_bits (teams without it are hostile, see game_is_team_hostile). An alliance breaks after too
-   many incidents between the teams, such as the death of an ally. It then keeps its ally bit but loses its
-   peace bit until enough time passes without incidents. */
+/* Campaign alliances affect how actors treat members of the other team. For each team pair,
+   game_has_team_alliance reads ally_bits and game_is_team_hostile tests for a missing bit in peace_bits.
+   Incidents such as an ally's death can break the peace while leaving the alliance in place.
+   If incident decay is enabled, peace returns when the last incident expires. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -177,8 +176,8 @@ bool game_allegiance_has_hostile_allies(short team_a, short team_b)
 	return result;
 }
 
-// Makes a campaign alliance, or renews the one that the two teams have, with new rules and no
-// incidents. There is room for 8; a further one is not made.
+// Creates or renews one of up to eight campaign alliances. Resets the incident count and decay timer
+// but leaves the last incident time in the slot unchanged.
 // @retail 0x1df6c0
 void game_allegiance_set(short team_a, short team_b, bool team_b_provokes, bool team_a_provokes,
 	short incident_threshold, short incident_decay_ticks)
@@ -247,9 +246,9 @@ bool game_allegiance_disband_team_alliance(short team_a, short team_b)
 	return result;
 }
 
-// Counts an act of team_a against its ally team_b and returns true if that breaks the alliance. Kind 0
-// counts as one incident and kind 1 as three; kind 2 takes one off. Acts less than a fifth of a second
-// after the last one that counted are ignored.
+// Counts an act by team_a against team_b only after more than a fifth of a second in rounded ticks.
+// Kinds 0 and 1 add one and three incidents respectively. Kind 2 subtracts one.
+// Returns true if the count reaches or exceeds the enabled threshold, even if peace was already broken.
 // @retail 0x1df820
 bool __stdcall game_allegiance_apply_team_provocation(short team_a, short team_b, short incident_type)
 {
@@ -291,6 +290,7 @@ bool __stdcall game_allegiance_apply_team_provocation(short team_a, short team_b
 					if (allegiance->incident_threshold != NONE && allegiance->incidents >= allegiance->incident_threshold)
 					{
 						game_allegiance_apply_change(allegiance, true, false);
+						// A new break also sends a notification inside game_allegiance_apply_change.
 						ai_on_allegiance_changed(allegiance->team_a, allegiance->team_b, true, false);
 						alliance_broken = true;
 						goto done;
@@ -410,9 +410,9 @@ PRIVATE __forceinline s_clump_node *clump_next_node(s_iterator *iterator)
 	return node;
 }
 
-// Passes a change in the alliance of two teams on to the actors: what each clump of one team knows about
-// members of the other (its props) turns hostile or friendly. An actor says a line when peace returns, and
-// the targets are scored again when it ends.
+// Updates each clump's records of the other team's members (its props). Making or restoring an alliance
+// requests a voice line for each matching prop. Breaking or removing it makes those props hostile and
+// updates their target scores for actors tracking them.
 // @retail 0x1c9830
 void __stdcall ai_on_allegiance_changed(short team_a, short team_b, bool broken, bool removed)
 {

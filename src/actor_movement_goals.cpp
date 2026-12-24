@@ -54,10 +54,9 @@ bool path_find_reachable_sector(point3f const *origin, point3f const *target, lo
 point3f *object_get_world_position(long object_index, point3f *point);
 real vector3f_normalize_get_length(vector3f *vector);
 
-// Fits a cover pose (type 1 to 3) to a firing position and sends the actor to the point where the animation
-// for it starts. The position is one of the scenario's or, with bit 0x8000 set, one of a dynamic set, whose
-// markers source holds. Returns the point, facing and type of the pose; available_out is set as soon as the
-// pose fits, even if there is no path.
+// Sends the actor to the start of a cover animation (pose 1 to 3). Bit 0x8000 in block_or_type selects
+// dynamic markers from source instead of a scenario position. A usable pose sets available_out before
+// path planning. Only success supplies the pose point, world direction and type and claims the position.
 // @retail 0x1f4a20
 bool actor_set_cover_pose_goal(s_actor_cover_pose const *entries, long actor_index, s_reference reference, s_actor_cover_marker const *source,
     bool alternate, s_path_node_position *pose_point_out, vector3f *direction_out,
@@ -127,7 +126,7 @@ bool actor_set_cover_pose_goal(s_actor_cover_pose const *entries, long actor_ind
             goto done;
     }
     *available_out = true;
-    /* an actor that already covers or peeks (pose modes 6 and 7) in the same place and way stays there */
+    /* Keep the current point if the actor already covers or peeks (modes 6 and 7) here facing this way. */
     if (actor->location.point.output_index == ((s_path_node_position *)target)->output_index)
     {
         s_slot_object_view *unit = object_get(actor->unit_index);
@@ -177,7 +176,7 @@ done:
     return result;
 }
 
-/* the movement goal of an actor, from +0x4ac */
+/* This view starts at goal_type in s_actor_view. */
 struct s_actor_movement_goal
 {
 	short goal_type;
@@ -231,7 +230,7 @@ bool __stdcall actor_hold_position(long actor_index)
 
 // Makes a point the goal. target_index is the path sector of the point; without one the goal is cleared
 // unless the actor flies. unknown is the object the actor goes to, and unknown2 lets it pass through the
-// point. A point within 0.1 of the present goal counts as the same.
+// point. A point within 0.1 of the current goal in the same sector keeps the old goal and its options.
 // @retail 0x1f4460
 bool actor_set_point_goal(long actor_index, s_path_node_position const *point, long target_index, long unknown, bool unknown2)
 {
@@ -329,7 +328,7 @@ bool __stdcall actor_set_firing_position_goal(long actor_index, short type, s_re
 	return result;
 }
 
-/* the parts of a unit or vehicle that decide how fast it can stop */
+/* Braking distance depends on the component of velocity along the object's forward axis. */
 struct s_stopping_object
 {
 	long definition_index;
@@ -374,10 +373,9 @@ static inline byte stopping_object_get_movement_type(s_stopping_object *object)
 	return object->movement_type;
 }
 
-/* Estimates how far the actor's unit or vehicle travels before it stops, and how far while it speeds up
-   to its top speed and stops again. The speeds come from the definition of a flying unit or of a vehicle
-   that can move sideways (steering mode 3); others get fixed ones, and a vehicle with another steering
-   mode counts as standing still. */
+/* Estimates travel to a stop and travel while accelerating to top speed and then stopping.
+   Flying bipeds and vehicles in steering mode 3 use their own speed and acceleration limits.
+   Others use fixed limits. Vehicles in other modes count as stationary. */
 // @retail 0x1f40b0
 void actor_estimate_braking_travel(long actor_index, real *stopping_distance, real *round_trip_distance)
 {
@@ -438,14 +436,14 @@ void actor_estimate_braking_travel(long actor_index, real *stopping_distance, re
 void __stdcall prop_update_path_location(long prop_index);
 void prop_mark_unreachable(long prop_index, long actor_index, bool is_unreachable);
 
-// Makes a prop the goal, to be approached to within the given distance; unknown lets the actor pass through
-// the goal. The goal is set anew when the prop has changed its path sector or is farther than that distance
-// from where the path leads. Without a path the prop is marked as unreachable.
+// Rebuilds a prop goal beyond the requested distance. Flyers track the torso, while ground actors
+// also reset on a path sector or output change. Reset clears the pass-through flag set from unknown.
+// The result of planning determines whether the actor marks the prop unreachable.
 // @retail 0x1f4810
 bool __stdcall actor_set_prop_goal(long actor_index, long prop_index, real distance, bool unknown)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	/* the volatile writes of reset below match the original's code */
+	/* The volatile writes to reset match the original's code. */
 	bool reset = false;
 
 	actor_claim_firing_position(actor_index, g_firing_position_none);

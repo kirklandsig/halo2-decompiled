@@ -1,6 +1,7 @@
 /* Multiplayer modes share a set of rules and override the parts that govern their objectives,
    scoring and player markers. The game calls these methods through c_engine_peer in engine_peer.h.
-   The default handlers are in game_engine_defaults.cpp. */
+   Most default handlers are in game_engine_defaults.cpp. The default speed and score column label
+   are in game_engine_player_defaults.cpp. */
 
 #ifndef MULTIPLAYER_MODE_CLASSES_H
 #define MULTIPLAYER_MODE_CLASSES_H
@@ -98,7 +99,7 @@ public:
 	virtual bool v4(long);
 };
 
-/* Oddball and King of the Hill use the same localized text in slot 28. */
+/* Oddball and King of the Hill share the score column label supplied by slot 28. */
 class c_oddball_hill_engine_base : public c_game_engine_shared_updates
 {
 public:

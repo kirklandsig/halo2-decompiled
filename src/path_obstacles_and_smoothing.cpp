@@ -1,6 +1,6 @@
-/* The circular obstacles on the ground plane that a path is steered around: collecting them from the objects
-   near an actor, finding the ones a point or a ray hits, and grouping the ones that overlap. Also the
-   smoothing of a path's steps, with the way round the corners of closed sectors. */
+/* The actor steers around nearby objects represented by circles on the ground plane.
+   Overlapping circles form groups for avoidance. Path smoothing skips unnecessary steps
+   and finds waypoints around the corners of closed sectors. */
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -23,7 +23,6 @@
 #include "havok_components.h"
 #include "scenario_flocks.h"
 
-/* 1.0f, defined in sound_level_constants.cpp */
 extern real const g_math_real_one;
 
 inline void point2f_set(point2f *point, real x, real y);
@@ -65,8 +64,8 @@ struct s_obstacle_definition_flags
     word : 12;
 };
 
-/* The properties an object definition has for the ai. Bit 1 of flags is for an object that can be destroyed;
-   priority is compared with the limits in the path settings. */
+/* Bit 1 marks a destructible object. The path settings give the priority limits for ignoring,
+   smashing or jumping over it. */
 struct s_obstacle_ai_properties
 {
     word flags;
@@ -91,7 +90,7 @@ struct s_obstacle_physics_view
     s_obstacle_sphere *spheres;
 };
 
-/* the nearest obstacle a ray hits */
+/* A ray hit identifies the nearest obstacle and its group. */
 struct s_obstacle_hit
 {
 	real distance;
@@ -215,7 +214,7 @@ void obstacle_tangent_directions(point2f const *point, s_obstacle_list const *li
 	}
 }
 
-/* Adds an obstacle that is in no group yet; false when the list is full. */
+/* Adds an ungrouped obstacle and counts flags at insertion. Returns false if the list is full. */
 // @retail 0x2c0d00
 bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center, long object_index, real radius)
 {
@@ -246,7 +245,7 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
     s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles, point3f const *position, real radius,
     vector3f const *direction, vector3f const *previous_direction, long unit_index, long ignore_index);
 
-/* what obstacle_list_collect_nearby reads of an object */
+/* These object fields determine which physics spheres count as obstacles and how large they are. */
 struct s_obstacle_object_view
 {
     long definition_index;
@@ -282,7 +281,7 @@ struct s_obstacle_object_view
     long support_object_index;
 };
 
-/* what it reads of a machine's definition */
+/* The machine definition can restrict the obstacle test to spheres with bit 0 set. */
 struct s_obstacle_device_definition
 {
     byte unknown000[0x11e];
@@ -294,13 +293,9 @@ static inline s_obstacle_object_view *obstacle_object_get(long object_index)
     return (s_obstacle_object_view *)ai_object_get(object_index);
 }
 
-/* Collects the obstacles around the position: the spheres of the physics model of every object near it, less
-   those that the path's settings, the object's type or its team rule out. An object that the actor can deal
-   with, or a friendly vehicle driving ahead, goes to blocking_obstacles instead, or nowhere if that is NULL.
-   Bits of flags, with the settings that limit them: 0 ignore objects of a low priority, 1 jump over them,
-   2 smash them, 3 vault, 4 leap and 5 climb by the object's markers, 6 mark objects that can be destroyed.
-   Smashing, leaping and climbing need a direction within 30 degrees of the previous one, vaulting one within
-   about 18 degrees. */
+/* Collects nearby physics spheres that pass the object, team and path filters. Objects the actor can
+   act on and friendly vehicles driving ahead go into blocking_obstacles, or are skipped if it is NULL.
+   Each list holds up to 64 circles on the ground plane. */
 // @retail 0x2c0d60
 void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path_settings const *settings,
     s_obstacle_list *obstacles, s_obstacle_list *blocking_obstacles, point3f const *position, real radius,
@@ -319,6 +314,8 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
     {
         actor = actor_get(actor_index);
         s_obstacle_object_view *unit = obstacle_object_get(actor->unit_index);
+        /* With a previous direction, smashing, leaping and climbing require a turn under 30 degrees.
+           Vaulting allows about 18 degrees. */
         if (previous_direction)
         {
             real dot = dot3f(direction, previous_direction);
@@ -328,6 +325,7 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
         has_vehicle = actor->vehicle_index != NONE;
         if (unit->type == 0)
             self_unit = unit;
+        /* Bits 0, 1 and 2 enable the priority limits for ignoring, jumping over and smashing objects. */
         if (settings)
         {
             if (TEST_FIELD_BIT(flags & (1 << 0))) ignore_priority = settings->max_ignore_priority;
@@ -493,6 +491,7 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
                     blocking = true;
                 }
             }
+            /* Bits 3, 4 and 5 enable the checks for vault, leap and climb markers, respectively. */
             if (TEST_FIELD_BIT(flags & (1 << 3)) && straight)
             {
                 short count = path_collect_vault_markers(object_index, first_markers, 32, (word)settings->marker_flags);
@@ -575,6 +574,7 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
                     }
                 }
             }
+            /* Bit 6 marks destructible objects only in the ordinary obstacle list. */
             if (motion && TEST_FIELD_BIT(flags & (1 << 6)) && (motion->flags & 2))
                 sphere_flags = 8;
         }
@@ -614,6 +614,7 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
                 continue;
             vector3f difference;
             vector3d_from_points3d(position, &center, &difference);
+            /* Count vertical separation twice when testing the sphere against the search radius. */
             real squared = difference.i * difference.i + difference.j * difference.j + difference.k * difference.k * 4.0f;
             if (!(squared <= (bounding_reach + radius) * (bounding_reach + radius)))
                 continue;
@@ -636,8 +637,8 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
     }
 }
 
-/* The first obstacle other than the ignored one whose circle, grown by the radius, holds the point; NONE when
-   there is none. */
+/* Returns the first circle containing the point after expansion by radius, including the rim.
+   Skips ignore_index and returns NONE if no circle qualifies. */
 // @retail 0x2c1c00
 short obstacle_list_find_containing(s_obstacle_list const *list, short ignore_index, point2f const *point, real radius)
 {
@@ -665,9 +666,9 @@ short obstacle_list_find_containing(s_obstacle_list const *list, short ignore_in
 	return NONE;
 }
 
-/* The nearest obstacle, grown by the radius, that the ray from the origin hits within the maximum distance.
-   ignore_flagged passes over those with bit 0 of their flags. An obstacle that holds the origin is hit at
-   distance 0, but only when the ray does not lead away from its center. */
+/* Finds the nearest hit strictly before maximum_distance after expanding each circle by radius.
+   Only centers strictly ahead count, even for a circle containing the origin, which gives a hit at
+   distance zero. ignore_flagged skips obstacles with bit 0 set. */
 // @retail 0x2c1c70
 bool obstacle_list_cast_ray(s_obstacle_list const *list, short ignore_index, point2f const *origin, point2f const *direction,
 	real radius, real maximum_distance, bool ignore_flagged, s_obstacle_hit *hit)
@@ -807,7 +808,7 @@ PRIVATE __forceinline void scale_offset_direction_2c(real scale, point2f const *
     out->y = v->y * scale;
 }
 
-/* the same as normalize_local2d_2c above, with the same kept_y in the PC version */
+/* This uses the same length threshold and PC rounding as normalize_local2d_2c. */
 #if GAME_BUILD
 PRIVATE __forceinline real normalize_offset_direction_2c(point2f *v, double kept_y)
 {
@@ -827,9 +828,9 @@ PRIVATE __forceinline real normalize_offset_direction_2c(point2f *v)
     return magnitude;
 }
 
-// Places a waypoint round a corner: where the tangents at two points of the circle around center meet. When
-// they are parallel or meet more than two radii from the center, the waypoint is one radius beyond the first
-// point, in the direction from previous to it.
+// Places a waypoint where the corner tangents meet. If the two radius vectors have a cross product
+// below 0.0001 in magnitude or the intersection is over two radii away, continue one radius beyond
+// the first point along the incoming direction. An incoming vector shorter than 0.0001 defaults to +y.
 // @retail 0x2c2910
 void path_corner_build_waypoint(point2f const *points, point2f const *center, point2f const *previous, real radius, point2f *result)
 {
@@ -862,7 +863,7 @@ void path_corner_build_waypoint(point2f const *points, point2f const *center, po
     point2f normal;
     vector2d_from_points2d(previous, points, &direction);
 #if GAME_BUILD
-    /* as in normalize_local2d_2c above, with the second part's difference not rounded */
+    /* As in normalize_local2d_2c, the PC version keeps the unrounded y difference for one factor. */
     double root = sqrt(((double)points->y - previous->y) * direction.y + (double)direction.x * direction.x);
     real magnitude = (real)root;
     if (fabs(root) < 0.0001f)
@@ -909,7 +910,7 @@ void path_corner_get_tangent_point(point2f const *point, point2f const *center, 
         point2f offset;
         vector2d_from_points2d(center, point, &offset);
 #if GAME_BUILD
-        /* as in normalize_local2d_2c above, with both parts rounded before they are squared */
+        /* Here the PC version squares both rounded components and tests the unrounded root. */
         double root = sqrt((double)offset.y * offset.y + (double)offset.x * offset.x);
         real magnitude = (real)root;
         if (fabs(root) < 0.0001f)
@@ -930,7 +931,7 @@ void path_corner_get_tangent_point(point2f const *point, point2f const *center, 
 
 #include "pathfinding_surfaces.h"
 
-/* whether a sector can be walked through: bit 0 is set and the surface it rests on is not broken */
+/* A walkable sector needs bit 0. Only sectors with bit 1 set are checked for broken surfaces. */
 PRIVATE __forceinline bool path_node_open_2c(s_pathfinding_data const *data, long index)
 {
     if (index == NONE || index == 0xffff)
@@ -938,7 +939,7 @@ PRIVATE __forceinline bool path_node_open_2c(s_pathfinding_data const *data, lon
     return (data->nodes[index].flags & 1) && (!(data->nodes[index].flags & 2) || !pathfinding_sector_has_broken_surface(data, &data->nodes[index]));
 }
 
-/* the same test of the sector on one side of an edge */
+/* Applies the same walkability test to the sector on one side of an edge. */
 PRIVATE __forceinline bool edge_node_open_2c(s_pathfinding_data const *data, s_pathfinding_edge const *edge,
     long side)
 {
@@ -949,10 +950,9 @@ PRIVATE __forceinline bool edge_node_open_2c(s_pathfinding_data const *data, s_p
     return (node->flags & 1) && (!(node->flags & 2) || !pathfinding_sector_has_broken_surface(data, node));
 }
 
-/* Follows the boundary between open and closed sectors from the edge that blocks a path, to the given side,
-   up to the vertex where it turns out of the way of a path of the radius from the origin. The walk goes on
-   over type 0 surface records to the sectors beyond them. False when it comes back to where it began, finds
-   no next edge or passes more than 50 edges round one vertex. The second parameter is never read. */
+/* Follows the boundary on the requested side until it turns away from the path of the given radius.
+   Type 0 surface records can lead to another edge. Fails if neither side is open, the walk loops,
+   an edge is missing or it takes over 50 advances at one vertex. The second parameter is unused. */
 // @retail 0x2c3030
 bool path_find_boundary_corner(s_pathfinding_data const *data, byte const *unread_source_field, point2f const *origin, real radius,
     long edge_index, bool side, point2f *result)
@@ -1091,10 +1091,9 @@ __declspec(noinline) real normalize2d(point2f *v);
 
 real vector2f_signed_angle_between(vector2f const *a, vector2f const *b);
 
-/* True when the first corner is the better way round to the endpoint, and always when the origin is the
-   endpoint. target is the point the path has come to. When both corners lie on one side of the line from
-   origin to endpoint, the angles turned at them decide, otherwise the distance from target through each
-   corner to the endpoint. */
+/* Chooses the first corner if origin and endpoint coincide. Otherwise compares turns when the corners
+   lie on the same side of the line from origin to endpoint or either lies on it. For opposite sides,
+   compares distances from the current path point (target) through each corner to the endpoint. */
 // @retail 0x2c2a70
 bool path_is_left_corner_preferred(point2f const *origin, point2f const *endpoint,
     point2f const *first, point2f const *second, point2f const *target)
@@ -1182,7 +1181,7 @@ bool path_is_left_corner_preferred(point2f const *origin, point2f const *endpoin
 #include "path_point_positions.h"
 #include "path_sector_traces.h"
 
-/* a step of a path: the point to go to, and the type and index of the link that leads there (NONE: walk) */
+/* A step gives the point to reach and the link that leads there. Type NONE means walking. */
 struct s_path_step_view
 {
     short type;
@@ -1192,7 +1191,7 @@ struct s_path_step_view
     short unknown0a;
     s_path_node_position point;
 };
-/* what avoidance_trace_clearance finds in the way: an edge (0xffff for none) or an obstacle */
+/* The clearance test reports a blocking edge (0xffff for none) or an obstacle. */
 struct s_avoidance_trace
 {
     real distance;
@@ -1209,16 +1208,14 @@ bool path_trace_horizontal_segment(s_pathfinding_data *pathfinding, s_path_node_
     s_path_node_position const *end, long target_sector_index, long location, s_path_trace_result *trace);
 long pathfinding_get_current_block(void);
 
-/* Smooths a path: from each point it goes straight to the furthest later step that can be reached, or, when
-   an edge blocks the way to the step after that, to a point round the edge's corner if the step can be
-   reached from there. Steps with a link type are kept as they are. A smoothed step has the height of the
-   step the scan began at. The result ends after four steps or after the first one more than 20 units from
-   the start, and complete is cleared unless the last step was reached. Some statements are written the way
-   they are to match the original's code. */
+/* Skips intermediate walking steps where a straight path is clear and preserves special links.
+   Accepts a corner waypoint if both legs trace clear. Stops at four steps or after
+   emitting a step more than 20 units from the start. */
 // @retail 0x2c2060
 void __stdcall path_smooth_steps(s_path_search_state *query, short count, s_path_step_view const *points,
     short *result_count, s_path_step_view *result, bool *complete)
 {
+    /* Written this way to match the original's code. */
     real source_radius = query->source.radius;
     real radius = source_radius + 0.05;
     s_pathfinding_data *data = (s_pathfinding_data *)pathfinding_get_current_block();
@@ -1261,6 +1258,8 @@ void __stdcall path_smooth_steps(s_path_search_state *query, short count, s_path
                         }
                         ++end;
                     }
+                    /* Scan backward until a step is clear or has zero horizontal distance.
+                       Keep the last blocked step tested so the path can try rounding the corner. */
                     for (short candidate = end - 1; candidate >= index; --candidate)
                     {
                         point2f direction;
@@ -1356,6 +1355,7 @@ void __stdcall path_smooth_steps(s_path_search_state *query, short count, s_path
                 s_path_step_view *out = &result[used++];
                 out->node_index = sector;
                 s_path_node_position *out_point = &out->point;
+                /* Keep the height of the step where the scan began. */
                 real_point3d_set(&out_point->point, origin.x, origin.y, step->point.point.z);
                 out->point.output_index = output_index;
                 out->unknown02 = step->unknown02;
@@ -1409,6 +1409,8 @@ void __stdcall path_smooth_steps(s_path_search_state *query, short count, s_path
                 index = next;
             }
             *result_count = used;
+            /* Only copying the last step directly preserves completion here. Even a final
+               special link emitted above clears it. */
             if (!copied_last)
                 *complete = false;
         }

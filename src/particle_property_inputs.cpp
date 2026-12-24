@@ -42,8 +42,8 @@ PRIVATE __forceinline real particle_wrap_rotation(real const *rotation)
 }
 
 // Inputs 0 to 3, 11, 14 and 15 come from the particle, 4 to 6, 9 and 10 from the system, 7 and 16 from the
-// location, 12 and 13 from the particle and the view, 8 from the game time. An input is 0 when its source is
-// missing, but 9 and 10 need a system.
+// location and 8 from game time. Inputs 12 and 13 need both a particle and a location. Missing sources
+// give zero except that 9 and 10 require a system and 8 requires the game clock.
 PRIVATE __forceinline real particle_evaluate_input(long input_index, void *system_data, void *location_data, void const *particle_data)
 {
 	real result = 0.f;
@@ -128,7 +128,7 @@ PRIVATE __forceinline real particle_evaluate_input(long input_index, void *syste
 	case 11: // the particle's rotation, in turns
 		if (particle) result = particle_wrap_rotation(&particle->rotation_phase);
 		break;
-	case 12: // the rotation times the cosine of the angle between the view and the direction to the particle
+	case 12: // Wrap the rotation after scaling it by the view direction's dot product with camera forward.
 		if (particle && location)
 		{
 			vector3f view_direction;
@@ -140,7 +140,7 @@ PRIVATE __forceinline real particle_evaluate_input(long input_index, void *syste
 			result = particle_wrap_view_phase(dot3f(&view_direction, &g_frame_storage.camera.forward) * particle->rotation_phase);
 		}
 		break;
-	case 13: // the same with the direction to the left of the camera
+	case 13: // Use the camera's left axis instead.
 		if (particle && location)
 		{
 			vector3f view_direction;
@@ -154,7 +154,7 @@ PRIVATE __forceinline real particle_evaluate_input(long input_index, void *syste
 			result = particle_wrap_view_phase((camera_left.k * view_direction.k + camera_left.j * view_direction.j + camera_left.i * view_direction.i) * particle->rotation_phase);
 		}
 		break;
-	case 16: // the location's random number, 0 to 1
+	case 16: // A new location draws 0 to 254 and divides by 255 here.
 		if (location) result = location[3] * (1.f / 255.f);
 		break;
 	}

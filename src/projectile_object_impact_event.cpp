@@ -16,13 +16,13 @@ void projectile_play_impact_effects(long definition_index, real scale_a, real sc
     point3f const *point, vector3f const *normal, word index, bool attached, long object_index,
     long node_index, bool alternate);
 
-// Plays the effects of the hit on the object that the first entity stands for. The event holds the
-// projectile's definition (+0), two effect scales (+4, +8), the direction, point and normal of the hit (+0xc,
-// +0x18, +0x24), the material (+0x30), whether the projectile came to rest (+0x34) and the object's node
-// (+0x38). An event with an invalid definition or a scale outside 0 to 1 is ignored. Always returns true.
+// Plays the hit on the first entity's node (+0x38) using the direction, point and normal (+0xc, +0x18,
+// +0x24) and material (+0x30). The flag at +0x34 selects the alternate effect for a slow or sticking hit
+// before the timer starts. Invalid definitions (+0) or scales (+4, +8) outside 0 to 1 skip playback.
 // @retail 0xa1df0
 bool c_projectile_object_impact_effect_event::v11(long a, long const *entities, long c, void const *data)
 {
+    // Even an ignored event returns true.
     long object = simulation_entity_get_object(entities[0]);
     if (object == NONE)
         return true;

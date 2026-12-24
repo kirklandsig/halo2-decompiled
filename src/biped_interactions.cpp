@@ -10,7 +10,6 @@
 #include "unit_weapon_views.h"
 #include "real_math_types.h"
 
-/* an object header of g_object_headers (12 bytes) */
 struct s_biped_interaction_header
 {
 	short salt;
@@ -20,7 +19,6 @@ struct s_biped_interaction_header
 	byte *object;
 };
 
-/* the object fields read here */
 struct s_biped_interaction_object
 {
 	long definition_index;
@@ -44,10 +42,9 @@ real havok_component_rigid_body_mass_get(long rigid_body_index, s_havok_componen
 void havok_component_rigid_body_point_impulse_apply(long rigid_body_index, s_havok_component *component,
 	point3f const *point, vector3f const *velocity);
 
-/* Pushes the vehicle that a biped is in downwards at the biped's position, with the weight of the biped (its
-   definition's mass, +0x274) for one tick. The weight is multiplied by a factor of the vehicle's definition:
-   +0x274 when entering is 1 (the biped gets in or boards), +0x278 when it is 0 (the biped gets out).
-   Only a vehicle that is itself attached to another object is pushed. */
+/* The biped at arg_159e6d_4 pushes down at its position for one tick only if the vehicle itself has a parent.
+   The impulse uses the rider's mass (+0x274) and a positive factor from the vehicle definition
+   (local_a2a045_2). Entry and boarding (1) use +0x274. Exit (0) uses +0x278. */
 // @retail 0xe5300
 void biped_apply_vehicle_seat_impulse(long arg_159e6d_4, long entering)
 {
@@ -104,7 +101,6 @@ void biped_apply_vehicle_seat_impulse(long arg_159e6d_4, long entering)
 	}
 }
 
-/* the player fields read here */
 struct s_weapon_trade_player
 {
 	byte unknown000[0x2c];
@@ -118,7 +114,7 @@ void object_get_facing_vector(long object_index, vector3f *forward);
 real vector3f_normalize_get_length(vector3f *vector);
 bool __stdcall unit_get_weapon_pickup_options(long unit_index, long weapon_index, bool *modes);
 
-/* Finds an object. local_header is not used; it is there to match the original's code. */
+/* The unused local_header matches the original's code. */
 PRIVATE inline s_biped_interaction_object *e5470_object_get(long object_index)
 {
 	s_biped_interaction_object *object = E5300_OBJECT_GET(object_index);
@@ -127,8 +123,8 @@ PRIVATE inline s_biped_interaction_object *e5470_object_get(long object_index)
 	return object;
 }
 
-/* Finds the weapon that a unit holds, as unit_get_current_weapon does. The unit index is evaluated twice, and
-   local_header is not used; both are there to match the original's code. */
+/* This reads the held weapon as unit_get_current_weapon does. The repeated evaluation of the unit index
+   and unused local_header match the original's code. */
 #define E5470_UNIT_CURRENT_WEAPON(unit_index_expr, out_weapon) \
 	do \
 	{ \
@@ -137,9 +133,9 @@ PRIVATE inline s_biped_interaction_object *e5470_object_get(long object_index)
 		(out_weapon) = unit_weapon_in_slot(local_unit, local_unit->current_weapon_index); \
 	} while (0)
 
-/* Whether a player can trade weapons with an AI unit. Both must hold a weapon, their heads must be less than
-   1 unit apart, the player must aim within about 37 degrees of the other's head, and the unit must face the
-   player. Each must also be able to replace the weapon in its first hand by the other's (modes[2]). */
+/* Both the player and the AI unit must be able to trade the weapon in hand 0 (modes[2]).
+   Their heads must be more than zero and less than one unit apart. The player must aim within about
+   37 degrees of the unit's head, and the player must be in front of the unit. */
 // @retail 0xe5470
 bool __stdcall player_can_trade_weapons(long player_index, long unit_index)
 {

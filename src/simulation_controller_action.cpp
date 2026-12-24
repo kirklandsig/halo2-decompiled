@@ -51,10 +51,9 @@ c_simulation_view *simulation_world_find_view_by_address(c_simulation_world_stat
 void simulation_control_to_player_action(const s_weapon_activity_result *input, s_player_action *action);
 bool player_action_input_has_valid_values(const s_player_action *action);
 
-// Gets the last action of a player. The control of a remote player of a distributed game (control modes 4
-// and 5) is first taken from the view of the player's machine or, on a client, from the view of the
-// authority. Fails in control mode 2, and when the action is not valid or is older than
-// g_network_configuration.control_expiry_time seconds.
+// In modes 4 and 5, refreshes the remote player's action from the player's view on the host or the
+// authority's view on a client. Mode 2 always fails. The stored action must be valid, have a timestamp
+// and be strictly younger than g_network_configuration.control_expiry_time seconds.
 // @retail 0x84990
 bool __stdcall simulation_controller_get_action(s_simulation_controller *controller, s_player_action *output)
 {
@@ -69,7 +68,7 @@ bool __stdcall simulation_controller_get_action(s_simulation_controller *control
    view = simulation_world_get_authority_view(world);
   if (view)
   {
-   // the control replicator of the view: updates in c_replication_view_storage
+   // The view stores its control replicator in c_replication_view_storage::updates.
    c_control_replicator *source = (c_control_replicator *)((byte *)view->data + 0x5098);
    if (source)
    {

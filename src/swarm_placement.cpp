@@ -1,5 +1,5 @@
 // @flags /O2 /Gr /arch:SSE
-// The creation of a swarm with its creatures at the place where an actor of its character is to appear.
+// Creates the group of creatures that a single swarm actor controls at a spawn location.
 
 #include "ai_object_iterators.h"
 #include "globals.h"
@@ -21,8 +21,9 @@ long character_general_settings_get(long character_index);
 long swarm_spawn_creature(long swarm_handle, long character_index, long object_definition_index, s_swarm_placement const *placement, bool is_first);
 void __stdcall swarm_delete(long swarm_handle);
 
-// Creates a swarm for a character that is meant for swarms (bit 0x1 of its general settings), with as many
-// creatures as the placement asks for, or 10 if it gives no number. Returns NONE if not one could be created.
+// Requires flag 0x1 in the character's general settings and a creature definition.
+// Tries the requested number of spawns, or 10 for a nonpositive count. Keeps the swarm if even
+// one creature joins and returns NONE otherwise.
 // @retail 0x28dab0
 long __stdcall swarm_create_from_placement(long character_index, s_swarm_placement const *placement)
 {

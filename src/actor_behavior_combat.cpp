@@ -18,9 +18,9 @@ struct s_slot_0e
 	byte unknown0d[0x40 - 0xd];
 };
 
-/* What the ranged attack keeps in its slot: ticks runs to the next spoken line, timer to the end of the
-   movement delay. The files that choose firing positions read the same bytes as
-   s_actor_firing_position_state. */
+/* In ranged attack, ticks counts down to a dialogue attempt and timer to the end of the movement delay.
+   In s_actor_firing_position_state, is_shot_obstructed here is called needs_new_position, and
+   suppresses_crouch shares its byte with is_fire_line_blocked. */
 struct s_slot_0f
 {
 	s_slot_header header;
@@ -105,9 +105,9 @@ real vector3f_normalize_get_length(vector3f *vector);
 struct s_clump_object_view;
 s_clump_object_view *clump_advance_member_walk(s_iterator *iterator);
 
-// Picks a combat action by priority and decides whether a resting actor crouches. Some weapons always ask for
-// it. Otherwise it crouches when all fighting allies within 3 are at least 0.25 farther back from the target
-// than it is, and stands up when the target comes within 2, or when it moves or has no target.
+// Picks a combat action by priority. A resting actor on foot can start crouching for its clump when
+// the target is over 2.5 units away. It needs another fighter outside a vehicle within 3 units, and
+// all such clump members must be at least 0.25 units behind it along the target direction.
 // @retail 0x1aec30
 short __stdcall actor_behavior_combat_choose(long actor_index, short level, t_slot_choice_argument active)
 {
@@ -133,6 +133,8 @@ short __stdcall actor_behavior_combat_choose(long actor_index, short level, t_sl
 		if (actor->can_update_path)
 		{
 			s_prop_state_view *prop = prop_node_state(prop_node_get(prop_index));
+			/* Once crouched, the actor keeps the flag until the target is within 2 units
+			   or the actor no longer meets the conditions above. */
 			real minimum = *state ? 2.0f : 2.5f;
 			vector3f direction;
 			vector3d_from_points3d(&actor->position, &prop->position, &direction);
@@ -163,8 +165,7 @@ short __stdcall actor_behavior_combat_choose(long actor_index, short level, t_sl
 				}
 				if (found)
 				{
-					/* a crouching actor stays down; the test only sets a flag that is set, as in the
-					   original */
+					/* The redundant assignment keeps the flag set to match the original's code. */
 					if (*state)
 					{
 						if (furthest >= 2.0f)
@@ -180,6 +181,7 @@ short __stdcall actor_behavior_combat_choose(long actor_index, short level, t_sl
 	}
 	else
 		*state = false;
+	/* The weapon and firing line can also require a crouch independently of the clump. */
 	actor->should_crouch_at_rest = actor->should_crouch_at_rest | (*(bool *)actor->firing_line_flags | *state);
 	return result;
 }
@@ -214,8 +216,8 @@ PRIVATE __forceinline void actor_round_timer_ticks(real tick_count, short *timer
     *timer = (short)rounded_ticks;
 }
 
-// Sets a movement delay of 0.2 seconds and three to ten seconds to the next spoken line. An actor that stands
-// at the start does not crouch until it has moved.
+// Sets a movement delay of 0.2 seconds and schedules a dialogue attempt in three to ten seconds.
+// Starts with crouching at rest suppressed if the actor is standing.
 // @retail 0x1aefc0
 bool __stdcall actor_behavior_ranged_attack_start(long actor_index, s_slot *slot)
 {
@@ -240,9 +242,9 @@ bool __stdcall actor_behavior_ranged_attack_start(long actor_index, s_slot *slot
 	return true;
 }
 
-// Goes over to holding position (type 5) when the search for a firing position has failed. It ends when the
-// target is no longer in clear sight, unless the actor is on its way to a firing position and
-// is_shot_obstructed is not set.
+// Ends if the actor loses its target. With a target, a failed position search selects hold position
+// (type 5). Otherwise visibility below 2 ends the attack unless the actor has a claimed position,
+// follows a path and has no request for a new position.
 // @retail 0x1af0a0
 short __stdcall actor_behavior_ranged_attack_evaluate(long actor_index, s_slot *slot, s_slot *next_slot)
 {
@@ -305,8 +307,8 @@ real actor_get_remaining_path_length(long actor_index);
 void *actor_get_character_variant(long actor_index);
 
 // Gives the near range (b) and the far range (a) for the current weapon, reals passed as longs. A character
-// variant may pick another pair: its weapon_range_override counts the three pairs from 1, and 0 leaves the
-// choice to its default_index. Returns false when the character has no settings for the weapon.
+// variant may pick another pair: its weapon_range_override counts the three pairs from 1.
+// Nonpositive values use default_index. Returns false if the weapon has no settings.
 // @retail 0x1af530
 bool actor_lookup_engagement_limits(long actor_index, long *b, long *a)
 {
@@ -390,8 +392,8 @@ void __stdcall actor_behavior_ranged_attack_tick(long actor_index, s_slot *slot)
 	}
 }
 
-// Aims at the target and fires while it is in sight. Out of sight, the actor aims firmly (mode 4) only when
-// it stands or has less than 2 of its path left. Once it has moved it may crouch at rest.
+// Requests fire at visibility level 1 or higher. Below that, the actor still uses aim mode 4 if it
+// has no active path or less than 2 units left on it. Moving clears the crouch restriction.
 // @retail 0x1afcf0
 void __stdcall actor_behavior_ranged_attack_control(long actor_index, s_slot *slot)
 {
@@ -543,9 +545,9 @@ struct s_firing_structure_leaves
 short __stdcall ai_rate_line_of_sight(short origin_cluster_index, point3f const *origin, point3f const *target, short target_cluster_index,
  long ignore_object_index, long extra_trace_mode, bool ignores_breakable_surfaces, bool is_in_vehicle, bool accepts_any_hit, long *blocking_object_index);
 
-// Rates the line of fire from a firing position to a target: 0 clear, 2 blocked within 1 of its start, 4
-// otherwise blocked. It starts 0.05 above the position in aim mode 0, else where the unit would aim from
-// there. The target's motion is sampled but not used, as in the original.
+// Returns 0 for a clear line and 4 for a blocked one, except that a hit in the first unit of a line
+// at least one unit long scores 2. Mode 0 starts 0.05 units above the firing position. Other modes use
+// the predicted aim origin. The original samples the target's motion but does not use the result.
 // @retail 0x1af5c0
 short actor_rate_line_of_fire(long actor_index, long prop_index, point3f const *firing_position, long aim_mode)
 {

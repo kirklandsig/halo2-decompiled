@@ -23,10 +23,9 @@ static inline void sound_cache_page_touch(s_sound_cache_allocator *allocator, lo
 	((s_sound_cache_page *)allocator->pages->data)[index & 0xffff].last_used = allocator->time;
 }
 
-/* Asks for a chunk of sound data. Bit 0 of the flags waits until the chunk is loaded, bit 1 starts loading
-   it if it is not in the cache, which needs an owner (the tag index of its sound), and bit 2 locks it in
-   the cache. Returns bit 1 when the chunk is loaded, bit 0 while it is still loading, and bit 2 when it
-   was locked. The caller gives a lock back by lowering the entry's lock_count. */
+/* Input bit 1 requests a missing chunk using its owner's sound tag index. Bit 0 waits for an existing
+   or newly queued read. Bit 2 locks the entry even while loading. Decrement lock_count to release it.
+   Returns 0 without an entry. Otherwise bit 0 means loading, bit 1 loaded and bit 2 a lock acquired. */
 // @retail 0x218850 standard
 dword __stdcall sound_cache_chunk_acquire_page(long owner, s_sound_chunk *sound, dword flags)
 {

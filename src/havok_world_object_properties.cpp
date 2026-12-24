@@ -34,7 +34,7 @@ void c_havok_object_property_view::havok_world_object_apply_properties(s_havok_w
 	pairs.resize(description->pairs.size);
 	for (int i = 0; i < description->pairs.size; i++)
 	{
-		// One assignment keeps the destination fixed even if the first word overlaps the array header.
+		// Both fields are read before either is written to match the original's code.
 		s_havok_description_property saved;
 		saved.key = description->pairs[i].key;
 		saved.stored_setting = description->pairs[i].stored_setting;

@@ -58,7 +58,7 @@ long g_havok_memory_phase;
 c_havok_abstract_allocator *g_havok_startup_pool;
 c_havok_abstract_allocator *g_havok_runtime_pool;
 
-// The singleton installs its first stack page before the service walker runs.
+// The game allocator sets up its first scratch stack page before Havok creates the registered services.
 c_game_havok_memory::c_game_havok_memory()
 {
 	havok_allocator_set_stack_buffer(stack_storage, sizeof(stack_storage));
@@ -78,7 +78,7 @@ void havok_memory_pools_initialize(void)
 	g_havok_memory_initialized = true;
 	g_havok_startup_pool = new (g_havok_memory_block) c_havok_fixed_memory(sizeof(s_havok_fixed_storage));
 	g_havok_runtime_pool = new ((byte *)g_havok_memory_block + 0x15040) c_havok_page_pool_allocator;
-	// The reference count follows the table pointer and starts at one.
+	// Add a reference to the game allocator. Its count starts at one just after the table pointer.
 	(*(long *)((byte *)&g_havok_game_allocator + 4))++;
 }
 
@@ -149,8 +149,8 @@ void havok_scratch_pool_initialize(void)
 	g_havok_scratch_pool = new ((byte *)g_havok_memory_block + 0x105410) c_havok_fixed_memory(buffer, size);
 }
 
-// At pressure level 2 or 3, try evicting inactive objects before allowing active ones.
-// A rebuild within the last ten game ticks suppresses another rebuild on the first failed eviction.
+// At pressure level 2 or 3, try fixed and inactive objects before active ones.
+// During the first attempt, a failed eviction triggers a rebuild unless the last was under ten ticks ago.
 // The original passes the active flag to havok_evict_object in AL.
 // @retail 0x146bf0
 void havok_memory_relieve_pressure(void)
@@ -202,6 +202,7 @@ void havok_memory_relieve_pressure(void)
 						break;
 					}
 					tries++;
+					// Each attempt counts evictions across all three passes.
 					if (++count % 8 == 0)
 					{
 						havok_memory_rebuild_simulation();
@@ -254,6 +255,7 @@ void havok_overflow_pools_dispose(void)
 }
 
 // Borrow 8 MiB from the texture cache for overflow, halving the request on failure down to 1 MiB.
+// If every request fails, the loop still leaves a size of 512 KiB and the pool gets a null buffer.
 // @retail 0x146e30
 c_havok_abstract_allocator *havok_physical_pool_get(void)
 {

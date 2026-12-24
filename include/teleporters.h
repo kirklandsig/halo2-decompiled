@@ -13,8 +13,8 @@
 enum e_teleporter_player_flags
 {
 	_teleporter_player_blocking_teleporter_bit = 2, /* stands on an exit someone tried to use */
-	_teleporter_player_near_entrance_bit = 7,       /* stands near a teleporter's entrance this tick */
-	_teleporter_player_teleported_bit = 8,          /* went through and has stayed near an entrance */
+	_teleporter_player_near_entrance_bit = 7,       /* The unit is on foot near a ready entrance this tick. */
+	_teleporter_player_teleported_bit = 8,          /* A tick without near_entrance clears this bit. */
 };
 
 /* a player (an element of g_player_records) as the teleporters see it */

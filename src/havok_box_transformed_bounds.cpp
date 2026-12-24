@@ -6,7 +6,7 @@
 static __declspec(align(16)) const unsigned long g_havok_vector_absolute_value_mask[4] = {0x7fffffff, 0x7fffffff, 0x7fffffff, 0x7fffffff};
 extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4];
 
-// the transform: the three columns of the rotation, and the translation
+// The three rotation columns precede the translation.
 struct s_havok_box_bounds_transform
 {
 	__m128 columns[3];

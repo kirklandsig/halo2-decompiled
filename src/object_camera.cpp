@@ -67,8 +67,8 @@ void object_camera_clear(void)
 	g_object_camera_replaces_view = false;
 }
 
-// Attaches the object camera to a marker of an object. `seconds` is the field of view in degrees, limited to
-// 10 to 160; 0 leaves the field of view as it is. NONE as the object turns the camera off.
+// Attaches the object camera to a marker. The seconds parameter sets the field of view in degrees
+// from 10 to 160. Zero leaves it unchanged. Passing NONE for the object turns the camera off.
 // @retail 0x25600
 void object_camera_set(long object_index, long string_handle, real seconds)
 {
@@ -116,8 +116,8 @@ void object_camera_set(long object_index, long string_handle, real seconds)
 	}
 }
 
-// Gives the transform of the camera marker, or of the object's first node when the marker is missing. Without
-// either it returns false and the identity matrix, and turns off the camera of an object that has no nodes.
+// Uses the first matching marker, falling back to the first node if the marker is absent or unnamed.
+// If that fallback has no nodes, the camera turns off. Any failure returns false and the identity matrix.
 // @retail 0x256f0
 bool object_camera_get_transform(transform4x3f *out)
 {

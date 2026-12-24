@@ -94,7 +94,7 @@ void control_touched_by_unit(long control_index, long unit_index)
 		control_activate(control_index);
 }
 
-// Returns the text shown to a player who may use the control.
+// Returns the prompt's string ID from the definition without consulting the placement override.
 // @retail 0x11ba10
 long control_get_prompt_text(long control_index)
 {
@@ -103,7 +103,8 @@ long control_get_prompt_text(long control_index)
 	return definition->prompt_string_id;
 }
 
-// Sets the device group to what the control's type asks and plays the on, off or denied effect.
+// Requests the value for this control type. An unchanged or locked group triggers the denied effect.
+// On success, values above 0.5 trigger the on effect and all others trigger the off effect.
 // @retail 0x11ba50
 PRIVATE void control_activate(long control_index)
 {

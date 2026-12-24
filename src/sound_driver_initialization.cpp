@@ -101,8 +101,8 @@ void sound_driver_set_listener(s_sound_listener const *listener);
 bool sound_driver_voice_create_buffer(long voice_index);
 void sound_driver_create_impulse_buffer(LPDIRECTSOUNDBUFFER *buffer_reference);
 
-// Records whether surround output is available: the low word of the speaker configuration must be 2 and bit
-// 0x10000 must be set. The result is false when the device does not tell its configuration.
+// Returns false if the speaker configuration cannot be read. On success, records surround output
+// only if the low word is 2 and the 0x10000 bit is set.
 PRIVATE __forceinline bool sound_driver_query_surround(void)
 {
 	DWORD speaker_flags;
@@ -112,10 +112,9 @@ PRIVATE __forceinline bool sound_driver_query_surround(void)
 	return true;
 }
 
-// Takes the driver's globals from the static memory pool, opens the sound device and creates everything the
-// driver plays through. If the device, the effects image, a stream or a voice fails, it disposes the driver
-// and returns false. A world unit is 3.048 meters. The device's own Doppler effect and rolloff are switched
-// off, because the game computes pitch and loudness itself.
+// Reserves the driver state and sets up playback. Failure to open the device, load the effects image or
+// create a channel or standard voice leads to disposal and a false result. One world unit is 3.048 meters.
+// The game computes pitch and loudness, so the driver disables device Doppler and rolloff.
 // @retail 0x21e4b0
 bool sound_driver_initialize(s_sound_driver_counts const *counts)
 {

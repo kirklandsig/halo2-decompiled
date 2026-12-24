@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
 /* The game reserves space once for up to 16 scenario interpolators. Loading a map clears
-   their values and timers along with the last name looked up. */
+   their values and timers along with the name from the last successful lookup. */
 
 #include "base_definitions.h"
 #include "game_state_memory.h"

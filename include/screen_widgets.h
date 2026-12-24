@@ -17,7 +17,7 @@ struct s_screen_parameters;
 struct s_screen_layout;
 struct short_rectangle2d;
 
-/* The settings screens edit a 0x1e0-byte copy of the player's settings in g_profile_edit_state. */
+/* The settings screens edit a 0x1e0-byte copy of the player's settings in g_window_manager.profile_edit. */
 struct s_player_profile_settings
 {
 	dword flags;
@@ -66,13 +66,14 @@ struct s_profile_edit
 /* Channel 5 follows the window's history. Channels 2 and 3 close the current screen. */
 void window_manager_go_back(long channel, long index);
 
-/* Returns true only when channel 5 finds the requested screen ID in the window's history. */
+/* Returns true only when channel 5 finds the requested screen ID in the window's history.
+   Channels 2 and 3 close the current screen and return false. */
 bool window_manager_return_to_screen(long channel, long index, long value);
 
 void profile_edit_begin(long player, s_player_profile_settings *settings, long profile_index);
 void profile_edit_save();
 
-/* Ending the edit saves the changes before clearing the working copy. */
+/* Ending the edit calls profile_edit_save and clears the working copy even if no profile is saved. */
 void profile_edit_end();
 
 /* Widgets and their record pools use the user interface heap. */
@@ -145,7 +146,7 @@ struct s_widget_bounds
 
 /* Each pane label uses a 0x2c-byte definition. Bit 0 aligns text to the left. If it is clear,
    bit 1 centers the text and the default is right alignment. Bit 2 makes the text pulse.
-   Bit 3 gives editable text a cursor at the start. Bit 4 selects a 32-character buffer. */
+   Bit 3 reveals the text one character at a time. Bit 4 selects a 32-character buffer. */
 struct s_text_block
 {
 	dword flags;
@@ -504,7 +505,7 @@ public:
 	virtual void v14() {}
 	virtual c_ui_text_base *widget_get_text_buffer() = 0;
 
-	/* A visible widget can be drawn as soon as its animation delay expires. */
+	/* Drawing requires both value6d and is_visible to be set and the animation delay to have elapsed. */
 	virtual bool v16();
 
 	static void *operator new(unsigned int size)
@@ -1060,7 +1061,9 @@ public:
 	/* A or Start runs the row's handlers before passing the press to the list. */
 	virtual bool v10(s_widget_event *event);
 
-	/* Gaining or losing focus starts the corresponding animation from the list's skin. */
+	/* Focus changes leave opening and closing animations alone. Otherwise the row plays
+	   the skin's focus animation. On losing focus, the first row gets an empty animation
+	   if the current time is at most one millisecond past its animation's end_time. */
 	virtual void v13();
 	virtual void v14();
 

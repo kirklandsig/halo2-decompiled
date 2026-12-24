@@ -11,8 +11,8 @@
 #include "firing_position_ownership.h"
 #include "vector_products.h"
 
-/* What the cover and peek behaviors keep in their slots. Going from one to the other copies the whole slot.
-   ticks is the time left in cover or in the peek. */
+/* Cover and peek share a slot layout. A peek carries the slot back into cover only if the unit
+   accepts the cover request after a hit. The timer counts ticks left in the current behavior. */
 struct s_slot_2c
 {
 	s_slot_header header;
@@ -188,9 +188,9 @@ bool __stdcall actor_behavior_peek_start(long actor_index, s_slot *slot)
 
 void actor_clear_recent_attacker_flags(long actor_index);
 
-// Returns to cover when the unit is hit or has lost its pose. A hit adds two to four seconds to the timer,
-// which then goes on as the time in cover. When the timer runs out, the unit leaves the pose and the behavior
-// ends, with cover barred for the rest of this decision.
+// A hit in a pose adds two to four seconds to the timer. If the unit accepts the cover request,
+// it carries that timer into cover. Losing the pose starts cover afresh. If the peek expires
+// instead, the unit leaves the pose and cannot choose cover again in this decision.
 // @retail 0x1ac100
 short __stdcall actor_behavior_peek_evaluate(long actor_index, s_slot *slot, s_slot *next)
 {
@@ -228,7 +228,8 @@ short __stdcall actor_behavior_peek_evaluate(long actor_index, s_slot *slot, s_s
 	return result;
 }
 
-// Leaves the pose and gives up the actor's dynamic firing points, unless it goes straight back into cover.
+// Only an accepted return to cover after a hit preserves the pose. Otherwise the unit leaves
+// the pose and releases its dynamic firing points unless it is waiting for its squad.
 // @retail 0x1ac270
 void __stdcall actor_behavior_peek_stop(long actor_index, s_slot *slot)
 {
@@ -299,8 +300,8 @@ short __stdcall actor_behavior_cover_priority(long actor_index)
 	return result;
 }
 
-// Resets the state and draws the time to stay in cover and the time until the first call on the way there,
-// one to three seconds. A state handed over by a peek is already initialized and goes on as it is.
+// Chooses how long to stay in cover and delays the first call on the way there by one to three
+// seconds. A peek can supply an initialized slot, in which case only should_keep_pose is cleared.
 // @retail 0x1ac430
 bool __stdcall actor_behavior_cover_start(long actor_index, s_slot *slot)
 {
@@ -506,8 +507,8 @@ void __stdcall actor_behavior_cover_face_and_take(long actor_index, s_slot *slot
 	}
 }
 
-// Tells whether the actor should look for another position: at a threat level of 12 or more, when its target
-// is visible, or, for a unit on a perch, only when the target is within two units.
+// A threat level of 12 or more always exposes the actor. At lower levels, a perched unit is exposed
+// if the target is less than two units away. Other units are exposed if the target is visible.
 // @retail 0x1acd30
 bool actor_cover_is_exposed(long actor_index, s_prop_datum_54 *prop)
 {
@@ -530,7 +531,8 @@ bool actor_cover_is_exposed(long actor_index, s_prop_datum_54 *prop)
 	return result;
 }
 
-// Notes the time and, unless a peek follows, leaves the pose and gives up the actor's dynamic firing points.
+// Records when cover ends. Unless a peek follows, the unit leaves its cover or peek pose and
+// releases its dynamic firing points if it is not waiting for its squad.
 // @retail 0x1ad400
 void __stdcall actor_behavior_cover_stop(long actor_index, s_slot *slot)
 {
@@ -600,8 +602,8 @@ bool __stdcall actor_behavior_vehicle_reposition_start(long actor_index, s_slot 
 	return true;
 }
 
-// Goes back to combat (type 0xe) on arrival, or when the target has been beyond the preferred range for
-// longer than the settings allow. Ends when the vehicle or the target is lost.
+// Returns to combat (type 0xe) on arrival or once the target stays beyond the preferred range
+// longer than allowed. Losing the vehicle, the target or the vehicle settings ends repositioning.
 // @retail 0x1ad5b0
 short __stdcall actor_behavior_vehicle_reposition_evaluate(long actor_index, s_slot *slot, bool active)
 {
@@ -709,9 +711,9 @@ void object_get_facing_in_world(long object_index, vector3f *forward, vector3f *
 bool vehicle_start_trick(long unit_index, long trick);
 bool actor_is_following_path(long actor_index);
 
-// Picks a firing position at about the preferred range, 20 units by default, and moves there. A vehicle with
-// steering mode 4 that sets out for its first position starts a trick when its target flies straight ahead
-// and the position lies ahead but over a unit to one side: trick 1 to the left, 2 to the right.
+// The search sets a minimum target distance of the configured range (default 20) and prefers 10 more.
+// For its first destination, a vehicle in steering mode 4 tries a trick if a flying target is nearly
+// straight ahead and the goal is within 45 degrees ahead but over one unit left (trick 1) or right (2).
 // @retail 0x1ad6a0
 bool __stdcall actor_behavior_vehicle_reposition_move(long actor_index, s_slot *slot)
 {
@@ -841,9 +843,9 @@ struct s_cover_location_record
 	byte field_44[0x484 - 0x44];
 };
 
-// Finds the nearest object within 4 units of the unit that allows cover, and makes firing points of its
-// upright markers that point away from target_position. Returns all its markers and their types. Without a
-// usable marker it fails and the actor gives up its dynamic firing points.
+// Collects up to 32 markers and their types from the nearest eligible object in a four-unit search.
+// An upright marker facing away from target_position lets the actor attach to the cover record.
+// That counts as success even if no marker projects onto a path. Failure clears the cover owner.
 // @retail 0x1ac610
 bool __stdcall actor_collect_object_cover_positions(long actor_index, point3f const *target_position,
 	s_object_marker *markers, short *marker_types)
@@ -1103,9 +1105,9 @@ bool __stdcall actor_find_and_enter_cover(long actor_index, s_slot *state)
 bool firing_position_is_suitable(long actor_index, s_reference reference, s_prop_search *search);
 bool __stdcall actor_find_and_enter_cover(long actor_index, s_slot *state);
 
-// Has the actor look for a position when it has none or its cover is exposed, and again when the position
-// stops being suitable on the way. On arrival in cover the actor calls out and, the first time, reloads
-// (request 0).
+// Looks for new cover when the actor lacks a position or is exposed. An unsuitable position on the
+// way triggers another search on the next path update. On taking cover the actor requests a call
+// if it has a target and requests a reload (0) only the first time.
 // @retail 0x1acda0
 bool __stdcall actor_behavior_cover_move(long actor_index, s_slot *slot)
 {

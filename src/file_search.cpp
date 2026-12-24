@@ -9,9 +9,10 @@
 
 #define MAXIMUM_PATH_SIZE 256
 
-/* A search in progress. flags: 1 goes into subdirectories, 2 finds directories and no files, 4 finds both;
-   without 2 and 4 it finds only files. path is the directory it is in, root the pattern that names must
-   match. handles has one open search for each of the directories down to depth. */
+/* The search returns files by default. Flag 2 selects directories instead and flag 4 overrides it to
+   return both. Flag 1 descends into matching directories. path names the current directory and root is
+   the pattern that names must match. The starting directory uses handle slot 0 and there is no check
+   before descending past slot 15. */
 struct s_file_search
 {
 	dword flags;
@@ -186,6 +187,7 @@ bool file_search_next(s_file_search *find, file_reference_data *file, s_file_tim
 			file->signature = 'filo';
 			file->unknown06 = unknown06;
 			file_path_append_name(file->path, path);
+			// The flags are already clear. This test matches the original's code.
 			if (file->flags & 1)
 			{
 				file_path_string_cut_last_part(file->path);
@@ -256,9 +258,9 @@ void file_path_string_cut_last_part(char *path)
 	path[index] = 0;
 }
 
-// Splits a path in place: a gets the file name, b the extension, c the directory and d the last name in the
-// directory. flag says that the path names a file; without it a and b stay empty. A part that is missing
-// points at the empty end of the path.
+// Splits a path in place. With flag set, a gets the file name and b the extension. Otherwise both stay
+// empty. c gets the directory path and d points just past its last backslash. The scan skips character 0,
+// so a directory without a backslash after that character leaves d empty.
 // @retail 0x137400
 void file_path_string_separate_parts(char *path, char **a, char **b, char **c, char **d, bool flag)
 {
@@ -304,7 +306,7 @@ void file_path_string_separate_parts(char *path, char **a, char **b, char **c, c
 
 char g_file_path_default_drive_root[] = "d:\\";
 
-// Copies a path and puts the disc drive in front if it does not start with a drive.
+// Prepends the disc root unless the path starts with a drive letter, a colon and a backslash.
 // @retail 0x1374c0
 void file_path_make_absolute(const char *path, char *dest)
 {

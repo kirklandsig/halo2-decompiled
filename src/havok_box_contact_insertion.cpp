@@ -1,7 +1,6 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): adds contacts to the manifold of a pair of boxes, which holds at most
-// eight. A contact is a corner of one box on a face of the other, or two crossing edges. The corners around
-// one that touches are tried here too.
+// eight. A contact pairs a corner with a face or one edge with another. Nearby corners are tried here too.
 #include <xmmintrin.h>
 #include "havok_growable_array.h"
 
@@ -21,8 +20,8 @@ inline __m128 transform_305f60_apply(s_havok_box_contact_transform const *transf
 }
 
 // A contact that is being tried. For a corner on a face, the points are the corner seen from the first and
-// the second box, scale is the face's side (1 or -1), and kind is the face's axis: 0 to 2 on the first box, 3
-// to 5 on the second.
+// the second box. The sign in scale gives the direction from the first centre to the second along the
+// face axis. The axis number in kind is 0 to 2 on the first box or 3 to 5 on the second.
 struct s_havok_box_contact_candidate
 {
 	__m128 first_point;
@@ -33,9 +32,9 @@ struct s_havok_box_contact_candidate
 	unsigned short kind;
 };
 
-// Names the pair of features of a contact, with the id the contact manager gave it. index is the face's axis
-// as in kind above, and above 5 for two edges. corner_or_edge has the corner in bits 4 to 6 (a bit is set for
-// each axis on which the corner is at the negative end) and the sign of the face's side in bit 11.
+// For a face contact, index is the face axis and bit 11 of corner_or_edge records a negative scale.
+// Bits 4 to 6 mark the axes on which the corner is at the negative end. For an edge pair, index holds
+// the first edge with bit 14 set and corner_or_edge holds the second edge.
 struct s_havok_box_feature_key
 {
 	unsigned short index;
@@ -169,11 +168,8 @@ public:
 	void havok_box_decode_first_corner(s_havok_first_box_corner *out, s_havok_first_corner_key const *key) const;
 };
 
-// Adds one contact to the manifold and to the output list, and writes its id into the key. A corner that is
-// within the contact distance of a corner contact already held is skipped. The new contact is taken out again
-// when its normal is at 90 degrees or more to that of the contact before it, or when it gets no id.
-// The positions are read from the start of the output list, whereas havok_box_expand_contact_manifold counts
-// back from its end.
+// Adds a contact to the manifold and output list and writes its id into the key. It removes the new
+// contact if its normal differs from the preceding normal by 90 degrees or more or if it gets no id.
 // @retail 0x305f60
 void c_havok_box_contact_generator::havok_box_add_manifold_contact(c_havok_box_feature_table *table, s_havok_box_contact_candidate const *feature, s_havok_box_feature_key *key)
 {
@@ -188,6 +184,9 @@ void c_havok_box_contact_generator::havok_box_add_manifold_contact(c_havok_box_f
 		{
 			point = transform_305f60_apply(first_transform, feature->first_point);
 		}
+		// The distance check uses positions from the start of the output list.
+		// The function havok_box_expand_contact_manifold counts back from the end instead.
+		// A squared distance within one float epsilon above the squared contact radius still counts as close.
 		for (int i = 0; i < table->count; i++)
 		{
 			if (table->entries[i].first <= 5)
@@ -255,10 +254,9 @@ void c_havok_box_contact_generator::havok_box_add_manifold_contact(c_havok_box_f
 	}
 }
 
-// Tries the corners of the second box around the one in the key against the same face of the first box.
-// Flips along the axes in mask (a bit of 0x10, 0x20 or 0x40 for each axis) are left out, so a mask of one
-// axis gives the four corners of a face. A corner is added when the manifold does not hold it yet, it is
-// inside the first box's bounds, and it is not deeper than limit.
+// Tests corners of the second box against the same face of the first. Each mask bit (0x10, 0x20 or 0x40)
+// prevents flips along one axis, so one bit selects four corners. Only new pairs strictly inside the
+// bounds with separation at least limit minus one float epsilon are candidates for insertion.
 // @retail 0x3061c0
 void c_havok_box_contact_generator::havok_box_test_second_corners(c_havok_box_feature_table *table, s_havok_box_feature_key key, unsigned short mask, float limit)
 {
@@ -294,7 +292,7 @@ next:;
 	}
 }
 
-// The same for the corners of the first box against a face of the second.
+// Tests the first box's corners against a face of the second using the same mask and separation limit.
 // @retail 0x3062e0
 void c_havok_box_contact_generator::havok_box_test_first_corners(c_havok_box_feature_table *table, s_havok_box_feature_key key, unsigned short mask, float limit)
 {

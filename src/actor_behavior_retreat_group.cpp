@@ -44,8 +44,8 @@ short __stdcall actor_behavior_retreat_group_evaluate(long actor_index, s_slot *
 	return result;
 }
 
-// Takes the threat of the request, or the actor's target when there was none, and has the actor say the line
-// of the request, 0x3d by default.
+// Uses the threat from the request, or the current target if there is no request. With a threat,
+// the actor requests the specified callout or the default line (0x3d).
 // @retail 0x1b5700
 bool __stdcall actor_behavior_retreat_group_start(long actor_index, s_slot *slot)
 {
@@ -86,7 +86,7 @@ short __stdcall actor_behavior_retreat_group_choose(long actor_index, short leve
 	return actor_behavior_choose_prioritized(actor_index, level, active);
 }
 
-/* walks the actors of a clump (an element of g_clumps) */
+/* The iterator follows the actor list of a clump in g_clumps. */
 struct s_actor_support_iterator
 {
 	long index;
@@ -106,9 +106,9 @@ static inline s_actor_view *actor_support_next_clump_member(s_actor_support_iter
 	return member;
 }
 
-// Asks the nearest clump member within 4 units that searches for the same target (groups 0x22 and 0x1b) to
-// support this actor (type 0xb) while it tracks the target (type 0x24). The request stays for one second. It
-// is not made when such a member gives support already. The trigger itself never starts a behavior.
+// Looks for clump members within 4 units searching for the same target in group 0x22 or 0x1b. Both
+// actors need search mode 0. Unless one already gives support (0xb), the nearest gets a one-second
+// request to support tracking (0x24). The trigger itself returns no behavior.
 // @retail 0x1b57f0
 short __stdcall actor_behavior_request_support_trigger(long actor_index, s_slot *slot)
 {
@@ -176,7 +176,7 @@ done:
 	return g_actor_behavior_result_none;
 }
 
-/* the children of the group: throw a grenade, retreat, rally when that fails, and wait */
+/* The group can try a grenade throw, retreat, rally if retreat is blocked, or wait. */
 s_slot_child g_actor_behavior_retreat_group_child_table[4] =
 {
 	{0x39, 1, -2, {0}, -1.0f, 0, 0},

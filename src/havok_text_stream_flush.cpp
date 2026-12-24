@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
-// A text stream passes the result of flushing its destination back to the caller.
+// A text stream asks its destination to flush pending output. The buffered writer's flush_stream
+// returns void, so callers cannot rely on the value returned here.
 
 struct c_havok_flushable_stream
 {

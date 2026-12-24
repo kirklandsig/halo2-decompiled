@@ -12,7 +12,8 @@
 /* The friends list shows g_online_player_data.friends_list, the players list its clan_members_list. */
 #include "friends_and_clan_lists.h"
 
-/* Set while a friends or players list exists outside the main menu; the texture cache reads it. */
+/* Outside the main menu, creating either list sets this texture cache preference. Destroying either
+   list clears it. */
 extern bool g_texture_cache_shared_data_preferred;
 
 /* The base of the friends and players lists (vtable 0x45b440). */
@@ -65,7 +66,7 @@ public:
 	virtual void v1();
 	virtual void v3();
 	virtual void v20(c_ui_widget *item, long index);
-	/* the original has one copy of these three for both lists (online_y_menu_lists.cpp) */
+	/* Both lists share these three accessors in the original. */
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count() { return 8; }
 	virtual void *get_items(long *count);
@@ -95,7 +96,7 @@ struct s_recent_player
 			dword xuid_flags;
 			word name[16];
 			byte unknown2c[0x56 - 0x2c];
-			/* the value widget_item_set_value_range takes for the player's list item */
+			/* The row passes the cached level to widget_item_set_value_range. */
 			signed char range_value;
 			byte unknown57;
 		};
@@ -134,7 +135,7 @@ public:
 	virtual void v18(void *parameters) = 0;
 	virtual screen_load_proc get_load_proc() = 0;
 
-	/* shows the user's rank in the clan beside the gamertag, not the clan's name */
+	/* When set, the tab prefers the user's clan rank to the clan name if the rank is available. */
 	bool shows_online_status;
 	s_text_256 text;
 };

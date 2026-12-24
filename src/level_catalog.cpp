@@ -163,7 +163,7 @@ s_entry_a *level_find_campaign_scenario(long key0, long key1)
 	return result;
 }
 
-// The first case-sensitive filename match wins. The comparison ignores directories in both paths.
+// The first case-sensitive filename match wins. Only a backslash separates directories from the filename.
 // @retail 0x19c320
 s_entry_a *level_find_campaign_by_filename(const char *name)
 {
@@ -342,7 +342,8 @@ typedef long (__stdcall *t_search_4byte_compare_function)(long, long, const void
 long binary_search_4byte(long key, const long *base, long count, t_search_4byte_compare_function compare, const long *context);
 
 /* Each eight-byte list entry holds the map ID in value. The custom game menu uses flag
-   to hide downloaded maps until a player has reached the last campaign level. */
+   to hide downloaded maps until a player reaches the last level of campaign 1.
+   If that campaign has no levels, the menu shows all maps. */
 struct s_level_datum
 {
 	short identifier;

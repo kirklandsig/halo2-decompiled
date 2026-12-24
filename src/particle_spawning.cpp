@@ -54,8 +54,7 @@ struct s_particle_spawn_record
 	dword color;
 };
 
-// The interface of a particle tag: particle_count_attached_systems counts the particle systems attached to each particle and
-// particle_point_child_system_definition returns one of them.
+// Point emitters use the particle tag to find the child systems to create for each new particle.
 class c_particle_child_systems
 {
 public:
@@ -91,8 +90,8 @@ PRIVATE __forceinline void particle_spawn_random_fraction(dword *seed, real &fra
 }
 #endif
 
-// Makes a particle at a point with a given velocity and creates the particle systems attached to it. These
-// get the particle's lifetime. Does nothing when the particle pool is full.
+// Uses the first emitter's speed along the given direction unless the velocity is nearly zero.
+// Attached systems get the particle's lifetime. A full particle pool prevents the spawn.
 // @retail 0x247fd0
 void particle_emitter_spawn_at_point(s_particle_list_head *emitter, s_particle_system_datum *emitting_system,
 	point3f const *position, vector3f const *velocity, dword packed_color, s_particle_spawn_inputs *inputs)
@@ -175,7 +174,7 @@ struct s_particle_emitter_initial_state
 struct s_particle_emitter_datum;
 void particle_location_link_emitter(s_particle_emitter_datum *emitter, long *first_index, long *last_index);
 
-// Emits one particle from the first emitter of a location, which is created if there is none.
+// Creates the location's first emitter if needed and emits one particle from it.
 // @retail 0x248cc0
 void particle_location_emit_particle(s_particle_location_emitters *location, s_particle_spawn_inputs *values, s_particle_system_datum *system,
 	point3f const *position, vector3f const *velocity)
@@ -218,8 +217,7 @@ struct s_placement
 	short material_index;
 };
 
-// The interface of a particle tag: particle_birth_effect_group returns the group of the birth effect, particle_child_system_count
-// counts the particle systems attached to each particle and particle_shape_child_system_definition returns one of them.
+// Shape emitters also check the particle tag for an effect to trigger at birth.
 class c_particle_birth_interface
 {
 public:
@@ -276,8 +274,8 @@ struct s_particle_blend_sample
 };
 
 // Makes a particle from the shape of an emitter, unless the system's effect is hidden. step_fraction is the
-// point of the step at which it leaves, from 0 to 1, and places it between the emitter's previous and current
-// position. Both particle interfaces answer NONE for the birth effect, so none is triggered.
+// fraction of the step before emission, from 0 to 1. Only world space uses it to interpolate the emitter's
+// position. Both particle interfaces return NONE for the birth effect, so none is triggered.
 // @retail 0x247950
 void particle_emitter_spawn_from_shape(s_particle_system_datum *emitting_system, s_particle_spawn_definition const *spawn_definition,
 	dword packed_color, real step_fraction, real step_time, real position_scale, s_particle_spawn_frame *emitter, s_particle_spawn_inputs *inputs)

@@ -14,7 +14,7 @@ struct s_havok_distance_query_input;
 
 void __cdecl havok_tree_query_closest_points(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_distance_query_input const *input, void *collector);
 
-// The largest finite float marks a search that has yet to find a point.
+// The distance limit starts at the largest finite float.
 class c_havok_tree_nearest_base
 {
 public:
@@ -42,8 +42,8 @@ void __cdecl havok_tree_query_closest_points_swapped(s_havok_child_query_body co
 	havok_tree_query_closest_points(b, a, input, &collector);
 }
 
-// The other shape moves in the opposite direction through the tree. Both collectors use the
-// original direction to put hits back on the caller's path.
+// The other shape moves in the opposite direction through the tree. Both collectors shift each
+// point by the original direction times the fourth component of the reported position.
 // @retail 0x2eb2f0
 void __cdecl havok_tree_query_linear_cast_swapped(void const *a, void const *b, void const *input, void *collector, void *second_collector)
 {

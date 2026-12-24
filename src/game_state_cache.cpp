@@ -37,8 +37,8 @@ void *game_state_cache_allocate(long cpu_size, long gpu_size)
 	return memory;
 }
 
-// Opens or creates the cache files of both slots and makes each 0x40b000 bytes long, which is more than the
-// 0x3fe000 bytes of the game state.
+// Tries to open or create both cache files and resize each to 0x40b000 bytes for a 0x3fe000-byte state.
+// Sets files_open even if an open or resize fails.
 // @retail 0x214f80
 void game_state_cache_files_open(void)
 {
@@ -62,6 +62,7 @@ void game_state_cache_files_open(void)
 	g_game_state_cache.files_open = true;
 }
 
+// Waits for each file to close before requesting the next close, yielding while it waits.
 // @retail 0x2150f0
 void game_state_cache_files_close(void)
 {

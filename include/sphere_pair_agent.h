@@ -32,8 +32,8 @@ public:
 	union { long value; c_havok_sphere_contact_owner *owner; };
 };
 
-// Two spheres have one contact at most, so the agent keeps a single id, or 0xffff (index -1) while they do
-// not touch.
+// The agent can keep one contact even across a gap smaller than the tolerance.
+// An id of 0xffff (index -1) means it holds no contact.
 class c_havok_sphere_pair_agent : public c_havok_sphere_agent_base
 {
 public:

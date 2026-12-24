@@ -33,7 +33,7 @@ struct s_render_index_cache_block
 
 // Each 0x408-byte block ends with its light index and count. Up to 32 indices follow the last block.
 // In the original layout, block 0 overlaps the end of g_placement_visible_cells.
-// The cache runs from block 1 at g_first_person_light_entries to just before g_decal_color_pending.
+// Blocks 1 through 8 and the indices occupy the space just before g_decal_color_pending.
 struct s_index_cache_storage
 {
     struct

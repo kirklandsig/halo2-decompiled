@@ -41,9 +41,9 @@ struct s_bitmap_element *bitmap_tag_get_bitmap(long group_index, short bitmap_in
 	return result;
 }
 
-// Gets the index of the image that shows a frame of a sequence of a bitmap tag. The sequence index wraps
-// around, and so does the frame index if the sequence is a run of whole images. A tag without sequences gives
-// image 0, a sequence that names no image gives the frame index itself, and NONE means that there is no tag.
+// A missing tag gives NONE and a tag without sequences gives image 0. Nonnegative sequence indices wrap.
+// A run of whole images takes priority and wraps the frame index. Otherwise the frame table is indexed
+// without a bounds check. If the sequence yields no image, the frame index itself is used.
 // @retail 0x137590
 long bitmap_tag_get_sequence_bitmap_index(long group_index, short frame_index, short sequence_index)
 {

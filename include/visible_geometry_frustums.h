@@ -1,5 +1,5 @@
-/* The search for the visible parts of an entry of the visible geometry list: the geometry data of an entry,
-   and the lists that the search through its tree of parts fills in. */
+/* Looks up the geometry of a visible entry and provides storage for the tree search that finds
+   its visible parts and subparts. */
 
 #ifndef VISIBLE_GEOMETRY_FRUSTUMS_H
 #define VISIBLE_GEOMETRY_FRUSTUMS_H
@@ -13,7 +13,7 @@ struct s_render_object_header
 	long *object;
 };
 
-/* what the search found, as visible_geometry_mark_subparts and visible_geometry_mark_parts take it */
+/* Both visible_geometry_mark_subparts and visible_geometry_mark_parts read this list of search results. */
 struct s_geometry_visibility_list
 {
 	dword *indices;
@@ -28,8 +28,7 @@ struct s_visibility_plane_query
     long count;
     plane3f *planes;
 };
-/* a list that the search fills in; the top bit of capacity is set while indices is storage of the caller's
-   own */
+/* The top bit of capacity stays set while indices points to the caller's storage. */
 struct s_visibility_query_list
 {
     dword *indices;

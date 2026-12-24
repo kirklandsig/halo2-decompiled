@@ -77,6 +77,7 @@ PRIVATE __forceinline byte *recorded_animation_iterator_next(s_record_pool_itera
 	return record;
 }
 
+/* Include finished recordings so a new playback can reuse the unit's slot before the next update. */
 // @retail 0x1fb760
 s_recorded_animation *recorded_animation_find(long *datum_index, long object_index)
 {
@@ -260,8 +261,9 @@ void __stdcall object_request_deletion(long a);
 void unit_apply_control_state(long object_index, void *control);
 void vehicle_set_fixed_motion(long vehicle_index, bool set);
 
-/* Apply one tick of controls. On the tick after playback ends, restore the unit flags and release the
-   record. Bit 3 requests deletion of a unit without a player and bit 4 fixes vehicle motion. */
+/* Apply controls until the decoder signals the end. On the next tick, clear unit bit 22, ask
+   unit_set_active to deactivate the unit and release the record. Bit 3 requests deletion of a unit
+   without a player and bit 4 fixes vehicle motion. */
 // @retail 0x1fb510
 void recorded_animation_update(void)
 {

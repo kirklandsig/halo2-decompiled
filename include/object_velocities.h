@@ -1,11 +1,10 @@
-/* The linear and angular velocity of an object, and the plain way to store them. */
+/* Stores an object's velocities without marking them for a network update. */
 
 #ifndef OBJECT_VELOCITIES_H
 #define OBJECT_VELOCITIES_H
 
 #include "globals.h"
 
-/* the part of an object that holds its velocities */
 struct s_object_velocities_view
 {
 	byte unknown00[0x88];

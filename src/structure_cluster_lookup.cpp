@@ -42,8 +42,8 @@ struct s_structure_cluster_visibility_view
 	long cluster_count;
 };
 
-// Tells whether one cluster can be seen from another. The table has a row of bits for each cluster, filled up
-// to whole dwords, with one bit for every cluster.
+// Tests whether the target cluster (column) is potentially visible from the source (row). Each row
+// has one bit per cluster and is padded to a multiple of 32 bits.
 // @retail 0x11c010
 bool structure_cluster_can_see_cluster(short row, short column)
 {

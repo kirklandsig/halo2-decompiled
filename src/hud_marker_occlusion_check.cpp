@@ -1,6 +1,6 @@
 // @flags /O1 /Gr
-/* The HUD tests the line of sight to an onscreen marker only when an obstacle
-   could change one of its icons. */
+/* The HUD tests the line of sight to an onscreen marker if any icon definition
+   has different normal and alternate sequence indices. */
 
 #include "base_definitions.h"
 #include "globals.h"

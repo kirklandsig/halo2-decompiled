@@ -1,7 +1,6 @@
 #ifndef HAVOK_ARRAY_SERVICE_H
 #define HAVOK_ARRAY_SERVICE_H
-// Havok (third-party physics library): one of the services the library creates at start-up, a
-// reference-counted object that keeps a list of 8-byte elements.
+// This reference-counted physics service holds a growable list of 8-byte elements.
 #include "havok_referenced_objects.h"
 
 // An array of 8-byte elements, empty at first. The top bit of the capacity says that the array does not own
@@ -23,7 +22,7 @@ struct s_havok_service_array
 	}
 };
 
-// The service itself, created by havok_array_service_make.
+// havok_array_service_make creates the service with one reference.
 class c_havok_array_service : public c_havok_referenced_object
 {
 public:

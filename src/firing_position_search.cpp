@@ -21,8 +21,8 @@ s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_
 byte *ai_scratch_buffer_get();
 void ai_scratch_buffer_release(byte *buffer);
 
-// Tells whether a search over this one position would choose it, by the same filters and scoring rules as a
-// full search.
+// Runs the filters and selection rules on this position alone. A scenario position counts as preferred
+// here regardless of the squad's area orders.
 // @retail 0x2613d0
 bool firing_position_is_suitable(long actor_index, s_reference reference, s_prop_search *search)
 {
@@ -85,10 +85,9 @@ PRIVATE __forceinline real point_distance_squared_ordered(point3f const *from, p
 	return result;
 }
 
-// Searches for a firing position. An actor that has one it may reuse gets no random position when nothing is
-// in range; it keeps its own if that still passes the rules. b gets the actor that owns the position, or
-// NONE, and c whether buffer holds a finished path search from the actor. entry may be null, and then the old
-// position is kept without a test.
+// A reusable claim disables random fallback. If the search fails, the actor keeps that claim unless
+// evaluation rejects it. Evaluation requires an output entry that can be initialized.
+// Reusing a claim reports no other owner (*b = NONE) and no path in buffer (*c = false).
 // @retail 0x261280
 s_reference firing_position_search_with_fallback(s_prop_search *search, long actor_index, s_firing_position_candidate_view *entry, long *b, byte *buffer, bool *c)
 {
@@ -230,9 +229,9 @@ struct s_reference_filter_view
 	bool allow_any;
 };
 
-// Tells whether the search may use a position. Without flight it needs a pathfinding sector and bit 0x20 (a
-// perch) or 0x40 of its flags. A position that a teammate has claimed can be taken over only if the teammate
-// is at least 1 unit away from it and at least twice as far as the actor; one of another team never can.
+// Without flight, a position needs a sector and flag 0x20 (perch) or 0x40 (standing).
+// Only a teammate's claim can be taken over, and only if that teammate is at least one unit from
+// the position and at least twice as far away as the actor. A null filter bypasses all checks.
 // @retail 0x2623a0
 bool firing_position_is_eligible(s_reference_filter_view const *filter, long actor_index, s_actor_view *actor, s_reference reference)
 {
@@ -275,8 +274,8 @@ bool firing_position_is_eligible(s_reference_filter_view const *filter, long act
 	return result;
 }
 
-/* An area of a zone and its run of positions. Bit 0 of flags marks an area for actors in vehicles, bit 1 one
-   that is searched only when the search requires or allows perches. */
+/* Bit 0 marks a vehicle area. With a search context, bit 1 limits the area to actors outside vehicles
+   whose search requires or allows perches. */
 struct s_candidate_range
 {
     byte unknown00[0x20];
@@ -299,10 +298,9 @@ struct s_candidate_block
 struct s_flight_point_list;
 void path_collect_area_flight_points(s_flight_point_list *list, short block_index, short range_index);
 
-// Adds the usable positions of one area to the candidates and returns their new number. The area must lie in
-// the loaded structure and suit the actor: on foot or in a vehicle, with or without perches. type comes from
-// the squad's orders: 1 marks the candidates as in a search area, 2 as preferred. A search for a flying actor
-// also gets the area's flight points.
+// Adds eligible positions from a matching area in the loaded structure and returns the new total.
+// Order type 1 marks search areas and type 2 marks preferred areas. Searches that use flight paths
+// also collect the area's flight points.
 // @retail 0x262180
 short __stdcall firing_position_add_area_candidates(long actor_index, long block_index, long range_index,
     s_firing_position_candidate_view *entries, short *count, long maximum_count, s_prop_search *search, short type)
@@ -372,8 +370,8 @@ void firing_position_score_candidates(long actor_index, short mode, s_firing_pos
 bool firing_position_finalize_candidate(long actor_index, s_firing_position_search_context *context, s_firing_position_candidate *position);
 void __stdcall firing_position_classify_visibility(long actor_index, s_firing_position_search_context *context, s_firing_position_candidate *position);
 
-// Scores a single position, without comparing it with others, and tells whether it passes all rules. Unless
-// the actor flies, a position outside the pathfinding sectors fails at once.
+// Scores a single fallback without comparing it with others. A position outside the pathfinding
+// sectors fails immediately unless the search uses flight paths.
 // @retail 0x260160
 bool firing_position_evaluate_fallback(long actor_index, s_prop_search *search, s_firing_position_candidate_view *entry)
 {
@@ -561,11 +559,9 @@ struct s_candidate_range_list
     s_candidate_range_reference *entries;
 };
 
-// Adds the positions of a squad's areas to the candidates. A squad with a target uses the areas it keeps for
-// that target. Otherwise its orders name the areas, or another squad whose areas it shares; without orders it
-// uses its starting zone, and the result is false. Orders give each area a type: 2 is always used, 1 only
-// while the actor uses search areas, and 0 unless the search leaves it out and there are areas of type 2. The
-// parameters are read through pointers to match the original's code.
+// Uses the squad's target areas, or follows its orders, which can refer to another squad.
+// Without a target or orders, it tries the starting zone and returns false even if it adds positions.
+// The parameters are read through pointers to match the original's code.
 // @retail 0x261ec0
 bool __stdcall firing_position_collect_squad_candidates(long actor_index, long squad_index, s_firing_position_candidate_view *entries,
     short *count, long maximum_count, s_prop_search *search)
@@ -603,6 +599,8 @@ bool __stdcall firing_position_collect_squad_candidates(long actor_index, long s
             s_candidate_range_list *list = *(byte *)(squad + 0x60) ? (s_candidate_range_list *)(definition + 0x5c) :
                 (s_candidate_range_list *)(definition + 0x54);
             result = true;
+            // Always include preferred areas (2). Include search areas (1) while the actor uses them.
+            // Only omit default areas (0) if requested and the list contains a preferred area.
             short flags = 4;
             if (*((bool *)actor + 0x3f2)) flags |= 2;
             if (!*search_reference || !*((bool *)*search_reference + 0x69c)) flags |= 1;
@@ -721,12 +719,9 @@ struct s_bsp3d;
 extern s_bsp3d *g_structure_bsp3d;
 long bsp3d_find_leaf(s_bsp3d *bsp, long index, point3f *point);
 
-// Fills in a search for the actor. The range is 80 units for a steered vehicle, 30 for a flying actor and 15
-// for others. The target is the point given with the search, or else the actor's threat (type 1) or its
-// target; a search of type 4 has none. A type 2 search for an unseen target uses the place where it was last
-// seen. Perches and flight depend on the character. At an alert state of 5 or more, an actor whose clump has
-// other members also gets up to 32 lines of fire, of friendly players (type 1) and of its clump (type 0). The
-// scoring favors positions away from them.
+// Sets up the target, movement limits and lines of fire used to score positions. The default travel
+// limit is 80 units for positive steering modes, 30 for flying actors and 15 otherwise.
+// Type 4 has no target. Otherwise an explicit point takes priority over the threat (type 1) or target.
 // @retail 0x261510
 void __stdcall firing_position_search_prepare(long actor_index, s_firing_position_request const *request)
 {
@@ -788,6 +783,8 @@ void __stdcall firing_position_search_prepare(long actor_index, s_firing_positio
 			long root;
 			if (object->type || (root = object->parent_index) == NONE) root = node->object_index;
 			*(long *)((byte *)parameters + 0x648) = object_get_root(root);
+			// For an unseen biped or vehicle, type 2 can test visibility at its last known location.
+			// The search point itself stays at the observed position.
 			if (parameters->type == 2 && ((1 << object->type) & 3) && node->visual_detection_level < 1 && tracking && tracking->last_seen_time >= 0)
 			{
 				point3f point;
@@ -853,6 +850,8 @@ weapon_done:
 	context->line_count = 0;
 	context->firing_line_count = 0;
 	context->clearance_line_count = 0;
+	// At alert state 5 or higher, these searches in a clump of two or more can avoid up to 32
+	// lines of fire from friendly players (type 1) and other clump members (type 0).
 	bool group = false;
 	if (actor->alert_state >= 5 && actor->clump_object_index != NONE &&
 		element_502420_get(actor->clump_object_index)->member_count > 1)

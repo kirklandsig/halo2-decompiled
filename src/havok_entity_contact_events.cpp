@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
-// Each contact event carries the world pointer to its listeners. The last listener in the array runs first.
+// The field named world points to the entity whose contact listeners are being called.
+// The last listener in the array runs first.
 // Listeners can remove themselves during a callback, and empty slots are removed after delivery.
 
 #include "havok_event_listeners.h"

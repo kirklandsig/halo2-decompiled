@@ -6,7 +6,7 @@
 
 void matrix4x3_from_euler_angles(real a, real b, real c, transform4x3f *out);
 
-// Takes the three angles in the order of matrix4x3_from_euler_angles.
+// The components i, j and k give yaw, pitch and roll in radians.
 // @retail 0x11df60
 void angles_get_forward_and_up(vector3f const *rotation,
 	vector3f *forward, vector3f *up)

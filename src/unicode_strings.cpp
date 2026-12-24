@@ -266,7 +266,8 @@ bool unicode_character_is_east_asian(utf32 character);
 bool unicode_character_cannot_begin_line(utf32 character);
 bool unicode_character_cannot_end_line(utf32 character);
 
-/* the white space characters */
+/* The game allows breaks even after a nonbreaking space (0xa0) or narrow nonbreaking space (0x202f)
+   if the characters on either side of the break permit it. */
 unicode_range const g_unicode_white_space_ranges[] =
 {
 	{ 0x9, 0xd },
@@ -283,8 +284,8 @@ unicode_range const g_unicode_white_space_ranges[] =
 	{ 0x3000, 0x3000 }
 };
 
-/* Tells whether a line may break between two characters: after white space and next to an East Asian
-   character, unless one of the two is punctuation that must not end or begin a line. */
+/* A break needs a nonzero previous character and either white space before the break or an East Asian
+   character on either side. The first must be allowed to end a line and the second to begin one. */
 // @retail 0x13fd20
 bool unicode_line_break_allowed(utf32 previous, utf32 character)
 {
@@ -305,8 +306,8 @@ bool unicode_line_break_allowed(utf32 previous, utf32 character)
 	return result;
 }
 
-/* Tells whether a character is East Asian, so that a line may break next to it without a space: hangul jamo,
-   the CJK and hangul blocks, the compatibility ideographs and the full width forms. */
+/* For line breaks the game treats Hangul jamo, the broad range from CJK punctuation through Hangul
+   syllables, compatibility ideographs and fullwidth and halfwidth forms through 0xffdc as East Asian. */
 // @retail 0x13fd90
 bool unicode_character_is_east_asian(utf32 character)
 {
@@ -381,9 +382,9 @@ bool unicode_character_is_private_use(word character)
 	return result;
 }
 
-/* Converts UTF-8 to 16-bit characters and terminates the result, which may cost its last character. A
-   malformed sequence is skipped byte by byte. The test of value against NONE always passes, so a character
-   above 0xffff loses its high bits instead of becoming '?'. */
+/* Checks UTF-8 byte patterns only, so overlong encodings pass. A bad lead or continuation makes the
+   decoder retry one byte past the lead. The unsigned test against NONE always passes, so only the low
+   16 bits are stored. In a full buffer the terminator replaces the last character. */
 // @retail 0x140440
 void utf8_string_to_utf16_string(const char *source, word *destination, long destination_count)
 {

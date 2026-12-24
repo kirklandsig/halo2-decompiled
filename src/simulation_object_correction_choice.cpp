@@ -41,7 +41,7 @@ bool havok_shape_has_contact(transform4x3f const *matrix, void *shape, long excl
 class c_part;
 struct s_pair_element;
 struct s_single_element;
-/* the lists of physics shapes of a definition; get_shape finds one of them by its place */
+/* get_shape looks up a physics shape by index in the definition. */
 struct s_part_table
 {
 	byte unknown00[0x20];
@@ -55,7 +55,7 @@ struct s_part_table
 	c_part *get_shape(long index);
 };
 
-/* the object fields read here; bit 27 of unit_flags is set when damage has flung a biped */
+/* unit_on_damaged sets bit 27 of unit_flags for a hit on a lethal region. */
 struct s_corrected_object_view
 {
 	byte unknown000[0xb4];
@@ -64,14 +64,14 @@ struct s_corrected_object_view
 	dword unit_flags;
 };
 
-/* the definition of a biped, with its physics shapes */
+/* The biped definition supplies the shapes for the contact test. */
 struct s_biped_shapes_definition_view
 {
 	byte unknown000[0x264];
 	s_part_table part_table;
 };
 
-/* a physics shape; v5 returns its kind, which is 7 for a capsule */
+/* v5 returns the shape type, which is 7 for a capsule. */
 class c_z_shape_view
 {
 public:
@@ -85,16 +85,8 @@ public:
 
 extern real g_havok_contact_margin;
 
-/* Chooses how an object takes a received position: 0 not at all, 1 at once, 2 through its physics. mode says
-   where the position comes from:
-   0  the host's state of an object
-   1  the same for a unit that a player of this client controls: only a large error is corrected, at once
-   2  the motion that a player's machine sends for its own unit or vehicle: a large error is ignored
-   An error is large above 2 units, or 3 in mode 1; for a vehicle these are 5 and 8. In modes 0 and 2 an error
-   above 0.2, or 0.8 for a biped that moves freely and 1.5 for one that damage has flung, is corrected at
-   once. A smaller one is corrected through the physics if the object is a biped, a vehicle or a crate, and
-   else at once as well. An object that is attached to another one stays where it is. Except on a client, a
-   biped that would touch something at the new position goes there through its physics. */
+/* Returns 0 to ignore the motion, 1 to apply it immediately or 2 to steer through physics.
+   Attached objects always return 0. Without a position, both distance tests are false. */
 // @retail 0xa9f70
 long __stdcall simulation_object_choose_correction(long object_index, long mode, point3f const *position)
 {
@@ -106,12 +98,14 @@ long __stdcall simulation_object_choose_correction(long object_index, long mode,
 	bool type_one = (bool)(((dword)(1 << object->type) >> 1) & 1);
 	if (position)
 	{
+		// The small error limit is 0.2 world units. Free-moving bipeds allow 0.8, or 1.5 with bit 27 set.
 		real near_distance = 0.2f;
 		if (biped_is_moving_freely(object_index))
 		{
 			s_corrected_object_view *active = (s_corrected_object_view *)((s_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 			near_distance = field_bit_test(active->unit_flags, 27) ? 1.5f : 0.8f;
 		}
+		// The large error limit is 2 units (5 for vehicles), or 3 (8 for vehicles) in mode 1.
 		real far_distance;
 		if (mode == 1)
 		{
@@ -121,6 +115,7 @@ long __stdcall simulation_object_choose_correction(long object_index, long mode,
 		{
 			far_distance = type_one ? 5.0f : 2.0f;
 		}
+		// Computing the difference twice matches the original's code. Both tests mean above the limit.
 		vector3f delta;
 		vector3d_from_points3d(&current, position, &delta);
 		is_far = delta.i * delta.i + delta.j * delta.j + delta.k * delta.k > far_distance * far_distance;
@@ -133,6 +128,7 @@ long __stdcall simulation_object_choose_correction(long object_index, long mode,
 	{
 		switch (mode)
 		{
+		// Mode 0 takes the host's motion immediately above the small error limit.
 		case 0:
 			if (!is_near)
 			{
@@ -143,9 +139,11 @@ long __stdcall simulation_object_choose_correction(long object_index, long mode,
 				selection = 1;
 			}
 			break;
+		// Mode 1 accepts only large corrections from the host for a locally controlled unit.
 		case 1:
 			selection = is_far ? 1 : 0;
 			break;
+		// Mode 2 ignores large errors in motion sent by the controlling player and otherwise follows mode 0.
 		case 2:
 			if (is_far)
 			{
@@ -168,6 +166,8 @@ long __stdcall simulation_object_choose_correction(long object_index, long mode,
 	{
 		selection = 0;
 	}
+	// For small errors only bipeds, vehicles and crates select steering. simulation_object_correct_motion
+	// skips steering for free-moving bipeds and when neither velocity is supplied.
 	if (check_mask)
 	{
 		s_object_header *header = &((s_object_header *)g_object_headers->data)[object_index & 0xffff];
@@ -178,6 +178,8 @@ long __stdcall simulation_object_choose_correction(long object_index, long mode,
 			selection = 1;
 		}
 	}
+	// Outside client mode, test an immediate biped move if the first shape is a capsule. Contact at
+	// the proposed position changes the choice to steering. The test excludes the biped itself.
 	if (g_current_game_options->mode != 4 && position)
 	{
 		if (((s_object_header *)g_object_headers->data)[object_index & 0xffff].type_and_cluster[0] == 0 && selection == 1)

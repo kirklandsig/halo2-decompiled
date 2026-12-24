@@ -48,11 +48,9 @@ struct s_projectile_aim_view
 	real gravity_scale;
 };
 
-/* Aims a barrel of a weapon at the target for the actor, and fails if its character has no settings for the
-   weapon. For a projectile that falls, the trajectory gets a fraction that the character's two limits give
-   by distance. In all other cases an actor on foot aims from its own position at the height of the origin.
-   flag asks for the high arc; unknown0 to unknown3 receive the time, the distance, the speed and whether
-   the path is straight. */
+/* Requires character weapon settings. For falling shots, the time scale is one minus the fraction
+   interpolated by distance. Otherwise actors on foot aim from their position at the origin's height.
+   flag requests a high arc. unknown0 through unknown3 receive time, distance, speed and the linear flag. */
 // @retail 0x1ffbd0
 bool actor_aim_weapon_barrel(long actor_index, long weapon_index, short barrel_index,
 	point3f const *origin, point3f const *target, bool flag, vector3f *direction,
@@ -281,9 +279,9 @@ struct s_actor_point_request
 void actor_radius_iterator_initialize(s_actor_point_request *request, short mode, point3f const *point, short type, real radius);
 s_actor_moving *actor_find_next_nearby(s_actor_point_request *request);
 
-// Checks that no ally and no friendly player is within friendly_radius of the point. count_out, if given,
-// receives the enemies within enemy_radius, each creature of a swarm counted; the count is incomplete if
-// the result is false.
+// Rejects a nonhostile actor or player inside friendly_radius. All players count as team 1 here.
+// count_out optionally receives the enemy count inside enemy_radius, including the whole swarm for
+// each nearby swarm actor. The count can be incomplete on failure.
 // @retail 0x1ff7d0
 bool actor_is_blast_area_safe(long actor_index, point3f const *point, real enemy_radius, real friendly_radius, short *count_out)
 {
@@ -371,10 +369,9 @@ struct s_target_marker_region
     byte unknown03[5];
 };
 
-// Chooses the marker of a target that the actor aims at, from the list in the target's model. The target
-// must be within the range of the weapon settings and must not be a player on foot. A marker counts if its
-// region is intact and it faces the actor within its own angle, at most 90 degrees; the most direct one
-// wins, and the previous choice gets a bonus of 0.3. Saves the marker's name, or 0, in the actor.
+// Skips player bipeds and targets outside weapon range. A model marker must face the actor at less
+// than both its angle limit and 90 degrees. Missing or destroyed regions disqualify their markers.
+// The score falls with angle. The previous name gets a 0.3 bonus. Saves the name or 0 on failure.
 // @retail 0x1ffe00
 bool __stdcall actor_select_target_marker(long actor_index, long object_index)
 {
@@ -465,9 +462,8 @@ bool ai_projectile_path_is_clear(long actor_index, point3f const *origin, vector
     real flight_time, real gravity, long ignored_object_index, bool is_in_vehicle);
 real normalize2d(point2f *v);
 
-// Aims a prepared grenade throw again from the point where the grenade leaves the hand. The new direction
-// and speed replace the prepared ones only if the actor faces within 30 degrees of the direction and the
-// path is clear.
+// Recomputes the throw from the release point. Replaces the prepared direction and speed only if
+// the horizontal direction is within 30 degrees of the actor's facing and the path is clear.
 // @retail 0x1ff010
 bool __stdcall actor_adjust_throw_at_release(long actor_index, point3f const *origin)
 {
@@ -531,12 +527,9 @@ extern vector3f *g_real_math_up3d;
 /* The cosine of a quarter turn. It is a named constant to match the original's code. */
 static real const k_quarter_turn_cosine = 0.0f;
 
-/* Gives the velocity with which the actor's prepared grenade leaves the hand, and returns the object it is
-   thrown at if the actor has noticed it, else NONE. target is the point of release, despite its name. A
-   throw that tracks its prop first moves its goal to 0.2 above the prop's path position. An actor on foot
-   that faces more than 90 degrees away from the throw cannot throw behind itself: the grenade leaves a
-   quarter turn to the side of its facing, at the same horizontal speed. The sine of that turn is 0.5, but
-   the result is normalized. */
+/* target is the release point. Returns the noticed object's index or NONE and writes launch velocity.
+   A tracking throw tries to aim 0.2 units above the prop's path point. On foot, a backward throw turns
+   sideways without losing horizontal speed. Normalization cancels the rotation's 0.5 scale factor. */
 // @retail 0x1ff360
 long actor_get_grenade_launch_velocity(long actor_index, point3f const *target, vector3f *velocity)
 {

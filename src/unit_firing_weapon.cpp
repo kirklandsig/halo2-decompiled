@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
-/* Finds the weapon a unit fires: that of the vehicle whose gunner it is, else its own. The scoring of firing
-   positions uses it for the range of the riders' weapons. */
+/* Firing position scoring uses the range of the weapon a rider controls, which may belong to
+   the parent or to a unit attached to it. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -8,9 +8,9 @@
 
 long __stdcall unit_find_usable_weapon(long object_index, long *holder_index);
 
-// Returns the weapon of the parent if that is a biped or a vehicle (types 0 and 1) and the unit is its
-// gunner, which driver_index holds here. Otherwise, or if no weapon is found there, returns the weapon the
-// unit holds.
+// If the unit is the gunner of a biped or vehicle (types 0 and 1), search the parent and eligible
+// attached units for a usable weapon. The parent's driver_index holds the gunner in this view.
+// Fall back to the weapon in the unit's first hand, or NONE if empty.
 // @retail 0xe5280
 long unit_find_controlled_weapon(long unit_index)
 {

@@ -61,7 +61,7 @@ long actor_unit_offhand_weapon(long actor_index)
 }
 
 // Tells whether the actor has a weapon that fires: not a melee weapon, and firing is not forbidden to its
-// unit (flag 2 of attack_restrictions).
+// unit (mask 0x02 in attack_restrictions).
 // @retail 0x1e2030
 bool actor_can_fire(long actor_index)
 {
@@ -91,7 +91,7 @@ struct s_object_position_view
 };
 
 // Predicts where a biped or vehicle (types 0 and 1) would look or fire from. For other objects it gives their
-// position.
+// position. For units, unknown0 supplies the forward vector and unknown1 supplies the offsets.
 // @retail 0x1e3b00
 void actor_predict_aim_origin(long object_index, long mode, point3f const *reference,
 	void const *unknown0, void const *unknown1, point3f *position)
@@ -212,7 +212,7 @@ PRIVATE inline s_actor_object_query *actor_query_object(long index)
 	return (s_actor_object_query *)ai_object_get(index);
 }
 
-/* the object at the top of the hierarchy that the object is attached in */
+/* Follows attachments to the outermost parent. */
 PRIVATE inline long actor_query_root(long index)
 {
 	long result = NONE;
@@ -233,9 +233,8 @@ struct s_actor_object_sample
 	vector3f velocity;
 };
 
-// Takes a sample of an object: its position, direction and velocity, the location of the object it is
-// attached to, and the point to look at, which is the marker 0x4000095 of a biped or vehicle and the
-// position of others.
+// Samples the object's world position and facing, but takes velocity and location from the root object.
+// The sight point is marker 0x4000095 on bipeds and vehicles and the world position on other objects.
 // @retail 0x1e3a00
 void actor_sample_object_motion(long object_index, s_actor_object_sample *sample)
 {
@@ -251,14 +250,14 @@ void actor_sample_object_motion(long object_index, s_actor_object_sample *sample
 		memcpy(point_output, &marker.matrix.position, sizeof(point3f));
 	}
 	else
-		memcpy(point_output, &point_output[1], sizeof(point3f)); /* copies center, which follows point */
+		memcpy(point_output, &point_output[1], sizeof(point3f)); /* The center follows the sight point. */
 	object_root_read_velocities(object_index, &(*sample_reference)->velocity, NULL);
 	s_actor_object_query *root = actor_query_object(actor_query_root(object_index));
 	struct location_pair { long first; long second; };
 	*(location_pair *)(*sample_reference)->location = *(location_pair *)root->location;
 }
 
-/* a variant that a character may appear as; variant is the number its units carry at +0xb1 */
+/* The variant number matches the byte at +0xb1 on each unit. */
 struct s_actor_variant_entry
 {
 	long value;
@@ -400,8 +399,8 @@ void actor_release_position_claims(long actor_index, bool conditional)
 
 void swarm_forget_prop(long perception_index, long index);
 
-// Makes the actor forget a prop that is removed, as target, threat, hazard, goal and direction to aim or
-// look in, and tells its swarm and its behaviors.
+// Here object_index is a prop reference. Clears it from the actor's targets, threats, hazards, goals,
+// aim and gaze, then notifies the swarm and active behaviors.
 // @retail 0x1e2150
 void actor_on_prop_removed(long actor_index, long object_index)
 {
@@ -449,7 +448,7 @@ void actor_on_prop_removed(long actor_index, long object_index)
 
 void swarm_creatures_clear_index20(long perception_index);
 
-/* empties a location: no leaf or cluster, in the loaded structure bsp */
+/* Keeps the loaded BSP but clears the leaf and cluster. */
 PRIVATE inline void location_make_empty(s_location *location)
 {
  location->leaf_index = NONE;
@@ -457,7 +456,7 @@ PRIVATE inline void location_make_empty(s_location *location)
  location->bsp_index = g_scenario_loaded_structure;
 }
 
-/* the walk over an actor's props (ai_clump_iterators.cpp) */
+/* The iterator in ai_clump_iterators.cpp visits the actor's prop references. */
 struct s_node_view;
 void actor_prop_iterator_begin(long actor_index, s_iterator *iterator);
 s_node_view *actor_advance_contact_walk(s_iterator *iterator);
@@ -616,11 +615,10 @@ void actor_on_actor_removed(long actor_index, long object_index);
 void dynamic_firing_points_detach_actor(long actor_index);
 void swarm_leader_detach(long actor_index);
 
-/* Removes an actor: stops its behaviors, takes it out of its joints, squad, clump and firing position,
-   frees its props, tells all other actors, lets go of its unit or swarm and frees its record. The unit
-   itself stays. With value set, its squad's count is kept (keep_count of squad_remove_actor) and the
-   assault counts a casualty. A biped keeps the actor's character at +0x3d8. The function is declared
-   __stdcall to match the original's code. */
+/* Stops behaviors, leaves joints, squad and clump, releases props and firing positions and notifies other
+   actors. Detaches the unit or swarm before freeing the actor. With value set, squad_remove_actor keeps
+   the squad count and the assault records a casualty for characters with flag bit 3 set. */
+/* The __stdcall declaration matches the original's code. */
 // @retail 0x1e1a00 standard
 void __stdcall actor_release_and_unlink(long actor_index, bool value)
 {
@@ -692,6 +690,7 @@ void __stdcall actor_release_and_unlink(long actor_index, bool value)
 		if (actor->unit_index != NONE)
 		{
 			byte *unit = (byte *)ai_object_get(actor->unit_index);
+			/* The biped keeps the character index after its controller is removed. */
 			if (*(byte *)(unit + 0xaa) == 0)
 				*(long *)(unit + 0x3d8) = actor->character_index;
 		}
@@ -733,7 +732,7 @@ void __stdcall actor_release_and_unlink(long actor_index, bool value)
 long __stdcall actor_create(long definition_index);
 void actor_refresh_movement_state(long actor_index);
 
-/* the initial team for each behavior_class */
+/* The behavior_class selects a default team when neither squad nor unit supplies one. */
 extern short const g_actor_default_team_table[20];
 
 // Creates an actor of the character entry_index for a unit and returns its index. Its team is that of the

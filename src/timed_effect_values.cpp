@@ -9,8 +9,8 @@
 real timed_effect_get_value(long index);
 
 /* Moves a timed value from where it is now to a new value over duration seconds. With a duration of 0 the
-   start value is set as well, because timed_effect_get_value returns it when the start and end times are
-   equal. */
+   start value is set as well, because timed_effect_get_value uses it when the times are equal.
+   The reader clamps the result to the range 0 to 1. */
 // @retail 0x204f0
 void timed_effect_value_start(long index, real value, real duration)
 {

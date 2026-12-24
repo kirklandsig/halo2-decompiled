@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// When an entity leaves the world, its constraints pass back to the caller
-// so they can be restored on reinsertion.
+// When a body stops being fixed, the caller saves its constraints from the fixed island
+// so it can restore them on the body's new island.
 
 #include "havok_growable_array.h"
 
@@ -70,7 +70,7 @@ public:
 };
 
 // The output list replaces its previous contents and preserves the order of matching constraints.
-// The world detaches the entity only after all matching constraints have been removed.
+// Once the constraints are out, the world detaches the entity or queues removal if locked.
 // @retail 0x30fb40
 void c_havok_entity_remover::havok_entity_extract_world_constraints(c_havok_indexed_island_entity *entity, s_havok_removable_constraint_list *removed)
 {

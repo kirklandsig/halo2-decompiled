@@ -109,7 +109,8 @@ void hkWorld::world_island_discard(c_havok_body_group *island)
 }
 
 // Waking an island resets both sleep timers before world and body listeners run.
-// After the callbacks, the island queues new pairs with other islands for later processing.
+// After the callbacks, the broad phase queues new pairs assigned to this island if the bodies
+// belong to different islands.
 // @retail 0x30ccd0
 void hkWorld::havok_world_activate_island(c_havok_body_group *island)
 {

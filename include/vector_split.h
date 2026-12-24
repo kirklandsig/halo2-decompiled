@@ -5,7 +5,7 @@
 
 #include "real_math_types.h"
 
-/* along gets the part along the unit normal, rest what is left */
+/* Writes along first, so it must be separate from vector and rest. The input can hold rest. */
 static inline void vector3f_split_by_normal(vector3f const *vector, vector3f const *normal, vector3f *rest,
 	vector3f *along)
 {

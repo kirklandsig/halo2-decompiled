@@ -6,8 +6,7 @@
 #include "havok_bsp_rigid_body.h"
 #include <new>
 
-// The allocator of the physics library. Its last function here returns a block of size bytes; tag is a number
-// for what the block is used for.
+// The allocator returns a block of size bytes. The tag identifies its use.
 class c_havok_block_allocator
 {
 public:
@@ -68,18 +67,17 @@ public:
 
 struct s_havok_body_observer_list;
 extern s_havok_body_observer_list *g_havok_bsp_rigid_body;
-// Puts the level's shape into a child shape wrapper. No code changes it.
+// This flag enables the wrapper around the level's shape. It stays set throughout the game.
 volatile byte g_havok_bsp_wrap_shape_enabled = 1;
 c_shape_owner *havok_bsp_create_shape_owner(c_havok_reference_counted *collection);
 void havok_entity_component_index_set(hkEntity *entity, long component_index);
 
-// Creates the fixed body (dynamics mode 7) from the collection of the level's surfaces and its search tree.
-// The user value 0xcabcabb0 marks the level's shape for havok_cd_body_shape_key_get. The component index NONE
-// says that the body belongs to no object. The references taken here are dropped at the end, because the body
-// holds its own. Some fields are set before the constructors run, to match the original's code.
+// Creates the level's fixed body (dynamics mode 7) with no object component (NONE). The value 0xcabcabb0
+// marks the tree shape and its wrapper for havok_cd_body_shape_key_get. The body keeps its own reference.
 // @retail 0x1c3b70
 void havok_bsp_create_fixed_body()
 {
+ // Some fields are set before construction to match the original's code.
  c_shape_global_owner *collection = (c_shape_global_owner *)((c_havok_block_allocator *)g_havok_memory_allocator)->havok_shape_create_swept_child(0x30, 0x22);
  collection->flags = 0x30;
  collection = new (collection) c_shape_global_owner;

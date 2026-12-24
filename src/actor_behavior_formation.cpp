@@ -265,8 +265,8 @@ short actor_formation_get_place_index(short index, s_slot_target_list *list)
 	return result;
 }
 
-// Chooses the nearest place for the actor and stores it in its state; the leader always has place 0. A place
-// that another member holds is taken from it unless that member is nearer to it by more than 0.1 units.
+// The leader gets place 0. Each follower chooses the nearest place it can claim. A member already there
+// keeps its claim if it is at least 0.1 units closer than the challenger.
 // @retail 0x1b1100
 short actor_formation_choose_position(long actor_index, s_slot_7e *state, s_slot_target_list *list, point2f const *origin,
 	vector2f const *forward, vector2f const *left, point2f *position)
@@ -335,7 +335,6 @@ short actor_formation_choose_position(long actor_index, s_slot_7e *state, s_slot
 
 				if (distance2d((point2f *)&other_actor->position, &points[best_index]) + 0.1f > distances[best_index])
 				{
-					/* The other member is not nearer by more than 0.1 units, so it loses the place. */
 					((s_slot_7e *)&other_actor->slots[other_actor->current])->position_index = NONE;
 					done = true;
 				}
@@ -363,9 +362,8 @@ short actor_formation_choose_position(long actor_index, s_slot_7e *state, s_slot
 	return result;
 }
 
-// Tells whether a member may fire at its target. In a wedge, a member other than the leader fires only at a
-// target on its own side of the formation or nearly straight ahead (cosine of at least 0.9). Other modes set
-// no limit.
+// Modes 0 through 4 and the wedge leader allow fire in any direction. Other wedge members need a horizontal
+// target direction on their own side, directly ahead or behind, or within a forward cone of cosine 0.9.
 // @retail 0x1b1970
 bool actor_formation_can_fire(long actor_index, short index, short mode, vector2f const *forward,
 	vector2f const *left)
@@ -409,10 +407,9 @@ bool actor_formation_can_fire(long actor_index, short index, short mode, vector2
 	return result;
 }
 
-// Steers and aims a member. While the formation advances, a member walks straight to its place, or stops when
-// the place is not ahead of it, crouches, and fires from alert state 7 on as actor_formation_can_fire allows.
-// While the formation gathers, a member that has arrived faces the formation's heading, and one on its way
-// holds its fire.
+// While gathering, members face the formation heading on arrival and hold fire en route at alert state 7
+// or higher. During the advance they crouch and may fire from state 7 on. Followers steer toward their
+// places only while the leader moves and the direction scores at least 0.5 against its forward vector.
 // @retail 0x1b1a90
 void __stdcall actor_behavior_formation_steer_and_aim(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
@@ -501,8 +498,8 @@ void __stdcall actor_behavior_formation_steer_and_aim(long actor_index, s_slot *
 	}
 }
 
-// Invites the actors of the ai group the script named, or else of the actor's squad, that are of the same
-// actor type. Returns how many were added.
+// Invites other actors of the same behavior class from the scripted group or, by default, the actor's
+// squad. Returns the number added.
 // @retail 0x1b1d90
 short __stdcall actor_behavior_formation_invite(long actor_index, long leader_index, s_slot *slot, long unknown)
 {
@@ -567,10 +564,9 @@ long pathfinding_get_current_block(void);
 long __stdcall path_find_sector_below(point3f const *point, s_path_node_position *output, long unused);
 void path_point_vector_between(s_path_node_position const *start, s_path_node_position const *end, vector3f *vector);
 
-// Moves the members of a formation; index holds the address of its target list. While it gathers, everyone
-// goes to a place around the leader, or on a route from a script around the origin that the note below tells
-// of. Once all stand within a squared distance of 0.2 of their places and face forward (cosine of at least
-// 0.95), the leader goes to the script's end point, or without one to a firing position up to 50 units away.
+// Participants gather around the leader or the scripted origin described below. Once ready, the leader
+// heads for the script's end point or seeks a firing position within 50 units. The index argument holds
+// the address of the formation's target list.
 // @retail 0x1b13b0
 bool __stdcall actor_behavior_formation_move(long own_actor_index, s_slot *slot, long index)
 {
@@ -658,6 +654,8 @@ bool __stdcall actor_behavior_formation_move(long own_actor_index, s_slot *slot,
             left.j = heading.i;
             if (state->leads_group)
             {
+                /* Readiness requires a squared horizontal offset of at most 0.2 and a forward dot product
+                   of at least 0.95. Only a scripted route requires the leader to pass these tests too. */
                 bool is_everyone_ready = true;
                 if (has_script_route)
                 {

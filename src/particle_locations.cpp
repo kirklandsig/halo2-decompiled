@@ -92,7 +92,6 @@ PRIVATE __forceinline void particle_emitter_list_append(s_particle_emitter_datum
 	*last_index = emitter_index;
 }
 
-/* the same for a particle location */
 PRIVATE __forceinline void particle_location_list_append(s_particle_location_datum *particle_location, long *first_index, long *last_index, s_record_pool *pool, long salt)
 {
 	long const &ordinal = (particle_location - (s_particle_location_datum *)pool->data);
@@ -139,9 +138,9 @@ static inline void particle_cross_product3d(vector3f const *a, vector3f const *b
 	result->k = a->i * b->j - a->j * b->i;
 }
 
-/* Gives the rotation and position that an emitter's particles are drawn with. field_b4 is true for a first
-   person model: the emitter's place is then relative to the camera, so it is worked out in rotation and
-   position and the results point there. Otherwise the results point at the emitter's own values. */
+/* For first person models (field_b4), converts the camera-relative emitter transform to world space
+   and returns pointers to the caller's rotation and position. Otherwise the pointers refer directly
+   to the emitter's transform. */
 // @retail 0x248450
 void particle_get_draw_transform(matrix3x3 *rotation, s_particle_frame const *frame, point3f *position, matrix3x3 const **rotation_result, point3f const **position_result, bool field_b4)
 {
@@ -220,7 +219,7 @@ void __stdcall particle_location_delete(long particle_location_index)
 	record_pool_release(g_particle_location_pool, particle_location_index);
 }
 
-/* how many particles the emitters of a location have together */
+/* Sums the emitters' stored counts without walking their particle lists. */
 // @retail 0x248d50
 long particle_location_count_particles(s_particle_location_datum *particle_location)
 {

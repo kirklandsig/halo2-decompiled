@@ -353,7 +353,7 @@ long session_lobby_get_menu_state(void)
 	return result;
 }
 
-// Countdown mode 2 holds the timer at one second until all machines are ready.
+// In mode 2 the host adds a second whenever the timer reaches zero before all machines have the map ready.
 // @retail 0x19a8ef
 bool session_countdown_is_waiting(void)
 {
@@ -693,6 +693,7 @@ byte *session_match_get_player_properties(long player_index)
 	return result;
 }
 
+// Here host_member_index receives this machine's index, even when another machine hosts the party.
 // @retail 0x19ab77
 bool session_party_player_is_local(long player_index)
 {
@@ -1805,8 +1806,8 @@ void session_lobby_reset_settings(void)
 	session_lobby_set_hopper(NONE);
 }
 
-// The join screen waits on 0 and closes without a dialog on 3. Other results select a message,
-// with 11 as the fallback for an unknown result.
+// The join screen waits on 0 and shows no dialog on success (3). Other results select a message,
+// with 11 as the fallback. The screen closes once the session manager leaves the joining state.
 // @retail 0x199cfc
 long session_join_get_result(void)
 {
@@ -2366,7 +2367,7 @@ long network_session_find_xuid(c_network_game_session *session, XUID const *xuid
 struct s_network_session_state_view;
 bool network_session_manager_get_active(s_network_session_state_view **out);
 
-// The search uses the party until the match starts, then uses the match session through results.
+// The search uses the party in states 1 through 6, then the match from startup through results (7 to 9).
 // @retail 0x19ad9c
 long session_active_find_xuid(XUID const *xuid)
 {

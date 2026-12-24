@@ -13,9 +13,9 @@
 void xbox_open_system_menu(long page, dword context, dword parameter1, dword parameter2);
 long saved_game_file_type_size_in_blocks(long type);
 long minimal_storage_size_in_blocks();
-/* loads the main menu's scenario (main_map_resources.cpp) */
+/* Requests the main menu map or opens its initial screen if the menu is already running. */
 void __stdcall main_menu_request(long reason);
-/* leaves both network sessions and their tasks (window_manager.cpp) */
+/* Leaves both network sessions and ends the online logon. */
 void window_manager_sign_out();
 /* signs every controller out (player_slot_state.cpp) */
 void player_slots_sign_out_all(void);
@@ -31,7 +31,6 @@ bool __stdcall dialog_callback_return_to_main_menu(long controller)
 	return true;
 }
 
-/* opens the dashboard's network settings */
 // @retail 0x236917
 bool __stdcall dialog_callback_dashboard_network_configuration(long controller)
 {
@@ -39,7 +38,7 @@ bool __stdcall dialog_callback_dashboard_network_configuration(long controller)
 	return true;
 }
 
-/* lets other threads run once, then leaves the sessions for the main menu */
+/* Yields to other ready threads before leaving the sessions for the main menu. */
 // @retail 0x236926
 bool __stdcall dialog_callback_leave_sessions(long controller)
 {
@@ -48,7 +47,6 @@ bool __stdcall dialog_callback_leave_sessions(long controller)
 	return true;
 }
 
-/* opens the dashboard's online menu */
 // @retail 0x236937
 bool __stdcall dialog_callback_dashboard_online_menu(long controller)
 {
@@ -56,7 +54,7 @@ bool __stdcall dialog_callback_dashboard_online_menu(long controller)
 	return true;
 }
 
-/* leaves the sessions and their tasks, then goes back to the main menu */
+/* Ends the online logon as well as leaving both sessions before requesting the main menu. */
 // @retail 0x236946
 void dialog_callback_leave_sessions_to_main_menu()
 {
@@ -64,7 +62,6 @@ void dialog_callback_leave_sessions_to_main_menu()
 	main_menu_request(0);
 }
 
-/* signs every controller out and goes back to the main menu */
 // @retail 0x236953
 bool __stdcall dialog_callback_sign_out_to_main_menu(long controller)
 {
@@ -73,7 +70,6 @@ bool __stdcall dialog_callback_sign_out_to_main_menu(long controller)
 	return true;
 }
 
-/* opens the dashboard's memory page */
 // @retail 0x236964
 bool __stdcall dialog_callback_dashboard_memory(long controller)
 {

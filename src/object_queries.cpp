@@ -41,7 +41,6 @@ static inline s_object_query_header *object_query_header(long object_index)
 	return (s_object_query_header *)g_object_headers->data + (object_index & 0xffff);
 }
 
-// Returns the matrix of one node of an object.
 // @retail 0xb8bd0
 transform4x3f *object_node_transform(long object_index, short node_index)
 {
@@ -49,7 +48,7 @@ transform4x3f *object_node_transform(long object_index, short node_index)
 	return (transform4x3f *)((byte *)object + object->node_matrices_offset) + node_index;
 }
 
-// Tells whether an object or any of its parents is hidden, by the object's own flag or by its table entry's.
+// A hidden object or one marked for deletion hides its descendants too.
 // @retail 0xb9ce0
 bool object_or_parent_hidden(long object_index)
 {
@@ -97,8 +96,9 @@ struct s_havok_component;
 void havok_component_rigid_body_linear_velocity_get(s_havok_component *component, long rigid_body_index, vector3f *velocity);
 void havok_component_rigid_body_angular_velocity_get(s_havok_component *component, long rigid_body_index, vector3f *velocity);
 
-// Reads the linear and angular velocity of an object's topmost parent, from its physics body if it has one.
-// Either output may be null. An object marked as stationary has no velocity.
+// Reads the root object's velocities from its selected rigid body, returning zero if the body is
+// valid and the root is stationary. Without a valid body, the stored velocities apply even at rest.
+// Either output may be null.
 // @retail 0xba1d0
 void object_root_read_velocities(long object_index, vector3f *linear_velocity, vector3f *angular_velocity)
 {

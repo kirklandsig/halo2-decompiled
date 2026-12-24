@@ -1,7 +1,7 @@
 // @flags /O1 /Oi /arch:SSE /Gr
-/* The state of the four local player slots (g_player_slots), one per controller: the profile, the online user
-   and their clan, what friends are told, and the record that the network session keeps of the player. This
-   file also turns the controllers' input into menu events and asks for unplugged controllers. */
+/* Each controller has one of four local player slots in g_player_slots. Its profile and online
+   account determine what the network session and friends see. This file also turns controller
+   input into menu events and prompts players to reconnect missing controllers. */
 
 #include "saved_preferences.h"
 #include "base_definitions.h"
@@ -18,8 +18,7 @@
 
 #define MAXIMUM_CONTROLLERS 4
 
-/* the profile of a slot (0x1e0 bytes), with the fields this file reads; it is the s_player_profile_settings
-   of screen_widgets.h */
+/* This view of s_player_profile_settings exposes the fields used here in the 0x1e0-byte profile. */
 struct s_player_profile
 {
 	dword flags;
@@ -32,7 +31,7 @@ struct s_player_profile
 	byte unknown060[0xe4 - 0x60];
 	long last_playlist_index;
 	byte unknown0e8[0xec - 0xe8];
-	long keys[4]; /* the furthest campaign level reached on each difficulty, or NONE */
+	long keys[4]; /* Each difficulty records the furthest level reached or NONE. */
 	byte unknown0fc[0x118 - 0xfc];
 	dword appearance[4];
 	byte unknown128[0x150 - 0x128];
@@ -40,8 +39,8 @@ struct s_player_profile
 	byte unknown151[0x1e0 - 0x151];
 };
 
-/* the controller settings in the slot's profile, at +0x114 of the slot. flag1 turns the vibration off, invert
-   is the number of the button layout and look_mode that of the thumbstick layout */
+/* The profile's controller settings start at slot offset 0x114. The rumble code treats flag1 as
+   disabling vibration. The invert and look_mode fields select the button and stick layouts. */
 struct s_controller_settings
 {
 	dword invert_look : 1;
@@ -53,7 +52,7 @@ struct s_controller_settings
 	byte unknown007;
 };
 
-/* the clan of the slot's online user (0x6a2 bytes at +0x4e0); xuid is the clan's id, 0 without a clan */
+/* The clan record occupies 0x6a2 bytes at offset 0x4e0. A zero user ID in xuid means no clan. */
 #pragma pack(push, 2)
 struct s_controller_identity
 {
@@ -63,10 +62,9 @@ struct s_controller_identity
 };
 #pragma pack(pop)
 
-/* a slot of g_player_slots. player_slots_update sets flag0 while the controller is plugged in, flag1 and
-   flag2 for a memory unit in its first and second socket, and flag3 when the player can talk. active means
-   that the slot has an online user, flag6 that the profile changed during a game and is not saved yet.
-   team_roster_entry is the online user's membership in the clan */
+/* In each slot of g_player_slots, player_slots_update sets flag0 for a connected controller,
+   flag1 and flag2 for its two memory units and flag3 when the player can talk. The active bit marks
+   online users and flag6 marks unsaved changes during play. The clan membership is in team_roster_entry. */
 struct s_controller
 {
 	dword flag0 : 1;
@@ -118,7 +116,7 @@ inline long controller_next(long index)
 	return next;
 }
 
-/* the id of the dialog that asks the player to plug this controller in again */
+/* Each controller has its own message asking the player to reconnect it. */
 __forceinline long controller_dialog_id(long index)
 {
 	long id;
@@ -141,7 +139,7 @@ __forceinline long controller_dialog_id(long index)
 	return id;
 }
 
-/* the flags of an online user id, as bits; guest_number is 0 for a user with an account of their own */
+/* A guest_number of zero identifies the account holder. Bit 16 bars voice chat. */
 struct s_online_user_flags
 {
 	dword guest_number : 2;
@@ -189,7 +187,7 @@ void online_set_notification_state(const XNKID *session_id, DWORD user_index, BY
 void unicode_string_copy(word *destination, const word *source, long maximum_count);
 void unicode_string_snprintf(word *buffer, long maximum_count, const word *format, ...);
 
-/* the record the session keeps of each local player (player_configuration_checks.cpp) */
+/* The network session keeps this record for each local player. */
 struct s_profile_record
 {
 	word name[0x20];
@@ -217,9 +215,9 @@ dword voice_get_player_flags(long unknown14);
 void ui_definition_get_string(long string_handle, word *buffer);
 long __stdcall network_session_interface_allocate_user(dword *xuid);
 
-/* gets the slot's user id and the record the session should have of its player: the present record, with the
-   slot's name, colors, clan, ranks and team written over it. Either pointer may be NULL. The team is limited
-   to 0 to 16, or NONE */
+/* Either output may be NULL. The record starts with the session's current properties or defaults.
+   The slot supplies the name, appearance, clan, handicap, betrayal limit flag and user level.
+   The team stays NONE or is clamped to 0 through 16. */
 // @retail 0x18fd94
 void player_slot_get_session_record(long index, dword *xuid, s_profile_record *record)
 {
@@ -272,7 +270,7 @@ void player_slot_get_session_record(long index, dword *xuid, s_profile_record *r
 	}
 }
 
-/* sends the slot's record to the session, if the slot has a session user */
+/* Sends the slot's record and voice flags only if it has a session user. */
 // @retail 0x18fe9e
 void player_slot_send_session_record(long index)
 {
@@ -288,10 +286,9 @@ void player_slot_send_session_record(long index)
 	}
 }
 
-/* player_slots.cpp */
 void player_slot_get_profile(long index, s_player_profile *profile, long *profile_index);
 
-/* the name that screen_widgets.h has for s_player_profile */
+/* screen_widgets.h describes the same profile bytes as s_player_profile_settings. */
 struct s_player_profile_settings;
 void __stdcall player_game_store_profile(long player, long profile_index, s_player_profile_settings *settings, long flags);
 
@@ -301,10 +298,9 @@ bool __stdcall window_manager_is_controller_required(long controller);
 bool player_profile_store(long profile_index, s_player_profile *profile);
 long online_teams_enumerate(long index, XUID const *xuid);
 
-/* saved_game_profile_references.cpp */
 void saved_game_forget_profile_index(long handle);
 
-/* clears the slot's profile, so that the slot is no longer signed in, and lets go of the profile's file */
+/* Releases the profile's file index and clears the signed-in flag without removing the session user. */
 // @retail 0x18fc08
 void player_slot_clear_profile(long index)
 {
@@ -320,8 +316,8 @@ void player_slot_clear_profile(long index)
 	}
 }
 
-/* sets the slot's name to the gamertag of its online user (numbered for a guest), else to the name of its
-   profile, and sends the record with it to the session */
+/* Online slots use the gamertag, numbered for guests. Other slots use the signed-in profile's name
+   or an empty string. The session receives the updated record. */
 // @retail 0x190eb3
 void player_slot_update_name(long index)
 {
@@ -371,8 +367,8 @@ void player_slot_set_online(long index, bool active)
 		player_slot_update_name(index);
 }
 
-/* puts an online user on the slot: the slot takes the user's name, and its session user, which is added when
-   there is none, takes the user's id */
+/* Copies the online user and refreshes the display name using the slot's current online flag.
+   Allocates a session user if needed before assigning the online ID. */
 // @retail 0x18fee9
 void player_slot_set_online_user(XONLINE_USER const *user, long index)
 {
@@ -388,7 +384,7 @@ void player_slot_set_online_user(XONLINE_USER const *user, long index)
 	network_session_interface_set_user_xuid(controller->session_user, (XUID const *)controller->xuid);
 }
 
-// Writes the gamertag into the slot's profile, if that is saved in a file and is not the default profile.
+// Stores up to 15 bytes of the gamertag for a signed-in, non-default profile with a file index.
 // @retail 0x190001
 void player_slot_remember_gamertag(long index, char const *name)
 {
@@ -407,7 +403,6 @@ void player_slot_remember_gamertag(long index, char const *name)
 	}
 }
 
-/* tells whether the slot's online user is a guest of another account */
 // @retail 0x1900a5
 bool player_slot_is_guest(long index)
 {
@@ -469,7 +464,7 @@ short player_slot_count_guests(long controller)
 
 void player_slot_sign_out(long controller);
 
-// Signs out every other slot that is a guest of this slot's account.
+// For an account holder, signs out every other online slot with the same user ID.
 // @retail 0x190186
 void player_slot_sign_out_guests(long controller)
 {
@@ -638,7 +633,7 @@ void player_slot_set_campaign_level(long index, long value)
 	}
 }
 
-// Remembers the campaign level chosen last in every slot's profile and in the global preferences.
+// The global preference stores even NONE. Only indexed profiles receive a non-NONE level.
 // @retail 0x19040d
 void player_slots_set_campaign_level(long value)
 {
@@ -652,8 +647,7 @@ void player_slots_set_campaign_level(long value)
 	global_preferences_globals.dirty = true;
 }
 
-/* notes in the slot's profile that the campaign level value was reached on the difficulty kind, if it is
-   further than the level noted there */
+/* Raises the furthest campaign level for difficulty kind only if the profile has a file index. */
 // @retail 0x19043f
 void player_slot_raise_level_reached(long index, long kind, long value)
 {
@@ -702,7 +696,7 @@ bool player_slot_has_saved_campaign(long index)
 	return result;
 }
 
-// Gets the campaign level the slot's profile remembers as chosen last, or 1 without a profile.
+// Returns the last campaign level or 1 if the slot has no profile file index.
 // @retail 0x1904ff
 long player_slot_get_campaign_level(long index)
 {
@@ -720,8 +714,8 @@ long player_slot_get_campaign_level(long index)
 
 void player_profile_get_highest_key(s_player_profile *profile, long *best_key, long *best_index);
 
-/* gets the furthest campaign level in the slot's profile (best_key) and the difficulty it was reached on
-   (best_index); NONE and 1 without a saved profile */
+/* Returns the furthest known campaign level in best_key and its difficulty in best_index.
+   Without a profile index or a recognized level the results are NONE and 1. */
 // @retail 0x19052c
 void player_slot_get_furthest_level(long index, long *best_key, long *best_index)
 {
@@ -740,7 +734,7 @@ void player_slot_get_furthest_level(long index, long *best_key, long *best_index
 	}
 }
 
-/* gets the furthest campaign level in the profiles of all signed in slots, or NONE */
+/* Returns the furthest campaign level among signed-in profiles with file indices, or NONE. */
 // @retail 0x190565
 long player_slots_get_furthest_level(void)
 {
@@ -789,8 +783,8 @@ bool player_profile_load(long file_index, s_player_profile_settings *settings);
 void global_preferences_set_profile_name(long index, wchar_t const *name);
 c_ui_screen *__stdcall online_open_account_picker(s_screen_parameters *parameters);
 
-/* signs the slot in with a saved profile. While the console is logged on, or when the network is running and
-   no slot is signed in yet, it opens the screen that chooses the online account instead */
+/* Loads the saved profile and opens the account picker if already logged on or if the network
+   is running and no slot is signed in. Otherwise the slot signs in locally. */
 // @retail 0x19060a
 void player_slot_sign_in_profile(long controller, long profile_index)
 {
@@ -838,7 +832,7 @@ __forceinline bool logon_user_voice_allowed(long index)
 void online_logon_end(void);
 void session_lobby_leave_both(bool close);
 
-/* ends the logon, signs every slot out and leaves both network sessions */
+/* Ends the logon, signs every slot out and leaves both network sessions. */
 // @retail 0x1906b4
 void player_slots_sign_out_all(void)
 {
@@ -852,7 +846,7 @@ void player_slots_sign_out_all(void)
 	session_lobby_leave_both(false);
 }
 
-// Tells whether the slot's account may use voice, or the game is on a system link.
+// System link always allows voice. Online voice requires a non-guest user ID with no voice restriction.
 // @retail 0x1906da
 bool player_slot_can_use_voice(long index)
 {
@@ -872,8 +866,8 @@ bool player_slot_can_use_voice(long index)
 	}
 }
 
-// Drops what is known of the slot's clan and asks the online service for it again; player_slots_update takes
-// the answer.
+// Cancels both lookups and clears the clan record. Only online account holders start a new
+// lookup, whose results player_slots_update collects.
 // @retail 0x190728
 void player_slot_refresh_clan(long index)
 {
@@ -924,9 +918,9 @@ PRIVATE __forceinline long controller_direction_sign(short value)
 	return value >= 0 ? 1 : -1;
 }
 
-// Sends a menu event for a held direction when it is new, and again 250 milliseconds after the last one. A
-// direction counts from 0x7332 on, which is 90% of the full range of 0x7fff. The event types are 1 up,
-// 2 left, 3 down and 4 right; value tells what the direction comes from (controllers_update_menu_input).
+// An axis reaching a magnitude of 0x7332 (about 90% of 0x7fff) sends an event immediately. Input repeats
+// after 250 ms. Horizontal input wins diagonals. Types 1 through 4 mean up, left, down and right.
+// The value identifies the input source chosen by controllers_update_menu_input.
 // @retail 0x190a3d
 void controller_send_direction_event(long controller, short *direction, dword time, long value)
 {
@@ -968,8 +962,8 @@ done:
 	*(dword *)g_controller_menu_directions.last_direction[controller] = *(dword *)direction;
 }
 
-// Sends a menu event of type 5 for a pressed button. The event's value is the button's own number; the switch
-// is written this way to match the original's code.
+// A button press sends event type 5 with the button number as its value.
+// The switch is written this way to match the original's code.
 // @retail 0x190b65
 void controller_send_button_event(long controller, byte button)
 {
@@ -1022,10 +1016,9 @@ void controller_send_button_event(long controller, byte button)
 	window_manager_dispatch_controller_event(&event);
 }
 
-// Turns new button presses and stick or pad directions of the four controllers into menu events. The first
-// new button press ends the update, so there is at most one button event at a time. The numbers of the inputs
-// are 0 to 7 for the analog buttons, 8 to 11 for the pad's up, down, left and right, 12 to 15 for the other
-// digital buttons and 16 for the stick. time is in milliseconds.
+// The first new button press ends the scan. Otherwise the stick takes priority over the pad.
+// Values 0 through 7 identify analog buttons, 8 through 11 mean pad up, down, left and right,
+// 12 through 15 identify other digital buttons and 16 means stick. Time is in milliseconds.
 // @retail 0x1907d6
 void controllers_update_menu_input(dword time)
 {
@@ -1248,8 +1241,8 @@ void player_slots_save_changed_profiles(void)
 	}
 }
 
-// Starts saving the changed profiles of the signed in slots; value is the c_saved_game_request_group that the
-// requests come from.
+// Starts saves for changed profiles in signed-in slots. The value points to the
+// c_saved_game_request_group that supplies the requests, or is zero for standalone saves.
 // @retail 0x190e71
 void player_slots_start_saving_profiles(long value)
 {
@@ -1266,7 +1259,7 @@ void player_slots_start_saving_profiles(long value)
 	}
 }
 
-/* a controller's gamepad preferences (0x1c bytes; input_gamepad_preferences.cpp) */
+/* Each controller uses 0x1c bytes of gamepad preferences. */
 struct s_gamepad_preferences
 {
 	real look_sensitivity_horizontal;
@@ -1279,17 +1272,17 @@ struct s_gamepad_preferences
 
 void input_preferences_set_defaults(s_gamepad_preferences *preferences);
 
-/* the input users' gamepad preferences (player_input_lifecycle.cpp) */
+/* The input users' gamepad preferences start at the beginning of this array. */
 extern byte g_input_gamepad_globals[];
 
-/* the look speeds for the sensitivity settings 1 to 10 */
+/* Sensitivity settings 1 through 10 select look speeds in degrees per second. */
 const real g_player_slot_vertical_sensitivity_table[10] = { 40.0f, 50.0f, 60.0f, 70.0f, 80.0f, 90.0f, 100.0f, 110.0f, 120.0f, 130.0f };
 const real g_player_slot_horizontal_sensitivity_table[10] = { 80.0f, 100.0f, 120.0f, 140.0f, 160.0f, 180.0f, 200.0f, 220.0f, 240.0f, 260.0f };
 
 #define PIN(value, low, high) ((value) < (low) ? (low) : ((value) > (high) ? (high) : (value)))
 
-/* sets the controller's gamepad preferences from the slot's profile. The button layouts 1 to 3 each change
-   two buttons of the default map */
+/* Applies the profile's gamepad settings. Button layouts 1 through 3 each change two entries
+   in the default map. */
 // @retail 0x190c34
 void player_slot_apply_gamepad_settings(long index)
 {
@@ -1385,8 +1378,8 @@ void controller_flag_for_reconnect(long index)
 		((s_player_slots_storage *)g_player_slots)->reconnect[index] = false;
 }
 
-/* the choice callback of the reconnect dialog: false while a controller whose slot is signed in, or that a
-   window needs (window_manager_is_controller_required), is unplugged; else a campaign goes on */
+/* Rejects confirmation while a signed-in slot or window still needs a missing controller.
+   Once all required controllers are connected, campaign play resumes. */
 // @retail 0x191135
 bool __stdcall controller_reconnect_dialog_accepted(long controller_index)
 {
@@ -1409,8 +1402,8 @@ done:
 	return result;
 }
 
-/* the closed callback of the reconnect dialog: while such a controller is still unplugged, the dialog changes
-   to the message for it (the last one, when there are several). A campaign is paused again */
+/* Retargets the dialog to the last missing controller required by a signed-in slot or a window.
+   Campaign play pauses again even if the loop finds no missing controller. */
 // @retail 0x19119c
 bool __stdcall controller_reconnect_dialog_closed(c_ui_screen *screen, long dialog_id)
 {
@@ -1437,7 +1430,6 @@ char const *level_get_scenario_path(long campaign_id, long map_id);
 
 bool window_manager_window_has_dialog(long channel, long index, long dialog_id);
 
-/* tells whether the reconnect dialog of any controller is showing */
 // @retail 0x18f973
 bool controller_reconnect_dialog_is_shown(void)
 {
@@ -1451,7 +1443,7 @@ bool controller_reconnect_dialog_is_shown(void)
 	return false;
 }
 
-/* the scenario's type at +0x10; 0 is a campaign level */
+/* The scenario type at offset 0x10 is zero for a campaign level. */
 struct s_scenario_type_view
 {
 	byte unknown00[0x10];
@@ -1462,8 +1454,8 @@ bool controller_reconnect_dialog_allowed(void);
 long game_time_is_paused(void);
 void sound_system_pause_or_resume(long value);
 
-/* shows the reconnect dialog for the first unplugged controller that is needed, and pauses a campaign and its
-   sound */
+/* Only the first required missing controller can open a reconnect dialog. Opening it pauses
+   the campaign and its sound if game time is running. */
 // @retail 0x18f9be
 void controller_reconnect_dialog_update(void)
 {
@@ -1512,8 +1504,8 @@ s_long_pair *network_session_interface_get_data_4999(void);
 bool voice_port_can_talk(long port);
 bool session_party_can_add_player(void);
 
-/* tells the online service what friends see of the slot's online user, when it changed: online, in a
-   multiplayer game, joinable, with voice, and the session to join. A guest has no such state */
+/* Sends status changes to friends for logged-on non-guests. A session is required for the
+   playing and joinable flags. The online and voice flags are independent of the session. */
 // @retail 0x190f9b
 void player_slot_update_friends_status(long index)
 {

@@ -1,5 +1,6 @@
 // Phantom shapes change the velocity and orientation of overlapping bodies according to their
-// physics model rules. The component records activity and the largest speed ratio across the pairs.
+// physics model rules. The component tracks activity and uses the largest ratio of speed to
+// speed limit across active responses as the target for its stored ratio.
 #include "object_tag_definitions.h"
 #include "base_definitions.h"
 #include "havok_components.h"
@@ -78,7 +79,7 @@ PRIVATE __forceinline long real_round_to_integer(real value)
  return rounded;
 }
 
-// Returns the distance to the marker axis and the unit direction from the body toward that axis.
+// Returns the distance to the marker axis. A nonzero result gives a unit direction toward the axis.
 PRIVATE __forceinline real havok_phantom_get_axis_distance(point3f const *axis_origin, point3f const *body_position,
  vector3f const *axis, vector3f *direction)
 {
@@ -93,7 +94,8 @@ PRIVATE __forceinline real havok_phantom_get_axis_distance(point3f const *axis_o
 }
 
 // The force scale controls acceleration. On the first enabled tick even sleeping pairs qualify.
-// Invalid pairs leave the overlap list, while inactive pairs stay for the next tick.
+// Pairs with missing objects or components leave the list. Inactive pairs stay for the next tick.
+// The index check accepts zero through the body count, inclusive.
 // @retail 0x1d24a0
 void __stdcall havok_component_apply_phantom_forces(s_havok_component *component, float force_scale)
 {
@@ -166,7 +168,8 @@ void __stdcall havok_component_apply_phantom_forces(s_havok_component *component
        real gravity_step = physics_gravity_get() * component_time_step();
        point_change.k += MIN(gravity_step, point_budget - point_step);
       }
-      // At or beyond the target distance, use up to one acceleration step to damp sideways motion.
+      // Only at or beyond the target distance do point and radial forces count toward activity
+      // and the peak ratio. Here one unscaled acceleration step limits sideways damping.
       if (point_distance - rule->target_distance >= 0.0f)
       {
        vector3f lateral_velocity;

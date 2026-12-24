@@ -7,7 +7,7 @@
 
 struct s_havok_sphere_capsule_kept_contact;
 
-// what an agent calls to get an id for a new contact and to give it back
+// The agent asks the owner for an id when it adds a contact and returns it when the contact ends.
 class c_havok_single_contact_owner
 {
 public:
@@ -16,7 +16,7 @@ public:
 	virtual void release_id(unsigned short id) {}
 };
 
-// The start that all these agents share: the owner at +8 and the id of the contact at +0xc, 0xffff for none.
+// All these agents store the owner at +8 and the contact id at +0xc. An id of 0xffff means no contact.
 class c_havok_single_contact_view
 {
 public:

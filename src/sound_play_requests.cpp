@@ -79,8 +79,8 @@ struct s_sound_label_play;
 long sound_play_node_with_label(s_sound_label_play const *play, long object_index, short value, point3f const *position, vector3f const *direction);
 long sound_play_relative_to_camera(s_sound_position const *position, long object_index, long tag_index, real scale);
 
-// Fills in all of the description but its flags and gains. value is the node, where NONE means the first, and
-// position and direction are relative to it. holder_index becomes the unit that holds the weapon, or NONE.
+// Sets the marker's node (NONE selects the first), node-relative position and direction.
+// Only a weapon with a linked sound and a holder supplies a holder_index. Otherwise it is NONE.
 // @retail 0x1892a0
 void sound_marker_initialize(short value, point3f const *position, vector3f const *direction, long tag_index, long object_index, s_sound_source_description *description)
 {
@@ -89,9 +89,9 @@ void sound_marker_initialize(short value, point3f const *position, vector3f cons
 	description->holder_index = NONE;
 	description->node_index = value == NONE ? (char)0 : (char)value;
 #if GAME_BUILD
-	/* nobody sets these. A new sound shares the voice of one on the same place of the same object when the two markers are
-	   the same byte for byte (sound_marker_is_equal), so what the stack held here would decide it. In the console's code
-	   that was the same from one such sound to the next, and they shared */
+	/* sound_marker_is_equal compares every byte when deciding whether sounds can share a voice.
+	   These unused stack bytes stayed the same between calls on the console. The PC build clears
+	   them so identical markers still compare equal. */
 	description->unknown02[0] = description->unknown02[1] = 0;
 	description->left_gain = description->right_gain = 0;
 #endif
@@ -153,9 +153,9 @@ s_unknown_5c *sound_class_by_index(short index);
 long sound_platform_playback_from_label(long label);
 void sound_adjust_local_player_spatialization(long object_index, char *audible, long *local_player_index);
 
-// Starts a sound from a request and returns its index, or NONE. The variant, if given, is the pitch range
-// and the permutation to play. If the sound class extends the ambience timers, latest_sound_end_time moves
-// to 10 ticks after the sound's end, and so does ducking_end_time for a sound that is heard everywhere.
+// Starts a sound and returns its index or NONE. A complete variant selects a pitch range and permutation.
+// Classes with both shares_object_voice and extends_ambience_timers can extend latest_sound_end_time
+// to ten ticks past the expected end. Forced audibility or nonspatial output also extends ducking_end_time.
 // @retail 0x189fe0
 long sound_play_request(s_sound_request const *request, long tag_index)
 {
@@ -340,9 +340,9 @@ long sound_play_nonspatial_with_label(s_sound_label_play const *play)
 	return sound_play_request(&request, play->tag_index);
 }
 
-// Plays a sound that follows an object. The source's update function gives the first place; if it fails,
-// nothing plays and the result is NONE. audible is 1 for a sound in space, which becomes 0, a sound without
-// a place, when the object belongs to a local player in first person or following view.
+// The source must supply an initial location or the request returns NONE. In first-person or following
+// view, world positioning (audible 1) switches to nonspatial playback (0) for the local player's unit
+// and any object above or below it in the attachment hierarchy.
 // @retail 0x189340
 long sound_play_from_object(long object_index, long tag_index, long audible, s_sound_marker const *marker, s_sound_source_callbacks const *source, real scale, long platform_playback, char const *variant)
 {
@@ -406,10 +406,9 @@ struct s_local_camera_view
 	point3f position;
 };
 
-// Plays a sound of an object at a place in the world. If the object belongs to a local player in first
-// person or following view, the sound goes straight to the speakers instead, with the gains for its side of
-// the camera. Flag 4 of the sound turns that off. Beside means within 0.01 world units of the plane through
-// the camera.
+// For a local player's object in an active first-person or following view, uses nonspatial sound
+// unless flag 0x4 forces world positioning. The sound globals, if present, give front, side and rear
+// gains. Side means within 0.01 world units of the plane through the camera normal to its view.
 // @retail 0x189400
 long sound_play_relative_to_camera(s_sound_position const *position, long object_index, long tag_index, real scale)
 {
@@ -555,12 +554,9 @@ long sound_play_at_position(s_sound_position const *position, real scale, long t
 
 // Written this way to match the original's code.
 #pragma inline_depth(0)
-/* Plays the sound of a projectile that flies past a local player's camera; true if it played. origin and
-   direction are the projectile's movement in this tick, which must pass the point nearest to the camera
-   within the sound's maximum distance. unit_index is the player who fired: in first person and following
-   view players do not hear their own shots. The offset from the camera is multiplied by the distance
-   without being made a unit vector first, so the sound plays at the square of the true distance, as in the
-   original. */
+/* Requests a flyby when the closest approach to an active camera falls within the audible radius
+   and on this tick's path, including its start but excluding its end. In first-person and following
+   views, unit_index identifies the firing player so the player's own shots can be skipped. */
 // @retail 0x1897c0
 bool sound_play_projectile_flyby(long local_player_index, long unit_index, long tag_index, s_location const *location, point3f const *origin, vector3f const *direction)
 {
@@ -625,9 +621,10 @@ bool sound_play_projectile_flyby(long local_player_index, long unit_index, long 
 			{
 				s_sound_position position;
 				vector3f forward = *direction;
-				// A long double to match the original's code.
+				// Written this way to match the original's code.
 				long double distance = -sqrt((double)distance_squared);
 
+				// The unnormalized offset puts the sound at the square of the actual distance.
 				position.position.x = (real)(perpendicular.i * distance + camera->position.x);
 				position.position.y = (real)(perpendicular.j * distance + camera->position.y);
 				position.position.z = (real)(perpendicular.k * distance + camera->position.z);
@@ -636,6 +633,7 @@ bool sound_play_projectile_flyby(long local_player_index, long unit_index, long 
 				position.velocity = *g_real_math_zero_vector3d;
 				position.location = *location;
 				sound_play_at_position(&position, 1.0f, tag_index);
+				// True means the request was made, even if playback failed.
 				is_started = true;
 			}
 		}

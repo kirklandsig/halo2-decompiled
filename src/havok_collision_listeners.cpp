@@ -1,8 +1,7 @@
 // @flags /O2 /Gr /arch:SSE
-// The listeners through which the physics world tells the game what happens to the bodies of its objects:
-// contacts that come and go, bodies that wake or fall asleep, and islands (groups of bodies that touch) that
-// do. It also holds two tests about the collisions of fast bodies, the watch for islands that need too much
-// memory, and the walk over all bodies. Havok is a third-party physics library.
+// Havok listeners update game objects as contacts change and bodies or whole groups of bodies
+// (islands) wake or fall asleep. They also track overflow memory use during collision detection and
+// island merges. The game can walk the bodies of active islands, inactive islands or both.
 #include "base_definitions.h"
 #include "globals.h"
 #include "boundary_overlap_listener.h"
@@ -238,8 +237,8 @@ __forceinline long havok_entity_lookup_component(hkEntity const *entity)
 	return 0;
 }
 
-// A body fell asleep: keeps it for the end of the step and stores the last motion of all bodies of its
-// component, if the component is in the world.
+// During a step, the listener holds a reference to each body that falls asleep until the step ends.
+// If the component is in the world, it saves every body's position and velocities even outside a step.
 // @retail 0x2778e0
 void c_havok_component_listener::slot1(hkEntity *entity)
 {
@@ -278,8 +277,7 @@ struct s_havok_platform_rider_header
 	s_havok_platform_rider *object;
 };
 
-// Tells whether the shape of a fast body may be swept along its velocity. It may not while a platform of
-// g_object_carrier_list carries the body's object.
+// Blocks a velocity sweep if the object is or was carried by a platform still in g_object_carrier_list.
 // @retail 0x279670
 bool __cdecl havok_can_apply_shape_velocity(hkEntity *entity)
 {
@@ -417,8 +415,8 @@ __forceinline hkRigidBody *havok_pair_get_rigid_body(byte *contact)
 	return body->type == 1 ? (hkRigidBody *)body->entity : NULL;
 }
 
-// An island fell asleep: releases the agents of all pairs with a fixed body, and gives each body that has a
-// deactivator of its own (type 2) the shared one (type 1). slot1 undoes both.
+// When an island sleeps, pairs involving a fixed body lose their agents. Bodies with individual
+// deactivators (type 2) switch to the shared one (type 1). On waking, slot1 tries to restore the agents.
 // @retail 0x278da0
 void c_havok_island_listener::slot2(s_havok_island_collision_view *group)
 {
@@ -532,10 +530,9 @@ struct s_havok_triangle_vertices
 	__m128 points[3];
 };
 
-// Tells whether a body hits a collision surface nearly head on: the angle between the normal of the
-// contact and that of the surface is at most about 55 degrees, either way round (a cosine of at least 0.577).
-// Without a surface shape (type 0x18) in the pair the answer is true. The normal is brought to length 1 with
-// the processor's estimate of 1 / sqrt, improved by one step.
+// Accepts a contact within about 55 degrees of either face normal of the first surface (type 0x18)
+// in the pair, or any contact without a surface. An absolute dot product below 0.577 fails the test.
+// Normalization uses one refinement of the processor's reciprocal square root estimate.
 // @retail 0x2792c0
 bool havok_contact_is_face_on(s_havok_contact_alignment_test *context)
 {
@@ -571,10 +568,9 @@ bool havok_contact_is_face_on(s_havok_contact_alignment_test *context)
 	return result;
 }
 
-// An island woke: creates the missing agents of its pairs. A pair that the world's collision filter refuses,
-// or for which no agent can be made, stays without one. The pair filter decides about the search for the time
-// of the first contact, but a pair of fixed or keyframed bodies (motion kind 6) never gets it. Bodies with
-// the shared deactivator (type 1) then get one of their own (type 2).
+// On waking, the island rebuilds missing agents for allowed pairs and replaces shared deactivators
+// (type 1) with individual ones (type 2). The pair filter can enable a first-contact time search
+// only if at least one body is neither fixed nor keyframed (motion kind 6).
 // @retail 0x278b60
 void c_havok_island_listener::slot1(s_havok_island_collision_view *group)
 {
@@ -654,8 +650,8 @@ void __cdecl havok_narrow_phase_track(void *context)
 	g_havok_narrow_phase_start_overflow_bytes = havok_overflow_bytes_used();
 }
 
-// The collisions of the island are found. If that changed the use of overflow memory, the island needs more
-// than the normal memory, and havok_recover_pending_islands is asked to take objects out of it.
+// Any change in overflow memory use during collision detection, even a decrease, marks the island
+// for cleanup by havok_recover_pending_islands.
 // @retail 0x278e80
 void __cdecl havok_narrow_phase_end_tracking(s_havok_island_overflow_state *state)
 {
@@ -782,10 +778,9 @@ public:
 
 long havok_entity_component_index_get(hkEntity const *entity);
 
-// Tells whether a pair of bodies gets the search for the time of its first contact. A pair with a fixed or
-// keyframed body (motion kind 6) always does. The test for two movable bodies compares their object types and
-// seems meant to leave out pairs of vehicles (type 1). The original looks up the first body's object twice,
-// which is kept: the search is left out whenever the first body is a vehicle's, whatever the second one is.
+// Allows a first-contact time search for two rigid bodies if either is fixed or keyframed (kind 6).
+// Otherwise both need components, and only the first object's type matters. A vehicle (type 1)
+// in that position rules out the search.
 // @retail 0x278200
 bool c_havok_component_listener::test(s_havok_overlap_body *first, s_havok_overlap_body *second)
 {
@@ -807,7 +802,7 @@ bool c_havok_component_listener::test(s_havok_overlap_body *first, s_havok_overl
 				if (second_index != NONE)
 				{
 					long first_object = havok_component_get(first_index)->object_index;
-					// the first body's component again, as in the original
+					// The repeated lookup of the first component matches the original's code.
 					long second_object = havok_component_get(first_index)->object_index;
 					s_object_header_view *first_header = &((s_object_header_view *)g_object_headers->data)[first_object & 0xffff];
 					s_object_header_view *second_header = &((s_object_header_view *)g_object_headers->data)[second_object & 0xffff];
@@ -870,9 +865,9 @@ PRIVATE __forceinline hkEntity *havok_contact_get_root_entity(s_havok_contact_bo
 	return side->collidable_kind == 1 ? side->entity : NULL;
 }
 
-// A contact was added: records it, with its impact, in the component of the receiving body. If both bodies
-// can move and one is far heavier than the other, their masses are scaled for this contact first. The motion
-// kinds 6 and 7 are keyframed and fixed. get_inverse_scale gives the mass of a body here.
+// Passes accepted rigid body contacts to the receiving component for contact and impact tracking.
+// Extreme mass ratios trigger scaling only for response type 1 on both bodies, excluding keyframed
+// and fixed motion (6 and 7). Here get_inverse_scale returns the body's mass.
 // @retail 0x277a00
 void c_havok_component_listener::event0(void *event)
 {

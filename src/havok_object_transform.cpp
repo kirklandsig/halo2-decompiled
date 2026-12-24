@@ -24,7 +24,8 @@ struct s_havok_transform_flags
  byte field_8[0xa0 - 8];
 };
 
-// Forcing an update still respects the placement block and skips rotation-only changes for components
+// The caller sets position_unchanged only when no position is supplied. A rejected move leaves it false.
+// An update on demand still respects the placement block and skips rotation-only changes for components
 // that ignore rotation. The repeated test for blocked matches the original code.
 // @retail 0x1c4a80
 void havok_object_sync_body_placement(long object_index, bool position_unchanged, bool force)

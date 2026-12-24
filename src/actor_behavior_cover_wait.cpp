@@ -72,9 +72,9 @@ struct s_unit_action_state
 s_unit_action_state unit_action_get_pose_mode(long unit_index);
 long game_time_seconds_to_ticks(real seconds);
 
-// Waits at the position and ends after 3 to 5 seconds, with cover (0x2b) and this behavior barred for the
-// rest of the decision. If the target's threat level reaches 10 after the first delay, the position is given
-// up and the times are drawn anew. It also ends if the unit is not in pose mode 5 on arrival.
+// Arrival outside pose mode 5 ends the wait. In that pose, after a delay of up to half a second, threat
+// level 10 or higher makes the actor give up the perch and redraw both timers. Otherwise the 3 to 5 second
+// hold counts down. Expiry bars cover (0x2b) and this behavior for the rest of the decision.
 // @retail 0x1bf0f0
 short __stdcall actor_behavior_cover_wait_evaluate(long actor_index, s_slot *slot, bool active)
 {
@@ -116,7 +116,8 @@ short __stdcall actor_behavior_cover_wait_evaluate(long actor_index, s_slot *slo
 	return result;
 }
 
-// Returns priority three when a visible target is closer than twice the character's proximity distance.
+// Returns priority three for a target closer than twice the character's proximity distance in state 1 or 2
+// (seen or still in the grace period after loss of sight).
 // @retail 0x1bef40
 short __stdcall actor_behavior_cover_wait_priority(long actor_index)
 {
@@ -201,7 +202,7 @@ done:
 	return result;
 }
 
-// Makes the actor look at its target and allows fire while it can be seen.
+// Requests aim and fire while the target is seen or still in the grace period after loss of sight.
 // @retail 0x1bf360
 void __stdcall actor_behavior_cover_wait_control(long actor_index, s_slot *slot)
 {
@@ -252,8 +253,9 @@ bool actor_ally_shares_target_behavior(long actor_index, long other_index, short
 	return result;
 }
 
-// Returns priority three when an ally asked for support against the actor's target and the lost target is
-// still near where it was last seen (actor_behavior_suppress_priority).
+// Gives support priority three if the ally still runs the requested behavior against the same target.
+// actor_behavior_suppress_priority requires visibility rating 3 and a target less than 3 units from
+// its last seen position.
 // @retail 0x1bf480
 short __stdcall actor_behavior_support_ally_priority(long actor_index)
 {
@@ -316,8 +318,9 @@ struct s_character_weapon_0b
 	s_weapon_difficulty_entry_0b difficulty[3];
 };
 
-// Aims and fires at the target while it is seen. Otherwise the actor fires at the place where the target was
-// last seen, at the height of its sight point, with a firing pattern set by the difficulty.
+// Requests direct fire in target states 1 and 2, including the grace period after losing sight.
+// Otherwise, with tracking data, the actor fires at sight height at the last seen position and uses
+// the weapon's firing pattern blend for the current difficulty if available.
 // @retail 0x1bf5c0
 void __stdcall actor_behavior_support_ally_control(long actor_index, s_slot *slot)
 {

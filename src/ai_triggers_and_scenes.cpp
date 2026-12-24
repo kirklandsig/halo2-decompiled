@@ -10,7 +10,7 @@
 #include "bit_vector.h"
 #include <string.h>
 
-/* a condition of a trigger (0x38 bytes); s_ai_trigger_condition_parameters has its fields */
+/* Each condition occupies 0x38 bytes. See s_ai_trigger_condition_parameters for the fields. */
 struct s_ai_trigger_condition
 {
 	byte unknown00[0x38];
@@ -34,7 +34,7 @@ struct s_scenario_ai_triggers_view
 	s_ai_trigger *triggers;
 };
 
-/* one bit for each trigger that has held once */
+/* Only triggers with flag 1 set their bit when they first hold. */
 extern void *g_ai_trigger_latched_flags;
 
 extern long g_ai_script_context_squad;
@@ -111,11 +111,9 @@ struct s_ai_scene_character_options
 
 real vocalization_get_player_weight(long object_index);
 
-// Scores an actor for a role in a scene. The score is its weight as a speaker near the players, plus 1 if it
-// can stay the character variant that it is. If the role does not allow that variant or another actor of the
-// cast has it, the actor needs another variant of its character that the role allows and nobody has.
-// variant_name gets the variant it plays, and variant_index the model variant to change to, or NONE. The
-// score is 0 for an actor that has no unit, is in the cast already or finds no variant.
+// An actor already cast, without a unit or without a suitable variant scores zero. Otherwise the score
+// is the speaker weight plus 1 for keeping the current variant. A role with no variant list always
+// earns that bonus and leaves variant_name at zero. Only a change sets variant_index to a model index.
 // @retail 0x291800
 real ai_scene_score_candidate(long actor_index, s_ai_scene_role const *role, s_ai_scene_partial_cast const *partial_cast,
 	short cast_count, long *variant_name, short *variant_index)
@@ -154,6 +152,7 @@ real ai_scene_score_candidate(long actor_index, s_ai_scene_role const *role, s_a
 			}
 		}
 choose_alternative:
+		// Take the first unused name in role order that this character can supply.
 		{
 			s_ai_scene_character_options *character = (s_ai_scene_character_options *)g_tag_instances[(*(long *)((byte *)actor + 0x54)) & 0xffff].bytes;
 			long character_variant_count = character->variant_count;
@@ -252,8 +251,9 @@ struct s_scenario_ai_order_table
 	s_ai_order_transition_list *definitions;
 };
 
-// Returns the order to change to, or -1 for none. If several changes are possible the last one counts. ticks
-// gets the delay and value the line of dialogue, counted from 0x6e, or -1 for none.
+// The last matching transition supplies the order and delay in ticks. Its dialogue value becomes
+// NONE for zero or the value plus 0x6e otherwise. With no match the function returns NONE and
+// leaves both outputs untouched.
 // @retail 0x290cd0
 short ai_order_choose_transition(short index, long squad_index, long squad_group_index, short *ticks, short *value)
 {
@@ -348,7 +348,7 @@ bool ai_trigger_is_true(short trigger_index, long squad_index, long squad_group_
 	return triggered;
 }
 
-/* the scenario's scenes (0x18 bytes each): a name, the triggers that must hold for a start, and the roles */
+/* Each scene occupies 0x18 bytes and names the conditions for starting it and the roles to fill. */
 struct s_ai_scene_condition
 {
 	byte flags;
@@ -383,7 +383,7 @@ struct s_scenario_ai_scenes_view
 	s_ai_scene *scenes;
 };
 
-/* one way to give the roles of a scene to actors (0x8c bytes) */
+/* Each cast occupies 0x8c bytes and has room for ten roles. */
 struct s_ai_scene_assignment
 {
 	long actor_indices[10];
@@ -447,7 +447,7 @@ void __stdcall ai_scene_enumerate_assignments(s_ai_scene *scene, s_ai_scene_assi
 	}
 }
 
-/* the fields of the actors, units and models that casting uses */
+/* Casting reads the actor's squad and can change the unit's model variant. */
 struct s_ai_scene_actor
 {
 	byte unknown000[0x18];
@@ -483,7 +483,7 @@ struct s_ai_scene_model
 	s_ai_scene_model_variant *variants;
 };
 
-/* one bit for each scene that has started once */
+/* Each scene sets its bit after its command script starts successfully. */
 extern void *g_ai_scene_started_flags;
 
 long ai_index_resolve_actor(long ai_index);
@@ -491,10 +491,9 @@ bool joint_command_script_start(short squad_index, short script_index, long *act
 void __stdcall ai_scene_enumerate_assignments(s_ai_scene *scene, s_ai_scene_assignment *assignments, short *assignment_count, short maximum_count,
 	short role_index, short role_count, long ai_index, long ai_index2, long ai_index3);
 
-/* Starts the scene with a given name, with the best of at most 12 ways to give its roles to the actors of the
-   three ai indices. The triggers of the scene are tested for the squad or squad group of the first ai index;
-   flag 1 of such a trigger inverts it. A scene without flag 1 starts only once. An actor gets the model
-   variant that its role needs before the scene starts. */
+/* Starts the named scene with the highest scoring of up to 12 casts from three AI indices.
+   A scene needs flag 1 to run again. Only the first trigger group is tested, using the first
+   AI index to find the squad or squad group. Flag 1 on a condition reverses its result. */
 // @retail 0x291b40
 bool ai_scene_try_start(long name, short command_script_index, long ai_index, long ai_index2, long ai_index3)
 {
@@ -584,6 +583,7 @@ bool ai_scene_try_start(long name, short command_script_index, long ai_index, lo
 
 				if (best_index != NONE)
 				{
+					// Variant changes persist even if the script fails to start.
 					s_ai_scene_assignment *assignment = &assignments[best_index];
 					short k;
 
@@ -671,21 +671,21 @@ done:
 	return result;
 }
 
-/* The fields of a condition. The types are:
+/* These tests precede inversion. The condition type selects the test.
    0, 1: at least, at most count_or_tick_limit units
    2, 3: average health at least, at most value_threshold
-   4: a member is in combat (alert level 7 or more)
+   4: a member tracking a prop has alert level 7 or more
    5: the orders are older than count_or_tick_limit ticks
    6: never
    7, 8: the script returns true, false
-   9, 10: any player, all players in the trigger volume
-   11, 12: highest alert level at least, at most count_or_tick_limit
+   9, 10: any player or all players in the volume (the all-player test always returns false)
+   11, 12: highest alert level among members tracking props at least, at most count_or_tick_limit
    13: all members are in position
    14: all members are in vehicles
    15: a member has seen a player
-   16, 17: at least, at most count_or_tick_limit members in combat
-   18: a player is within value_threshold of a member
-   19: no player has fired for value_threshold seconds
+   16, 17: at least, at most count_or_tick_limit units in combat
+   18: a player is less than value_threshold world units from a member
+   19: no recorded player shot or more than value_threshold seconds since the last one
    20: the game can be saved */
 struct s_ai_trigger_condition_parameters
 {
@@ -725,7 +725,7 @@ bool checkpoint_can_save(void);
 long game_time_seconds_to_ticks(real seconds);
 
 // Tests one condition for a squad, or for the squad or group that the condition itself names. The types that
-// look at the members are false while the squad is not set up (flag 4), even if inverted. result is set to
+// look at the members are false while the squad lacks flag 4, even if inverted. result is set to
 // true when the condition needs a trigger volume and names none.
 // @retail 0x290f60
 bool ai_squad_condition_is_met(s_ai_trigger_condition *condition, long tested_squad_index, bool *result)

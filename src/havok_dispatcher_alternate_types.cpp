@@ -4,8 +4,9 @@
 
 #include "havok_dispatcher_views.h"
 
-// The dispatcher replays installed registrations with their original override settings.
-// It replaces duplicate entries with one at the end and passes the new mask to dependent types.
+// After a reset, registering a pair with its saved flag moves it to the end of the list.
+// The loop can skip shifted entries and revisit others. The dispatcher then removes duplicate
+// alternatives, propagates the mask to dependent types and appends the alternate pair once.
 // @retail 0x2e5e70
 void s_havok_collision_dispatcher::havok_dispatcher_add_alternate_type(long type, long alternate)
 {

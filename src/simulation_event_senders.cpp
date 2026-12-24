@@ -274,8 +274,9 @@ void simulation_event_send_pickup_powerup(long index, long definition)
 long simulation_object_get_owned_entity(long index);
 short weapon_get_special_kind(long index);
 
-// Asks the host to let the unit of a local player pick up a weapon (target). value is the way to do it, 3
-// to 6, as for unit_pickup_request. The weapons that the unit holds now are sent too.
+// Requests a weapon pickup using the modes of unit_pickup_request. Modes 3 and 5 take the weapon in
+// the first or second hand. Modes 4 and 6 swap it into that hand. The host checks the weapon set
+// revision and both inventory slots against the ones sent here.
 // @retail 0xa8f10
 void simulation_event_request_weapon_pickup(long index, long target, short value)
 {
@@ -457,8 +458,8 @@ struct s_position_event_data
     s_position_event_data() { memset(&position, 0, sizeof(position)); }
 };
 
-// Sends from the host the effect that a flag shows at a position when it is captured (value 0) or returned
-// (1). Does nothing for other weapons.
+// Sends the position of the Assault bomb effect from the host. A value of 0 means detonation and
+// 1 means return. Only weapons of special kind 1 qualify.
 // @retail 0xa8040
 void simulation_event_send_weapon_effect(long index, long value, point3f const *position)
 {
@@ -496,8 +497,8 @@ void simulation_event_send_pickup_ammunition(long index, long first_definition, 
     }
 }
 
-/* The player who controls a unit, or for a vehicle its gunner, or NONE. The event is not sent to the
-   machine of this player, which has done the action itself. */
+/* The host excludes the controlling player's machine. If the unit has no controlling player of its
+   own, the gunner's player is used instead. NONE means no machine is excluded. */
 PRIVATE __forceinline long event_player(long index)
 {
     long player = NONE;
@@ -616,10 +617,9 @@ struct s_object_event_data
 point3f *object_get_world_position(long object_index, point3f *position);
 void object_get_facing_in_world(long object_index, vector3f *forward, vector3f *up);
 
-// Sends from the host the effects of a projectile that detonates, with its place and direction. In flags, 1
-// is a detonation in the open, 2 one while attached to something, 4 the effect on the material that was
-// hit, for which material and the normal of the surface (vector) are sent too, and 8 the sound of the
-// detonation.
+// The host sends the projectile's position and direction for detonation effects. Flag 1 selects an
+// unattached detonation and 2 an attached one. Flag 4 adds the material effect with the material and
+// surface normal (vector). Flag 8 requests the detonation sound.
 // @retail 0xa84e0
 void __stdcall simulation_event_send_projectile_effect(long index, short *material, vector3f const *vector, dword flags)
 {
@@ -708,8 +708,8 @@ struct s_effect_event_data
     long damage_definition_index;
 };
 
-// Sends from the host the damage that broke a surface, for the effects. input is the s_damage_event. A
-// direction that is zero or points straight up is left out.
+// The host sends the damage origin and effect from the s_damage_event at input for a broken surface.
+// The direction is omitted only if its bytes match the zero vector or g_real_math_up3d.
 // @retail 0xa87a0
 void simulation_event_send_surface_damage(long first, long second, long third, byte const *input)
 {
@@ -793,9 +793,9 @@ struct s_unit_state_bit_view
     word unknown3 : 13;
 };
 
-// Sends from the host the damage that an object took. It is sent for units and for objects of type 11, if
-// the damage pushes the object, hurts a living unit or comes from another player. The scales and the
-// amounts of damage are limited to what the event can hold.
+// The host reports hits on units and type 11 objects with an owned entity when push strength exceeds
+// 0.0001. Units also qualify for positive body or shield damage while the body is not depleted, or
+// when the attacker and controller are distinct players. Damage amounts and scales are clamped.
 // @retail 0xa80f0
 void simulation_event_send_damage_aftermath(long index, s_damage_report const *report)
 {

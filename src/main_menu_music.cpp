@@ -102,7 +102,7 @@ extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
 
 /* The campaign screen requests silence when the remaining copy time falls within
-   the silence interval or the map is open. A longer copy leaves the previous choice intact. */
+   the silence interval or the map is cached. A longer copy leaves the previous choice intact. */
 // @retail 0x235c4a
 void main_menu_music_check_campaign(s_main_menu_music *music)
 {
@@ -139,7 +139,7 @@ void main_menu_music_check_campaign(s_main_menu_music *music)
 		}
 		break;
 	}
-	/* The map is open. */
+	/* The map is already in the cache. */
 	case 2:
 		music->enabled = 0;
 		break;

@@ -22,8 +22,8 @@ struct s_squad_group_datum
 	byte unknown2e[0x38 - 0x2e];
 };
 
-/* The squads (g_squads), 0x98 bytes each. actor_count counts the actors, unit_count the units and the
-   creatures of swarms. */
+/* Each record in g_squads takes 0x98 bytes. A swarm counts as one actor in actor_count, but each
+   creature contributes to both unit_count and swarm_creature_count. */
 struct s_squad_datum
 {
 	byte unknown00[2];
@@ -48,7 +48,7 @@ struct s_squad_datum
 	long first_vehicle_index;
 	short next_squad_index;
 	byte team_and_state[0x84 - 0x76];
-	dword enabled_types[5];        /* a set of 0x83 behavior types; all set at first */
+	dword enabled_types[5];        /* All 0x83 behavior types start enabled. */
 };
 
 /* The actors (g_actors), 0x888 bytes each. s_actor_view (actor_get in slot_handler.h) is another view of the
@@ -56,7 +56,7 @@ struct s_squad_datum
 struct s_actor_datum
 {
 	byte unknown000[7];
-	bool swarm;                    /* has no unit; its creatures go by perception_index */
+	bool swarm;                    /* For a swarm, perception_index selects a record in g_swarms. */
 	byte unknown008;
 	bool active;
 	bool is_unassigned;
@@ -71,9 +71,9 @@ struct s_actor_datum
 	byte previous_squad_index[0x38 - 0x34];
 	long starting_location_name;
 	byte unknown03c[0x3e - 0x3c];
-	short bsp_index;               /* the structure bsp that its locations are in */
+	short bsp_index;               /* This identifies the structure BSP for the actor's locations. */
 	byte unknown040[0x54 - 0x40];
-	long character_index;           /* its character tag */
+	long character_index;           /* This index selects the character tag. */
 	byte unknown058[0x7c - 0x58];
 	long clump_object_index;
 	byte unknown080[0x86 - 0x80];
@@ -86,7 +86,8 @@ struct s_actor_datum
 		struct
 		{
 			byte unknown224_0;
-			bool is_aggressive_pursuit;          /* also in its unit's flags (+0x134 bit 0x20) */
+			/* For non-swarm actors, bit 0x20 of unit_flags at offset 0x134 mirrors this flag. */
+			bool is_aggressive_pursuit;
 			bool has_triggered_pursuit;
 			byte unknown227;
 		};
@@ -99,11 +100,11 @@ struct s_actor_datum
 	byte unknown258[0x26c - 0x258];
 	long vehicle_index;
 	byte unknown270[0x306 - 0x270];
-	short state_ticks;             /* compared with a number of seconds in ticks */
+	short state_ticks;             /* actor_is_engaged_in_combat allows up to 20 seconds in ticks. */
 	byte unknown308[0x328 - 0x308];
 	short state_level;
 	byte unknown32a[0x3f4 - 0x32a];
-	long location_record_index;    /* see src/dynamic_firing_points.cpp */
+	long location_record_index;    /* See src/dynamic_firing_points.cpp. */
 	long location_record_owner_index;
 	short location_record_update_count;
 	byte unknown3fe[0x620 - 0x3fe];

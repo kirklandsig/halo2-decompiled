@@ -42,7 +42,8 @@ struct s_havok_convex_search_state
 	unsigned short field_6;
 	bool field_8;
 	unsigned char field_9;
-	// The two flags give signed corner limits. A limit of -1 allows any number of corners.
+	// Each flag stops the search from adding a vertex when that shape's count reaches the limit.
+	// A limit of -1 disables this check.
 	signed char first_flag;
 	signed char second_flag;
 
@@ -149,8 +150,8 @@ struct s_havok_turned_direction
 	void rotate(const c_query_transform *matrix, const __m128 *direction);
 };
 
-// The separating plane passes through the closest point on the second shape.
-// havok_convex_extract_contact uses it to build the contact.
+// The search packs the separating normal and signed distance into one vector.
+// havok_convex_extract_contact reverses the normal and keeps the distance.
 struct s_havok_separating_plane;
 
 struct s_havok_convex_contact
@@ -234,7 +235,8 @@ inline void havok_convex_offset_contact_point(__m128 *value, float distance, __m
 	*value = _mm_add_ps(*value, _mm_mul_ps(havok_convex_pair_splat(distance), *direction));
 }
 
-// The candidate keeps the original search result, a point local to the second shape and a world normal.
+// On a hit, found holds the first surface point and normal in the first shape's frame.
+// The candidate also keeps the second surface point in its own frame and the normal in world space.
 struct s_havok_convex_contact_candidate
 {
 	s_havok_convex_contact found;

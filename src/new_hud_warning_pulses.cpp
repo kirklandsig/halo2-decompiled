@@ -7,7 +7,8 @@
 struct s_new_hud_visibility_view;
 extern s_new_hud_visibility_view *g_new_hud_state;
 
-/* a warning icon: ticks left of the current flash, whether it fades out, and flashes left */
+/* new_hud_warning_icons_update counts down each flash and repeat. It uses the is_fading byte
+   as a fade timer, which only needs a zero test here. */
 struct s_hud_warning_pulse
 {
     char delay_ticks;
@@ -31,9 +32,9 @@ PRIVATE __forceinline s_hud_warning_icon_definition *new_hud_get_warning_definit
 long game_time_seconds_to_ticks(real seconds);
 long sound_play_nonspatial(real scale, long tag_index);
 
-// Makes a warning icon flash a number of times for half a second each, in step with another icon that already
-// flashes, and can cancel one other icon (-1 for none). An icon that already flashes only has its count
-// raised to the new one if that is larger. The sound plays unless the icon still flashes or fades.
+// Starts a half-second flash or matches the first other flashing icon's timer, adding half a second
+// if less than a quarter second remains. An active icon only takes the larger repeat count.
+// The sound plays only on a fresh start outside a fade. cancelled_icon names an icon to stop or is NONE.
 // @retail 0x2007b3
 void new_hud_flash_warning_icon(long user_index, long icon_index, long flash_count, long cancelled_icon)
 {

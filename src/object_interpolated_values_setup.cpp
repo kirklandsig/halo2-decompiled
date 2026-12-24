@@ -16,7 +16,6 @@ void object_interpolated_values_initialize(void)
 	g_object_interpolated_values->flag = false;
 }
 
-// Forgets the table of blended object values.
 // @retail 0x10a9d0
 void object_interpolated_values_dispose(void)
 {

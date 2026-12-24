@@ -12,9 +12,9 @@ struct s_tag_data
 	byte *address;
 };
 
-/* The curve is evaluated at the input input_index, and the input range_index blends the curve's two ranges.
-   With a modifier of 1 the input modifier_index is added to the result, with 2 the result is multiplied by
-   it. */
+/* input_index selects the curve input. For a curve with two ranges, range_index selects the blend.
+   A negative modifier_index disables the modifier. Otherwise modifier 1 adds the selected input to
+   the result and modifier 2 multiplies the result by it. */
 struct s_particle_property
 {
 	short input_index;

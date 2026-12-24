@@ -16,7 +16,7 @@ struct s_fog_cluster_distance
 	long previous_index;
 };
 
-/* a fog that this one turns into as the output of a ramp goes from 0 to 1 */
+/* Each link names a target fog and the ramp that controls its weight from 0 to 1. */
 struct s_fog_entry_ramp_link
 {
 	byte field_0[0xc];
@@ -41,7 +41,7 @@ struct s_scenario_fog_entries_view
 	long interpolator_count;
 };
 
-/* a fog entry of the scenario, or NULL if the index is out of range */
+/* Returns NULL if the fog index is out of range. */
 static inline s_fog_entry *entry_at_index(s_scenario_fog_entries_view *table, long index)
 {
 	s_fog_entry *entry = NULL;
@@ -52,15 +52,14 @@ static inline s_fog_entry *entry_at_index(s_scenario_fog_entries_view *table, lo
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
-// Writes a changed copy of the fog of each cluster whose ramps are above 0 and returns how many it wrote. The
-// linked fogs are averaged by the outputs of their ramps, and the fog keeps the share that the ramps leave:
-// the product of one minus each output. Neither the size of output nor the number of ramps is checked; there
-// is room for two ramps for each fog.
+// Writes one copy per cluster with a positive ramp total and returns the number written.
+// Ramp outputs weight the average of the linked fogs. The original fog keeps the product
+// of the unused fractions (1 minus each output). Other fields stay unchanged.
 // @retail 0x12eb00
 long fog_clusters_apply_ramps(long count, s_fog_cluster_distance *clusters, s_fog_entry *output)
 {
 	long blended_count = 0;
-	/* the values that are blended: offset in the fog entry and size, in bytes */
+	/* Each pair gives a byte offset and byte count within the fog entry. */
 	long value_ranges[18][2] = {
 		{4, 12}, {0x10, 4}, {0x18, 4}, {0x1c, 4}, {0x20, 4}, {0x24, 12},
 		{0x34, 4}, {0x38, 4}, {0x3c, 4}, {0x44, 12}, {0x50, 4}, {0x54, 4},
@@ -79,6 +78,8 @@ long fog_clusters_apply_ramps(long count, s_fog_cluster_distance *clusters, s_fo
 				long link_index;
 				real total_amount = 0.0f;
 				real base_share = 1.0f;
+				// Storage assumes at most two links per fog and enough output entries for all copies.
+				// Neither limit is checked.
 				real amounts[2];
 				memset(amounts, 0, sizeof(amounts));
 				for (link_index = 0; link_index < base_entry->ramp_link_count; link_index++)

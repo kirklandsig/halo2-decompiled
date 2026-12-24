@@ -14,8 +14,8 @@ short scenery_get_lightmap_policy(long object_index);
 bool object_get_lightmap_models(long object_index, long *render_index, long *animation_index);
 extern vector3f *g_real_math_down3d;
 
-/* The triangles that cover one part of the collision geometry: count triangle references from first on, in
-   the geometry of the cluster. A collision gives the index of its range. */
+/* A collision identifies a range of triangles in a cluster. The range covers count entries in
+   triangle_references starting at first. */
 struct s_structure_surface_range
 {
 	short cluster_index;
@@ -45,7 +45,7 @@ struct s_structure_collision_bsp
 	byte unknown08[0x40 - 0x08];
 };
 
-/* the vertices of a section, which start at offset in data */
+/* Vertex positions start at the byte offset given by offset in the data block. */
 struct s_structure_vertex_block
 {
 	word unknown00;
@@ -228,8 +228,7 @@ void geometry_part_list_find_index(long value, s_geometry_part_list const *list,
 point3f *matrix4x3_unapply_point(transform4x3f const *matrix, point3f const *point, point3f *out);
 bool point_is_on_triangle(point3f const *p, point3f const *a, point3f const *b, point3f const *c, real *u, real *v);
 
-/* Copies the position of a vertex. It fails if the section has no vertex data or the index is out of
-   range. */
+/* Copies a vertex position from the first block if the vertex array exists and the index is in range. */
 static inline bool structure_section_get_vertex(s_structure_section const *section, long index, point3f *point)
 {
 	s_structure_vertex_block const *block = &section->vertex_blocks[0];
@@ -379,12 +378,8 @@ void render_model_read_vertex_position(s_mesh_vertex_source const *source, long 
 /* the object that was hit, read anew at each use to match the original's code */
 #define COLLISION_OBJECT_14A8E0 (*(long *)((byte const *)collision + 0x40))
 
-// Finds the triangle of an object's render model at a collision. The section is the one that the hit region
-// shows now. The point is first moved with the hit node, from where the node is now to its place in the
-// model, since the vertices are stored that way. The triangle must belong to the hit node and lie in the
-// plane of the hit. The search for the part comes before part_offset is set, so it finds nothing and
-// part_index is always 0. The bounds are read early and lookup is used through a pointer to match the
-// original's code.
+// Searches the current section of the hit region for a triangle on the hit node and plane.
+// When node transforms are available, it moves the hit point into model space to test the vertices.
 // @retail 0x14a8e0
 bool __stdcall render_model_get_lightmap_triangle(s_structure_collision_result const *collision,
 	long model_index, s_structure_lightmap_triangle *triangle)
@@ -414,6 +409,7 @@ bool __stdcall render_model_get_lightmap_triangle(s_structure_collision_result c
 		long section_index = *(long *)((byte *)triangle + 0x14);
 		if (section_index == 0xff) goto done;
 		byte *section = *(byte **)(model + 0x28) + section_index * 0x5c;
+		// Reading the bounds early and using a pointer to lookup match the original's code.
 		s_vertex_position_bounds const *bounds = *(s_vertex_position_bounds const **)(model + 0x18);
 		if (!geometry_cache_block_acquire((s_geometry_block_info *)(section + 0x38), 3)) goto done;
 		byte *object = *(byte **)(g_object_headers->data + (COLLISION_OBJECT_14A8E0 & 0xffff) * 12 + 8);
@@ -475,6 +471,7 @@ bool __stdcall render_model_get_lightmap_triangle(s_structure_collision_result c
 			{
 				triangle->unknown18 = NONE;
 				*(long *)((byte *)triangle + 8) = COLLISION_OBJECT_14A8E0;
+				// The original searches while part_offset is still NONE, so part_index stays 0.
 				triangle->part_index = 0;
 				result = true;
 				s_geometry_part_list const *parts = (s_geometry_part_list const *)section_mesh;
@@ -503,12 +500,9 @@ done:
 
 #undef COLLISION_OBJECT_14A8E0
 
-/* Follows a line to what it hits first and finds the triangle there. With include_objects the line can hit
-   any object that has lightmap models, else only scenery and machines. Behind an object without such models
-   it goes on to the level. When a surface with flag 1 gives no triangle, the line is tried again from a start
-   moved by 2 percent of its length, at most twice. probe gets the start of the last try. Scenery is left out
-   as in lightmap_triangle_from_collision. The value passed for excluded is never read. The parameter only
-   serves as a variable, to match the original's code. */
+/* Finds a lightmap triangle along the line. With include_objects, any object type with lightmap models
+   can be hit. Otherwise only scenery and machines can be hit besides level geometry. Scenery requires
+   lightmap policy 2. The probe receives the starting point of the last attempt. */
 // @retail 0x14af40
 bool lightmap_trace_triangle(bool include_objects, point3f const *point, vector3f const *direction,
     long ignore_object_index, bool excluded, void *surface, point3f *probe)
@@ -537,6 +531,7 @@ bool lightmap_trace_triangle(bool include_objects, point3f const *point, vector3
         if (object_index != NONE)
         {
             byte *object = *(byte **)(g_object_headers->data + (object_index & 0xffff) * 12 + 8);
+            // The original uses excluded as a local variable and ignores its incoming value.
             excluded = object[0xaa] == 6 && *(short *)(g_tag_instances[*(long *)object & 0xffff].bytes + 0xc0) != 2;
             hit = false;
             bool found = !excluded && object_get_lightmap_models(object_index, (long *)((byte *)triangle + 0xc),
@@ -545,6 +540,7 @@ bool lightmap_trace_triangle(bool include_objects, point3f const *point, vector3
             {
                 if (!(excluded | found))
                 {
+                    // Retry from the same start, ignoring objects for this and later attempts.
                     flags = 0x4800005;
                     hit = collision_trace_line(flags, probe, direction, NONE, NONE,
                         (s_collision_test_result *)collision);
@@ -556,6 +552,7 @@ bool lightmap_trace_triangle(bool include_objects, point3f const *point, vector3
         }
         if (hit)
             result = structure_get_lightmap_triangle((s_structure_collision_result *)collision, triangle);
+        // Surface flag 1 allows two retries, each starting 2 percent of the line length farther along.
         if (!result && (collision[0x58] & 1) && ++attempts < 3)
         {
             probe->x += direction->i * 0.02f;

@@ -1,5 +1,5 @@
-/* Two blocks of globals: the transport layer's addresses, session keys, quality of service probes and
-   bandwidth estimate, and the cache of recently met players. The macros at the end name their fields. */
+/* The transport layer stores its addresses, quality of service probes and bandwidth estimate here.
+   A separate cache tracks recently met players. */
 #ifndef TRANSPORT_AND_PLAYER_CACHE_H
 #define TRANSPORT_AND_PLAYER_CACHE_H
 
@@ -9,25 +9,27 @@
 struct s_record_pool;
 struct s_network_observer;
 
-/* The title addresses are those of this console. key_registry holds eight s_xnet_registry_entry.
+/* The title addresses belong to this console. Check has_own_address before using them because
+   transport_title_address_forget clears the flags but leaves the address bytes in place.
    bandwidth_samples is what the saved preferences keep: [0] counts the probe rates in [1] to [8]; [9]
    counts the measurements, whose peak rates are in [10] to [17] and smoothed rates in [18] to [25]; [26]
-   counts the probes that beat the estimate by a margin. */
+   counts probes that exceed a measured estimate by a margin since the last accepted measurement. */
 struct s_transport_and_bandwidth_globals
 {
 	byte is_address_cache_ready;
+	/* Tells that the query for the title address has finished and need not be repeated */
 	bool is_title_address_resolved;
 	/* Tells whether the title has a network address */
 	bool has_own_address;
 	/* Holds the full network address of this console as other consoles need it */
 	byte title_xnet_address[36];
 	byte field_27;
-	/* Holds the IP address of this console, or zeros when it has none */
+	/* An address lookup stores the IPv4 address with port zero or leaves this field zeroed. */
 	byte title_ip_address[20];
 	/* Holds the six bytes of the Ethernet address that identify this machine */
 	byte hardware_address[6];
 	byte field_42[2];
-	/* Holds the eight slots for registered session keys and their identifiers */
+	/* Each of the eight slots holds one s_xnet_registry_entry. */
 	byte key_registry[256];
 	/* Tells whether the pool of QoS attempts may be used */
 	bool are_qos_attempts_available;

@@ -1,4 +1,4 @@
-/* The colors of teams and players (src/player_team_colors.cpp). */
+/* Looks up team colors and applies team or default colors to a player's appearance. */
 
 #ifndef PLAYER_TEAM_COLORS_H
 #define PLAYER_TEAM_COLORS_H

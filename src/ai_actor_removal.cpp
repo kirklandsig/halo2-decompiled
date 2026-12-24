@@ -15,7 +15,7 @@ public:
  void actor_remove_with_objects(bool preserve);
 };
 
-/* the next actor of the squad, or NULL at the end and while the ai is off */
+/* Returns the next squad member, or NULL at the end or while the AI is off. */
 PRIVATE inline s_actor_datum *ai_squad_actor_next(s_squad_actor_iterator *iterator)
 {
  s_actor_datum *actor = NULL;
@@ -28,8 +28,8 @@ PRIVATE inline s_actor_datum *ai_squad_actor_next(s_squad_actor_iterator *iterat
  return actor;
 }
 
-// Removes the actors of a squad, or all actors for a squad_index of -1. With preserve set their units are
-// freed at once, otherwise they are only marked for deletion.
+// Removes a squad's actors, or all actors when squad_index is -1. With preserve set, units are
+// freed immediately. Otherwise they are marked for deletion. Swarms are deleted in either case.
 // @retail 0x1c84a0
 void ai_remove_squad_actors(long squad_index, bool preserve)
 {
@@ -53,8 +53,7 @@ void ai_remove_squad_actors(long squad_index, bool preserve)
 }
 
 
-/* the list that ai_importance_list_build makes (s_ai_importance_list, ai.cpp): an entry is an actor or a
-   squad */
+/* Each entry in s_ai_importance_list from ai_importance_list_build identifies an actor or a squad. */
 struct s_ai_removal_candidate
 {
  byte is_actor;
@@ -69,9 +68,8 @@ struct s_ai_removal_queue
  s_ai_removal_candidate entries[1];
 };
 
-// A step of the garbage collection (g_object_garbage_collection_table): removes the next actor or squad on
-// the list and returns how many units that is, for a squad its unit count. again tells whether entries are
-// left.
+// Removes the next entry for g_object_garbage_collection_table. Returns 1 for an actor, the stored
+// unit count for a squad or 0 for an empty queue. Sets again if more entries remain.
 // @retail 0x1c88c0
 long __stdcall garbage_remove_next_ai_entry(long level, void *buffer, long size, bool *again, void *unused_buffer, long unused_size)
 {

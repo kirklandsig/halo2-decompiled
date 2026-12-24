@@ -341,6 +341,7 @@ bool network_session_interface_get_user_xuid(long index, XUID *xuid)
 	return result;
 }
 
+// For a valid slot the caller can request any combination of controller index, settings and voice flags.
 // @retail 0x647d0
 inline bool network_session_interface_get_user_properties(long index, long *unknown10, byte *properties, long *unknowna4)
 {
@@ -425,6 +426,8 @@ static inline byte *session_get_data_4db0(c_network_game_session *session)
 	return result;
 }
 
+// The active session supplies the multiplayer rules only while live.
+// The repeated state checks here and in the difficulty lookup match the original's code.
 // @retail 0x649c0
 byte *network_session_interface_get_data_4db0(void)
 {
@@ -451,6 +454,7 @@ static inline short session_get_value_5dd0(c_network_game_session *session)
 	return result;
 }
 
+// The active session supplies the campaign difficulty. NONE means no difficulty is available.
 // @retail 0x64a10
 short network_session_interface_get_value_5dd0(void)
 {
@@ -531,6 +535,7 @@ long network_session_interface_find_player_49b8(void)
 	return result;
 }
 
+// Any nonzero session state suffices here if the session has a key. Both outputs are optional.
 bool session_get_id(c_network_game_session *session, s_session_id *id, byte *key)
 {
 	bool result = false;
@@ -548,6 +553,8 @@ bool session_get_id(c_network_game_session *session, s_session_id *id, byte *key
 	return result;
 }
 
+// A live session must have a key even if the caller asks only for the session ID.
+// Both outputs are optional.
 // @retail 0x64bc0
 bool network_session_interface_get_id(s_session_id *id, byte *key)
 {
@@ -676,6 +683,7 @@ long network_session_interface_get_value_90(long *value94)
 
 // A failed map copy (1) takes priority and reports zero progress. While copies run (2), the slowest
 // machine sets the percentage. Open maps (3) and games already running on the map (4) count as complete.
+// The loop ignores status 0, so a live session with only those reports returns 4 and 100 percent.
 // @retail 0x652a0
 long network_session_interface_get_members_status(long *progress)
 {
@@ -932,7 +940,7 @@ bool network_session_interface_set_value4d08_and_stop_countdown(long value4d08, 
 	return result;
 }
 
-// Changing the campaign difficulty cancels the countdown. NONE selects multiplayer.
+// Changing the campaign difficulty cancels the countdown. NONE clears the difficulty.
 // @retail 0x64100
 bool network_session_interface_set_value5dd0(short value)
 {
@@ -1043,7 +1051,7 @@ struct s_session_user_reservation
 };
 #pragma pack(pop)
 
-// A peer can receive a refusal after the add request succeeds. Until the retry interval expires,
+// A peer can receive a refusal after sending an add request. Until the retry interval expires,
 // the interface checks for a refusal instead of sending another request.
 // @retail 0x65a60
 void network_session_interface_add_user(c_network_game_session *session, long user_index)
@@ -1109,7 +1117,7 @@ bool network_session_host_set_player_properties(c_network_game_session *session,
 
 #include "online_round_state.h"
 
-/* The member mask records which machines this one can reach. Round-trip times are in milliseconds. */
+/* The mask includes this machine and peers with probe results. Round-trip times are in milliseconds. */
 struct s_session_member_latency
 {
 	dword member_mask;
@@ -1269,7 +1277,7 @@ static void network_session_interface_update_local_properties(c_network_game_ses
 }
 
 /* The host updates player settings when the roster or game rules change. It keeps assigned names
-   and chooses unique names for new players. Team numbers range from 0 through 7 in team games. */
+   and chooses unique names for players who request a name before they have one. */
 // @retail 0x65cb0
 void network_session_interface_update_player_properties(c_network_game_session *session)
 {
@@ -1325,7 +1333,7 @@ void network_session_interface_update_player_properties(c_network_game_session *
 			memcpy(properties.group_title, ((const s_player_properties *)session->players[i].requested_properties)->group_title, sizeof(properties.group_title));
 			if (session->session_kind == 1)
 			{
-				// Bit 0 enables teams. Otherwise the player index serves as the team number.
+				// Bit 0 enables teams and limits team numbers to 0 through 7. Otherwise the player index sets the team.
 				// A request for NONE always keeps that value.
 				char team = ((const s_player_properties *)session->players[i].requested_properties)->team;
 				if (team == NONE)
@@ -1477,9 +1485,9 @@ struct s_cached_player_source;
 void player_configuration_cache_update_player(const s_cached_player_identity *identity, const s_cached_player_source *source,
  bool local, bool recent);
 
-// A missing level in any eligible hopper clears the highest level. The displayed level uses the hopper
-// saved by network_session_interface_update_map_status. The party's hopper supplies the level and rating
-// used for matchmaking.
+// Only hoppers of type 2, 4 or 5 with ready maps count toward the highest level. A failed lookup
+// clears that level and stops the scan. The displayed level uses the hopper saved by
+// network_session_interface_update_map_status. The party's hopper supplies the matchmaking level and rating.
 // @retail 0x65530
 void __stdcall network_session_interface_update_ratings(long user_index)
 {

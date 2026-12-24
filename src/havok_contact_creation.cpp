@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-// Recording a new contact of the physics world in the component of an object, together with its impact, the
-// record that sounds and effects are made from.
+// A physics component records contacts with other bodies. A contact can link to an impact
+// that supplies sounds and effects.
 #include "base_definitions.h"
 #include "globals.h"
 #include "havok_components.h"
@@ -26,8 +26,7 @@ real impact_distance_squared_to_nearest_player(point3f const *, long);
 long impact_new(s_impact_data const *, long);
 void havok_component_impact_add(s_havok_component *, long);
 
-// A shape as this file sees it. Only the shape of a single collision surface, type 0x18, has the surface
-// index and flags.
+// The surface index and flags are read only for a single collision surface (shape type 0x18).
 class c_havok_impact_shape_view
 {
 public:
@@ -43,19 +42,16 @@ public:
     char surface_flags;
 };
 
-// The entity's properties 0x2001 and 0x2002: the index of its component and of its body within that
-// component.
+// Properties 0x2001 and 0x2002 identify the component and the rigid body within it.
 PRIVATE __forceinline void havok_entity_get_body_indices(hkEntity *entity, long *component_index, long *rigid_body_index)
 {
     *component_index = havok_entity_property_get(entity, 0x2001);
     *rigid_body_index = havok_entity_property_get(entity, 0x2002);
 }
 
-// Records a new contact in the component of own_body and returns its index there, or NONE. The component must
-// track contacts (flag 1) and not be marked as outside the world (outside_world_flags 1). is_second_body
-// turns the normal round. other_body need not belong to a component. The contact then counts as a user of an
-// impact: the matching one of this component, or a new one if the other component has none for the contact
-// either and there is room. An impact record is 0xa0 bytes long, with its count of users at +8.
+// Returns the contact index in own_body's component or NONE. The component must track contacts
+// (bit 0 of flags) and be in the world (bit 0 of outside_world_flags clear). The second body
+// gets the reversed normal. The other body need not belong to a component.
 // @retail 0x277b80
 long __stdcall havok_component_record_contact_and_impact(void *listener, bool is_second_body, real mass_scale,
     c_havok_contact_manager_view *contact_manager, short contact_id, s_havok_material_body *own_side, s_havok_material_body *other_side,
@@ -102,6 +98,8 @@ long __stdcall havok_component_record_contact_and_impact(void *listener, bool is
             impact_data_set(&impact_data, true, component_index, rigid_body_index, own_material,
                 other_component_index, other_rigid_body_index, other_material, &contact->position,
                 &contact->normal, NONE, NULL);
+            // A match here must pass the position test. A match on the other component skips
+            // that test and prevents a new impact without linking this contact to the other impact.
             long linked_impact_index = havok_component_impact_find(component, (s_havok_impact_contact const *)&impact_data, true);
             if (linked_impact_index == NONE)
             {
@@ -109,6 +107,8 @@ long __stdcall havok_component_record_contact_and_impact(void *listener, bool is
                     (s_havok_impact_contact const *)&impact_data, false) == NONE)
                     && impact_components_valid(impact_data.component_a, impact_data.component_b))
                 {
+                    // With no match on either side, the distance to the nearest player helps
+                    // decide whether an existing impact can give up its place to this one.
                     real player_distance_squared = impact_distance_squared_to_nearest_player(&impact_data.position, 1);
                     if (havok_component_impact_make_room(impact_data.rigid_body_index_a, component, player_distance_squared))
                     {
@@ -119,6 +119,7 @@ long __stdcall havok_component_record_contact_and_impact(void *listener, bool is
             }
             if (linked_impact_index != NONE)
             {
+                // Each 0xa0-byte impact record counts its references at offset 8.
                 byte *impact_record = (byte *)g_impacts->data + (linked_impact_index & 0xffff) * 0xa0;
                 contact->impact_index = linked_impact_index;
                 ++*(short *)(impact_record + 8);

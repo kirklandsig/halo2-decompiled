@@ -11,8 +11,8 @@ void __cdecl havok_entity_notify_contact_removed(s_havok_event_listener_groups *
 void __cdecl havok_world_notify_contacts_processed(s_havok_contact_event_world *, s_havok_contact_event_header *);
 void __cdecl havok_entity_notify_contacts_updated(s_havok_event_listener_groups *, s_havok_contact_event_header *);
 
-// The contact delay occupies the low two bytes of the volume listener capacity at offset 0x5c.
-// Reading the bytes directly lets the manager use the same layout as the event listeners.
+// The entity stores its contact delay at offset 0x5c. In the listener layout these two bytes
+// overlap the low half of the volume listener capacity.
 typedef s_havok_event_listener_groups s_havok_contact_entity;
 static __forceinline unsigned short havok_contact_delay(s_havok_contact_entity const *entity)
 {
@@ -56,7 +56,7 @@ public:
 	c_havok_simple_contact_manager(s_havok_contact_event_world *owner, s_havok_contact_entity *first, s_havok_contact_entity *second)
 		: c_havok_reference_base(count_untouched)
 	{
-	// The delay is read before the fields are set to match the original's code.
+		// The delay is read before the fields are set to match the original's code.
 		unsigned short delay = havok_contact_delay(second);
 		if (havok_contact_delay(first) < delay) delay = havok_contact_delay(first);
 		world = owner;

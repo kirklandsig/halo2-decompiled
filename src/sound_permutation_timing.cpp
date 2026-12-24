@@ -189,9 +189,9 @@ static inline bool sound_bounds_contain(s_short_bounds const *bounds, real value
 	return PIN(value, (real)bounds->lower, (real)bounds->upper) == value;
 }
 
-/* The pitch range that a pitch plays in: the previous one while the pitch stays in its playback bounds,
-   else the first whose playback bounds hold it, else the one whose natural bounds are nearest. Ranges
-   without permutations do not count. previous may be NONE. */
+/* Returns the first nonempty range whose playback bounds contain the pitch. Tests the previous range
+   first unless previous is NONE. If none fits, the lowest distance to the natural bounds wins.
+   Returns NONE if all ranges are empty. */
 // @retail 0x218f50
 short sound_definition_choose_pitch_range(s_looping_playback_definition *playback_definition, short previous, real pitch)
 {
@@ -226,6 +226,7 @@ short sound_definition_choose_pitch_range(s_looping_playback_definition *playbac
 				return index;
 			}
 
+			// Inside the natural bounds the subtraction can give a negative distance.
 			if (pitch > (real)bounds->natural.upper)
 				distance = pitch - (real)bounds->natural.upper;
 			else

@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* The network event that shows the effect of a flag at a position when it is captured or reset. This file
-   holds the part that plays it on the receiving machine; simulation_event_send_weapon_effect sends it. */
+/* Plays the Assault bomb effect sent by simulation_event_send_weapon_effect when the bomb detonates
+   or returns home. */
 
 #include "effects.h"
 #include "globals.h"
@@ -11,9 +11,9 @@
 extern vector3f *g_real_math_down3d;
 long __stdcall effect_new_from_parameters(s_effect_parameters *parameters);
 
-// Plays the event. data holds the kind of effect (0 or 1, one of two effects of the multiplayer globals) and
-// the position. The effect gets five markers there, which point up or down. Nothing happens unless the object
-// is a flag. The result is always false.
+// For objective type 1, mode 0 selects the detonation effect and mode 1 selects the return effect
+// from the multiplayer globals. All five markers face up or down at the event position.
+// Returns false even when the effect plays.
 // @retail 0xa36a0
 bool c_weapon_effect_event::v11(long a, long const *entities, long c, void const *data)
 {

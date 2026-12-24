@@ -6,16 +6,15 @@
 #include "loop_allocator.h"
 #include "ui_widget_base.h"
 
-/* the characters that the list asks the font cache for at every update, so that they are loaded before a name
-   or gamertag needs them */
+/* Each update asks the font cache for these characters before a name or gamertag needs them. */
 word const g_profile_list_uppercase_letters[28] = { 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z', 0 };
 word const g_profile_list_lowercase_letters[28] = { 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm', 'n', 'o', 'p', 'q', 'r', 's', 't', 'u', 'v', 'w', 'x', 'y', 'z', 0 };
 word const *const g_gamertag_allowed_digits = L"0123456789";
 
 bool text_string_is_ready(word const *string, long font);
-/* the profile file that could not be read, while the dialog asks whether to delete it */
+/* This index identifies the unreadable profile while the player decides whether to delete it. */
 long g_profile_pending_delete_index = NONE;
-/* the requests for saved games that are still open; the list does not read files meanwhile */
+/* The list waits for outstanding saved game requests before refreshing its cache. */
 long g_saved_game_request_count;
 
 void profile_list_rebuild(void *p);
@@ -43,8 +42,8 @@ void c_profile_selection_list_base::v2()
 	((c_widget *)this)->c_widget::v10();
 }
 
-/* Rebuilds the list when the edit of a profile has ended or an unreadable profile has been deleted, and
-   brings the cached profiles up to date. */
+/* Once saved game requests finish, refreshes the cached profiles. Rebuilds the list without losing
+   focus when editing ends or the pending deletion clears. */
 // @retail 0x24a01f
 void c_profile_selection_list_base::v3()
 {
@@ -65,7 +64,7 @@ void c_profile_selection_list_base::v3()
 	((c_widget *)this)->c_widget::v11();
 }
 
-/* set by online_find_automatic_signin_user, which tries the automatic sign-in only once */
+/* online_find_automatic_signin_user sets this flag to prevent a second attempt. */
 bool g_online_auto_signin_attempted;
 
 bool transport_is_started(void);

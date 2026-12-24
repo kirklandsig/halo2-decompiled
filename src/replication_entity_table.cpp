@@ -21,6 +21,7 @@ long replication_table_get_chain(s_handle_peers *peers, long handle, long *handl
 	return count;
 }
 
+// Copies the whole chain containing the handle and returns its length, or zero if no chain matches.
 // @retail 0x89d50
 long replication_table_find_in_chains(s_handle_peers *peers, long *handles, long handle)
 {
@@ -42,7 +43,7 @@ long replication_table_find_in_chains(s_handle_peers *peers, long *handles, long
 	return 0;
 }
 
-// Searches from the next free slot and wraps once. Returns NONE when the table is full.
+// Searches from the slot after the last allocation and wraps once. Returns NONE when the table is full.
 // @retail 0x89c40
 long replication_table_allocate(s_handle_peers *peers)
 {
@@ -76,6 +77,7 @@ long replication_table_allocate(s_handle_peers *peers)
 	return result;
 }
 
+// Advances the slot sequence and queues the new local entity for creation on every attached channel.
 // @retail 0x89cc0
 long replication_table_create(s_handle_peers *peers, long index)
 {
@@ -169,6 +171,7 @@ void replication_table_initialize(s_handle_peers *peers)
 	peers->table_mask = 0;
 	for (long i = 0; i < 15; i++)
 		peers->tables[i] = 0;
+	// The second pass over the cleared table matches the original's code.
 	for (short j = 0; j < 15; j++)
 	{
 		if (peers->tables[j])
@@ -203,7 +206,7 @@ void replication_table_update(s_handle_peers *peers, long handle)
 	}
 }
 
-/* Queues deletions from tail to head. The head mask determines when the chain can be released. */
+/* Queues deletions from tail to head. An empty head mask lets the whole chain be released at once. */
 // @retail 0x89570
 void replication_table_update_chain(s_handle_peers *peers, long handle)
 {
@@ -238,7 +241,8 @@ void replication_table_update_chain(s_handle_peers *peers, long handle)
 	}
 }
 
-/* Marks the changed fields on every channel, counting only the first pending update per entity. */
+/* Marks fields on every channel. A known entity with no pending deletion counts as a new update
+   if its old field mask is empty, even when the supplied mask is zero. */
 // @retail 0x89710
 void replication_table_mark(s_handle_peers *peers, long handle, dword mask)
 {
@@ -318,7 +322,7 @@ void replication_table_take_ownership(s_handle_peers *peers)
 	((c_handle_owner_with_mask *)peers->owner)->slot14();
 }
 
-// Queues existing local entities and their pending fields for a newly attached sender.
+// Queues existing local entities and their pending fields for a new sender, skipping pending deletions.
 // @retail 0x898c0
 void replication_table_attach_sender(s_handle_peers *peers, long index, c_replication_entity_channel *sender)
 {

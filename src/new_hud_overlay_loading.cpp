@@ -54,8 +54,8 @@ struct s_new_hud_overlay_bitmap
     byte *bitmaps;
 };
 
-/* requests the texture an overlay widget shows in the current layout size and player style; false only
-   when that texture is not loaded yet */
+/* Requests the overlay texture for the current layout size and player style. Returns false only
+   when the requested texture is unavailable. A missing effect or image leaves the widget ready. */
 // @retail 0x22b7dd
 bool new_hud_overlay_is_ready(byte const *widget_bytes, long local_player_index)
 {

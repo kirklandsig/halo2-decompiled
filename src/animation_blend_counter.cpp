@@ -7,9 +7,9 @@
 #include "globals.h"
 #include "real_math_types.h"
 
-/* A blend of count ticks. value goes up to count, or down to 0, by one each tick, and curve_type shapes the
-   weight that it gives (animation_blend_get_weight). Bit 0 of flag means up, bit 1 finished. A count of 0
-   means that there is no blend. */
+/* Each tick moves value by one toward count or zero. Bit 0 of flag selects the upward direction and
+   bit 1 marks completion. A zero count disables blending. The curve_type field determines how
+   animation_blend_get_weight converts the counter position to a weight. */
 struct s_blend_counter
 {
 	char value;
@@ -28,9 +28,9 @@ PRIVATE __forceinline real animation_blend_tick_fraction(real value, real count)
 
 static __forceinline long real_to_long(real value);
 
-// Starts a blend of x seconds, upward if flag is set. One that is under way keeps its progress, scaled to the
-// new length, and goes on unchanged if direction and length are the same. The count is one less than the
-// number of ticks, at most 126, so a blend of one tick or less ends at once.
+// Starts a blend of x seconds, upward if flag is set. The count is one less than the duration in ticks,
+// capped at 126. One tick or less disables blending. An unchanged direction and count preserve progress.
+// Otherwise an existing blend scales its old fraction by the new count minus one and truncates it.
 // @retail 0x1d9240
 void animation_blend_counter_set(s_blend_counter *p, char flag, real x)
 {
@@ -196,7 +196,6 @@ real animation_blend_get_weight(s_blend_counter const *p)
 	return result;
 }
 
-/* a node's orientation: a quaternion, a translation and a scale */
 struct s_blend_orientation
 {
 	real quaternion[4];

@@ -1,6 +1,6 @@
 // @flags /O1 /Oi /arch:SSE /Gr
-/* Fills in one item of the online Y menu's friends or clan members list. It is a file of its own, with
-   other build flags than online_y_menu_lists.cpp, to match the original's code. */
+/* Builds a friend or clan member's row from the player's online status, pending messages, session
+   membership and cached appearance. */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -37,8 +37,8 @@ bool online_friend_is_in_this_title(XONLINE_FRIEND const *friend_);
 bool online_title_is_this_title(DWORD title_id);
 void online_friend_get_title_name(XONLINE_FRIEND const *friend_, wchar_t *name, short name_length);
 
-/* What a friend in this game does (online_friend_get_presence_status). lobby_privacy is 0 without a lobby,
-   else the lobby's privacy setting plus one. */
+/* online_friend_get_presence_status decodes the friend's activity. The privacy code is zero outside
+   a party or while leaving one. Otherwise it is the lobby privacy setting plus one. */
 struct s_friend_presence_status
 {
     long state;
@@ -61,7 +61,7 @@ void player_configuration_get_appearance(s_player_status_values *values, s_playe
 void widget_item_set_value_range(long value, s_widget_item *item);
 void widget_populate_item_groups(s_widget_item *items, c_ui_widget *widget, long count);
 
-/* Finds a user in the party and tells whether the user is in it; NONE when not. */
+/* Returns the party player index or NONE. A party that has begun leaving counts as inactive. */
 PRIVATE __forceinline long y_menu_find_party_player(XUID const *xuid, bool *active)
 {
  long result;
@@ -86,7 +86,6 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
     c_ui_widget *item, s_friend *datum)
 {
     if (!datum) return;
-    /* A buffer for the strings of the screen. */
     struct s_string_buffer
     {
         word text[0x100];
@@ -161,10 +160,9 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
             }
         }
         name_buffer_set((s_name_buffer *)display_name.text, (wchar_t *)((byte *)datum + 0x3c));
-        /* The bits are those of online_friend_state_get_flags and 0x200 from above. pending and outgoing
-           are a friend request received and sent, player_pending and player_outgoing a clan invitation
-           received and sent. sent means that a message from the player waits, and declined that the user
-           has invited the player to a game. */
+        /* pending and outgoing mark received and sent friend requests. player_pending and player_outgoing
+           do the same for clan invitations. sent means a message is waiting (0x200). received marks an
+           incoming game invitation and declined marks a sent invitation that has not been rejected. */
         pending = (bool)((flags >> 4) & 1);
         outgoing = (bool)((flags >> 5) & 1);
         player_pending = (bool)((flags >> 10) & 1);
@@ -361,9 +359,9 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
         if (text != NONE) status->widget_text_set_from_screen(text);
         else status->widget_get_text_buffer()->set_text(message.text);
     }
-    /* The frames of the icon: 1 and 2 are a request received and sent, 6 one message, 9 to 16 two to nine
-       messages and 17 more. 18, 20 to 27 and 28 are the same numbers of messages when the player has
-       invited the user to a game. 7 is a game invitation the user has sent. */
+    /* Counts of 2 to 9 use frames 9 to 16, and 10 or more use 17. With a received game invitation
+       these become 20 to 27 and 28. For lower counts, frames 1 and 2 show incoming and outgoing requests,
+       18 a received game invitation with a message, 6 a waiting message and 7 a sent game invitation. */
     if (invite)
     {
         if (self) invite->is_visible = false;

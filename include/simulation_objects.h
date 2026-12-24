@@ -50,7 +50,7 @@ struct s_object_view
 	word flag15 : 1;
 };
 
-/* an entry of the object table; the first byte of type_and_cluster is the type */
+/* The first byte of type_and_cluster gives the object type in this object table entry. */
 struct s_object_header
 {
 	byte unknown00[2];
@@ -61,8 +61,8 @@ struct s_object_header
 
 /* The creation data of an entity. placement_index is the object's placement in the scenario, or NONE. From
    +0x10 on it depends on the type. A turret has the identifier of the entity it is mounted on (10 bits of
-   index, and 4 bits of salt at the top). Vehicles and generic objects have the name of the model's variant
-   there, sent from vehicle_data as 0x20 bits. A projectile has its player, its target and two flags. */
+   index and 4 bits of salt at the top). Vehicles and generic objects send the model variant name there
+   as 32 bits from vehicle_data. A projectile adds its player, target entity, target node and two flags. */
 struct s_entity_info
 {
 	long placement_index;
@@ -80,7 +80,7 @@ struct s_entity_info
 	};
 };
 
-/* an entity; object_index is NONE while its object does not exist on this machine */
+/* The entity holds NONE in object_index while it has no object on this machine. */
 struct s_entity
 {
 	long entity_index;
@@ -92,7 +92,7 @@ struct s_entity
 	s_entity_info *info;
 };
 
-/* the creation data once more, as v26 fills it in */
+/* v26 fills this view of the creation data from the live object. */
 struct s_entity_state
 {
 	long placement_index;
@@ -106,15 +106,15 @@ struct s_entity_state
 	long variant_or_parent_index;
 };
 
-/* The state of an entity. It starts with s_object_state (simulation_object_changes.cpp); block is the
-   smoothed motion, and what belongs to the type alone follows. */
+/* The shared state starts with s_object_state from simulation_object_changes.cpp. The block array
+   holds the motion used for smoothing. Type-specific fields follow this structure. */
 struct s_entity_data
 {
 	byte unknown00[0x68];
 	long block[10];
 };
 
-/* an entity as v10 gets it; definition_index is the number of its type */
+/* v10 uses definition_index as the entity type number to look up the creation weight. */
 struct s_creation_request
 {
 	long entity_index;
@@ -166,8 +166,8 @@ public:
 	virtual void v35(long a, s_entity_data *data, long *block);
 };
 
-/* a turret that is mounted on another object. v29 does not create it but finds it among the children of that
-   object, and v30 keeps it as long as it is mounted (vtable at 0x452788). */
+/* v29 finds the turret among the children of its mount. v30 keeps the turret as long as it is mounted.
+   The turret vtable is at 0x452788. */
 class c_turret_entity_definition : public c_object_type_definition
 {
 public:
@@ -183,7 +183,7 @@ public:
 	virtual bool v30(long index);
 };
 
-/* a vehicle, for which nearly all methods of the base are right (vtable at 0x4520f0) */
+/* Vehicles share the base creation and update formats. The vehicle vtable is at 0x4520f0. */
 class c_vehicle_type : public c_object_type_definition
 {
 public:
@@ -193,16 +193,16 @@ public:
 	virtual void v36(long a, long b, long c, long d) {}
 };
 
-/* The functions that the methods call. A state, a stream or flags that are passed as a long are addresses.
-   The parameters of simulation_object_write_update are, in order: whether it is a creation, the requested
-   flags, the flags written, the state, the stream, whether to keep the position inside the world, and the
-   number of bits to leave free. */
+/* A state or stream passed as a long is an address. For simulation_object_write_update, a marks creation,
+   b is the requested flag mask, c points to the flags written, d to the state and e to the stream.
+   f asks to keep the position inside the world and g gives the number of bits to leave free. */
 struct s_z_initial_state;
 class c_object_type_definition;
 bool simulation_object_build_initial_state(s_entity_info const *info, s_z_initial_state *state, c_object_type_definition const *definition);
 bool simulation_object_read_update(long a, long b, s_bitstream *stream, c_object_type_definition const *definition);
-/* The flags of the parts of an object that wait to be sent. object_minimum_update_bits gives the size of the
-   smallest of the common parts; it does not use the definition. */
+/* Each flag marks a pending field. object_minimum_update_bits estimates the smallest pending common
+   field in bits, including ten presence bits, or returns zero through result_pointer if none is pending.
+   It ignores the definition. */
 struct s_object_update_flags
 {
 	dword flags;
@@ -213,7 +213,8 @@ long simulation_object_collect_changes(long a, long b, long c, c_object_type_def
 long simulation_entity_get_object(long a);
 void simulation_object_state_take_over(c_object_type_definition const *definition, long a, long b, long c);
 struct s_relevance_observers;
-/* how relevant the entities are to the observers, 0 to 1, by their distance and by who faces them */
+/* Relevance depends on distance and can increase for a biped or vehicle in view while zoomed in.
+   An observer's own entity scores 1 and sets exact if supplied. */
 real simulation_entities_get_relevance(long count, long const *entity_indices, real maximum_distance,
 	s_relevance_observers const *observers, bool *exact);
 char *string_format_bounded(char *buffer, long size, const char *format, ...);

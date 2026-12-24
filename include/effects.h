@@ -27,7 +27,7 @@ struct s_effect_owner
 	short team;
 };
 
-/* the collision that an effect is started at (s_effect_parameters::source); index is its cluster */
+/* The source supplies the collision position and cluster index for the distance and visibility tests. */
 struct s_effect_source
 {
 	byte unknown00[8];
@@ -37,9 +37,9 @@ struct s_effect_source
 };
 
 /* What a new effect is made from (0x60 bytes). attached lets it follow the object, uses_object_functions
-   takes its scales and color from the object's functions, forces_creation starts it at any distance and also
-   when its tag is marked deterministic, and colors_set says that color_a and color_b hold its colors. origin
-   is the tint color. */
+   takes its scales and color from the object's functions, and origin is the tint color. The forces_creation
+   flag skips the range test and permits deterministic tags. The colors_set flag means that color_a and
+   color_b hold the effect's colors. */
 struct s_effect_parameters
 {
 	union
@@ -77,8 +77,9 @@ struct s_effect_parameters
 
 /* A particle system of an effect event (0x38 bytes). With coordinate_system 0 its particles stay in the
    world, otherwise they move with the effect. placement: 0 anywhere, 1 only above water, 2 only under water,
-   3 nowhere. create_in_mode: 1 not on bipeds that are long dead, 2 only on them. location_mode: 1 only on a
-   first person weapon, 2 not while the weapon is seen in first person. */
+   3 nowhere. A create_in_mode of 1 excludes effects using special parts for long-dead bipeds, 2 requires
+   them. A location_mode of 1 selects first-person weapon nodes, 3 accepts all locations and 0 or 2 skips
+   first-person nodes. With one local player, mode 1 also requires a first-person view and 2 excludes it. */
 struct s_effect_particle_system_definition
 {
 	byte unknown00[4];
@@ -174,8 +175,9 @@ struct s_effect_event
 };
 
 /* The effect tag ('effe'). locations are marker names. The two halves of the location flags have a bit for
-   each location that stays where it is in the world when the effect loses its object. A player within
-   danger_radius holds back a checkpoint. Beyond distance_upper the effect is not started. */
+   each location that stays where it is in the world when the effect loses its object. For an effect still
+   running, a nonzero danger_radius around any non-first-person location of the first marker name can
+   delay a checkpoint if it touches a player's bounding sphere. */
 struct s_effect_definition
 {
 	dword ends_when_inactive : 1;
@@ -196,6 +198,9 @@ struct s_effect_definition
 	long looping_sound_tag_index;
 	short looping_sound_location;
 	short location_flags_high;
+	/* With both limits set, the nearest local camera must be within distance_upper. At or beyond
+	   distance_lower the source cluster must also be visible. Forced creation, cutscenes and sources
+	   without a cluster bypass these tests. */
 	real distance_lower;
 	real distance_upper;
 };
@@ -274,8 +279,8 @@ struct s_effect_datum
 };
 
 /* The effect locations (g_effect_locations, 0x3c bytes each), in a list for each marker name of an effect.
-   The top bit of node_index marks a node of a first person weapon. The matrix is relative to the node, if
-   there is one. */
+   With node_index equal to NONE the matrix is in world space. Otherwise it is relative to the node,
+   and the top bit of node_index marks a first person weapon node. */
 struct s_effect_location_datum
 {
 	short salt;
@@ -284,7 +289,7 @@ struct s_effect_location_datum
 	transform4x3f matrix;
 };
 
-/* the particle systems (g_particle_system_pool, 0x54 bytes each); normalized_age runs from 0 to 1 */
+/* Each record in g_particle_system_pool takes 0x54 bytes. A normalized_age of 1 marks one lifetime. */
 struct s_particle_system_datum
 {
 	short salt;
@@ -346,7 +351,7 @@ extern s_record_pool *g_particle_location_pool;
 // The low 16 bits select a record of the given type in the pool.
 #define DATUM(array, type, index) ((type *)((array)->data) + ((index) & 0xffff))
 
-/* the definition of a tag */
+/* The low 16 bits select the tag whose definition is read as type. */
 #define TAG_GET(type, index) ((type *)g_tag_instances[(index) & 0xffff].bytes)
 // Read the group word at the start of the tag entry.
 #define TAG_GROUP(index) (*(dword *)&g_tag_instances[(short)(index)])
@@ -378,7 +383,7 @@ static inline void data_make_valid_inlined(s_record_pool *data)
 	record_pool_release_all(data);
 }
 
-/* the first of these empties and opens the pools of the particle systems, the second closes them */
+/* Reset empties all four particle pools and marks them valid. Invalidation leaves their data intact. */
 static inline void particle_pools_reset(void)
 {
 	data_make_valid_inlined(g_particle_system_pool);
@@ -452,8 +457,9 @@ inline c_particle_tag_interface *particle_object_for_tag(long tag_index)
 	return result;
 }
 
-/* A step of a particle system (effect_emit_particle_system): scale is the time in the event before it and
-   unknown its length, both in seconds; location_index is the next particle location to use. */
+/* For one step of effect_emit_particle_system, scale gives the time since the event began at the start
+   of the step and unknown gives the step length, both in seconds. location_index selects the next particle
+   location to use. */
 struct s_particle_system_spawn
 {
 	real scale;

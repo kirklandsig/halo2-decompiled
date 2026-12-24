@@ -69,7 +69,6 @@ void online_get_logon_users(XONLINE_USER *users)
 
 #include "online_presence_clear.h"
 
-/* the mute lists */
 void online_mutelist_startup(long controller_index);
 void online_mutelist_dispose(long controller_index);
 void online_mutelist_get(long controller_index);
@@ -199,8 +198,8 @@ byte online_passcode_from_button(byte button)
 	}
 }
 
-/* packs minutes into 0 to 126: exact below an hour, then in steps of 5 minutes up to 3 hours and of 10
-   minutes up to 10 hours */
+/* Codes 0 to 59 count minutes. From one hour the steps are five minutes, then ten minutes from
+   three hours. Code 126 covers ten hours or more. */
 #define ENCODE_MINUTES(result, minutes) \
 	if ((minutes) < 60) \
 		(result) = (byte)(minutes); \
@@ -211,9 +210,9 @@ byte online_passcode_from_button(byte button)
 	else \
 		(result) = 126
 
-// Packs what friends are told about a player into 32 bits; online_friend_get_presence_status unpacks it. The
-// time byte holds minutes_a, or minutes_b plus 127 when minutes_a is not positive. The multiplayer mode and
-// the lobby privacy take the top four bits of the state byte, so they are set after it.
+// Packs 32 bits for online_friend_get_presence_status. The time byte encodes the first positive value
+// of minutes_a and minutes_b, adding 127 to the code for minutes_b. It stays zero if neither is positive.
+// Multiplayer mode and lobby privacy overwrite the top four bits of the state byte.
 // @retail 0x6cf00
 void online_presence_build(s_online_presence *presence, const s_online_presence_source *source)
 {
@@ -259,7 +258,8 @@ void online_presence_build(s_online_presence *presence, const s_online_presence_
 	presence->lobby_privacy = source->lobby_privacy;
 }
 
-// Gets the last accepted game invite, which the start screen offers to join; false if there is none.
+// Gets the last accepted game invite or returns false. The start screen checks its age before offering
+// to join.
 // @retail 0x6d210
 bool online_get_accepted_game_invite(XONLINE_ACCEPTED_GAMEINVITE *invite)
 {
@@ -377,9 +377,9 @@ void online_tasks_dispose_all(void);
 void player_slot_clear_online_user(long index);
 void bandwidth_estimate_recalculate(void);
 
-// Ends the logon: cancels the downloads and the online tasks, clears the users of all player slots, stops the
-// bandwidth control and calls the reset functions of the transport. The three online files (message of the
-// day, playlists, network configuration) are marked as not there, so that the next logon requests them.
+// With a logon task, cancels pending transfers and disposes of all online tasks. Always clears the slots'
+// online users, stops bandwidth control and runs the transport reset callbacks. Marks the daily message,
+// playlists and network configuration unavailable until the next logon downloads them.
 // @retail 0x6cb60
 void online_logon_end(void)
 {

@@ -2,7 +2,7 @@
 // Havok combines the volume, mass, centre of mass and inertia of parts in a common frame.
 #include <xmmintrin.h>
 
-// The point is an offset from the origin of the 3x3 tensor. Each row occupies four floats.
+// The point is an offset from the origin of the 3x3 tensor. Each column occupies four floats.
 // @retail 0x2db9e0
 void __cdecl havok_inertia_add_point_mass(float const *point, float mass, float *inertia)
 {

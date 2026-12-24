@@ -1,18 +1,17 @@
 #ifndef HAVOK_COLLECTION_AGENT_H
 #define HAVOK_COLLECTION_AGENT_H
-// Havok (third-party physics library): the collision agent of a shape collection and another shape. An agent
-// is what the library keeps for a pair of shapes from one query to the next; this one keeps an agent for each
-// child of the collection.
+// Havok keeps a collision agent for a shape collection and another shape between queries.
+// It stores child agents by key so the collision filter can add or remove them individually.
 #include <xmmintrin.h>
 #include "havok_shape_list_agent.h"
 
-// room for a child shape the collection builds on request
+// The collection can build a temporary child shape in this buffer.
 struct s_havok_collection_child_buffer
 {
 	__m128 storage[16];
 };
 
-// a shape collection, which hands out its children by key; next_key gives -1 after the last one
+// Collections supply children by key. Queries use -1 to mark the end of the key sequence.
 class c_havok_keyed_shape_collection
 {
 public:
@@ -38,7 +37,7 @@ struct s_havok_keyed_child_agent
 	c_havok_list_child_agent *child;
 };
 
-// an array of child agents with room for four inside it, which takes memory from the allocator only for more
+// Four entries fit inside the array. The high capacity bit marks storage the array must not free.
 struct s_havok_keyed_agent_array
 {
 	ELEMENTS_2D91D0_MEMBERS(s_havok_keyed_child_agent)
@@ -50,7 +49,8 @@ struct s_havok_keyed_agent_array
 		size = 0;
 		capacity_and_flags = 0x80000004;
 	}
-	// adds an element at the end and returns it for the caller to fill
+
+	// The caller fills in the key and agent in the new slot.
 	s_havok_keyed_child_agent &added_slot()
 	{
 		if (size == (capacity_and_flags & 0x7fffffff))
@@ -81,14 +81,14 @@ struct s_havok_early_out_collector;
 struct s_havok_collection_contact_output;
 struct s_havok_collection_cast_query;
 
-// The agent for a shape collection as the first shape. It passes each query on to the agents of its children,
-// with the child in place of the collection. manager is the contact manager that all of them share.
+// The collection is the first shape in the pair. Each child agent tests its own shape against the
+// other body. All child agents share the contact manager passed to the constructor.
 class c_havok_collection_agent : public c_havok_collection_agent_base
 {
 public:
 	s_havok_keyed_agent_array children;
 
-	// the index of the entry kept for the key, or -1
+	// A key with no stored entry returns -1.
 	long index_of_key(long key) const
 	{
 		long const count = children.size;
@@ -106,7 +106,7 @@ public:
 
 	virtual void havok_collection_agent_penetrations(s_havok_collection_query_side const *body, s_havok_collection_query_side const *other, void const *input, s_havok_early_out_collector *collector);
 	virtual void havok_collection_agent_closest_points(s_havok_collection_query_side const *body, s_havok_collection_query_side const *other, void const *input, void *collector);
-	// start_collector may be 0; it takes the closest points at the start of the path
+	// The optional start_collector receives closest points at the start of the path.
 	virtual void havok_collection_agent_linear_cast(s_havok_collection_query_side const *body, s_havok_collection_query_side const *other, s_havok_collection_cast_query const *query, void *collector, void *start_collector);
 	virtual void havok_collection_agent_collect_contacts(s_havok_collection_query_side const *body, s_havok_collection_query_side const *other, void const *input, s_havok_collection_contact_output *contact_output);
 	virtual void cleanup();

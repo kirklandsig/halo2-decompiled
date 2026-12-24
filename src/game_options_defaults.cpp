@@ -54,9 +54,9 @@ extern short g_video_refresh_rate;
 
 #define GAME_GLOBALS ((s_game_globals_options_view *)g_current_game_options)
 
-// Puts the options into effect: copies them into the game globals, corrects the variant of a multiplayer
-// game, seeds the random numbers that must be the same on every machine, and clears what the last game left
-// behind. The pointer to the parameter matches the original's code.
+// Copies the options, seeds the random numbers shared by all machines and resets flags and counters.
+// Checks the variant for multiplayer games and whenever engine_index is nonzero.
+// The pointer to the parameter matches the original's code.
 // @retail 0x137dd0
 void game_options_apply(s_game_options const *options)
 {
@@ -76,8 +76,8 @@ void game_options_apply(s_game_options const *options)
 }
 
 // Fills in the options of a campaign game at difficulty 1, without a network session and with no campaign
-// or map chosen yet. The game ticks at half the refresh rate of the display: 30 times a second at 60 Hz and
-// 25 at 50 Hz. The random seed is the same number each time, but the random id is new.
+// or map chosen yet. The tick rate is half the display refresh rate (30 at 60 Hz, 25 at 50 Hz).
+// A nonpositive refresh rate defaults to 60 Hz. The random seed stays fixed, but the random id is new.
 // @retail 0x138110
 void game_options_set_defaults(s_game_options *options)
 {

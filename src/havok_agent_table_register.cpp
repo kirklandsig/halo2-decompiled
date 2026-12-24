@@ -3,8 +3,8 @@
 // collision dispatcher.
 #include "havok_agent_table.h"
 
-// Drops any earlier registration of the pair, records this one and installs it. The registrations are what
-// havok_dispatcher_add_alternate_type installs again when a type is handled as another one from then on.
+// Replaces earlier registrations of this ordered pair and installs its handlers. The saved flag lets
+// havok_dispatcher_add_alternate_type restore the override check when it registers the pair again.
 // @retail 0x2e5d50
 void s_havok_collision_dispatcher::havok_agent_table_register_pair(s_havok_agent_callbacks const *handlers, long first_type, long second_type)
 {

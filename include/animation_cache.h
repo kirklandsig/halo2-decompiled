@@ -9,8 +9,8 @@
 #include "base_definitions.h"
 #include <stddef.h>
 
-/* a resource that the cache streams: its size, where its data lies in the cache files, and the block of the
-   cache that holds it, or NONE while it is not loaded */
+/* The resource gives its byte size and location in the cache files. Its block index is NONE until
+   allocation and can refer to a block whose read is still in progress. */
 struct s_cache_resource
 {
 	long unknown00; /* animation_cache_load_begin copies it but does not use it */
@@ -23,8 +23,8 @@ struct s_cache_resource
 typedef char assert_cache_resource_size[(sizeof(s_cache_resource) == 0x14) ? 1 : -1];
 typedef char assert_cache_resource_block_index[(offsetof(s_cache_resource, block_index) == 0xc) ? 1 : -1];
 
-/* a load of a resource into its block (g_animation_cache_loads, at the block's own index): the handle of the
-   read, or NONE once it has been waited for, and whether the read is done */
+/* Each block has a load at the same index in g_animation_cache_loads. The done flag records completion.
+   The handle is NONE before the read starts and after animation_cache_load_wait clears it. */
 struct s_animation_cache_load
 {
 	short salt;
@@ -36,7 +36,7 @@ struct s_animation_cache_load
 };
 typedef char assert_animation_cache_load_size[(sizeof(s_animation_cache_load) == 0x10) ? 1 : -1];
 
-/* a request to load a resource (g_animation_cache_requests) */
+/* A queued request holds its priority until it leaves g_animation_cache_requests. */
 struct s_animation_cache_request
 {
 	short salt;
@@ -46,9 +46,9 @@ struct s_animation_cache_request
 };
 typedef char assert_animation_cache_request_size[(sizeof(s_animation_cache_request) == 0xc) ? 1 : -1];
 
-/* The settings of a request's priority (0 is needed now, 1 urgent, 2 predicted): the priority of its read,
-   how many ticks ago its block then counts as last used, and how many ticks another block must have been
-   unused before it may be freed to make room (physical_memory_allocator_reserve). */
+/* Priorities 0, 1 and 2 cover immediate, urgent and predicted reads. The cache dates the new block's
+   last use back by age ticks. The physical_memory_allocator_reserve function protects existing blocks
+   whose age is at most allocation_limit ticks. */
 struct s_animation_cache_priority
 {
 	long read_priority;
@@ -57,8 +57,8 @@ struct s_animation_cache_priority
 };
 typedef char assert_animation_cache_priority_size[(sizeof(s_animation_cache_priority) == 0xc) ? 1 : -1];
 
-/* whether the arrays of the cache exist, and whether it streams resources, which it does only between
-   animation_cache_activate and animation_cache_deactivate */
+/* Initialization creates the arrays. The cache accepts advance requests between animation_cache_activate
+   and animation_cache_deactivate. */
 extern bool g_animation_cache_initialized;
 extern bool g_animation_cache_active;
 

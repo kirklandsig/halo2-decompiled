@@ -96,7 +96,7 @@ static inline s_sound_class_spatialization *sound_class_get_spatialization(s_sou
 
 /* A sound marker: a node of an object, and a position and direction relative to it. value1c and value20 are
    the left and right gains of s_sound_source_view, and value24 is the holder of a weapon, as in
-   s_sound_source_state. sound_marker_initialize fills it in. */
+   s_sound_source_state. sound_marker_initialize sets the node, position, direction and holder. */
 struct s_sound_marker
 {
 	byte node_index;
@@ -164,13 +164,12 @@ struct s_sound_source_state
 	long holder_index;
 };
 
-/* What a playing sound asks of its source. Any of them can be null. update: finds the location of the sound;
-   false when the source is gone proc1: called while the sound has a voice, with the index of the sound (a)
-   and the address of its marker (b) proc2: called when the voice is updated, with the address of the
-   permutation that plays, and the time in it in seconds as float bits (scale) spatialize: may change the
-   gains; true when it did stop: called when the sound stops detach: called when the sound is let go to fade
-   out compare: whether two markers are the same, so that their sounds can share a voice same_source: whether
-   the sounds of two objects count as one source in the voice limits */
+/* All callbacks are optional. update supplies the location and can reject the source. While the sound
+   has a voice, proc1 receives its index (a) and marker address (b). On voice updates, proc2 receives
+   the permutation address and the playback time in seconds as float bits in scale.
+   A true result from spatialize tells the caller to keep the returned settings. stop runs when the
+   sound stops and detach when it is released to fade out. compare tests markers for voice sharing.
+   same_source groups objects when applying voice limits. */
 struct s_sound_source_callbacks
 {
 	bool (__stdcall *update)(long object_index, long tag_index, s_sound_marker const *marker, s_sound_source_location *location);

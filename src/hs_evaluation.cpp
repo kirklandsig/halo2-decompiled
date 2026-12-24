@@ -2029,8 +2029,9 @@ void hs_thread_frame_pop(long thread_index)
 	thread->frame = thread->frame->next;
 }
 
-/* Finished threads ignore wake requests. Waking a thread restores a wait overridden by another
-   script or cancels a condition wait by popping it and the call above it, if present. */
+/* Finished threads ignore wake requests. Waking a thread restores an overridden wait if one exists.
+   Otherwise it clears the sleep timer and checks the top two frames for a condition wait.
+   If found, it pops the wait and any frame above it. */
 // @retail 0x209c80
 void __stdcall hs_thread_wake(long thread_index)
 {

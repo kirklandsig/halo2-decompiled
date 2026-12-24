@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-// The weapons: what their triggers, barrels and magazines do each tick, reloading, heat, zoom and
-// ammunition, the making of a shot's projectiles, and the questions other code asks about a weapon.
-// A few more of these queries are in weapon_holder.cpp and weapon_target_lock.cpp.
+// Each tick, weapons update their triggers, barrels, magazines, heat and animations. Shots wait until
+// the objects finish updating before they produce projectiles. This file also covers zoom and ammunition.
+// More weapon queries are in weapon_holder.cpp and weapon_target_lock.cpp.
 
 #include "base_definitions.h"
 #include "x87_round.h"
@@ -43,12 +43,13 @@ struct s_weapon_magazine_definition
 	struct s_ammo_conversion_entry *conversions;
 };
 
-/* A trigger of the weapon definition. The short at 4 is the input that pulls it. It has two barrels, the one
-   at 8 and primary_barrel, which fires the charged and the locked on shots. behavior: 0 fires as long as it
-   is held, 1 fires once a pull, 2 has one action for a press and one for a hold, 3 charges while held, 4
-   fires once a pull, from primary_barrel while the holder is zoomed, 5 locks on a target or, without one,
-   fires once. The action for a press is at 0x1a and the one for a hold at 0x18: 1 charges, 2 waits for a
-   target, 0 fires the barrel at 8 on a press and primary_barrel on a hold, and 3 does so the other way round.
+/* The short at 4 selects the trigger input. The barrel at offset 8 and primary_barrel
+   can each be NONE. Charged shots and shots with a target lock use primary_barrel.
+   Behavior 0 fires while held, 1 fires once per pull, 2 distinguishes a press from a hold and 3 charges
+   while held. Behavior 4 fires once per pull and uses primary_barrel when zoomed. With behavior 5 a player
+   starts locking on to a recent target or fires once without one. A nonplayer uses primary_barrel directly.
+   The press action is at 0x1a and the hold action at 0x18. Action 0 fires the barrel at 8 on a press and
+   primary_barrel on a hold. Action 3 reverses those choices. Action 1 charges and 2 starts tracking.
    The short at 0x24 tells what happens when a charge is held too long: 1 destroys the weapon, 2 fires. */
 struct s_weapon_trigger_definition
 {
@@ -69,10 +70,11 @@ struct s_weapon_trigger_definition
 	byte unknown38[0x40 - 0x38];
 };
 
-/* A barrel of the weapon definition. Of the flags without a name, bit 0 lets the projectiles follow the
-   target the player aims at, bit 3 fires from every marker of the barrel, bit 5 takes away the spread while
-   zoomed, bit 7 sends all projectiles of a shot the same way, bit 8 lets an actor aim from the middle of the
-   markers, bit 12 fires from the markers in turn, bit 13 sends the projectiles after the weapon's target. */
+/* Barrel flag bit 0 lets projectiles track the player's aim target. Bit 13 lets them use the weapon's stored
+   target instead and restricts which targets an actor can track. Bit 3 enables all muzzle markers and
+   bit 12 cycles through them one at a time. Bit 8 lets an actor aim from their mean position.
+   Bit 5 skips random spread while zoomed. Bit 7 reuses the first random direction at each marker before
+   the barrel spreads the projectiles into a fan. */
 struct s_weapon_barrel_definition
 {
 	dword flag0 : 1;
@@ -107,7 +109,7 @@ struct s_weapon_barrel_definition
 	struct s_weapon_firing_effect *firing_effects;
 };
 
-/* a firing effect of a barrel */
+/* The effect at 0x18 plays on dry fire. */
 struct s_weapon_firing_effect
 {
 	byte unknown00[0x18];
@@ -185,13 +187,13 @@ struct s_weapon_definition
 	long overheated_definition_index;
 };
 
-/* A barrel of a weapon. state: 0 idle, 1 firing, 2 recovering, 3 in the last part of the recovery. timer
-   counts up from the last shot, to 127 at most, and ticks is what is left of the recovery. These fields are
-   reached by offset: 8 has a bit for each firing effect used already, 0xa is the current firing effect, 0xc
+/* Barrel states are 0 idle, 1 firing, 2 recovering and 3 in late recovery. During a burst, timer counts
+   ticks between attempts up to 127. During recovery, ticks counts down. Of the fields read by offset,
+   8 has a bit for each firing effect used already, 0xa is the current firing effect, 0xc
    the shots it has left, 0xe the projectiles since the last tracer, 0x10 the firing level, which rises while
    the barrel fires and then falls again, 0x1c the growth of the spread and 0x20 that of the kick, both from 0
    to 1, 0x24 the shots still owed when more than one is due each tick, 0x2c the extra shots of this tick,
-   0x2e the count of all shots, and 0x30 the effect that plays. */
+   0x2e the marker counter (one increment per firing even with extra shots), and 0x30 the effect index. */
 struct s_weapon_barrel
 {
 	char timer;
@@ -250,15 +252,15 @@ struct s_weapon_magazine
 /* A weapon, the data of the object.
    state: 0 idle, 1 and 2 firing the first or second barrel, 3 and 4 chambering a round of the first or second
    magazine, 5 and 6 reloading it, 7 and 8 charged by the first or second trigger, 9 being drawn, 10 put away.
-   input_commands comes from the holder. Bit 0 switches the value at 0x18c on or off, bits 1, 2 and 8 press
-   the inputs 0, 1 and 2, bits 3 and 4 also press the inputs 0 and 1, but a charge they start ends without a
-   shot, bit 5 blocks triggers and barrels, bit 6 is set while the holder is zoomed, and bit 7 plays the
-   firing effect.
-   status_flags: bit 0 a barrel has a shot waiting, bit 1 overheated, bit 2 the end of the overheating shows
-   already, bit 3 the second barrel has fired, for reload style 3, bit 4 the effect of the switch at 0x18c has
-   played, bit 5 the delay after drawing is over.
-   heat goes from 0 to 1 and does not fall with time; it is the used up share of a weapon without rounds. The
-   value at 0x180 also rises with each shot, but falls again; it is the one that makes the weapon overheat. */
+   The holder sets input_commands. Bit 0 toggles the switch at 0x18c. Bits 1, 2 and 8 press inputs 0, 1
+   and 2. Bits 3 and 4 can sustain automatic fire or replicate a charge on inputs 0 and 1. Releasing a
+   replicated charge clears it without firing. Bit 5 blocks trigger input and firing, bit 6 indicates zoom
+   and bit 7 plays the first barrel's effect at 0x18.
+   In status_flags, bit 0 marks a pending shot and bit 1 marks overheating. Bit 2 records that the view
+   has begun the end of the overheat animation. Bit 3 records a shot from the second barrel for reload
+   style 3. Bit 4 prevents repeating the switch effect and bit 5 marks the end of the draw delay.
+   The heat field measures the fraction used up, from 0 to 1. It does not decay. The separate value at
+   0x180 can rise with each shot and cools over time. It controls temporary overheating. */
 struct s_weapon
 {
 	long definition_index;
@@ -376,7 +378,7 @@ bool weapon_magazine_is_busy(long weapon_index, long magazine_index);
 bool game_engine_player_has_infinite_ammunition(long player_index);
 bool game_engine_bars_carrier_from_vehicles(void);
 
-// Marks a barrel as destroyed by damage, so that it no longer fires.
+// Disables the barrel so weapon_barrel_can_fire rejects new requests.
 // @retail 0x100390
 bool weapon_barrel_disable(long weapon_index, long barrel_index)
 {
@@ -393,7 +395,7 @@ bool weapon_barrel_disable(long weapon_index, long barrel_index)
 	return result;
 }
 
-// Marks a barrel as damaged, so that one of its markers fires off at an angle.
+// Marks the barrel for a possible deflection at one randomly chosen muzzle marker.
 // @retail 0x1003e0
 bool weapon_barrel_set_damaged(long weapon_index, long barrel_index)
 {
@@ -410,7 +412,8 @@ bool weapon_barrel_set_damaged(long weapon_index, long barrel_index)
 	return result;
 }
 
-// Tells whether the weapon is below full heat and has rounds left, loaded or in reserve.
+// Full heat always counts as empty. Otherwise only the first magazine matters, and only if it can
+// hold rounds. Either loaded rounds or this weapon's own reserve suffice.
 // @retail 0x100f00
 bool weapon_has_ammunition(long weapon_index)
 {
@@ -459,7 +462,7 @@ bool weapon_can_zoom(long weapon_index)
 	return weapon_get_next_zoom_level(weapon_index, NONE) != NONE;
 }
 
-// Tells whether the weapon definition has any zoom levels.
+// Unlike weapon_can_zoom, this ignores reloading and chambering.
 // @retail 0x100fd0
 bool weapon_has_zoom(long weapon_index)
 {
@@ -500,7 +503,8 @@ real weapon_zoom_level_to_scale(long weapon_index, short field_240)
 	return result;
 }
 
-// Tells whether a trigger is searching for, locking on or holding a target, or holds a tracking charge.
+// Tracking includes waiting for a target, locking on, holding a lock and searching again after losing it.
+// A fully charged trigger also counts if the weapon has a tracking mode.
 // @retail 0x101160
 bool weapon_is_tracking_target(long weapon_index)
 {
@@ -533,7 +537,8 @@ bool weapon_is_ready_to_track(long weapon_index)
 	return result;
 }
 
-// Tells whether the weapon must be dropped, not put away, when its holder needs free hands.
+// Checks whether the holder normally drops the weapon when it cannot be readied.
+// Multiplayer rules can still allow the carrier to stow it when entering a vehicle.
 // @retail 0x101240
 bool weapon_cannot_be_put_away(long weapon_index)
 {
@@ -585,7 +590,7 @@ bool weapon_prevents_sprinting(long weapon_index)
 	return result;
 }
 
-// Tells whether holding the weapon keeps a unit out of the driver seat of a vehicle.
+// Multiplayer rules that allow carriers in vehicles override the weapon's driver seat restriction.
 // @retail 0x101380
 bool weapon_prevents_driver_seat(long weapon_index)
 {
@@ -603,7 +608,7 @@ bool weapon_prevents_driver_seat(long weapon_index)
 	return result;
 }
 
-// Tells whether holding the weapon keeps a unit out of the gunner seat of a vehicle.
+// Multiplayer rules that allow carriers in vehicles override the weapon's gunner seat restriction.
 // @retail 0x1013e0
 bool weapon_prevents_gunner_seat(long weapon_index)
 {
@@ -638,7 +643,7 @@ bool weapon_blocks_grenades(long weapon_index)
 	return result;
 }
 
-// Tells whether the weapon may be held together with a second weapon.
+// Offhand-only weapons also qualify for dual wielding.
 // @retail 0x101640
 bool weapon_can_dual_wield(long weapon_index)
 {
@@ -650,8 +655,8 @@ bool weapon_can_dual_wield(long weapon_index)
 	return false;
 }
 
-// Sets the loaded rounds of a magazine and puts the rest of the given total in reserve. The reserve is not
-// held to its maximum here.
+// Computes the reserve from the requested loaded count before limiting that count to magazine capacity.
+// The reserve cannot fall below zero but may exceed its usual maximum.
 // @retail 0x101980
 void weapon_magazine_set_rounds(long weapon_index, short rounds_loaded, short magazine_index, short rounds_total)
 {
@@ -736,7 +741,8 @@ static inline s_weapon *weapon_get_unchecked(long weapon_index)
 	return headers[index].weapon;
 }
 
-// Releases a charged trigger: marks its barrel to fire and resets it, or starts its timed release.
+// Requests a shot from primary_barrel and resets the trigger, or enters state 4 for a timed release.
+// In state 4 weapon_tick counts down the timer but takes no action when it reaches zero.
 // @retail 0x102e10
 void weapon_trigger_fire_charged_shot(long weapon_index, short trigger_index)
 {
@@ -780,7 +786,7 @@ void weapon_barrel_clear_dry_fire(long weapon_index, short barrel_index)
 	}
 }
 
-// Tells whether a trigger may start charging: its barrel is idle and the weapon is below full heat.
+// Charging requires heat below 1 and an idle primary_barrel if the trigger has one.
 // @retail 0x103a90
 bool weapon_trigger_can_charge(long weapon_index, short trigger_index)
 {
@@ -1040,7 +1046,8 @@ long weapon_get_reserve_rounds(long magazine_index, long weapon_index, bool weap
 	return rounds;
 }
 
-// Counts the loaded and reserve rounds of a magazine; weapon_only is as in weapon_get_reserve_rounds.
+// Adds this magazine's loaded rounds to the reserve. weapon_only has the same meaning as in
+// weapon_get_reserve_rounds.
 // @retail 0x100b40
 long weapon_get_total_rounds(long magazine_index, long weapon_index, bool weapon_only)
 {
@@ -1118,7 +1125,8 @@ struct s_weapon_control_flags
 	word bits;
 };
 
-// Stores the control flags and trigger pull from the holder, and the target its aim is locked on.
+// Records the holder's controls and trigger pull. For a player's first trigger with behavior 5, the
+// weapon updates its target and timestamp only until the trigger locks on.
 // @retail 0x100430
 void weapon_set_control_input(long weapon_index, s_weapon_control_flags value, real amount)
 {
@@ -1170,7 +1178,7 @@ struct s_model_definition_view
 
 long weapon_get_visible_object(long object_index);
 
-// Gets the mean position of the markers a barrel fires from; false if it has none.
+// Averages up to 64 matching marker positions and returns false if there are none.
 // @retail 0x101b80
 bool weapon_barrel_get_position(long weapon_index, short barrel_index, point3f *point)
 {
@@ -1250,7 +1258,8 @@ struct s_tag_group_view
 	dword group_tag;
 };
 
-// Starts an effect tag on the weapon, or plays a sound tag on its holder; returns the effect index.
+// Restarts a matching effect or starts one on the visible object and returns its index.
+// A sound plays on the holder and returns NONE.
 // @retail 0x1039a0
 long weapon_play_effect(long object_index, long tag_index, long effect_index, real scale_a, real scale_b)
 {
@@ -1493,8 +1502,8 @@ struct s_weapon_item_flags_view
 
 static inline long weapon_get_owner_unit_index(long weapon_index);
 
-// Adds heat; at full heat plays the overheated effect and changes to the overheated definition. Only a
-// weapon that a player holds takes heat, and not while the player has unlimited ammunition.
+// Only player-held weapons without unlimited ammunition accumulate heat here. At full heat the weapon
+// plays its overheated effect and switches definitions if a replacement is set.
 // @retail 0x101db0
 void weapon_add_heat(long weapon_index, real heat)
 {
@@ -1523,7 +1532,7 @@ void weapon_add_heat(long weapon_index, real heat)
 	}
 }
 
-// Plays the first firing effect of the first barrel without firing.
+// Plays the first barrel's first dry fire effect without firing.
 // @retail 0x105840
 void weapon_play_first_firing_effect(long weapon_index)
 {
@@ -1582,7 +1591,7 @@ void weapon_trigger_lose_target(long weapon_index, short trigger_index)
 		unit_zoom_cancel(unit_index, true);
 }
 
-// Puts a trigger in the locked on state for one second. The volatile read matches the original's code.
+// Sets or refreshes the one-second lock timer. The volatile read matches the original's code.
 // @retail 0x103bd0
 void weapon_trigger_lock_target(long weapon_index, short trigger_index)
 {
@@ -1800,7 +1809,7 @@ bool weapon_change_state_and_animation(long weapon_index, long state, bool force
 	return result;
 }
 
-// Returns a weapon that was put away to the idle state; false if it was not put away.
+// Requests idle only for a stowed weapon. Returns true if the weapon was stowed.
 // @retail 0x100350
 bool weapon_return_from_stowed_state(long weapon_index)
 {
@@ -1921,8 +1930,8 @@ bool weapon_reload_and_reset_triggers(long weapon_index, long magazine_index)
 	return result;
 }
 
-// Starts an animation of the weapon that goes with one of its player holder. It is looked up by name in the
-// weapon's graph for the character of that player, first as an overlay; false if there is none.
+// Clears the previous animation and looks up the new name in the weapon graph for the player's character.
+// The lookup tries an overlay first. Returns false if no animation starts.
 // @retail 0x105c20
 bool __stdcall weapon_play_holder_animation(long weapon_index, long animation_name)
 {
@@ -1977,10 +1986,9 @@ static inline bool unit_dual_wielding(long unit_index)
 	return unit->current_weapon_slot != NONE && unit->other_weapon_slot != NONE;
 }
 
-// Starts to put a weapon away: returns its triggers to idle, starts the recovery of its barrels and plays the
-// animation for it. Unless immediate is set, the present state may refuse, and the result is then false.
-// state_ticks blocks the weapon until the animation is done. The copies of the object pool and the comparison
-// that nothing uses are written this way to match the original's code.
+// Resets triggers and starts barrel recovery even if the state then refuses to stow. immediate bypasses
+// that check. On success state_ticks blocks firing for the first person animation's duration.
+// The object pool copies and unused comparison are written this way to match the original's code.
 // @retail 0x100130
 bool __stdcall weapon_begin_stow(long weapon_index, bool immediate)
 {
@@ -2048,9 +2056,9 @@ bool __stdcall weapon_begin_stow(long weapon_index, bool immediate)
 	return result;
 }
 
-// Takes rounds from the reserve for a magazine: first from the weapon itself, then from the holder's other
-// weapons of the same kind. False, with nothing taken, if there are too few. The test for unlimited
-// ammunition has no use here, as in the original.
+// Checks the reported reserve before taking rounds from this weapon and then others of the same kind.
+// Unlimited ammunition can make the check pass even when fewer rounds are taken. The extra unused
+// ammunition check matches the original's code.
 // @retail 0x100b80
 bool weapon_consume_reserve_rounds(long magazine_index, long weapon_index, long count)
 {
@@ -2135,8 +2143,8 @@ void weapon_magazine_load_rounds(long weapon_index, short magazine_index)
 
 void __stdcall weapon_clear_triggers_and_magazines(long weapon_index);
 
-// Ends the reloads of a weapon when something interrupts them. One that is past half of the time until its
-// rounds are loaded still loads them; the others are lost.
+// On interruption, only single-stage reloads past halfway to the load event add rounds. The test also
+// passes when both load timers are already NONE. All magazines and triggers then return to idle.
 // @retail 0x1015a0
 void weapon_finish_late_reloads(long weapon_index)
 {
@@ -2193,7 +2201,7 @@ void weapon_trigger_set_charged(long weapon_index, short trigger_index)
 	weapon_notify_player_view(weapon_index, 13);
 }
 
-// Sets the total rounds of each magazine, keeping what is loaded up to that total.
+// Keeps loaded rounds up to each requested total and puts the rest in reserve up to its limit.
 // @retail 0x1018b0
 void weapon_assign_ammunition_per_magazine(long weapon_index, short const *rounds)
 {
@@ -2211,8 +2219,8 @@ void weapon_assign_ammunition_per_magazine(long weapon_index, short const *round
 	object_wake_with_parents(weapon_index);
 }
 
-// Sets the ammunition left as a fraction: the heat for a weapon that uses heat, or else the loaded rounds of
-// the first magazine, with the difference going to or coming from the reserve.
+// Clamps the fraction remaining to 0 through 1. Heat is one minus that fraction. For other weapons it
+// sets the first magazine's loaded fraction and adjusts the reserve within its limits.
 // @retail 0x101a10
 void weapon_set_ammunition_fraction(long weapon_index, real fraction)
 {
@@ -2262,10 +2270,9 @@ bool weapon_animation_update(volatile long weapon_index)
 	return result;
 }
 
-// Turns the direction of one projectile about an axis to its place in a fan, spacing radians from the next;
-// any mode but 1 leaves it as it is. flags is the number of projectiles, of which only odd or even matters.
-// As in the original, the first three of an odd number all go down the middle, and the first four of an even
-// number share the two inner places.
+// Mode 1 rotates each projectile into a fan with angular spacing in radians. Other modes do nothing.
+// Only the parity of the projectile count in flags matters. For odd counts the first three positions
+// coincide at the center. For even counts the first four share the two innermost positions.
 // @retail 0x1055b0
 void weapon_projectile_spread_direction(vector3f *direction, vector3f const *axis, short index, short mode, real spacing, short flags)
 {
@@ -2312,8 +2319,8 @@ void weapon_projectile_spread_direction(vector3f *direction, vector3f const *axi
 #include "slot_handler.h"
 static __forceinline long real_to_long(real value);
 
-/* Counts how long a trigger has been held. Once that is the given number of ticks it reports a press if the
-   trigger is pulled less than the threshold, and else a hold. A pull of 250 or more is always a hold. */
+/* After the delay, a rise from pull_baseline below the threshold counts as a press. A larger or equal
+   rise counts as a hold, as does any pull of at least 250. */
 PRIVATE __forceinline void weapon_trigger_hold(s_weapon *weapon, long ticks, long threshold, bool *pressed, bool *held)
 {
 	long delta = weapon->trigger_pull - weapon->pull_baseline;
@@ -2327,10 +2334,9 @@ PRIVATE __forceinline void weapon_trigger_hold(s_weapon *weapon, long ticks, lon
 	}
 }
 
-// Finds out from the pull of a trigger, 0 to 255, whether it was pressed, held or let go. A pull that turns
-// back is a press or a release only if it had changed by more than 20; a pull of 0 is a release as well.
-// Press and hold come only once until the release, with no hold after a press if bit 0 of the definition is
-// set.
+// Reversing after a rise or fall of more than 20 on the 0 to 255 scale signals a press or release.
+// Zero signals release unless this sample registered a press or hold. Either event prevents another
+// press until release. A hold also prevents another hold, as does a press with definition bit 0 set.
 // @retail 0x1027b0
 void weapon_trigger_read_pull(long weapon_index, long trigger_index, bool *pressed, bool *held, bool *released)
 {
@@ -2412,9 +2418,9 @@ struct s_weapon_status_bits
 	word : 9;
 };
 
-// Tells whether a barrel may fire now, by heat, damage, recovery and loaded rounds. A weapon under water
-// never fires. Unless ignore_magazine_state is set, a reload in several steps is broken off here for the
-// shot.
+// Checks heat, damage, recovery, boosting and ammunition before accepting a fire request. Unless
+// ignore_magazine_state is set, a busy magazine blocks firing except with reload style 1, which moves
+// it to the wait for chambering even if the final underwater check rejects the shot.
 // @retail 0x102540
 bool weapon_barrel_can_fire(long weapon_index, short barrel_index, bool ignore_magazine_state)
 {
@@ -2616,8 +2622,8 @@ struct s_scenario_weapon_view
 	} flags;
 };
 
-// Sets the rounds, resting state and flags of a weapon placed by the scenario. It gets half the rounds in a
-// campaign with g_campaign_modifiers_active[4] set. One that does not start at rest is raised by 0.05.
+// Sets the first magazine's rounds, halving both counts in campaign when g_campaign_modifiers_active[4]
+// is set. Applies the placement flags and raises weapons that do not start at rest by 0.05.
 // @retail 0xfda00
 long __stdcall weapon_place_from_scenario(long weapon_index, s_scenario_weapon_view *placement)
 {
@@ -2646,7 +2652,8 @@ long __stdcall weapon_place_from_scenario(long weapon_index, s_scenario_weapon_v
 	return weapon_index;
 }
 
-// Resets a new weapon: idle state, no target, starting rounds in its magazines, clean triggers and barrels.
+// Starts idle without a target. Fills each magazine before its reserve, clears effect indices and
+// starts the barrel timers at 127.
 // @retail 0xfdad0
 bool __stdcall weapon_initialize(long weapon_index, void *placement, bool *flag)
 {
@@ -2884,7 +2891,7 @@ bool __stdcall weapon_get_function_value(long weapon_index, long name, real *val
 	case 0x0d0006e7:
 	case 0x0e0006e6:
 	case 0x0f0006e5:
-		result = 0.0f; /* zero already; set again here and in the next case to match the original's code */
+		result = 0.0f; /* Both cases repeat the assignment to match the original's code. */
 		if (g_current_game_options->state == 2 && *(short *)((byte *)weapon + 0x17e) != NONE && game_engine_is_assault_bomb(weapon_index))
 		{
 			real progress = assault_bomb_get_arming_progress(weapon_index);
@@ -3014,8 +3021,9 @@ s_weapon_type_definition_view g_object_type_weapon =
 	{ &g_object_type_base, &g_object_type_item, &g_object_type_weapon }
 };
 
-// Asks for a reload when too few rounds are loaded to fire. If the magazine cannot be reloaded, it returns
-// the triggers to idle and ends the firing instead, and the result is false.
+// Returns true if the barrel needs a reload and has reserve rounds and room, even if the unit never
+// accepts a request. If it needs a reload but lacks rounds or room, all triggers return to idle and
+// firing barrels start recovery.
 // @retail 0x1023d0
 bool weapon_barrel_reload_if_empty(long weapon_index, long barrel_index)
 {
@@ -3096,10 +3104,9 @@ struct s_ammo_conversion_entry
     long definition_index;
 };
 
-// Takes ammunition from another object into the reserve, as far as there is room: all rounds of a weapon of
-// the same kind, or the count that the magazine's conversions give for the object. An object left without
-// rounds is deleted, unless it can be dual wielded. A network client moves no rounds and gets false. With a
-// weapon of the same kind, the last magazine with room alone decides the result, as in the original.
+// Fills reserves from a matching weapon or a conversion entry. Network clients take nothing and return
+// false. For matching weapons the last magazine with room determines success. Only magazines that
+// supplied rounds count when checking whether the source still has ammunition.
 // @retail 0xffc60
 bool __stdcall weapon_take_ammunition_from_object(long weapon_index, long other_index, long player_index, long event_index, short *rounds)
 {
@@ -3166,6 +3173,7 @@ bool __stdcall weapon_take_ammunition_from_object(long weapon_index, long other_
         else
         {
             bool retained = ((bool)((((dword)1 << other_definition->object_type) >> 2) & 1)) ? weapon_can_dual_wield(other_index) : false;
+            /* Dual-wieldable weapons survive pickup even when the source appears empty. */
             if (!other_has_rounds && !retained) object_request_deletion(other_index);
             if (event_index != NONE)
             {
@@ -3215,10 +3223,9 @@ void effect_new_on_object_node(s_effect_owner const *owner, real scale_a, long t
 
 long unit_get_player_index(long unit_index);
 
-// Fires a barrel, more than once if several shots are due in this tick: takes the rounds, adds the heat,
-// kicks the holder's view and plays the firing effect. weapon_barrel_create_projectiles makes the projectiles
-// later in the tick. A barrel that has no rounds or is held back by heat only plays its dry fire effect.
-// barrel_offset and the copy of the object pool are written this way to match the original's code.
+// Accounts for one or more shots, applies heat and recoil and queues successful shots for
+// weapon_barrel_create_projectiles. A rejected attempt can still play a dry fire effect.
+// barrel_offset and the object pool copy are written this way to match the original's code.
 // @retail 0x102fb0
 void __stdcall weapon_barrel_take_shot(long weapon_index, short barrel_index)
 {
@@ -3272,7 +3279,8 @@ void __stdcall weapon_barrel_take_shot(long weapon_index, short barrel_index)
 
     if (barrel_definition->firing_effect_count > 0)
     {
-        /* each effect stays for a random number of shots, and all of them come up before one is used again */
+        /* Each effect lasts for a fixed or random number of attempts. All entries are selected
+           before the set of used effects is cleared. */
         if (WEAPON_SHORT_AT(barrel, 0xc) <= 0)
         {
             short original = WEAPON_SHORT_AT(barrel, 0xa);
@@ -3300,7 +3308,7 @@ void __stdcall weapon_barrel_take_shot(long weapon_index, short barrel_index)
         }
         --WEAPON_SHORT_AT(barrel, 0xc);
         byte *entry = (byte *)((byte *)barrel_definition->firing_effects + WEAPON_SHORT_AT(barrel, 0xa) * 0x34);
-        /* a hot weapon may fail: the rounds are lost, but no projectile comes out */
+        /* A failure from heat prevents projectile creation without refunding any rounds spent. */
         if (WEAPON_REAL_AT(definition, 0x25c) > 0.0f && WEAPON_REAL_AT(definition, 0x25c) < 1.0f && weapon->heat > WEAPON_REAL_AT(definition, 0x25c))
         {
             real chance = (weapon->heat - WEAPON_REAL_AT(definition, 0x25c)) * WEAPON_REAL_AT(definition, 0x260) / (1.0f - WEAPON_REAL_AT(definition, 0x25c));
@@ -3575,7 +3583,7 @@ bool __stdcall weapon_tick(long weapon_index)
             WEAPON_BYTE_AT(weapon, 0x16c) &= 0xf9;
         result = true;
     }
-    /* the effect that stays on the weapon while it is overheated */
+    /* Item flag 1 suppresses the attached effect even while the weapon is overheated. */
     long overheated_tag = WEAPON_LONG_AT(definition, 0x170);
     if (overheated_tag != NONE)
     {
@@ -3961,9 +3969,8 @@ struct s_weapon_projectile_creation
 	byte unknown4c[0xc4 - 0x4c];
 };
 
-// Makes the projectiles of a barrel's shot. For each marker that takes part it finds the aim, from the player
-// or actor in control or from the marker itself, makes the projectiles there and applies the damage of the
-// barrel.
+// For each selected muzzle, uses the marker or the controlling unit to aim and place the projectiles.
+// The barrel can also deal damage around the shot origin, even without a projectile.
 // @retail 0x104150
 void __stdcall weapon_barrel_create_projectiles(long weapon_index, short barrel_index)
 {
@@ -3986,8 +3993,8 @@ void __stdcall weapon_barrel_create_projectiles(long weapon_index, short barrel_
     point3f synchronized_point = { 0.0f };
     if (TEST_FIELD_BIT(definition->uses_dual_wield_spread)) scale = dual ? 1.0f : 0.0f;
     long mode = g_current_game_options->mode;
-    /* in a network game: 1 every machine makes its own projectiles, 2 it also sends a message about the shot,
-       and with any other value the host makes them for all */
+    /* In distributed games the setting at 0x34 selects local projectiles without a fire event (1),
+       local projectiles with an event (2), or host-created projectiles with an event (all other values). */
     if (mode >= 4 && mode <= 5)
     {
         switch (WEAPON_SHORT_AT(barrel_definition, 0x34))
@@ -4021,7 +4028,7 @@ void __stdcall weapon_barrel_create_projectiles(long weapon_index, short barrel_
         }
         vector3f_scale((vector3f *)&average, 1.0f / (real)marker_count, (vector3f *)&average);
     }
-    /* one marker of a damaged barrel, picked at random, fires off at an angle */
+    /* The weapon index seeds the choice of damaged marker. Only shots using that marker deflect. */
     if (WEAPON_BYTE_AT(barrel, 4) & 0x20)
     {
         special_marker = (long)_random(&seed, NULL, 0) % marker_count;
@@ -4154,6 +4161,8 @@ void __stdcall weapon_barrel_create_projectiles(long weapon_index, short barrel_
         }
         long projectile_index;
         short projectile_count;
+        /* A positive count at 0x1a2 makes the first barrel use the second barrel's projectile
+           for this marker and multiplies the number to create. */
         if (barrel_index == 0 && WEAPON_SHORT_AT(weapon, 0x1a2) > 0)
         {
             byte const *second_barrel = (byte const *)&definition->barrels[1];
@@ -4166,6 +4175,7 @@ void __stdcall weapon_barrel_create_projectiles(long weapon_index, short barrel_
             projectile_index = WEAPON_LONG_AT(barrel_definition, 0x90);
             projectile_count = WEAPON_SHORT_AT(barrel_definition, 0x6a);
         }
+        /* Only the first marker to reach this point gets the extra shots for the tick. */
         word delayed = (word)WEAPON_SHORT_AT(barrel, 0x2c);
         if (delayed > 0) { projectile_count = (short)(projectile_count * (delayed + 1)); WEAPON_SHORT_AT(barrel, 0x2c) = 0; }
         if (projectile_index != NONE)
@@ -4193,8 +4203,8 @@ void __stdcall weapon_barrel_create_projectiles(long weapon_index, short barrel_
                 creation.position = origin;
                 creation.forward = direction;
                 if (player_controlled) creation.flags |= 4;
-                /* Every projectile is a tracer while the firing level at 0x10 is zero. Otherwise the barrel
-                   counts them at 0xe, and a tracer comes when the count reaches the definition's 0x2e. */
+                /* At zero firing level every projectile qualifies as a tracer. Otherwise the count at
+                   0xe is tested before incrementing, so the limit at 0x2e counts intervening projectiles. */
                 if (WEAPON_REAL_AT(barrel, 0x10) == 0.0f ||
                     WEAPON_SHORT_AT(barrel, 0xe)++ >= WEAPON_SHORT_AT(barrel_definition, 0x2e))
                 {
@@ -4260,6 +4270,7 @@ void __stdcall weapon_barrel_create_projectiles(long weapon_index, short barrel_
                         if (synchronize && WEAPON_SHORT_AT(barrel_definition, 0x34) == 2 && WEAPON_BIT_AT(projectile, 0x12c, 11) &&
                             WEAPON_BIT_AT(projectile_tag_bytes, 0xbc, 5) && WEAPON_BIT_AT(projectile, 0x12c, 13))
                         {
+                            /* Report an immediate attachment in the target node's local coordinates. */
                             long parent_index = WEAPON_LONG_AT(projectile, 0x150);
                             byte const *parent_weapon = (byte const *)WEAPON_GET(parent_index);
                             if (WEAPON_LONG_AT(parent_weapon, 0xd4) != NONE)

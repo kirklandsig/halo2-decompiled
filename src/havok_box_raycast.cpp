@@ -28,7 +28,7 @@ struct s_havok_box_ray_hit
 	float fraction;
 };
 
-// the box shape (c_box_shape) as the cast sees it; its radius is not used
+// The cast uses the half extents of c_box_shape and ignores its rounding radius.
 class c_havok_box_ray_query
 {
 public:
@@ -38,8 +38,9 @@ public:
 	s_havok_box_cast_result havok_box_cast_ray(s_havok_box_cast_segment const *segment, s_havok_box_ray_hit *hit) const;
 };
 
-// Returns true and fills the hit when the segment enters the box. A segment that starts inside the box
-// misses. A box has no parts, so part is set to -1.
+// Returns true and fills the hit on entry. A start strictly inside misses, but a start on a face
+// can hit at fraction zero when moving inward. Both endpoints on or beyond the same face miss.
+// A hit sets part to -1 because the box has no separate parts.
 // @retail 0x2fe550
 s_havok_box_cast_result c_havok_box_ray_query::havok_box_cast_ray(s_havok_box_cast_segment const *segment, s_havok_box_ray_hit *hit) const
 {
@@ -60,8 +61,8 @@ s_havok_box_cast_result c_havok_box_ray_query::havok_box_cast_ray(s_havok_box_ca
 	int crossed = end_above | start_above;
 	int outside = start_above;
 	float leave = hit->fraction;
-	// The first pass takes the three faces on the positive side, the second those on the negative side. A
-	// face that the start lies outside of can move the entry later, any other face can move the exit earlier.
+	// Check positive faces first, then negative faces. A start on or beyond a face sets a lower
+	// bound on the entry fraction. An end on or beyond a face sets an upper bound on the exit.
 	// The inner loop is written this way to match the original's code.
 	for (int pass = 1; pass >= 0; pass--)
 	{

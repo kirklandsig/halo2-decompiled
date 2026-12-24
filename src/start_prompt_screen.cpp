@@ -1,6 +1,6 @@
 // @flags /O1 /arch:SSE /Gr
-/* The "press start" screen that comes before the main menu. A press of start accepts a waiting game
-   invitation or signs the user in. */
+/* The "press start" screen that comes before the main menu. A press of start offers to join a game
+   from an accepted invitation or offers to sign the player in. */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -77,7 +77,7 @@ struct s_name_request
 
 void __stdcall window_manager_set_target_player(s_name_request *request, long flag);
 
-/* a player's slot, for the test whether the player is signed in */
+/* Bit 4 of the player slot records whether the player is signed in. */
 struct s_player_slot_signed_in_view
 {
 	dword flags0 : 4;
@@ -108,7 +108,6 @@ public:
 	method_t method;
 };
 
-/* the press start screen with its one button */
 class c_press_start_screen : public c_ui_screen
 {
 public:
@@ -158,7 +157,6 @@ c_press_start_screen::c_press_start_screen(long a, long b, word user_flags) :
 // @retail 0x22f1b2 deleting c_press_start_screen
 // @retail 0x22f1ce destructor c_press_start_screen
 
-/* Adds nothing to the handling of events that all screens have. */
 // @retail 0x22f4c8
 bool c_press_start_screen::v10(s_widget_event *event)
 {
@@ -195,9 +193,9 @@ void c_press_start_screen::v18(void *parameters)
 	window_manager_reset_windows_except_channels_1_and_5();
 }
 
-/* Runs at each update. As soon as a player is signed in, the main menu opens, but not while a dialog is in
-   window 4 of channel 3 or this screen is in transition. The textures of the screen's bitmaps are requested
-   every time, so that they stay loaded. */
+/* Opens the main menu for the first signed-in player once this screen finishes its transition and
+   window 4 of channel 3 has no current or pending screen. Every update requests the screen's bitmap
+   textures to keep them loaded. */
 // @retail 0x22f28c
 void c_press_start_screen::v3()
 {
@@ -255,9 +253,9 @@ bool __stdcall press_start_sign_in(long controller_index)
 	return true;
 }
 
-/* A press of start. If a game invitation was accepted in the last 15 minutes, a dialog asks whether to join
-   that game. Otherwise, when nobody is signed in yet, the user signs in. If the drive has no room for a
-   profile, a dialog offers to free some first. The times count units of 100 nanoseconds. */
+/* Offers to join if the time since acceptance is positive and below the invitation timeout.
+   Times are in 100-nanosecond units. Otherwise, if nobody is signed in, the player can choose a
+   profile or first free space when the drive has fewer than the minimum number of free blocks. */
 // @retail 0x22f3b5
 void c_press_start_screen::handle_start(s_controller_reference **controller, long *item)
 {

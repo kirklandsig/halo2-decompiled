@@ -89,8 +89,8 @@ done:
 	return result;
 }
 
-/* gets how much of the transfer is done, from 0 to 1 (0 while it waits in the queue); false when nothing is
-   queued for the request */
+/* Reports progress from 0 to 1, with 0 while the message waits in the queue. Returns false if the
+   request has no pending message or the task cannot report progress. */
 // @retail 0x80f30
 bool pending_message_request_get_progress(s_pending_message_header *header, real *progress)
 {
@@ -107,9 +107,8 @@ bool pending_message_request_get_progress(s_pending_message_header *header, real
 	return result;
 }
 
-/* Queues a request to receive its file, for a controller (value10) and with the retry flags in value06.
-   Returns false when the request is busy. When its data is already there and is not the default contents,
-   nothing is queued and the result is true. */
+/* Queues a download for controller value10 with retry flags value06. A busy request returns false.
+   For nonzero kinds, available data that is not marked as default gives success without a download. */
 // @retail 0x80f70
 bool pending_message_request_receive(s_pending_message_header *header, long value10, s_pending_message_values values, long value06)
 {
@@ -159,7 +158,8 @@ bool pending_message_request_send(s_pending_message_header *header, long value10
 	return result;
 }
 
-// Counts the failed requests that were queued again.
+// Counts attempts to retry after the callback stage, even if no message gets queued.
+// Immediate retries for incomplete transfers do not increment this counter.
 long g_pending_message_retry_count;
 
 static __forceinline void request_flags_set_to(word *flags, word mask, bool is_set)
@@ -170,9 +170,9 @@ static __forceinline void request_flags_set_to(word *flags, word mask, bool is_s
 		*flags &= ~mask;
 }
 
-// Ends a request with its result and tells the owner of the file. After a failure the owner may set default
-// contents, else the request is queued again. An incomplete transfer (7) is queued again at once. Bit 0 of
-// the retry flags turns off this first repeat, bit 1 the later one.
+// Records the result and notifies the owner. An incomplete transfer (7) first tries again unless
+// retry bit 0 is set. On failure or callback rejection, retry bit 1 skips both the default data
+// callback and the subsequent retry attempt.
 // @retail 0x81050
 void pending_message_request_finish(s_pending_message_header *header, long result)
 {
@@ -286,9 +286,9 @@ struct s_pending_message_storage : s_pending_message_header
 {
 };
 
-// Borrows memory from the texture cache for the most that a request may receive (capacity), trying for up to
-// a second. Fails when the request already has memory, or when capacity is less than the 16 bytes of the
-// header.
+// Borrows capacity bytes from the texture cache. The first 90 failures update the cache before
+// later failures check the one-second timeout measured from the start. The request must have no
+// buffer yet and must allow at least 16 bytes for the header.
 // @retail 0x80e10
 bool pending_message_request_allocate(s_pending_message_storage *request, void **output, long *size)
 {

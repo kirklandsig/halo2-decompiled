@@ -49,7 +49,7 @@ color3f player_color_from_index(long index)
 }
 
 /* Gets the highest of the profile's four keys that belongs to a campaign level, and the place of that key
-   among the four. The results are NONE and 1 when there is none. */
+   among the four. The last tie wins. The results are NONE and 1 when there is no match. */
 // @retail 0x1a06f0
 void player_profile_get_highest_key(s_player_profile *profile, long *best_key, long *best_index)
 {
@@ -183,7 +183,7 @@ void __stdcall saved_game_list_by_type(long controller, long type, word *capacit
 word *saved_game_copy_file_title(long file_index, word *name);
 
 /* Finds the profile file with a name, ignoring case, and loads it if the caller wants the settings. An empty
-   name gives the guest's profile, without a file. */
+   name succeeds only when settings are requested and gives the guest's profile without a file. */
 // @retail 0x1a0560
 bool player_profile_find_by_name(wchar_t const *name, s_player_profile_settings *settings, long *file_index)
 {

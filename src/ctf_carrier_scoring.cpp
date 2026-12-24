@@ -36,18 +36,15 @@ static inline bool ctf_flag_is_home(s_slot_table *table, long team)
 	return !(table->flags[team] & 1);
 }
 
-/* Updates a player each tick, except on a client. It does nothing unless the unit has the item in its hand.
-   The player loses active camouflage if the rules do not give it to the carrier. In Assault (engine 9) a bomb
-   has to be armed first: it charges while the carrier is in the arming zone and loses three ticks of charge
-   for each tick outside. A flag scores only while the team's own flag is at home, if bit 3 of the engine
-   flags asks for that and the game is not played with a single or a neutral flag; otherwise the player gets a
-   warning. The copy of the object pool pointer and the one value for the permission match the original's
-   code. */
+/* Outside the arming zone, an unarmed bomb loses three ticks of charge per tick. Even when it
+   finishes charging, the carrier must wait until the next tick to plant it. In multi-flag games,
+   bit 3 blocks scoring and warns the carrier if the team's own flag is missing or away. */
 // @retail 0x2403b0
 void c_game_engine_markers::v37(long player_index)
 {
 	s_event event;
 	point3f position;
+	/* The saved pool pointer and the single allowed flag match the original's code. */
 	s_record_pool *objects = g_object_headers;
 	if (g_current_game_options->mode == 4 || !game_engine_is_round_active())
 		return;
@@ -64,6 +61,7 @@ void c_game_engine_markers::v37(long player_index)
 	long slot = *(short *)(weapon + 0x17e);
 	if (slot == NONE)
 		return;
+	/* Without the carrier bonus, active camouflage strength is capped at 0.5. */
 	if (!g_game_engine_table[g_multiplayer_match_state->engine_index]->p35(player_index, 1) && !game_is_distributed_client())
 		player_weaken_camouflage(player_index);
 	if (g_current_game_options->engine_index == 9 && !(g_ctf_objective_table->flags[slot] & 8))

@@ -100,8 +100,8 @@ bool __stdcall sound_source_on_spatialization(long object_index, long tag_index,
 	return source->flags != 0;
 }
 
-/* The sources: an object, a weapon, an impulse sound's slot, and an object whose sound is played to the left
-   and right of the listener. */
+/* Object and weapon sources compare markers for voice sharing. Impulse and directional sources can
+   use the class angle and marker gains. Only impulse sources release a slot on completion. */
 extern s_sound_source_callbacks const g_sound_source_object_callback_table = { sound_source_update_object, sound_source_on_voice_start, sound_source_on_voice_update, NULL, sound_source_on_object_stop, NULL, sound_marker_is_equal, NULL };
 extern s_sound_source_callbacks const g_sound_source_weapon_callback_table = { sound_source_update_object, sound_source_on_voice_start, sound_source_on_voice_update, NULL, sound_source_on_object_stop, NULL, sound_marker_is_equal, sound_source_has_same_holder };
 extern s_sound_source_callbacks const g_sound_source_impulse_callback_table = { sound_source_update_directional, sound_source_on_voice_start, sound_source_on_voice_update, sound_source_on_spatialization, sound_impulse_slot_release_on_completion, NULL, NULL, NULL };

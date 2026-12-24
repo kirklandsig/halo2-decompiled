@@ -81,17 +81,16 @@ struct s_plane_fog_definition
 };
 
 #pragma inline_depth(0) // Written this way to match the original's code.
-// Finds the plane fog of a cluster and fills in its color, amounts, distances and plane. Returns true if it
-// fills the whole cluster. The plane starts out as the one through the viewer across normal, which is the
-// view direction. A fog that fills the cluster gets a plane across the view as well, at the greater of its
-// full distance and its full depth. uses_fallback_fade is set when the tag gives no valid range for fading in
-// the other fog.
+// Returns true for a valid whole-cluster fog entry, even if its tag is missing or its flags
+// suppress the fog. A BSP plane returns false even when the viewer is inside the fog.
+// The cluster blend can still supply fog in either case.
 // @retail 0x12fea0
 bool fog_state_find_plane(s_fog_state *state, long cluster_index, point3f const *point, vector3f const *normal)
 {
 	bool result = false;
 	s_fog_state_plane_fields *fog = (s_fog_state_plane_fields *)state;
 	s_fog_plane_cluster_view *cluster = &((s_fog_plane_bsp_view *)g_loaded_level_section)->clusters[cluster_index];
+	// Start with a plane through the viewer, perpendicular to the view direction.
 	fog->plane.n = *normal;
 	plane3f *fog_plane = &fog->plane;
 	real plane_offset = fog_plane->k * point->z;
@@ -151,9 +150,11 @@ bool fog_state_find_plane(s_fog_state *state, long cluster_index, point3f const 
 			if (!fog->has_plane)
 			{
 				fog->plane.n = *normal;
+				// Whole-cluster fog uses the larger full distance or depth as the plane constant.
 				fog->plane.d = fog->plane_full_distance > fog->plane_full_depth ? fog->plane_full_distance : fog->plane_full_depth;
 				fog->has_plane = true;
 			}
+			// Only a positive fade interval replaces the fallback range for the other fog layers.
 			if (definition->fade_end_distance > definition->fade_start_distance)
 				fog->uses_fallback_fade = false;
 		}

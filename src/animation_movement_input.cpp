@@ -16,16 +16,16 @@ void c_animation_channel_data_get(c_animation_channel const *channel, s_animatio
 void animation_compute_average_movement(s_anim_data *data, vector3f *movement, real *turn);
 bool __stdcall animation_blend_by_speed(s_animation_state *state, long object_index, vector3f const *velocity);
 
-// Gives the average movement and turn per frame of an animation.
+// For multiple frames, the average uses one fewer interval than the frame count for movement
+// and the full frame count for turn.
 PRIVATE __forceinline void animation_get_average_motion(s_anim_data *data, vector3f *movement, real *turn)
 {
  animation_compute_average_movement(data, movement, turn);
 }
 
-// Takes the average movement of the primary animation, scales it by the length of the control vector (at most
-// 1) and blends toward the secondary animation as if the object moved at that velocity. Returns whether it
-// blended; if it could not, the blend goes back to the primary animation. An object whose awake countdown
-// (the byte at 0xb3) still runs, or a state with transition flag 1, keeps its blend and returns false.
+// Control strength, capped at 1, scales the primary animation's speed for animation_blend_by_speed.
+// A running awake_countdown or bit 0 of transition_flags preserves the blend and returns false.
+// Otherwise, zero input or a failed blend resets the blend to the primary animation and returns false.
 // @retail 0x1cdb00
 bool __stdcall animation_blend_by_input(s_animation_state *state, long object_index, vector3f const *control)
 {
@@ -50,7 +50,7 @@ bool __stdcall animation_blend_by_input(s_animation_state *state, long object_in
    real control_length_squared = control->i * control->i + control->j * control->j + control->k * control->k;
    if (control_length_squared > 0.0f)
    {
-    // Halving the bits of the number gives an approximate square root.
+    // Shifting the bits right and adjusting the exponent bias approximates the square root.
     real approximate_length = control_length_squared;
     *(long *)&approximate_length = (*(long *)&approximate_length >> 1) + 0x1fc00000;
     real strength = approximate_length;

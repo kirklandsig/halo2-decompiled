@@ -65,8 +65,8 @@ bool render_target_create_permanent(long index, long width, long height, long un
 	return render_target_create(index, 1, width, height, alternate, true, 1, data);
 }
 
-// Waits until the graphics chip is done with a render target, for at most 100000 tries, then gives its memory
-// back. The texture cache calls it to get back the memory that render_target_create_temporary has borrowed.
+// The texture cache calls this to reclaim a temporary target. It checks the texture and its levels
+// up to 100001 times and returns the memory even if the graphics chip is still busy.
 // @retail 0x1db90
 void __stdcall render_target_release(void *unused, long index)
 {
@@ -102,7 +102,7 @@ void __stdcall render_target_release(void *unused, long index)
     }
 }
 
-// Returns which of the two targets that hold a copy of the screen is in use, or -1.
+// Prefers screen copy 20 over 18 and returns -1 if neither is available.
 // @retail 0x25960
 long render_target_get_screen_copy(void)
 {
@@ -114,7 +114,7 @@ long render_target_get_screen_copy(void)
 	return result;
 }
 
-// Returns the texture header of a render target, or null when it has no memory.
+// Returns the texture header of a render target, or null if it lacks memory or is pending release.
 // @retail 0x1dcc0
 void *render_target_get_texture(long index)
 {
@@ -127,7 +127,7 @@ void *render_target_get_texture(long index)
 	return result;
 }
 
-// Returns the surface of the first level of a render target, or null when it has none.
+// Returns the surface of the first level of a render target, or null if unavailable or pending release.
 // @retail 0x1dcf0
 void *render_target_get_surface(long index)
 {
@@ -140,7 +140,7 @@ void *render_target_get_surface(long index)
 	return result;
 }
 
-// Returns the surface of the given level of a render target, or null when it has none.
+// Returns the surface of the given level of a render target, or null if unavailable or pending release.
 // @retail 0x1dd20
 void *render_target_get_level_surface(long index, long element)
 {
@@ -153,7 +153,8 @@ void *render_target_get_level_surface(long index, long element)
 	return result;
 }
 
-// Gives the width and height of a render target; the screen targets count as 640 by 480.
+// Returns the stored size when available. Otherwise targets 0, 3 and 24 default to 640 by 480.
+// All other unavailable targets give zero dimensions and return false.
 // @retail 0x1dd60
 bool render_target_get_size(long index, long *width, long *height)
 {
@@ -180,7 +181,8 @@ bool render_target_get_size(long index, long *width, long *height)
 	return result;
 }
 
-// Changes the width and height of a render target and packs them into its headers.
+// Updates the dimensions. Only linear targets store packed dimensions and pitch in the texture
+// and first surface headers. Other targets get zero in both fields.
 // @retail 0x1ddd0
 void render_target_set_size(long index, dword width, dword height)
 {
@@ -210,9 +212,9 @@ bool render_target_is_available(long index)
 dword texture_pack_format(bool linear, bool alternate, dword format, long width, long height);
 long g_render_target_failed_create_count;
 
-// Fills an empty render target: its size, its texture header and up to four levels in the given memory. False
-// if the entry is in use. Without memory it does nothing but count the failure, and still returns true. The
-// first words of the headers hold their kind and a count of references, to which each level adds one.
+// With memory supplied, rejects occupied or pending entries and builds up to four surface levels.
+// Each level adds a reference to the texture. The first word of each header holds its kind and count.
+// With no memory, counts the failure up to a limit of ten and returns true without touching the entry.
 // @retail 0x1df20
 bool render_target_create(long index, long kind, long width, long height, bool alternate, bool linear, long count, void *data)
 {
@@ -282,8 +284,8 @@ struct s_cutscene_globals;
 extern s_cutscene_globals *g_cutscene_globals;
 extern long g_object_camera[12];
 
-// Frees the targets that are pending release once the graphics chip is done with them. Makes the copy of the
-// screen when a cutscene plays or the object camera is set, and lets it go when neither is so.
+// Frees the targets that are pending release once the graphics chip is done with them. Requests target 18
+// for the screen copy during cutscenes or object camera use and marks it for release otherwise.
 // @retail 0x1de50
 void render_targets_update(void)
 {
@@ -333,7 +335,7 @@ PRIVATE __forceinline void *allocate_entry_bytes(long index, long size)
     return result;
 }
 
-/* Makes all targets that stay for the whole game; false as soon as one fails. Only 1, 9 and 15 have memory
+/* Creates permanent targets until a creation call returns false. Only 1, 9 and 15 have memory
    of their own. The memory of 1 also holds 5, 6 and 23, that of the shadow map 9 all the others. It is
    handed out from its start again several times, so targets lie over each other and cannot be used at the
    same time. */

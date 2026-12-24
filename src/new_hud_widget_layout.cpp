@@ -67,9 +67,9 @@ void hud_get_message_text(long string_handle, word *buffer);
 byte *record_pool_lookup(s_record_pool *data, long datum_index);
 void parse_text(word *string);
 
-// Formats the text of a widget and selects its font for the current layout size. Flag 1 shows the value of a
-// HUD function as a number, kept to exactly two digits by flag 2 or three by flag 4. Flag 8 shows the name of
-// the player who talks. Without either flag the text is a HUD message.
+// Selects the layout font. Flag 1 displays a HUD function as an integer. Flag 2 clamps and pads it
+// to two digits, or flag 4 to three. Otherwise flag 8 shows the recent speaker's name, or blank if
+// unavailable. With neither flag 1 nor flag 8, the widget displays a HUD message.
 // @retail 0x22a871
 void new_hud_prepare_widget_text(s_text_widget const *widget, s_text_widget_state const *state,
 	color4f const *color, word *text, long *font)

@@ -254,7 +254,7 @@ public:
 c_ui_screen *__stdcall postgame_film_statistics_screen_load(s_screen_parameters *parameters);
 extern long g_postgame_player_count;
 
-/* The saved film's results screen needs at least one player in the postgame statistics. */
+/* The lobby offers the last game's results only if the statistics include at least one player. */
 // @retail 0x2510aa
 void postgame_lobby_show_last_game_results(long controller_index)
 {
@@ -1015,7 +1015,8 @@ bool __stdcall session_lobby_leave_confirmed(long controller)
 	return true;
 }
 
-// With one other machine in the party, leadership passes to the first remote player before departure.
+// With one other machine in the party, the leader tries to hand over to the first remote player.
+// The local machine leaves even if the transfer fails.
 // @retail 0x251345
 bool __stdcall session_lobby_leader_leave_confirmed(long controller)
 {
@@ -1510,8 +1511,8 @@ void show_empty_slot(c_matchmaking_list *list, c_ui_widget *item)
 	widget_populate_item_groups(&definition, item, 1);
 }
 
-/* The name, emblem and voice icon must come from the same roster the list used.
-   Team colors appear when the match countdown starts. */
+/* The name and emblem come from the roster the list used. If the player has left, the row goes blank.
+   Team colors appear during the match countdown in team games. */
 // @retail 0x2517e2
 void show_player(c_matchmaking_list *list, c_ui_widget *item, long player_index)
 {
@@ -1591,6 +1592,7 @@ empty:
 	show_empty_slot(list, item);
 }
 
+// Each row shows a player, an open slot (16) or a blank slot (NONE).
 // @retail 0x2516b3
 void c_matchmaking_list::v20(c_ui_widget *item, long unused)
 {
@@ -1802,7 +1804,8 @@ void c_session_lobby_screen::close_settings_screens()
 	}
 }
 
-// Opening the team selector copies the player's current team. Closing it sends the choice to the party.
+// Opening the team selector copies the player's current team. Confirming sends the choice to the party.
+// Cancelling bypasses this function and discards the choice.
 // @retail 0x250cda
 void c_session_lobby_screen::set_team_choice_open(long index, bool update)
 {
@@ -2075,7 +2078,8 @@ long session_lobby_get_menu_state(void);
 void player_slot_open_profile_screen(long controller, bool flag);
 
 // B or Back cancels a pending team choice before it can stop the countdown or leave the lobby.
-// On a free controller, A or Start opens sign-in if the party has room and the game is not starting.
+// In menu state 3, A or Start on a free controller opens sign-in if the party has room
+// and the game is not starting.
 // @retail 0x250b1e
 bool c_session_lobby_screen::v10(s_widget_event *event)
 {
@@ -3064,7 +3068,7 @@ void session_lobby_screen_update_variant_info(c_session_lobby_screen *screen, s_
 }
 
 // The final pane shows the game type, up to six settings and the map.
-// It also lists team names when the playlist limits each party to the size of one team.
+// It lists team names for type 5 playlists, where each party forms its own team.
 // @retail 0x251d84
 void matchmaking_screen_update_game_info(c_matchmaking_screen *screen)
 {

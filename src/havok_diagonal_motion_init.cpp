@@ -10,6 +10,6 @@ c_havok_diagonal_inertia_motion::c_havok_diagonal_inertia_motion(void const *pos
 	accumulated_torque = _mm_setzero_ps();
 	saved_linear = _mm_setzero_ps();
 	saved_angular = _mm_setzero_ps();
-	// The base stores the bits of -1.0 in its scalar inverse inertia field.
+	// This constructor sets the base class's scalar inverse inertia to -1.0 by its bit pattern.
 	scalar_inverse_inertia = (long)0xbf800000;
 }

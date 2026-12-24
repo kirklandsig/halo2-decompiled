@@ -57,9 +57,8 @@ bool oddball_get_home_position(point3f *position, long index)
 	return marker_found_flag;
 }
 
-// A player was killed: the killer, the victim and whether it was a betrayal. Gives the killer statistic 0x1a
-// for killing a player who holds a ball and 0x19 for holding a ball during the kill. Betrayals and suicides
-// do not count.
+// Counts kills of ball carriers in statistic 0x1a and kills by ball carriers in 0x19. The killer can
+// earn both on one kill. Betrayals and suicides do not count.
 // @retail 0x2bcc10
 void c_ball_possession_engine::v0(long player_index, long other_player_index, bool flag, long)
 {
@@ -112,7 +111,6 @@ struct s_spawn_influence_list;
 s_team_entry *game_engine_find_team_entry(short team);
 void game_engine_return_objective(point3f const *point, long object_index);
 
-// Moves a ball back to its home marker.
 // @retail 0x2bc340
 void oddball_return_ball_home(long team)
 {
@@ -227,11 +225,9 @@ struct s_oddball_return_view
 	byte item_flags;
 };
 
-/* Updates a ball in every tick. A ball that lies away from its home for 40 seconds or falls below the kill
-   plane goes back there, with event 4 (subtype 4). The player who holds it gets a point each second, and
-   every fifth point in a row sends event 4 (subtype 5). Statistic 0x17 counts the points here and once more
-   in oddball_award_carrier_point. The state is read again at each use, and the timer is changed through
-   pointers, to match the original's code. */
+/* Checks whether to return a loose ball after 40 seconds away from home or a fall below the kill plane
+   (event 4, subtype 4). A running carrier timer awards a point each second. Each multiple of five in the
+   ball's tally sends event 4, subtype 5. */
 // @retail 0x2bc990
 void __stdcall oddball_update_ball(long team)
 {
@@ -271,6 +267,7 @@ void __stdcall oddball_update_ball(long team)
 			game_engine_event_send(&event);
 			oddball_return_ball_home(team);
 		}
+		/* The repeated state reads and timer pointers match the original's code. */
 		if (entry->player_index != NONE)
 		{
 			if (((s_oddball_state *)g_oddball_game_state)->point_timers[team] != NONE)
@@ -285,6 +282,7 @@ void __stdcall oddball_update_ball(long team)
 					char *timer_slot = &((s_oddball_state *)g_oddball_game_state)->point_timers[team];
 					*timer_slot = (char)g_game_time_globals->ticks_per_second;
 					((s_oddball_state *)g_oddball_game_state)->point_tallies[team]++;
+					/* A successful award also increments 0x17 in oddball_award_carrier_point. */
 					game_results_add_player_counter(entry->player_index, game_engine_is_team_game(), 0x17, 1);
 					if (((s_oddball_state *)g_oddball_game_state)->point_tallies[team] % 5 == 0)
 					{

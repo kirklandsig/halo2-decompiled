@@ -3,7 +3,7 @@
 // with the collision filter.
 #include "havok_collection_agent.h"
 
-// the agent of a child: release destroys it, and refresh passes the update on to it
+// A child that still passes the filter receives the update through refresh.
 class c_havok_refreshable_child_agent
 {
 public:
@@ -17,7 +17,6 @@ public:
 	virtual void refresh(s_havok_list_child_body const *child, c_havok_child_dispatch_shape **other, s_havok_list_agent_context const *context) {}
 };
 
-// adds an entry at the end, which the caller fills
 static __forceinline void havok_collection_agent_append_child(s_havok_keyed_agent_array &children)
 {
 	if (children.size == (children.capacity_and_flags & 0x7fffffff))
@@ -27,9 +26,9 @@ static __forceinline void havok_collection_agent_append_child(s_havok_keyed_agen
 	children.size++;
 }
 
-// Asks the filter about each child of the collection. A child newly accepted gets an agent, the agent of a
-// child still accepted is updated, and the agent of a child no longer accepted is released; the last entry
-// then takes its place. Unlike the constructor, this adds an entry even if the dispatcher makes no agent.
+// For each accepted key, refresh the existing agent or append an entry even if the factory returns null.
+// The constructor skips null results. For a rejected key, release any stored agent and move the last
+// entry into its slot.
 // @retail 0x2ec3d0
 void c_havok_collection_agent::havok_collection_agent_update_filter(s_havok_list_parent_body const *description, c_havok_child_dispatch_shape **other, s_havok_list_agent_context const *context)
 {

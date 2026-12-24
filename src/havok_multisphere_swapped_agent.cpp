@@ -35,7 +35,8 @@ void c_havok_multisphere_agent::cleanup()
 
 // @retail 0x2e8e60 deleting c_havok_multisphere_agent
 
-// The collector can stop the overlap tests before the agent checks every sphere.
+// The base agent checks the flip collector's stop flag. Forwarding a pair does not copy
+// the caller's stop flag back, so the caller cannot stop the sphere loop early.
 // @retail 0x2e8ce0
 void c_havok_symmetric_multisphere_agent::havok_multisphere_agent_penetrations(s_havok_child_query_body const *a, void const *b, void const *input, void *collector)
 {
@@ -71,7 +72,7 @@ c_havok_multisphere_agent *__cdecl havok_multisphere_agent_create(s_havok_child_
 }
 
 // Reversing the path preserves relative motion when the bodies swap places. The base agent
-// uses the first sphere's agent for every sphere in the cast.
+// uses the first stored agent for every sphere in the cast, even if some spheres lack agents.
 // @retail 0x2e8e90
 void c_havok_symmetric_multisphere_agent::havok_multisphere_agent_linear_cast(s_havok_child_query_body const *a, void const *b, void const *input, void *collector, void *start_collector)
 {

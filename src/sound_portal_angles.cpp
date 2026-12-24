@@ -28,8 +28,9 @@ struct s_sound_listener_rotation
 	matrix3x3 rotation;
 };
 
-/* The azimuths, in radians, between which the environment is heard. The horizontal scale is largest for a
-   portal level with the listener, the vertical one for a portal straight above or below. */
+/* The azimuths bound the audible arc in radians. Within range, the scales use the absolute vertical
+   offset of the portal center in listener space. The direction is not normalized, so the horizontal
+   scale can be negative when the offset exceeds one unit. */
 struct s_sound_portal_angles
 {
 	real lower;
@@ -67,7 +68,7 @@ void sound_portal_compute_angles(s_sound_listener_rotation const *listener, s_so
 		direction.k = listener->rotation.up.k * k + listener->rotation.up.j * j + listener->rotation.up.i * i;
 		if (radius > distance)
 		{
-			/* From inside, the environment lies away from the portal; from outside, toward it. */
+			/* The arc faces away from the portal inside the environment and toward it outside. */
 			if (reverse)
 				distance = -distance;
 			else
@@ -78,8 +79,8 @@ void sound_portal_compute_angles(s_sound_listener_rotation const *listener, s_so
 			}
 			real ratio = distance / (radius > 0.001f ? radius : 0.001f);
 			ratio = ratio < -1.0f ? -1.0f : (ratio > 1.0f ? 1.0f : ratio);
-			/* The half width is a quarter turn at the portal. It grows to half a turn at the radius inside
-			   and fades to nothing at the radius outside. */
+			/* The half width is a quarter turn at the portal. Inside, it grows toward half a turn.
+			   Outside, the wider of the sphere and disk angles fades toward zero. */
 			real sphere_angle = arccosine_clamped(ratio);
 			real disk_angle = (real)atan2(portal->radius, distance);
 			real azimuth = (real)atan2(direction.j, direction.i);

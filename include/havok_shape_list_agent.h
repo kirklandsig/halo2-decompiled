@@ -40,6 +40,7 @@ struct s_havok_list_parent_body
 	long placement;
 };
 
+// The key field holds the child shape pointer. The index serves as the child's key in the list.
 struct s_havok_list_child_body
 {
 	long key;

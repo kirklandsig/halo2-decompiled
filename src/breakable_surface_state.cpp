@@ -164,9 +164,9 @@ void breakable_surface_initialize_for_map()
 	memset(g_breakable_surface_state, 0xff, 0x4201);
 }
 
-// Finds the rigid body that carries a node of an object's model. If none does, it is the body of the highest
-// node below it. maximum_value is the node. If the first node found lies above it, that body is returned, as
-// in the original. Returns NONE for no node or no body.
+// Starts with the body of the first valid node. Only a higher node index at or below maximum_value
+// can replace it, so a first node above the limit always wins. Returns NONE if maximum_value is NONE
+// or no body has a valid node.
 // @retail 0x183c60
 long havok_component_find_node_body(
 	long object_index,

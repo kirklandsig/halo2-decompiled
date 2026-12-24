@@ -14,7 +14,7 @@ struct s_blend_orientation;
 struct s_animation_bits
 {
 	byte current_tick;
-	byte count; /* the blend's length in ticks, 0 for no blend */
+	byte count; /* The duration in ticks minus one, capped at 126. Zero means no blend. */
 	byte curve_type; /* 1 smoothstep, 2 quintic, 3 quadratic, 4 cubic, anything else linear */
 	byte state_bits; /* 1 counts up, 2 finished */
 
@@ -73,10 +73,10 @@ struct s_animation_state
 	c_animation_in_graph transition_lookup(long set, long mode, long weapon_class, long weapon_type, long *transition_set);
 	c_animation_in_graph transition_find(long mode, long set, bool *blend);
 	void transition_offset_compute();
-	/* state_flags: 2 falls back to the default set, 4 keeps the names even without an animation, 8 starts
-	   nothing, 0x10 clears the channels first, 0x20 starts at the fraction the last animation had reached and
-	   0x40 at 1 minus that, 0x100 leaves out channel 1, 0x200 the transition, 0x400 waits for the event frame
-	   of a transition that has one */
+	/* In state_flags, 2 tries the default set, 4 accepts names without playback, 8 skips starting
+	   and 0x10 clears channels before lookup. Without a transition, 0x20 keeps the old fraction and
+	   0x40 reverses it. Flags 0x100 and 0x200 skip channel 1 and the transition respectively.
+	   Flag 0x400 allows a playing base animation to wait for a transition event. */
 	bool animation_set(long mode, long weapon_class, long weapon_type, long set, long state_flags, long channel_flags);
 	bool initialize(long graph_tag_index, long model_tag_index, bool flag);
 	__declspec(noinline) void channels_clear_partial();
@@ -136,7 +136,6 @@ struct s_animation_state
 	bool update(animation_event_callback callback, long user, long node_count, s_blend_orientation *orientations,
 		s_blend_orientation const *targets);
 	c_animation_in_graph overlay_find_for_class(long weapon_class, long weapon_type, long set);
-	/* the same lookup with the set first, for callers written that way (src/vehicles.cpp) */
 	c_animation_in_graph overlay_find(long set, long weapon_class, long weapon_type)
 	{
 		return overlay_find_for_class(weapon_class, weapon_type, set);

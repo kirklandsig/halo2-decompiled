@@ -16,9 +16,9 @@ __forceinline long physical_memory_available(void)
 	return g_physical_memory_stages.stage_tops[g_physical_memory_stages.heap_depth] - g_physical_memory_stages.stage_bottoms[g_physical_memory_stages.heap_depth];
 }
 
-/* takes size bytes, rounded up to whole pages of 4 KB, from the top of the current stage and sets their page
-   protection; NULL when the stage has no room. The result is the physical address with the top bit set,
-   through which it is used. */
+/* Takes size bytes from the top of the stage, rounded up to 4 KB pages. A nonzero address gets its
+   high bit set and the requested page protection. Returns NULL if the stage lacks room or the address
+   is zero. In the latter case the allocation still lowers the top. */
 __forceinline void *physical_memory_malloc_fixed(long size, dword protect)
 {
 	void *result = NULL;

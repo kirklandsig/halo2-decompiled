@@ -1,8 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* The game's allocator for the physics library, Havok. While no physics world exists (g_havok_memory_phase
-   is 1) it takes memory from the start-up buffer. Later it asks the main pool, then the AI's scratch
-   buffers, then a buffer in physical memory, until one has room. Memory goes back to the allocator that it
-   lies in; these are made in havok_memory_pools.cpp. */
+/* The game's allocator for the physics library, Havok. Phase 1 uses only the start-up buffer.
+   In other phases it tries the main pool, the AI visibility buffer and then physical memory borrowed
+   from the texture cache. havok_memory_pools.cpp sets up these pools. */
 
 #include "base_definitions.h"
 #include "game_havok_memory.h"
@@ -23,6 +22,8 @@ c_havok_abstract_allocator *havok_physical_pool_get(void);
 
 // @retail 0x1470f0 deleting c_game_havok_memory
 
+// The three allocation methods use the same pool order. In phase 1 a failed request returns
+// immediately, even if another pool has space.
 // @retail 0x147110
 void *c_game_havok_memory::allocate(long size, long memory_class)
 {
@@ -45,6 +46,8 @@ void *c_game_havok_memory::allocate(long size, long memory_class)
 	return result;
 }
 
+// All three deallocation methods choose the pool by address regardless of g_havok_memory_phase.
+// Any non-null address outside the first three pools goes to the physical pool.
 // @retail 0x147160
 void c_game_havok_memory::deallocate(void *address)
 {

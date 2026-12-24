@@ -166,7 +166,8 @@ struct s_liquid_draw_payload
 	vector3f second;
 };
 
-/* Each 56-byte strip gives one bitmap sequence its own color, size and opacity curves. */
+/* Each 56-byte strip has its own color, size and opacity curves. The renderer uses
+   the sequence field as a bitmap index. */
 struct s_liquid_strip
 {
 	byte unknown00[0xc];
@@ -180,7 +181,8 @@ struct s_liquid_strip
 };
 
 /* Each 236-byte arc can have several copies. Flag 1 uses the marker's up vector in place
-   of world up. Flag 4 enables collision tests and flag 8 turns off perspective scaling. */
+   of world up. Flag 4 enables collision tests except for kind 1. Flag 8 turns off
+   perspective correction for segment midpoints and widths. */
 struct s_liquid_arc
 {
 	byte flags;
@@ -350,7 +352,7 @@ void __stdcall liquid_draw(void *payload_data)
 				real fraction = 1.0f;
 				if (arc->cone_angle != 0.0f)
 				{
-					// A nonzero period rotates the evenly spaced endpoints together.
+					// The angles are evenly spaced. A nonzero period rotates all copies together.
 					real angle = (real)j * 6.2831855f / (real)copies;
 					if (arc->period != 0.0f)
 						angle = draw->reals[0] * 6.2831855f + angle;

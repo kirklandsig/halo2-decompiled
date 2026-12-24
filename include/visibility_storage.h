@@ -1,5 +1,5 @@
-/* A visibility query: the search for the clusters, geometry instances, objects and lights that a camera sees,
-   a light reaches or the shadow of an object may fall on (src/visibility_query.cpp). */
+/* A visibility query stores the clusters, geometry instances, objects and lights that a camera sees,
+   a light reaches or an object may cast a shadow on. See src/visibility_query.cpp. */
 
 #ifndef VISIBILITY_STORAGE_H
 #define VISIBILITY_STORAGE_H
@@ -35,7 +35,7 @@ struct s_bit_vector_pool
 		struct
 		{
 			s_masked_list *visible;   /* the clusters in the camera view, for the weather and the decals */
-			s_masked_list *filtered;  /* the lights in the camera view, for the choice of lights and the lens flares */
+			s_masked_list *filtered;  /* The renderer uses these lights for lighting and lens flares. */
 		} legacy_lists;
 	};
 	/* read as bytes: the place in context of each found cluster */
@@ -48,9 +48,10 @@ struct s_bit_vector_pool
 	word entry_count;
 	/* masks of the found clusters that an item lies in, with a bit for each place in context */
 	dword entries[0x200][4];
-	/* 0x1 filter is set, 0x10 no lights, 0x20 no clusters and instances, 0x40 no objects, 0x80 keep what is
-	   out of reach as well, 0x100 search with the view volumes for a small radius too, 0x200 plane is set,
-	   0x400 of the colliding objects only the machines */
+	/* A filter sets 0x1 and a plane sets 0x200. Flags 0x10, 0x20 and 0x40 skip lights, clusters and
+	   instances together, and objects, respectively. Flag 0x400 limits collision matches to machines.
+	   Flag 0x80 keeps items out of reach and selects query type 2 for the camera. Flag 0x100 allows
+	   portal searches even when the radius is below 3. */
 	dword query_flags;
 	short frustum_count;
 	byte unknown2a66[2];

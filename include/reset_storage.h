@@ -1,5 +1,5 @@
 /* The renderer keeps the current light, its projection and the shader input and texture masks
-   in one shared block. The field offsets let rendering code access each part directly. */
+   in one shared block. */
 
 #ifndef RESET_STORAGE_H
 #define RESET_STORAGE_H
@@ -10,9 +10,10 @@
 
 struct s_light_color_pair
 {
-    /* Holds the first color of the light being drawn, scaled by its fade over distance */
+    /* For a light from the game, the first color uses the distance fade times the render scale.
+       The second uses the smaller of the fade and its limit. */
     vector3f first;
-    /* Holds the second color of the light being drawn; black leaves out the passes that need it */
+    /* Black skips passes that require a second color. */
     vector3f second;
 };
 
@@ -21,34 +22,34 @@ struct s_reset_storage
     /* The shader pointer and input masks occupy the same block. After shader_inputs_set_context
        changes the masks, light_apply_shader_constants reloads the pointer. */
     byte *shader;
-    /* Holds the shape kind of the light being drawn; 0 is the kind without a projected bitmap or cone */
+    /* Light shape 0 has no projected bitmap or cone. */
     short light_kind;
     byte unknown_4858ca[0x4858cc - 0x4858ca];
-    /* Holds the object the light being drawn is attached to by a marker, or -1 */
+    /* The object index is -1 when the light has no marker attachment. */
     long attached_object_index;
-    /* Is true when the light being drawn is a game light, whose center and radius are stored beside it */
+    /* Only lights from the game supply the sphere center and radius below. */
     bool has_bounding_sphere;
     byte unknown_4858d1[0x485934 - 0x4858d1];
-    /* Holds the center of the sphere around the light being drawn */
     point3f bounding_center;
-    /* Holds the radius of the sphere around the light being drawn */
     real light_radius;
     s_light_color_pair colors;
-    /* Holds the factor both colors of the light being drawn are multiplied by for the shaders */
+    /* The shader constants use both colors multiplied by this intensity. */
     real intensity;
     real unknown_485960;
     real light_screen_bounds[6];
+    /* Holds the light's origin, texture projection, falloff and colors as nine vertex shader constants */
     real projection_constants[36];
     /* During light_begin_rendering, light_build_projection_constants saves two projection rows
-       before the texture offset is added. The mode counts color halvings, from zero to two. */
+       before the texture offset is added. */
     real unshifted_projection_rows[8];
+    /* Both colors are halved once if the brightest component exceeds 1 and twice if it exceeds 2. */
     long color_halvings;
     real shadow_opacity;
     real shadow_resolution_scale;
     real primary_color_fade;
     real secondary_color_fade;
     real shadow_filter_fade;
-    /* Is true when the light being drawn also draws a shadow map */
+    /* The caller sets this flag when it enables shadows for the light. */
     byte casts_shadow;
     byte unknown_485a45[2];
     byte projection_mode;  /* light_shadow_set_constants sets the projection mode. */

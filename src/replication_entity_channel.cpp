@@ -17,7 +17,7 @@ void replication_table_release(s_handle_peers *peers, long handle);
 void replication_table_release_chain(s_handle_peers *peers, long count, long const *handles);
 
 // Offers creations, deletions and updates that have positive priority.
-// A chain takes its highest member priority, but any nonpositive member blocks the whole chain.
+// Chain creation and deletion use the highest member priority, but any nonpositive member blocks them.
 // @retail 0x98150
 long c_replication_entity_channel::v1(long observers, long max_count, void *output)
 {
@@ -140,7 +140,8 @@ long c_replication_entity_channel::v1(long observers, long max_count, void *outp
 	return count;
 }
 
-// Compares the four-bit sequences before reusing an occupied slot. An equal sequence also passes.
+// Subtracts the old four-bit sequence from the new one, adding 16 only for differences of -8 or less.
+// The adjusted range is -7 to 15. Values from -7 to -4 or 0 to 3 allow replacement, including a tie.
 // Replacing any member of a chain removes the entire old chain.
 // @retail 0x991d0
 bool replication_entity_replace_older(c_replication_entity_channel *self, long handle, long size, void const *data)
@@ -217,7 +218,7 @@ long replication_entity_next_uncreated(long handle, c_replication_entity_channel
 
 __declspec(noinline) bool replication_entity_is_known_to_peer(c_replication_entity_channel *self, long handle);
 
-// Checks that the other machine has the entity, so that an update may refer to it.
+// A matching remote handle is already known. A local handle must be in state 3 with no deletion marked.
 // @retail 0x99640
 bool replication_entity_is_known_to_peer(c_replication_entity_channel *self, long handle)
 {
@@ -492,6 +493,8 @@ int __cdecl replication_item_compare_priority(const void *a, const void *b)
 	return 0;
 }
 
+/* Clears the channel buffer. Write mode resets the rollback counts, while read modes check
+   for the debug marker in the cleared buffer. */
 static inline void stream_initialize(s_bitstream *stream, void *buffer, long size, long mode)
 {
 	stream->mode = mode;
@@ -537,7 +540,8 @@ static __forceinline void bitstream_finish_and_append(s_bitstream *channel_strea
 }
 
 // Considers the top 256 of up to 2000 candidates. A candidate that exceeds the remaining bit
-// budget sets the return flag but leaves room for smaller candidates. NONE writes only terminators.
+// budget sets the return flag but leaves room for smaller candidates. A sequence of NONE writes
+// only the channel terminators.
 // @retail 0x97ab0
 bool c_replication_packet_client::v4(long sequence, s_bitstream *out, long client_bits, long reserved_bits)
 {
@@ -631,7 +635,7 @@ static inline void records_relink(s_handle_node *head, s_handle_node *stop, long
 }
 
 // Settles the packet identified by handle. On loss, restores only the fields that no later packet
-// carries. On delivery, the last channel to confirm a deletion releases the entity.
+// still in flight carries. On delivery, the last channel to confirm a deletion releases the entity.
 // @retail 0x992d0
 void c_replication_entity_channel::v8(long handle, bool flag)
 {

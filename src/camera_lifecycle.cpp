@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
-/* The memory of the camera modes and of the scripted camera, and the callbacks that set it up when the game
-   starts and clear it at the end of a map. */
+/* Allocates the scripted camera state at startup. Leaving a map clears the local camera modes
+   and disables scripted control but keeps the scripted camera state. */
 #include "camera_modes.h"
 #include "base_definitions.h"
 #include "game_state_memory.h"

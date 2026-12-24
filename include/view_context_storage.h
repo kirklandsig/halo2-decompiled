@@ -10,12 +10,12 @@
 
 /* player_index is the number of the view, 0 to 3, and NONE while the interface over all views is drawn.
    local_user is the local player whose view it is, or NONE.
-   invalid tells that the camera is outside the level; cluster and leaf are then the last ones it was in.
+   If the camera lookup fails, invalid is set. The view keeps its last cluster and leaf if both are
+   in range, otherwise both become NONE.
    kind tells whether a sky can be seen from the cluster, and sky_index which one. */
 struct s_view_context_storage
 {
     long player_index;
-    /* Holds the local player whose view is being drawn, or -1 */
     long local_user;
     long object_index;
     long leaf;

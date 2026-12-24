@@ -26,7 +26,7 @@ public:
 	c_havok_island_pair_agent *second;
 };
 
-// Each pair stores its bodies in ID order.
+// Each pair stores its broad-phase endpoints in ID order.
 struct s_havok_island_collision_pair
 {
 	s_havok_pair_body_id const *first;
@@ -35,7 +35,7 @@ struct s_havok_island_collision_pair
 	long field_c;
 };
 
-// Pairs sort by the first body's ID, with the second body's ID breaking ties.
+// Pairs sort by the first endpoint's ID, with the second endpoint's ID breaking ties.
 inline bool havok_pair_is_earlier(s_havok_island_collision_pair const *a, s_havok_island_collision_pair const *b)
 {
 	s_havok_pair_body_id const *const mine = a->first;

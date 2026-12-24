@@ -23,13 +23,13 @@ public:
 	void set_title_from_block(long block_index, long index);
 	void set_description_from_block(long block_index, long index);
 
-	/* called at every update while it is set; once it is cleared, the screen closes */
+	/* Each update calls this callback. An update that finds it cleared starts closing the screen. */
 	online_task_screen_callback finished;
-	/* called when the player backs out, if it is set */
+	/* B and Back cancel the wait only when this callback is set. */
 	online_task_screen_callback cancelled;
 	byte callback_argument[4];
 	long task_index;
-	/* what the task ended with, for the error dialog */
+	/* The error dialog uses the result saved when the screen releases the task. */
 	HRESULT result;
 };
 

@@ -90,7 +90,6 @@ short __stdcall actor_behavior_command_script_choose(long actor_index, short lev
 	return result;
 }
 
-/* Priority three while the actor has a command script. */
 // @retail 0x1b2da0
 short __stdcall actor_behavior_command_script_priority(long actor_index)
 {
@@ -124,7 +123,7 @@ void __stdcall actor_behavior_command_script_stop(long actor_index, s_slot *slot
 }
 #pragma inline_depth(255)
 
-/* Ends the behavior when the actor no longer has a command script. */
+/* Losing the script marks it finished so the stop callback skips suspension. */
 // @retail 0x1b2e40
 short __stdcall actor_behavior_command_script_evaluate(long actor_index, s_slot *slot, bool active)
 {
@@ -151,7 +150,7 @@ s_slot_handler_1 g_actor_behavior_command_script =
 };
 
 /* The control update of the path recovery (0x81, handler in actor_behavior_path_recovery.cpp): the actor aims
-   at its target and may fire while the target is in sight (prop state 1 or 2). */
+   at its target and may fire when the actor perceives it (prop state 1 or 2). */
 // @retail 0x1c22c0
 void __stdcall actor_behavior_81_update48(long actor_index, long unused)
 {

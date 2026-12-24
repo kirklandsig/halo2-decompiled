@@ -1,6 +1,6 @@
 // These collectors restore the original body order after a reversed pair query. The point collector
-// also moves the contact to the other body, reverses the normal and copies the nearest distance
-// from the receiving collector.
+// also moves the contact to the other body, reverses the normal and copies the receiving collector's
+// distance limit after forwarding each point.
 
 #ifndef HAVOK_REVERSED_COLLECTORS_H
 #define HAVOK_REVERSED_COLLECTORS_H

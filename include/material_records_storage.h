@@ -43,12 +43,11 @@ struct s_visible_geometry_globals
 	long entry_count;
 };
 
-/* The positions follow all 850 entries in the same block. A copy into the entries can overwrite
-   the positions, so the renderer stores them before the copy and reads them back afterward. */
+/* The first-person renderer copies cached entries starting at previous. A copy past the
+   850th entry would overwrite the list state that follows the array. */
 struct s_material_records_storage
 {
     s_visible_geometry_entry visible_geometry_entries[850];
-    /* Holds the ends of the visible geometry list, its pass, and the weight and material of each entry */
     s_visible_geometry_globals positions;
 };
 

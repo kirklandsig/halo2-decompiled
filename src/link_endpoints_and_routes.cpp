@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* The packet link routes game data and voice to connections. The message gateway
    uses a separate endpoint for out-of-band packets. The link tracks payload bytes
-   and total traffic on the wire in both directions. */
+   and estimates wire traffic in both directions. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -47,7 +47,7 @@ struct s_network_samples
 };
 
 /* A route stores the connection's local sequence number in kind. An unreachable host
-   leaves the route pending until the next connection update. */
+   sets the pending flag for the update loop to check. */
 struct s_link_route
 {
 	long connection_index;
@@ -362,6 +362,8 @@ bool network_link_add_route(c_packet_link *link, long connection_index, long kin
 	return result;
 }
 
+// Closing a connection moves the last route into its slot. The loop skips that replacement,
+// so some connections can stay open even though the final count discards all routes.
 // @retail 0x92f10
 void network_link_close_connections(c_packet_link *link)
 {
@@ -372,8 +374,9 @@ void network_link_close_connections(c_packet_link *link)
 
 void __stdcall link_connection_update(s_link_connection *connection);
 
-/* Each connection gets its update before the link acts on an unreachable host.
-   A connection still open at that point closes with reason 9. */
+/* After each update, a pending route closes the still-open connection with reason 9.
+   If the update itself closes the connection, the pending check reads the same slot,
+   which may now hold the last route. The loop then skips that replacement. */
 // @retail 0x93090
 void network_link_update_connections(c_packet_link *link)
 {

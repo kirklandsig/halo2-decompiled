@@ -5,18 +5,18 @@
 #include "havok_joint_types.h"
 #include <float.h>
 
-// The writable type records are spaced 0x28 bytes apart.
+// The motion deactivator reserves 0x28 bytes for its writable type descriptor.
 struct s_havok_deactivator_class { unsigned char opaque[0x28]; };
 s_havok_deactivator_class g_havok_motion_deactivator_type;
 
 // @retail 0x314370
 void *c_havok_motion_deactivator::v3() { return &g_havok_motion_deactivator_type; }
 
-// Destruction uses the shared reference teardown before freeing tag 0x26.
+// After the base destructor runs, havok_deactivator_free returns the block under tag 0x26.
 // @retail 0x3146e0 deleting c_havok_motion_deactivator
 
 // Both histories start with positions outside the normal range and identity rotations.
-// The entity's shape supplies the squared radius.
+// The radius is half the diagonal of the shape's bounding box. A missing shape sets radius_squared to -1.
 // @retail 0x314710
 c_havok_motion_deactivator::c_havok_motion_deactivator(hkEntity *entity)
 {

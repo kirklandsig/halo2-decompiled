@@ -103,6 +103,7 @@ void c_havok_spring::info(s_havok_constraint_info *output) const
 }
 
 // The aligned stores preserve the original's copy order before validation.
+// The joint keeps the imported settings even if validation fails.
 // @retail 0x314cd0
 void c_havok_prismatic::import_fields(c_component_joint_snapshot_5 const *description)
 {
@@ -272,7 +273,7 @@ s_havok_sleep_test_result c_havok_motion_deactivator::havok_body_can_sleep_stric
 	return false;
 }
 
-// The relaxed test tracks its own reference pose so motion accumulates independently between failures.
+// The relaxed test measures the change from the pose saved at its own last failure.
 // @retail 0x314580
 s_havok_sleep_test_result c_havok_motion_deactivator::havok_body_can_sleep_relaxed(void *body)
 {

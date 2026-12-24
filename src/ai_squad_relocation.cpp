@@ -1,6 +1,6 @@
 // @flags /O2 /Gr /arch:SSE
 /* The relocation script moves units whose actors cannot activate back to squad starting locations.
-   It also handles actors waiting to rejoin their squad. */
+   It includes unassigned actors waiting to rejoin their original squad. */
 
 #include "squads.h"
 #include "ai_script_commands.h"
@@ -131,7 +131,6 @@ void ai_relocate_disabled_units(long ai_index)
                         /* The search uses the squared distance. The move uses the point itself. */
                         real nearest_start = 3.402823466e38f;
                         start_index = NONE;
-                        /* During the search, relocation_target indexes the squad's starting locations. */
                         for (short relocation_target = 0; relocation_target < start_table->starting_location_count; relocation_target++)
                         {
                             if (!(used_starts[relocation_target >> 5] & (1UL << (relocation_target & 31))))

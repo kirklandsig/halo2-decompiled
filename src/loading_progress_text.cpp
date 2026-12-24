@@ -40,7 +40,7 @@ wchar_t const *loading_text_get(void);
 wchar_t *ustrnzcatf(wchar_t *, wchar_t const *, ...);
 
 // The callback receives the fraction copied, from 0 to 1. It drops fractional percentage points
-// and centers the line in a rectangle that starts 200 pixels below the top of the safe area.
+// and centers the line horizontally in a rectangle starting 200 pixels below the top of the safe area.
 // @retail 0x2233a0
 void __stdcall loading_progress_on_frame_draw(real const *progress)
 {

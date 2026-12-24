@@ -18,7 +18,6 @@
 #define FLAG(bit) (1 << (bit))
 #define SET_FLAG(flags, bit, value) ((value) ? ((flags) |= FLAG(bit)) : ((flags) &= ~FLAG(bit)))
 
-/* the part of an object that holds its flags */
 struct s_object_script_flags_view
 {
 	byte unknown00[4];
@@ -93,7 +92,8 @@ void location_from_leaf(s_location *location, long leaf_index);
 bool collision_bsp_sphere_gather_hits(s_bsp3d const *bsp, short count, dword const *mask,
     point3f const *centre, real radius, s_bsp_sphere_hits *hits);
 
-// Finds the leaf and cluster an object is in, from its bounding sphere or else its position.
+// Tries the sphere center, then the first leaf touched by the sphere. Only if no leaf is touched
+// does it try the object's position. Returns true if the location has a cluster.
 // @retail 0xbf510
 bool object_find_location(long object_index, s_location *location)
 {
@@ -127,14 +127,12 @@ void object_set_collision_exclusion(long object_index, bool flag)
 struct s_predicted_resource_block;
 bool predicted_resources_request(s_predicted_resource_block const *block, short mode);
 
-/* the part of an object definition that lists the resources it will need */
 struct s_object_definition_resources_view
 {
 	byte unknown00[0xb4];
 	byte preload_list[0xc];
 };
 
-/* the part of an object that links it to its siblings and children */
 struct s_object_children_view
 {
 	long definition_index;
@@ -149,8 +147,8 @@ struct s_object_children_header
 	s_object_children_view *object;
 };
 
-/* Requests the resources an object definition will need, without bitmaps when load is true and with them when
-   it is false. Returns whether all of them are loaded. */
+/* A true load flag skips bitmaps. A false flag requests lightmap bitmaps and predicts ordinary
+   textures. Ordinary texture predictions do not affect the readiness result. */
 // @retail 0xbbe00
 bool object_definition_request_resources(long definition_index, bool load)
 {
@@ -200,9 +198,9 @@ struct s_object_gc_view_ab
 	long simulation_index;
 };
 
-// Tells whether garbage collection has to go on. At levels 0 and 1 it always does; at level 2 while more than
-// 30 objects are on the garbage list; at level 3 while under a tenth of the object memory or of the headers
-// is free. critical_out is set at level 3 when it is under a fortieth.
+// Levels 0 and 1 always continue. Level 2 continues above 30 garbage objects. Level 3 continues with
+// fewer than 104,857 bytes after the last block or 204 header slots beyond the high water mark.
+// At level 3, fewer than 26,214 such bytes or 51 such slots sets critical_out.
 // @retail 0xbf1c0
 bool garbage_collection_must_go_on(long level, bool *critical_out)
 {
@@ -218,6 +216,7 @@ bool garbage_collection_must_go_on(long level, bool *critical_out)
 				used = 0;
 			else
 				used = (byte *)loop->last + loop->last->size - loop->base;
+			// The thresholds are about 10% for continuing and 2.5% for a critical shortage.
 			long remaining = loop->size - used;
 			long free_headers = g_object_headers->maximum_count - g_object_headers->high_water_index;
 			result = remaining < 0x19999 || free_headers < 0xcc;
@@ -232,7 +231,7 @@ bool garbage_collection_must_go_on(long level, bool *critical_out)
 	return result;
 }
 
-// Lists the objects on the garbage list that have no parent. A client leaves out those that the host owns.
+// Collects up to 2048 parentless garbage objects. Clients (mode 4) skip objects with a simulation index.
 // @retail 0xbf240
 void __stdcall garbage_gather_objects(long level, s_object_gc_buffer_ab *buffer, long size)
 {
@@ -322,10 +321,9 @@ s_object_gc_entry_ab g_object_garbage_collection_table[6] =
     {0, false, 0, 0}
 };
 
-/* Runs the steps of g_object_garbage_collection_table that belong to the current level while
-   garbage_collection_must_go_on says so, then clears the request. The level is 0 for a forced request of a
-   script and 1 for a plain one; without a request it is 3 when at most a twentieth of the object memory or of
-   the headers is free, else 2 when 50 or more objects are on the garbage list, else nothing is done. */
+/* Forced and ordinary script requests select levels 0 and 1. Otherwise, at most 52,428 bytes after
+   the last block or at most 102 free headers selects level 3. Failing that, 50 or more garbage objects
+   select level 2. The request flags are cleared when collection ends. */
 // @retail 0xbf380
 void objects_collect_garbage()
 {
@@ -342,6 +340,7 @@ void objects_collect_garbage()
             used = 0;
         else
             used = (byte *)((s_loop_allocator *)g_object_memory)->last + ((s_loop_allocator *)g_object_memory)->last->size - ((s_loop_allocator *)g_object_memory)->base;
+        // The initial 5% check counts all unused headers, including gaps below the high water mark.
         if (((s_loop_allocator *)g_object_memory)->size - used <= 0xcccc || 0x800 - g_object_headers->actual_count <= 0x66)
             level = 3;
         else if (((s_object_gc_globals_ab *)g_object_globals)->count >= 0x32)
@@ -429,8 +428,8 @@ void object_adjust_node_matrices(long object_index)
 	}
 }
 
-/* Requests the resources of an object and of every object attached to it, as
-   object_definition_request_resources does for one definition. Returns whether all of them are loaded. */
+/* Requests resources for the entire attachment tree. Each definition contributes its readiness
+   result from object_definition_request_resources, even if an earlier request failed. */
 // @retail 0xbbec0 standard
 bool __stdcall object_request_resources(long object_index, bool load)
 {
@@ -450,7 +449,7 @@ bool __stdcall object_request_resources(long object_index, bool load)
 	return result;
 }
 
-// Requests the resources an object definition will need, bitmaps included. Returns whether all are loaded.
+// Includes lightmap bitmaps in the readiness check. Ordinary textures are predicted without waiting.
 // @retail 0xbbe60
 bool object_definition_request_with_bitmaps(long definition_index)
 {
@@ -514,7 +513,6 @@ void object_get_owner(long object_index, s_damage_owner *owner)
 	owner->team = object->team;
 }
 
-// Checks whether an object has an animation state.
 // @retail 0xbf5a0
 bool object_has_animation_state(long object_index)
 {
@@ -629,7 +627,8 @@ void object_widgets_and_attachments_new(long object_index)
 	object_start_attachments(object_index);
 }
 
-// Computes the node matrices and bounding sphere of an object and its children, machines left out.
+// Rebuilds nodes and bounds for the starting object and its descendants. A machine encountered as
+// a child is skipped along with its entire subtree.
 // @retail 0xbd020
 void __stdcall object_refresh_nodes_and_bounds(long object_index)
 {
@@ -708,7 +707,7 @@ struct s_object_block_ab
 	short offset;
 };
 
-// Takes a free object header and cleared memory of a size for it; returns the index, or -1.
+// Allocates a header and zeroes the requested bytes. Failure releases any new header and returns -1.
 // @retail 0xbc280
 long __stdcall object_allocate(short size)
 {
@@ -798,7 +797,8 @@ struct s_header_flag7_ab
     byte has_parent : 1;
 };
 
-// Marks the object, or its topmost parent, to be updated again after physics, and wakes it.
+// Requests a post-physics update and wakes the root if it is active. The walk to wake attached
+// units runs even if the root is inactive.
 // @retail 0xbba20
 void object_request_late_update(long object_index)
 {
@@ -834,6 +834,7 @@ struct s_object_flags12c_ab
 
 bool __stdcall object_is_tied_to_player(long object_index);
 
+// Children get the full recursive check. Walking up the parent chain only tests for a player unit.
 static __forceinline bool object_relative_has_player_ab(byte *object)
 {
     long index = *(long *)(object + 0x10);
@@ -854,8 +855,8 @@ static __forceinline bool object_relative_has_player_ab(byte *object)
     return false;
 }
 
-// Checks whether an object is a player's unit, has one attached to it, is attached to one, or is an item
-// marked as held by a player.
+// Checks the object and its descendants for a player-controlled biped or vehicle or an item held
+// by a player. For ancestors, only player-controlled bipeds and vehicles count.
 // @retail 0xbeb30
 bool __stdcall object_is_tied_to_player(long object_index)
 {
@@ -993,8 +994,9 @@ void __stdcall object_relink_attached_lights(long object_index, long remove, lon
     } while (true);
 }
 
-// Takes over an object's place from physics and refreshes its nodes, bounds, lights and children. The node
-// matrices of a machine come from its physics, those of other objects from their pose.
+// Copies motion from physics when available and updates bounds, lights and children. Most objects
+// rebuild nodes from their pose. Machines update nodes here only with active physics and bit 15
+// set in the component flags.
 // @retail 0xbc820
 void __stdcall object_update_after_physics(long object_index)
 {
@@ -1016,7 +1018,7 @@ void __stdcall object_update_after_physics(long object_index)
         }
     }
     object_dispatch_late_update(object_index);
-    // Remembers whether a platform carried the object in this tick. Volatile to match the original's code.
+    // Records whether a platform carried the object this tick. The volatile read matches the original's code.
     if (TEST_FIELD_BIT(((s_post_physics_object_ab volatile *)object)->carried_by_platform))
         *(word *)((byte *)object + 0xc0) |= 2;
     else
@@ -1041,8 +1043,9 @@ bool __stdcall object_update_tint_colors(long object_index);
 struct s_havok_component;
 void havok_component_step_velocities(s_havok_component *component);
 
-// Runs an object's update for a tick with its children, and lets it sleep when nothing changes. Returns
-// whether it stays active. An object attached to a parent in this tick (header flag 0x20) is left out.
+// Ticks awake objects and their children. An object attached this tick (flag 0x20) skips the work
+// and returns true. A false result normally puts the object to sleep, but a pending post-physics
+// update keeps it awake.
 // @retail 0xbc470
 bool __stdcall object_tick_before_physics(long object_index)
 {

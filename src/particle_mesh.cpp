@@ -39,7 +39,7 @@ struct s_draw_index_span
 
 /* A particle model tag. Each span is one mesh, input_mask has a bit for each particle input that the
    properties use, and orientation is:
-   0: facing the camera
+   0: facing the camera, turned about its left axis
    1: along the direction of travel, turned about its left axis
    2: along the direction of travel, turned about its up axis
    3: upright and following the camera's heading, turned about its left axis
@@ -100,10 +100,9 @@ PRIVATE __forceinline void draw_rotation_up(vector3f const *axis, real sine, rea
 	out->left.k=tkj+axis_sine.i;
 }
 
-// Draws one particle: picks a mesh by the particle's random number, turns it by the angle property (in full
-// turns) and by the model's orientation, scales it by the three scale properties and by scale, and draws its
-// triangles. The matrix and position go into vertex inputs 12 to 14, one row each. direction is the direction
-// of travel. particle_location_visit_particles calls it for every particle.
+// particle_location_visit_particles supplies the world velocity as direction. The particle's random
+// seed selects a mesh. The angle in turns and the three axis scales modify the chosen orientation.
+// Vertex inputs 12 to 14 hold the three rows of the transform, including the position.
 // @retail 0x224fd0
 void __stdcall particle_on_model_draw(s_draw_mesh_seed const *seed, s_draw_value_cache *values,
 	point3f const *position, vector3f const *direction, real scale, color4f const *color,

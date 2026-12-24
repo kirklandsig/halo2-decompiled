@@ -1,6 +1,6 @@
 // @flags /O1 /arch:SSE /Gr
-// The settings of a game variant by setting index: where each one lies in s_game_variant and how it is
-// stored. The variant menus and the preset variants read and write every setting through this table.
+// The variant menus use this table to read and write settings by index. Presets and game type defaults
+// use it to override individual settings in s_game_variant.
 
 #include "base_definitions.h"
 #include "slot_handler.h"
@@ -14,7 +14,7 @@ union field_param
 
 // Describes one setting: its type, its byte offset in s_game_variant and its bit number or factor.
 // Type 0 is a bit of a word, 1 a bit of a dword, 2 a byte that is true or false, 3 a byte, 4 a short,
-// 5 a long and 6 a real. The settings here use only types 1, 3, 4 and 5, always with a factor of one.
+// 5 a long and 6 a real. Only types 1, 3, 4 and 5 occur here. Numeric fields use a factor of one.
 typedef void (__stdcall *field_info_proc)(long *type, long *offset, field_param *param);
 
 void __stdcall game_variant_round_limit_field(long *type, long *offset, field_param *param);
@@ -80,8 +80,8 @@ void __stdcall game_variant_secondary_weapon_field(long *type, long *offset, fie
 void __stdcall game_variant_teams_field(long *type, long *offset, field_param *param);
 void __stdcall game_variant_team_limit_field(long *type, long *offset, field_param *param);
 
-// The function that describes each setting, by setting index; 0 where an index has no setting. Several
-// indexes share a function, because the game modes give the same place in the variant different meanings.
+// Each entry describes one setting, or is zero for an unused index. Several indexes share a function
+// because the game modes give the same place in the variant different meanings.
 field_info_proc g_game_variant_fields_table[0x70] =
 {
 	game_variant_round_limit_field, game_variant_score_limit_field, game_variant_score_limit_field, game_variant_score_limit_field, game_variant_score_limit_field, game_variant_score_limit_field, game_variant_score_limit_field, game_variant_score_limit_field, game_variant_score_limit_field, game_variant_score_limit_field, game_variant_time_limit_field, game_variant_map_reset_field, game_variant_tiebreaker_field, game_variant_optional_team_field, function_236bbe, function_236be5,
@@ -637,7 +637,6 @@ void __stdcall game_variant_secondary_weapon_field(long *type, long *offset, fie
 	param->r = 1.0f;
 }
 
-// Identifies the flag that enables team play.
 // @retail 0x237379
 void __stdcall game_variant_teams_field(long *type, long *offset, field_param *param)
 {
@@ -706,7 +705,7 @@ void game_variant_set_setting(long index, void *base, long field_store_amount)
 	}
 }
 
-// Reads the variant's setting with this index as the value that the menus show; 0 without such a setting.
+// Returns the menu value for this setting, or zero if the variant or setting is missing.
 // @retail 0x2374f0
 long game_variant_read_menu_option(void *base, long index)
 {

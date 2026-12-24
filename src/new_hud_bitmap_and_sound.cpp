@@ -114,9 +114,9 @@ struct s_interface_sound_block
 	s_interface_sound_entry const *entries;
 };
 
-// Plays the warning sounds whose flags are in the hud's state. Tag group 'snd!' is a sound that plays once
-// each time its warning begins, 'lsnd' is a loop that runs until the warning ends. `sounds` holds the playing
-// sound of each entry and `playing` a bit for each entry whose warning is on.
+// Any matching flag starts the entry's sound for the player's HUD style. A 'snd!' sound plays once.
+// When the flags clear, a 'lsnd' loop gets a stop request. A one-shot can finish on its own.
+// Each entry has a sound index in `sounds` and a bit in `playing`, cleared together when an index exists.
 // @retail 0x22beb5
 void new_hud_apply_sound_flags(long local_player_index, dword state, s_interface_sound_block const *block,
 	long *sounds, word *playing)

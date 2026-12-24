@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* Streamed sounds: the WMA and PCM codecs, and the functions that give a stream its chunks, feed it packets
-   and stop it. Also the effects processor, which chooses the mix bins and levels that a sound is sent to. */
+/* Streams play cached ADPCM chunks directly or decode WMA into packets first. The effects processor
+   chooses the mix bins and levels for each sound. */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -211,9 +211,9 @@ bool c_wma_codec::can_submit(s_sound_stream *stream, bool submitted)
 	return m_decoder && !submitted;
 }
 
-// Gives the decoder a part of the current chunk: sets data to its address in the sound cache and returns how
-// many of the bytes asked for there are. data is null past the end of the chunk. Undoes the reference that
-// sound_cache_chunk_get_data counts.
+// Points into the cached chunk and drops the reference counted by sound_cache_chunk_get_data.
+// The byte count is limited to the bytes left. Past the end, *data is null but the unsigned
+// subtraction wraps, so the count can still be nonzero.
 // @retail 0x2ae410
 dword c_wma_codec::read(dword offset, dword byte_count, void **data)
 {
@@ -332,7 +332,8 @@ static inline void sound_stream_halt(s_sound_stream *stream)
 	}
 }
 
-// Stops a stream that has run out of chunks, and forgets the chunks of any other without unlocking them.
+// Only state 1 stops playback and releases cache locks. In other states this clears the chunk
+// counts without unlocking the chunks.
 // @retail 0x2ae6f0
 void sound_stream_stop(s_sound_stream *stream)
 {
@@ -371,7 +372,8 @@ void sound_stream_set_envelope(s_sound_stream *stream, real attack, real release
 	IDirectSoundStream_SetEG(stream->stream, &envelope);
 }
 
-// Gives a stream packets until it is full or its codec has no more, and then marks the end of the data.
+// Submits packets while the stream is ready and the codec allows it. WMA allows one packet per
+// update. Only a successful submission causes the stream to mark a break after the last packet.
 // @retail 0x2ae820
 void sound_stream_update(s_sound_stream *stream)
 {
@@ -548,8 +550,7 @@ struct s_sound_i3dl2_parameters
 	real gain;
 };
 
-/* The levels at which a sound is sent, in decibels. Bit 2 of the flags, which has no name, sends it to the
-   front speakers and the center at levels of their own. */
+/* Send levels are in decibels. For direct sends, bit 2 selects separate front and center levels. */
 struct s_sound_send_parameters
 {
 	union
@@ -826,9 +827,9 @@ __forceinline void c_sound_effects::add_send(long mixbin, long mode, s_decibels 
 	}
 }
 
-// Adds the mix bins of a sound's speaker mode, if the list of eight has room: 1 is front, 2 rear, and 3 the
-// bins 2 and 3. Without rear speakers, mode 2 plays at the front, and mode 3 plays one channel at both front
-// speakers, 6 decibels down. The sound's own mix bin comes last.
+// Speaker mode 1 uses the front pair, 2 the rear pair and 3 bins 2 and 3. Without rear speakers,
+// mode 2 uses the front pair and mode 3 sends one channel to both front speakers about 6 dB down.
+// The eight-entry limit is checked only for these bins. The sound's own bin is added last if set.
 // @retail 0x2afb80
 void c_sound_effects::add_source_mixbins(s_sound_mixbin_source *source, bool rear, long mode, s_mixbin_settings *mixbins)
 {

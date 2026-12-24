@@ -11,9 +11,7 @@
 #include "tag_links.h"
 #include <stddef.h>
 
-/* ---- object ('obje', 0xbc bytes) ---- */
-
-/* the object tag; the tag of every kind of object starts with it */
+/* Every object tag starts with the 0xbc bytes of the object definition ('obje'). */
 struct s_object_definition
 {
 	short object_type;                                  /* 0x00 */
@@ -75,7 +73,6 @@ typedef char assert_object_definition_preload_list[(offsetof(s_object_definition
 
 /* ---- unit ('unit', 0x1ec bytes) ---- */
 
-/* a unit's camera */
 struct s_unit_definition_camera
 {
 	long camera_marker_name;                            /* +0x00 */
@@ -194,7 +191,8 @@ struct s_biped_definition_lock_on
 };
 typedef char assert_biped_definition_lock_on_size[(sizeof(s_biped_definition_lock_on) == 0x8) ? 1 : -1];
 
-/* how a character walks on slopes; the last five fields hold the angles above as a sine or cosine */
+/* The last five fields store the cosine of the maximum slope and the sines of the four slope
+   thresholds. The downhill sines are negated. */
 struct s_biped_movement_ground
 {
 	real maximum_slope_angle;                           /* +0x00 */
@@ -212,7 +210,6 @@ struct s_biped_movement_ground
 };
 typedef char assert_biped_movement_ground_size[(sizeof(s_biped_movement_ground) == 0x30) ? 1 : -1];
 
-/* how a character flies */
 struct s_biped_movement_flying
 {
 	real bank_angle;                                    /* +0x00 */
@@ -229,7 +226,7 @@ struct s_biped_movement_flying
 };
 typedef char assert_biped_movement_flying_size[(sizeof(s_biped_movement_flying) == 0x2c) ? 1 : -1];
 
-/* a character's shape and movement (the biped tag's at 0x264) */
+/* The biped tag stores the character's shape and movement settings at offset 0x264. */
 struct s_biped_movement
 {
 	dword flags;                                        /* +0x00 */
@@ -290,7 +287,6 @@ struct s_biped_struct_definition
 	byte pad_312[2];
 };
 
-/* the biped tag ('bipd') */
 struct s_biped_definition
 {
 	s_object_definition object;                         /* 0x00 */

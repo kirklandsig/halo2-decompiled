@@ -71,7 +71,8 @@ public:
 	void update_alone_hint_text();
 	void handle_lobby_choice(s_controller_reference **controller, long *item);
 
-	/* Before the countdown, A or Start on a free controller opens sign-in if the party has room. */
+	/* Before the countdown, A or Start on a free controller opens sign-in in the lobby
+	   if fewer than 16 party slots are occupied. */
 	virtual bool v10(s_widget_event *event);
 
 	c_menu_push_button button0;

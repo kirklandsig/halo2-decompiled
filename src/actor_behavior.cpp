@@ -18,7 +18,6 @@
 #include "actor_shared_records.h"
 #include "actor_behavior.h"
 
-/* the handlers that the table below lists */
 extern s_slot_handler_2 g_actor_behavior_immediate_finish;
 extern s_slot_handler_1 g_actor_behavior_command_script;
 extern s_slot_handler_2 g_actor_behavior_hold_position;
@@ -133,8 +132,8 @@ extern s_slot_handler_2 g_actor_behavior_impulse_reaction;
 extern s_slot_handler_2 g_actor_behavior_path_recovery;
 extern s_slot_handler_2 g_actor_behavior_deploy_weapon;
 
-/* The children of the root behavior, in the order they are tried. The build that is compared with the
-   original leaves the list out; without it an actor would never choose any of them. */
+/* The PC version supplies the root's children in the order they are tried. Without this table the root has
+   no children to choose from. */
 #if GAME_BUILD
 s_slot_child g_actor_behavior_root_child_table[26] =
 {
@@ -230,9 +229,9 @@ s_slot_handler *g_actor_behavior_handler_table[k_slot_type_count] =
 
 #define ACTOR_BEHAVIOR_OWNER(actor_index) ((s_slot_owner_entry *)(g_actors->data + ((actor_index) & 0xffff) * sizeof(s_slot_owner_entry)))
 
-/* Gives the level at which a behavior of this type starts: one below the nearest level, from the given one
-   up, that holds the type's parent or a command script (type 4), or NONE past the last level. A type without
-   a parent goes one below the given level. The loop is written this way to match the original's code. */
+/* Searches up from the given level and inserts below the nearest parent or command script (type 4).
+   A missing parent puts the child at level 1. A type that needs no parent goes below the given level.
+   Returns NONE past level 3. The loop is written this way to match the original's code. */
 // @retail 0x1a8080
 short actor_behavior_get_insert_level(short type, s_slot_owner_entry *owner, short level)
 {
@@ -260,9 +259,9 @@ done:
 	return result;
 }
 
-/* Starts a behavior at a level: stops the behaviors at that level and below, then fills the level's slot from
-   the given state, or with just the type when there is none. Nothing changes when the behavior refuses to
-   start. In a slot, state 0 means running and 1 means stopped. */
+/* Tries the new behavior's start callback before stopping anything on the stack. On success it stops
+   the old behaviors from the deepest level up through the requested one and installs the new state there.
+   Slot state 0 means running and 1 means stopped. */
 // @retail 0x1a80e0
 bool actor_behavior_start_at_level(long actor_index, short type, s_slot *state, short level)
 {
@@ -312,10 +311,9 @@ bool actor_behavior_start_at_level(long actor_index, short type, s_slot *state, 
 	return started;
 }
 
-/* Asks for a behavior to be offered to the actor as an extra child of a group. The request takes the first
-   free of three entries, or that of the lowest priority below its own. field8 is how many ticks it stays,
-   field4 the type of the group, and field2 how it is placed among the children, for some values relative to
-   child field6. */
+/* Offers an extra child to group field4 for field8 ticks. The request takes the first free entry or
+   replaces the lowest of three priorities if its own is higher. The insertion mode field2 can place
+   the request relative to the child of type field6. */
 // @retail 0x1a8220
 bool actor_behavior_queue_request(long actor_index, short type, short field8, long priority, short field4, short field6, short field2)
 {
@@ -461,7 +459,6 @@ void __stdcall actor_behavior_3a_update48(long actor_index, s_slot *slot)
 	}
 }
 
-/* The squared distance between two points. */
 static inline real actor_behavior_distance_squared3d(point3f const *a, point3f const *b)
 {
 	real dx = a->x - b->x;
@@ -544,8 +541,7 @@ bool __stdcall actor_behavior_6c_update40(long actor_index, s_slot *slot);
 bool __stdcall actor_behavior_wait_start(long actor_index, s_slot *slot);
 short __stdcall actor_behavior_wait_choose(long actor_index, short level, t_slot_choice_argument active);
 
-/* Starts the point circuit (type 0x6c): the unit takes off (request 0x2c), and the point counter and the
-   actor's movement start over. */
+/* Requests takeoff (0x2c) for the point circuit (type 0x6c) and resets the point counter and movement. */
 // @retail 0x1bcee0
 bool __stdcall actor_behavior_6c_start(long actor_index, s_slot *slot)
 {
@@ -640,8 +636,9 @@ s_slot_handler_1 g_actor_behavior_wait =
 	actor_behavior_wait_choose, 1, g_actor_behavior_wait_child_table
 };
 
-/* Starts the wait behavior with a random time from the character's range, half of it at threat level 10 or
-   11. It does not start at threat level 12 or more, or for less than one tick. */
+/* Draws a wait from the character's range. The wait cannot start at threat level 12 or above or if
+   the rounded duration is less than one tick. Levels 10 and 11 halve the count after that check, so
+   a one-tick draw can start with zero ticks. */
 // @retail 0x1bd230
 bool __stdcall actor_behavior_wait_start(long actor_index, s_slot *slot)
 {
@@ -672,7 +669,7 @@ bool __stdcall actor_behavior_wait_start(long actor_index, s_slot *slot)
 void __stdcall actor_claim_firing_position(long actor_index, s_reference reference);
 bool __stdcall actor_plan_path(long actor_index, long unknown);
 
-/* Clears a movement command but leaves its destination and path index as they are. */
+/* Clears movement settings but preserves the destination and goal sector. */
 PRIVATE __forceinline void actor_move_command_clear(s_actor_move_command *command)
 {
 	command->mode = 0;
@@ -687,8 +684,8 @@ PRIVATE __forceinline void actor_move_command_clear(s_actor_move_command *comman
 	command->is_cover_goal = false;
 }
 
-/* Sends a flying actor to a point, or keeps its goal when that is already within 0.1 of the point. An actor
-   on the ground only loses its movement goal. */
+/* Sends a flying actor to the point, reusing a point goal within 0.1 units if it has no sector.
+   An actor on the ground only loses its movement goal. */
 PRIVATE __forceinline void actor_walk_toward_point(long actor_index, s_path_node_position const *destination)
 {
 	s_actor_view *actor = actor_get(actor_index);
@@ -768,8 +765,8 @@ void __stdcall actor_behavior_50_update48(long actor_index, s_slot *slot)
 short actor_behavior_find_level(long actor_index, short type);
 void actor_reset_movement_goal(long index);
 
-/* Records the weapon that the actor has set up in its deploy behavior (type 0x82), if that runs. The actor
-   then has no weapon left to deploy. */
+/* Stores the deployed weapon in the deploy behavior (type 0x82) if it is running. Always clears
+   the flag that says the actor has a weapon to deploy. */
 // @retail 0x1c1540
 void actor_behavior_record_deployed_weapon(long actor_index, long value)
 {
@@ -818,8 +815,9 @@ void __stdcall actor_behavior_15_stop(long actor_index, s_slot *slot)
 	actor_get(actor_index)->reduces_target_bonus = false;
 }
 
-/* Ends the behavior when close approach is turned off, and starts it over when the target changes. The actor
-   stops when the target comes within 2.5, or when it goes past 3.75 after a search for a new position. */
+/* Ends the behavior when close approach is disabled. A target change clears the goal and search flags.
+   Before a search the actor drops its goal below 2.5 units. After a search it drops the goal and clears
+   both flags above 3.75 units. */
 // @retail 0x1c1670
 short __stdcall actor_behavior_15_evaluate(long actor_index, s_slot *slot, bool active)
 {
@@ -930,8 +928,8 @@ bool __stdcall actor_behavior_15_update40(long actor_index, s_slot *slot)
 	return true;
 }
 
-/* Makes the actor aim at its target. It moves at half throttle, crouched within 2.5 of the target, until it
-   has settled within 1.25 after a search. */
+/* Aims at the target and requests a crouch at rest. Until the actor comes within 1.25 units after
+   a position search, it also uses half throttle and requests a moving crouch below 2.5 units. */
 // @retail 0x1c18f0
 void __stdcall actor_behavior_15_update48(long actor_index, s_slot *slot)
 {

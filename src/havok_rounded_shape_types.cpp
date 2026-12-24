@@ -13,7 +13,7 @@ s_havok_rounded_shape_type g_havok_rounded_shape_type = {
     c_havok_type_descriptor(0, (long)&g_havok_rounded_shape_parent_type, 0, 8, 0, 0, 0, 0)
 };
 
-// Only other type descriptors refer to this intermediate parent.
+// Rounded shapes and multispheres share this parent between their descriptors and the base shape.
 struct s_havok_shape_base_type;
 extern s_havok_shape_base_type g_havok_shape_base_type;
 c_havok_type_descriptor g_havok_rounded_shape_parent_type(0, (long)&g_havok_shape_base_type, 0, 4, 0, 0, 0, 0);

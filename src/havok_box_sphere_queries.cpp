@@ -11,7 +11,7 @@ class c_havok_sphere_box_overlap_collector;
 
 void __cdecl havok_sphere_box_penetrations(s_havok_sphere_box_body const *a, s_havok_sphere_box_body const *b, void const *input, c_havok_sphere_box_overlap_collector *collector);
 
-// passes each pair on to another collector with its two sides swapped back
+// This collector restores the original order of the two bodies before forwarding the pair.
 typedef c_havok_flip_body_pair_collector c_havok_box_sphere_swap_collector;
 
 // Passes the pair to the collector when the sphere and the box overlap.

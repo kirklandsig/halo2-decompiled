@@ -46,8 +46,8 @@ struct s_cluster_reference
 short __stdcall structure_flood_from_sphere(short cluster_index, point3f const *point, real radius, short maximum_count, short *clusters);
 long __stdcall decal_copy_to_cluster(long cluster_index, long datum_index);
 
-// Copies a decal to every other cluster that a sphere of its radius reaches through the portals, at most 512,
-// and chains the copies to it. It stops when there is no room for another decal.
+// The portal search lists up to 512 clusters including the starting cluster. Chains a copy of the decal
+// into each other cluster reached by the sphere, stopping when no more records are available.
 // @retail 0x180b60
 void __stdcall decal_spread_to_clusters(s_cluster_query const *query, real radius_squared, long datum_index)
 {

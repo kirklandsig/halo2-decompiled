@@ -73,11 +73,9 @@ PRIVATE __forceinline real real_clamp_unit_interval(real value)
 }
 
 #pragma intrinsic(memcpy)
-// Draws a bitmap widget of the hud. The widget's bytes are read by offset: anchor at 0x1c, flags at 0x1e,
-// bitmap tag at 0x24, shader at 0x2c, offsets and pivots for the three layout sizes from 0x34, transform at
-// 0x58, kind of coloring at 0x60. Flags 1 and 2 mirror the image, 4 and 8 draw it again mirrored to its right
-// and below it, and 0x10 extends it by ten times its size to the left and up. `status` is what
-// hud_player_status_build fills in.
+// Places the bitmap relative to the anchor at +0x1c using the layout offsets and pivots from +0x34 and
+// the transform at +0x58. The bitmap tag and shader are at +0x24 and +0x2c. The color mode at +0x60
+// selects values from the status filled in by hud_player_status_build.
 // @retail 0x22aff1
 void new_hud_draw_bitmap_widget(long local_player_index, byte const *status, byte const *widget, real const *widget_inputs)
 {
@@ -141,6 +139,7 @@ void new_hud_draw_bitmap_widget(long local_player_index, byte const *status, byt
 				vertices[corner_index].x = horizontal_axis.x * offset_x + vertical_axis.x * offset_y + origin.x;
 				vertices[corner_index].y = horizontal_axis.y * offset_x + vertical_axis.y * offset_y + origin.y;
 			}
+			/* Flags 1 and 2 flip the texture horizontally and vertically, respectively. */
 			if (*(word const *)(widget + 0x1e) & 1)
 			{
 				real previous_x0 = coordinates.x0;
@@ -171,8 +170,8 @@ void new_hud_draw_bitmap_widget(long local_player_index, byte const *status, byt
 				g_interface_draw_inputs.primary_bitmap_color = *(color3f const *)(status + 0x1d8);
 				g_interface_draw_inputs.secondary_bitmap_color = *(color3f const *)(status + 0x1d8);
 				break;
-			/* the shield: each layer is one full charge, so an overcharged shield fills up to four more
-			   layers. The part just lost stays visible and fades out. */
+			/* Each shield layer is one full charge. An overcharged shield fills up to four more
+			   layers. The shader gets both the current level and the level held after a loss. */
 			case 5:
 			{
 				byte const *shield_state = (byte const *)g_new_hud_state + local_player_index * 0x6c;
@@ -223,7 +222,7 @@ void new_hud_draw_bitmap_widget(long local_player_index, byte const *status, byt
 				}
 				break;
 			}
-			/* the zones of the score display: a centered row with an icon for each, in its color */
+			/* Each zone in the centered row uses its own color and progress as opacity. */
 			case 7:
 			{
 				drawn = true;
@@ -248,6 +247,9 @@ void new_hud_draw_bitmap_widget(long local_player_index, byte const *status, byt
 				break;
 			}
 			}
+			/* Shields and zones are already drawn. For other widgets, flag 0x10 extends the image
+			   ten widths left and ten heights up. Flags 4 and 8 add mirrored copies to the right
+			   and below, including the opposite corner when both are set. */
 			if (*(word const *)(widget + 0x1e) & 0x10)
 			{
 				real extended_width = vertices[1].x - vertices[0].x;

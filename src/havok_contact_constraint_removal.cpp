@@ -31,11 +31,9 @@ struct s_havok_contact_size_reduction : s_havok_constraint_sizes
 	}
 };
 
-// Removes the point with this id. The later properties move down by one, the points themselves do not, and
-// the ids of the later points follow. The id 0xff marks a free entry. The owner gets back the solver space of
-// one row, and also that of the row for turning friction when only one point is left. The property that moves
-// into the gap is no longer solved as a pair with the one before it (flags 0). havok_contact_build reads only
-// bit 4 of the solver flags, which makes it compute the friction radius anew.
+// Stores 0xff in the freed id's slot and adjusts later indices without changing their ids.
+// Only the properties shift down. The point array just shrinks until the next refresh rewrites it.
+// Clearing the flag at the gap prevents a shifted point from pairing with its new predecessor.
 // @retail 0x31bc90
 void s_havok_contact_constraint_prefix::remove(unsigned short id)
 {
@@ -43,6 +41,7 @@ void s_havok_contact_constraint_prefix::remove(unsigned short id)
 	ids.data[id] = 0xff;
 	long new_count = property_count;
 	s_havok_contact_size_reduction sizes;
+	// Removing one of two points also releases the row reserved for turning friction.
 	if (new_count == 2)
 	{
 		sizes.op_bytes = 4;
@@ -70,5 +69,6 @@ void s_havok_contact_constraint_prefix::remove(unsigned short id)
 	sizes.term_bytes += 0x30;
 	++sizes.results;
 	owner->remove(this, &sizes);
+	// havok_contact_build tests only mask 0x04 to recompute the radius for turning friction.
 	solver_data.flags |= 5;
 }

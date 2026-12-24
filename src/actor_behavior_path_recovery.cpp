@@ -11,8 +11,8 @@
 #include "vector_products.h"
 #include <string.h>
 
-/* The behavior's state with its slot header. Bit 0 of flags says that the nearest prop was tried, bit 2 that
-   the headings were. s_slot_81_data is the same state without the header. */
+/* The behavior's state with its slot header. Bit 0 of flags says that the nearest prop search ran and bit 2
+   says the heading scan ran. s_slot_81_data is the same state without the header. */
 struct s_slot_81
 {
 	s_slot_header header;
@@ -30,7 +30,6 @@ struct s_slot_81_data
 
 typedef char assert_slot_81_data_size[(sizeof(s_slot_81_data) == 0x34) ? 1 : -1];
 
-/* The part of a prop's state read here. */
 struct s_prop_state_point_81
 {
 	long unknown00;
@@ -45,13 +44,11 @@ struct s_structure_bsp_pathfinding_view
 	s_pathfinding_data *pathfinding;
 };
 
-/* The result of a collision trace, wrapped in a structure of its own. */
 struct s_collision_trace_buffer
 {
 	s_collision_test_result result;
 };
 
-/* The priority that this behavior always reports. */
 short g_actor_path_recovery_priority = 3;
 
 real vector3f_normalize_get_length(vector3f *v);
@@ -60,7 +57,6 @@ void __stdcall actor_behavior_81_update48(long object_index, long unused);
 
 static __forceinline long real_to_long(real value);
 
-/* The point reached from point by going t times the vector. */
 static inline void actor_recovery_get_probe_point(point3f const *point, vector3f const *vector, real t, point3f *result)
 {
 	result->x = vector->i * t + point->x;
@@ -68,9 +64,9 @@ static inline void actor_recovery_get_probe_point(point3f const *point, vector3f
 	result->z = vector->k * t + point->z;
 }
 
-// Follows the direction for up to 5 units, then probes one unit further in quarter steps for ground that
-// rises less than 0.1 and drops less than 2 units. The first valid sector that the path search did not reach
-// starts a move there, limited to one second per unit followed plus one and a half.
+// Traces up to 5 units through sectors, then probes up to one more unit in quarter-unit steps.
+// The first valid sector outside the search starts a move with a distance limit half a unit beyond
+// the probe. The time limit is 1.5 seconds plus one second per unit traced before probing.
 // @retail 0x1c19b0
 bool __stdcall actor_recovery_try_direction(long actor_index, vector3f const *direction, s_path_search_state *path)
 {
@@ -123,6 +119,8 @@ bool __stdcall actor_recovery_try_direction(long actor_index, vector3f const *di
 			break;
 		}
 		node_index = path_probe_ground_along_axis(g_real_math_up3d, &end, (long *)&location, &collision.result);
+		// Rise must be under 0.1 from the actor's height or the last probe. Drop must be under 2
+		// from the fixed probe origin.
 		if (!(height + 0.1f > collision.result.point.z) || !(2.0f > origin.z - collision.result.point.z))
 		{
 			break;
@@ -241,14 +239,13 @@ bool actor_recovery_scan_headings(long actor_index, s_path_search_state *path)
 	return true;
 }
 
-// Returns the fixed priority for path recovery.
 // @retail 0x1c20f0
 short __stdcall actor_behavior_path_recovery_priority(long actor_index)
 {
 	return g_actor_path_recovery_priority;
 }
 
-// Ends path recovery once a search for a position finds something within reach again.
+// Ends recovery when the firing position search clears the isolation count, even if it selects no position.
 // @retail 0x1c2100
 short __stdcall actor_behavior_path_recovery_evaluate(long actor_index, s_slot *slot, bool active)
 {
@@ -272,8 +269,9 @@ bool __stdcall actor_behavior_path_recovery_start(long actor_index, s_slot *slot
 	return true;
 }
 
-// Repeats the search for a position. If that still finds nothing within reach, it tries the nearest prop, and
-// the headings if there is no such prop or it was tried already. After both, the next call starts over.
+// Tests for isolation again. While isolated, the actor tries the nearest visible prop, then scans eight
+// headings on the next attempt or immediately if no prop qualifies. After both attempts, one more
+// unsuccessful recovery check resets the flags for another cycle.
 // @retail 0x1c2130
 bool __stdcall actor_behavior_path_recovery_move(long actor_index, s_slot *slot)
 {

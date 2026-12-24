@@ -1,8 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* The history of the sounds whose class keeps one apart, such as spoken lines, so that a permutation is not
-   heard again too soon. In g_sound_permutation_history a pitch range has one bit for each permutation
-   played, then the permutation played last in as few bits as hold any of them, then a replay timer of 5
-   bits. */
+/* Sounds such as spoken lines use g_sound_permutation_history to avoid repeating a choice too soon.
+   Each stored pitch range has one used bit per permutation, the last chosen index in the fewest bits
+   needed (at least one), and a five-bit replay timer. A skipped choice also counts as used. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -20,8 +19,9 @@ real sound_permutation_sample_count(long definition_index, long pitch_range_inde
 real sound_definition_permutation_duration(long definition_index, long pitch_range_index, long permutation_index, real pitch);
 bool game_has_two_players();
 
-// The length in seconds of a permutation, or of the whole sound if the reference names none. In a cooperative
-// campaign it is the length stored with the permutation, else it is computed from the size of its data.
+// Returns seconds, using the whole sound's duration if either index is NONE. For a specific permutation,
+// cooperative campaigns treat the value from sound_permutation_sample_count as milliseconds.
+// Other modes compute the duration from the data size.
 // @retail 0x20b3c0
 real sound_permutation_reference_duration(long definition_index, s_sound_permutation_reference const *reference)
 {
@@ -83,7 +83,7 @@ long sound_random_range(short lower, short upper)
 
 /* Chooses the permutation of a sound to play next and records it in the history. Without a history the
    choice is plainly random. A sound that has not exactly one pitch range gives NONE for both indices.
-   all_used, which may be NULL, tells whether every permutation was used now. */
+   If supplied, all_used reports whether a pick filled the mask or there was only one choice. */
 // @retail 0x20b140
 void sound_choose_permutation(long definition_index, s_sound_permutation_reference *reference, bool *all_used)
 {
@@ -151,9 +151,8 @@ void sound_choose_permutation(long definition_index, s_sound_permutation_referen
 	reference->permutation_index = NONE;
 }
 
-// Writes the mask of the first 32 permutations played and returns the number of permutations. For a sound
-// that has not exactly one pitch range it returns 0 and leaves mask alone. It does not check that there is
-// a history.
+// Reads the used bits for permutation indices 0 through 31 and returns the full permutation count.
+// Without exactly one pitch range it returns 0 and leaves mask alone. The caller must ensure history exists.
 // @retail 0x20afb0
 short sound_permutation_history_get_mask(long definition_index, dword *mask)
 {
@@ -176,8 +175,8 @@ short sound_permutation_history_get_mask(long definition_index, dword *mask)
 	return result;
 }
 
-// Sets which of the first 32 permutations count as played. False if the sound has not exactly one pitch
-// range. It does not check that there is a history.
+// Sets the used bits for up to the first 32 permutations. Returns false without exactly one pitch range.
+// The caller must ensure history exists.
 // @retail 0x20b050
 bool sound_permutation_history_set_mask(long definition_index, dword mask)
 {
@@ -251,8 +250,8 @@ struct s_sound_timer_flags
     word remaining : 10;
 };
 
-// Takes one step off the replay timers of all sounds whose class uses them, every 56.25 seconds of a
-// campaign.
+// Every 56.25 seconds of campaign time, rounded to ticks, reduces each nonzero replay timer by one.
+// Only sounds with a single pitch range and a separate history qualify.
 // @retail 0x20b660
 void sound_update_cooldowns(void)
 {

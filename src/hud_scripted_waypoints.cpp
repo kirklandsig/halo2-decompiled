@@ -239,6 +239,7 @@ void __stdcall hud_nav_refresh_waypoint_visibility(long local_player_index)
 #include "map_marker_lists.h"
 
 // Each point uses the same marker kind and the current view's HUD color.
+// hud_marker_draw_list checks visibility from the camera as needed and ignores the stored occlusion.
 // The position follows the object or flag, with the script's height offset applied.
 // @retail 0x24da7d
 void hud_nav_points_draw(long local_player_index)

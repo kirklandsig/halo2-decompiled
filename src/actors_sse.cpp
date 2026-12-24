@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* The move of an actor into the structure bsp that is now loaded, and the actor functions behind some of the
-   script commands (ai_script_commands.cpp): whether it is in combat, its death and its camouflage. */
+/* Actors and their known props need new locations when the structure BSP changes.
+   The script commands in ai_script_commands.cpp also use this file to test for combat,
+   request an actor's death and control camouflage. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -17,7 +18,7 @@ struct s_bsp3d;
 extern s_bsp3d *g_structure_bsp3d;
 long bsp3d_find_leaf(s_bsp3d *bsp, long index, point3f *point);
 
-/* a leaf of the structure bsp (g_loaded_level_section) */
+/* Each leaf in g_loaded_level_section identifies its cluster. */
 struct s_actor_bsp_leaf
 {
 	short cluster_index;
@@ -31,11 +32,9 @@ struct s_actor_structure_bsp
 	s_actor_bsp_leaf *leaves;
 };
 
-/* Moves the actor into the loaded structure bsp (g_scenario_loaded_structure) and returns whether it can be
-   active there. It always gives up its firing positions. If it can be active, its own location and those of
-   the props it knows are found again, from points 0.1 above their positions, and searches for a prop in
-   mode 1 start over. The references to the parameter and the result are there to match the original's
-   code. */
+/* Releases firing positions and returns whether the actor can activate in g_scenario_loaded_structure.
+   If so, it locates the actor and known props 0.1 units above their positions and marks mode 1
+   searches for restart. The references to the parameter and result match the original's code. */
 // @retail 0x1e1500
 bool actor_update_bsp_locations(long actor_index)
 {
@@ -116,7 +115,7 @@ bool actor_update_bsp_locations(long actor_index)
  return *result_reference;
 }
 
-/* the unit of an actor, as far as this file reads it */
+/* These unit fields control death and active camouflage. */
 struct s_actor_unit
 {
 	byte unknown000[0xd4];
@@ -200,15 +199,16 @@ void actor_request_death(long actor_index, bool flag, bool keep)
 	}
 }
 
-/* actor_unit_get once more; it reads the headers' address first, to match the original's code */
+/* This version of actor_unit_get reads the header array first to match the original's code. */
 static __forceinline s_actor_unit *actor_unit_get_from_headers(long object_index)
 {
 	s_actor_unit_header *headers = (s_actor_unit_header *)g_object_headers->data;
 	return headers[object_index & 0xffff].object;
 }
 
-/* With flag set, starts the unit's active camouflage (flag 8) at a rate of 0.25 and reports the change to
-   the simulation (0x800000); otherwise ends it at a rate of 1. Returns false when the actor has no unit. */
+/* With flag set, starts active camouflage (flag 8) at a rate of 0.25 and reports the change
+   to the simulation (0x800000) for replicated units. Otherwise it ends camouflage at a rate of 1.
+   Returns false when the actor has no unit. */
 // @retail 0x1e32e0
 bool actor_toggle_unit_cloaking(long actor_index, bool flag)
 {

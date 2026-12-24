@@ -3,7 +3,7 @@
 #include "havok_joint_types.h"
 #include <new>
 
-// The table can pass a null storage pointer.
+// The slide axes start at zero, with travel limits of -FLT_MAX and FLT_MAX and no friction.
 // @retail 0x314c80
 void __cdecl havok_prismatic_description_initialize(void *storage)
 {

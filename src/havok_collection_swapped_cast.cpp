@@ -33,7 +33,7 @@ struct s_havok_cast_query
 	long extra_tolerance;
 };
 
-// a collector of hits; distance is how near a hit must be to be of use, at the start any distance
+// The hit limit starts at the largest finite float and follows the target collector's limit after each hit.
 class c_havok_cast_nearest_base
 {
 public:
@@ -43,7 +43,8 @@ public:
 	float distance;
 };
 
-// passes each hit on to another collector as seen from the other side, along the query's original direction
+// The collector swaps the bodies and reverses the normal. It adds the original displacement multiplied
+// by the hit fraction for a sweep or by the signed separation for a starting contact.
 class c_havok_cast_flip_collector : public c_havok_cast_nearest_base
 {
 public:
@@ -62,8 +63,8 @@ public:
 	void *target;
 };
 
-// Casts b along the path against a shape collection, a. second_collector may be 0; it takes the closest
-// points at the start of the path.
+// Casts b against collection a. Both collectors use the original direction to restore hit positions.
+// The optional second_collector receives closest points at the start of the path.
 // @retail 0x2ec580
 void __cdecl havok_collection_query_linear_cast_swapped(s_havok_collection_query_side const *b, s_havok_collection_query_side const *a, s_havok_cast_query const *query, void *collector, void *second_collector)
 {

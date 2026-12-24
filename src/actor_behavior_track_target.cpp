@@ -51,8 +51,8 @@ struct s_slot_24_data
 	byte unknown0e[0x34 - 0xe];
 };
 
-/* The start of the character's tracking settings: bit 0 of flags makes the actor crouch, bit 1 has it move at
-   half throttle while its alert state is 3 or lower. */
+/* Bit 0 makes the actor crouch. Only if it is clear can bit 1 select half throttle,
+   which requires a tracked target and an alert state of 3 or lower. */
 struct s_character_tracking_flags
 {
 	dword flags;
@@ -116,14 +116,15 @@ bool __stdcall actor_hold_position(long actor_index);
 long pathfinding_get_current_block(void);
 bool actor_set_point_goal(long actor_index, s_path_node_position const *point, long target_index, long unknown, bool unknown2);
 
-// Moves the actor up to 1.2 units past the target's last place (search mode 0) or to the point to investigate
-// (mode 1). Finishes on arrival, when a point to investigate within two units is in clear view, or after many
-// failed path searches. The second actor_get matches the original's code. Always returns true.
+// Moves up to 1.2 units past the last known position (mode 0) or to the investigation point
+// (mode 1). Arrival or a clear view of that point within two units ends tracking. The function
+// returns true even when it gives up on a path.
 // @retail 0x1b2770
 bool __stdcall actor_behavior_tracking_move(long actor_index, s_slot *slot)
 {
 	s_slot_24_data *state = (s_slot_24_data *)slot->local_variables;
 	s_actor_view *actor = actor_get(actor_index);
+	// The second actor_get matches the original's code.
 	s_prop_node_view *node = prop_node_get(actor_get(actor_index)->prop_index);
 	s_prop_view_fields *view = prop_node_view(node);
 	s_path_node_position target;
@@ -214,6 +215,8 @@ bool __stdcall actor_behavior_tracking_move(long actor_index, s_slot *slot)
 			actor_hold_position(actor_index);
 			result = true;
 		}
+		// A failed path ends tracking within one unit, for flying actors, or once the path
+		// exclusion mask reaches 32 on foot or 3 in a vehicle.
 		if (!result)
 		{
 			point3f point;
@@ -237,8 +240,9 @@ bool __stdcall actor_behavior_tracking_move(long actor_index, s_slot *slot)
 	return true;
 }
 
-// Looks along the path while moving, and toward the place where the target should be once there. In search
-// mode 0 the actor may fire from a threat level of 5 on.
+// Looks along the path while moving. At rest the actor aims at the target or investigation point
+// while elapsed time is below the greater of three seconds and a third of the duration.
+// In mode 0 the actor requests fire at threat level 5 or higher.
 // @retail 0x1b2bb0
 void __stdcall actor_behavior_tracking_trail_aim(long actor_index, s_slot *slot)
 {
@@ -297,9 +301,9 @@ void __stdcall actor_behavior_tracking_trail_aim(long actor_index, s_slot *slot)
 bool squad_has_nearby_firing_position(long actor_index, s_path_node_position const *point, long sector, real radius, real path_distance);
 void actor_reset_movement_goal(long actor_index);
 
-// Fails when the squad has no firing position close to the place, which in search mode 0 also ends the search
-// as failed. Otherwise sets the time to look around, 3 seconds in mode 0 and else by the character's settings
-// or 8, and may call out.
+// Requires a nearby squad firing position. In mode 0 a missing sector or position also ends the
+// search as failed. Initializes both timers to three seconds in mode 0 or to a duration from the
+// character settings (default eight seconds) otherwise. The group may allow a callout.
 // @retail 0x1b23c0
 bool __stdcall actor_behavior_tracking_start(long actor_index, s_slot *slot)
 {
@@ -342,7 +346,7 @@ bool __stdcall actor_behavior_tracking_start(long actor_index, s_slot *slot)
         if (view->search_mode == 0)
         {
             byte *prop = g_props->data + (node->prop_index & 0xffff) * 0xc4;
-            /* set once this call has been made about the prop */
+            /* Suppress further requests about this prop once a call succeeds. */
             if (!prop[0x32])
                 prop[0x32] = ai_dialogue_request_actor_line(0x31, actor_index, NULL, node->object_index, NONE);
         }

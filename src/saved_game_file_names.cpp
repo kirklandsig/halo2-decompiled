@@ -49,7 +49,7 @@ bool __stdcall saved_game_find_free_name(long type, byte *buffer)
 	return name[0] != 0;
 }
 
-// Checks whether a nonempty name with the localized type prefix is available on the hard disk.
+// Treats any failure to open the formatted save name on the hard disk as evidence that it is free.
 // @retail 0x216120
 bool saved_game_name_is_available(word *string, long type)
 {
@@ -133,6 +133,7 @@ bool saved_game_format_display_name(long type, wchar_t *name, wchar_t const *dis
 dword unicode_string_length_bounded(word const *text);
 
 // Identifies the language of a save type prefix and copies up to 16 characters of the remaining name.
+// If no prefix matches, the language stays at -1 and the copy starts at the first character.
 // @retail 0x216e50
 void __stdcall saved_game_parse_display_name(word const *display_name, long type, char *language, word *name)
 {

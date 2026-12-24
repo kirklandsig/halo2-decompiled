@@ -43,7 +43,7 @@ bool c_session_state_matchmaking::update()
 	}
 	if (party->is_session_host())
 	{
-		/* Each check can end matchmaking. Taking over as party host here sets mode 19. */
+		/* Mode 19 ends matchmaking if this machine becomes host after entering as a peer. */
 		if (mode == 3 && !was_host_on_enter)
 			mode = 19;
 		/* The first byte of search_parameters records whether setup succeeded. */
@@ -53,7 +53,7 @@ bool c_session_state_matchmaking::update()
 			matchmaking_update_player_levels(this);
 		if (mode == 3 && match->state > 2 && match->state <= 8)
 		{
-			/* A failed map copy ends this search only for a machine in the party. */
+			/* A failed map copy in the match ends the search only if that machine belongs to this party. */
 			for (long member_index = 0; member_index < match->member_count; member_index++)
 			{
 				if (match->members[member_index].map_status == 1 &&
@@ -91,7 +91,8 @@ bool c_session_state_matchmaking::update()
 		default: mode = 1; break;
 		}
 	}
-	/* The step can change the party type. Keep the search open through joining and party transfer. */
+	/* The step can change the party type. The search stays open while searching, joining,
+	   transferring the party or waiting after joining. */
 	party_phase = party->type;
 	if (party_phase != 7 && party_phase != 8 && party_phase != 9 && party_phase != 13 && is_search_active)
 		session_search_stop(&is_search_active);

@@ -1,6 +1,5 @@
-// The switch that lets the tree agents of the physics library keep their child agents while the shapes have
-// barely moved. It is turned off when a surface breaks, since the agents must then look for the children
-// again.
+// Physics tree agents can skip the search for overlapping children while the search bounds barely move.
+// Breaking a surface disables this shortcut so the agents check the changed tree again.
 #ifndef BREAKABLE_SURFACE_DESTRUCTION_H
 #define BREAKABLE_SURFACE_DESTRUCTION_H
 

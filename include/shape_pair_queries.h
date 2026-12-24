@@ -1,5 +1,5 @@
-// Collision agents share eight operations for testing a pair of shapes and managing their contacts.
-// The order of the two shapes matters unless the agent reports that it is symmetric.
+// Collision agents test a pair of shapes and manage their contacts. Agents that reverse the
+// shape order for a query report that through is_symmetric.
 
 #ifndef SHAPE_PAIR_QUERIES_H
 #define SHAPE_PAIR_QUERIES_H
@@ -14,8 +14,9 @@ public:
 	virtual void get_penetrations(void const *a, void const *b, void const *input, void *collector) = 0;
 	virtual void get_closest_points(void const *a, void const *b, void const *input, void *collector) = 0;
 
-	// The default cast checks the closest points at each step along the line. The optional
-	// second collector receives contacts at the starting position with their separation distances.
+	// The default cast checks the closest points at each step along the line. If the initial
+	// separation is below the query tolerance, the optional second collector gets that contact
+	// with its separation distance instead of a fraction of the path.
 	virtual void cast_pair(void const *a, void const *b, void const *input, void *collector, void *start)
 	{
 		havok_pair_agent_linear_cast(a, b, input, collector, start);

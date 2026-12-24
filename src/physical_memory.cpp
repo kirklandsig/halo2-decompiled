@@ -39,8 +39,8 @@ void physical_memory_allocator_setup(s_physical_object *manager, const char *nam
 		manager->limits[i] = 0x7fffffff;
 }
 
-// Restarts the clock at 0x101, for use when it has reached 0x7fffffff. The blocks keep their ages, but one
-// older than 0x100 ticks gets the time 0.
+// Advances the clock past 0x7fffffff by resetting it to 0x101. Each block ages one tick, up to a
+// maximum age of 0x101 ticks. Blocks already at least 0x100 ticks old get timestamp zero.
 // @retail 0x13d230
 void physical_memory_reset_time(s_physical_object *physical)
 {
@@ -168,8 +168,8 @@ long physical_memory_used_pages(s_physical_object *physical, long age)
 struct s_physical_block_view;
 bool physical_memory_candidate_is_better(s_physical_object const *physical, s_physical_block_view const *a, s_physical_block_view const *b);
 
-/* a place for a new block: it starts at the page offset, behind the block previous (NONE at the start of the
-   list). time is the latest use of the blocks in it, and pages its length so far. */
+/* A candidate starts at offset, just after previous (NONE at the start of the list).
+   Its time is the most recent use of any block in its pages, or zero for free space. */
 struct s_block_candidate
 {
 	long previous;
@@ -180,7 +180,6 @@ struct s_block_candidate
 
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 
-/* a walk over the blocks: the current block and the iterator behind it */
 struct s_physical_block_iterator
 {
 	s_physical_block *block;
@@ -205,8 +204,7 @@ static __forceinline bool earlier_candidate(s_block_candidate const *candidate, 
 	return earlier;
 }
 
-/* gets the block with the handle current; at the end of the list there is none, and the free pages run up to
-   boundary, the end of the allocator */
+/* Looks up current. At the end of the list, sets boundary to the end of the page range instead. */
 static __forceinline bool try_next_span(s_physical_object const *physical, long current,
 	s_physical_block **block, long *boundary)
 {
@@ -219,8 +217,8 @@ static __forceinline bool try_next_span(s_physical_object const *physical, long 
 	return true;
 }
 
-/* Asks the owner whether a block is busy. The size and time for the candidates are read before that call; the
-   scan reads the block again after it. */
+/* Saves the size and time before asking the owner whether the block is busy.
+   The scan reads the block again after the call. */
 static __forceinline bool check_occupied_block(s_physical_object const *physical, long current,
 	s_physical_block const *block, long *segment_pages, dword *segment_time)
 {
@@ -229,22 +227,21 @@ static __forceinline bool check_occupied_block(s_physical_object const *physical
 	return physical->busy_proc && physical->busy_proc(current);
 }
 
-// Gets a block for size bytes, freeing the blocks in its way, and returns its handle or NONE. Blocks that are
-// busy or were used within the last type ticks of the clock stay. The scan goes through the pages in order
-// and keeps every possible start in a ring of 256 candidates; when a candidate is long enough, it is compared
-// with the best one so far. state says how: 0 prefers the place that was last used earlier, 1 asks
-// physical_memory_candidate_is_better, any other value takes the fewest pages per tick of age. When the data
-// array is full, the oldest block is freed for its entry. A request that failed sets a limit, and until the
-// next frame requests with the same type and as many pages fail at once; type 0 is always tried. A type of 8
-// or more uses the field behind the eight limits, blocks.
+// Reserves enough pages for size bytes and returns a block handle or NONE. The scan skips busy blocks
+// and protects blocks whose age is at most type ticks. It frees blocks overlapping the chosen pages.
 // @retail 0x13d370
 long __stdcall physical_memory_allocator_reserve(s_physical_object *physical, long size, long type)
 {
 	long pages = pages_for_size(physical, size);
 	long result = NONE;
+	/* For types 1 through 7, a failure rules out equal or larger requests of that type for this frame.
+	   Nonpositive types bypass the limit. Types 8 and above read the adjacent blocks field as a limit.
+	   Only type 8 can also write that field on failure. */
 	long limit_index = type < 0 ? 0 : (type > 8 ? 8 : type);
 	if (pages < physical->limits[limit_index] || limit_index <= 0)
 	{
+		/* Each start stays in the ring until its span is large enough or hits a protected block.
+		   One slot stays empty, so the scan skips new starts while 255 are pending. */
 		s_block_candidate candidates[256];
 		s_block_candidate best;
 		long oldest = NONE;
@@ -321,6 +318,8 @@ long __stdcall physical_memory_allocator_reserve(s_physical_object *physical, lo
 					bool better = false;
 					if (have_best)
 					{
+						/* State 0 prefers older spans, then smaller ones. State 1 uses a 150-tick margin.
+						   Other states prefer fewer pages per tick of age. */
 						switch (physical->state)
 						{
 						default:
@@ -359,6 +358,7 @@ long __stdcall physical_memory_allocator_reserve(s_physical_object *physical, lo
 				if (blocks.block->offset < best.offset + pages && blocks.block->offset + blocks.block->pages > best.offset)
 					physical->block_delete(blocks.iterator.datum_index);
 			}
+			/* If the pool is still full, free the oldest eligible block for its record. */
 			if (physical->blocks->actual_count == physical->blocks->maximum_count && oldest != NONE)
 			{
 				if (best.previous == oldest)

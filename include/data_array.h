@@ -18,11 +18,12 @@ public:
 	virtual void deallocate(void *block) { }
 };
 
-/* The header of a pool. The records and the bitmap, with one bit for each record in use, follow it unless
+/* The header of a pool. The records and the bitmap, with one bit per slot to mark use, follow it unless
    uses_external_storage is set. The records start at a multiple of 1 << alignment_bits. valid is set once the
    pool may be used. No record at or above high_water_index is in use, and the search for a free one starts at
-   first_free_index. next_salt goes from 0x8000 to 0xfffe and starts again. With initialize_to_bad set, free
-   records are filled with 0xba. */
+   first_free_index. The first salt comes from the first two bytes of the pool name with the high bit set.
+   next_salt wraps from 0xfffe to 0x8000. With initialize_to_bad set, free records contain 0xba
+   except for their zero salt. */
 struct s_record_pool
 {
 	char name[0x20];

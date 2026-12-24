@@ -44,9 +44,9 @@ static __forceinline bool vector_within_depth_cone(vector3f const *v)
     return limit > v->i * v->i && limit > v->j * v->j;
 }
 
-// Builds the sprite that covers the segment from points[0] to points[1]. It is all zeros when either end is
-// out of view. With perspective its position is the point that the screen shows halfway between the ends,
-// else the plain midpoint. The color is that of the first point.
+// Clears the sprite unless both ends are in front of the camera and pass the depth cone test.
+// Perspective weights each endpoint by the other end's depth to put the midpoint halfway across
+// the projected segment. Otherwise it uses the ordinary midpoint. The first point supplies the color.
 // @retail 0x501e0
 void sprite_strip_get_segment_midpoint(s_sprite_strip_point const *points, bool perspective, s_sprite_strip_point *out)
 {

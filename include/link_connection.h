@@ -62,7 +62,7 @@ enum e_link_connection_state
 	_link_connection_state_established
 };
 
-/* Timer 5 measures the time since the link last received voice data alongside a packet. */
+/* Timer 5 restarts when the link receives voice data, even in a packet with no game payload. */
 enum e_link_connection_timer
 {
 	_link_connection_timer_packet_sent,

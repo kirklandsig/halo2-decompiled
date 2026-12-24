@@ -19,7 +19,7 @@ struct __declspec(align(16)) s_havok_bounds16
 };
 
 // Offsets, scales and clamps each coordinate. Adding the bias puts the integer part in bits
-// 7 through 22 of the floating-point representation.
+// 7 through 22 of the sum. Rounding the sum can carry into the next integer.
 __forceinline void havok_sweep_quantize_corner(__m128 const &corner, __m128 const &offset, __m128 const &scale,
 	__m128 const &floor, __m128 const &ceiling, s_havok_quantized_corner &out)
 {

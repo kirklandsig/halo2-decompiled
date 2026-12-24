@@ -54,7 +54,7 @@ struct s_saved_game_drive
 struct s_input_globals
 {
 	bool initialized;
-	/* Is set while input is ignored and an empty gamepad state is used for every player */
+	/* Connected gamepads return a blank sample while this flag is set. */
 	bool suppressed;
 	bool feedback_suppressed;
 	byte unknown03;
@@ -62,20 +62,18 @@ struct s_input_globals
 	union
 	{
 		word memory_units;
-		/* Holds one bit for each mounted save drive; the first is the built-in drive */
+		/* The utility_drive field names bit 0 of memory_units. */
 		s_saved_game_drive saved_game_drive;
 	};
 	char memory_unit_drive_letters[8];
 	byte unknown12[2];
-	/* Holds the open device of each gamepad, or null for a port without one */
+	/* Each port holds an open gamepad or a null pointer. */
 	void *gamepads[k_maximum_gamepads];
-	/* Holds the buttons and sticks last read from each gamepad */
 	s_input_controller_sample gamepad_states[k_maximum_gamepads];
 	long gamepad_types[k_maximum_gamepads];
-	/* Holds the empty gamepad state that is used while input is suppressed */
 	s_input_controller_sample suppressed_gamepad_state;
 	s_gamepad_rumble rumble[k_maximum_gamepads];
-	/* Holds the time a memory unit was last put in or taken out, in milliseconds */
+	/* This records the last memory unit insertion or removal in milliseconds. */
 	dword memory_unit_change_time;
 };
 

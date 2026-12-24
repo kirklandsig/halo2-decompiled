@@ -42,8 +42,9 @@ bool __stdcall actor_behavior_vehicle_collect_move(long actor_index, s_slot *slo
 bool __stdcall actor_behavior_vehicle_combat_move(long actor_index, s_slot *slot);
 void __stdcall actor_behavior_vehicle_combat_tick(long actor_index, s_slot *slot);
 
-// Has the actor get out of a driverless vehicle that is nearly destroyed or in the path of a projectile
-// (hazard type 2) or a wreck (4), and out of any vehicle when a projectile sticks to it or to the actor.
+// Skips scripted actors and boarding seats. In a vehicle with neither a driver nor an actor of its
+// own, requests exit below 10% body vitality or in the path of a projectile (2) or exploding wreck (4).
+// A projectile attached to the actor or vehicle triggers exit even with a driver.
 // @retail 0x1bc2a0
 short __stdcall actor_behavior_vehicle_escape_trigger(long actor_index, s_slot *slot)
 {
@@ -112,7 +113,8 @@ inline real distance3d_fast(point3f const *a, point3f const *b)
 
 void actor_update_path_location(long actor_index);
 
-// Priority 3 when a player on the actor's side has held its attention for more than two seconds.
+// Priority 3 if the actor is not hostile to team 1 and has paid attention to a player for
+// more than two seconds.
 // @retail 0x1bc420
 short __stdcall actor_behavior_vehicle_halt_priority(long actor_index)
 {
@@ -258,7 +260,8 @@ bool __stdcall actor_behavior_vehicle_collect_start(long actor_index, s_slot *sl
 	return result;
 }
 
-// Drives to the chosen ally. When there is no path to it, chooses the nearest of the others.
+// Drives to the chosen ally. If setting the goal fails and the actor may switch targets, it
+// picks the nearest other ally on foot. A missing sector fails the move without a retry.
 // @retail 0x1bc980
 bool __stdcall actor_behavior_vehicle_collect_move(long actor_index, s_slot *slot)
 {
@@ -330,8 +333,9 @@ bool actor_is_following_path(long actor_index);
 real actor_get_remaining_path_length(long actor_index);
 real actor_get_arrival_radius(long actor_index);
 
-// Chooses the next combat position for the driver. A position that it has reached or is about to reach goes
-// into the recent ones; one that it is still on the way to is named in the request instead.
+// Chooses a combat position for the driver. Records the claimed position as recent if the actor
+// has no path to follow or has less than twice the arrival radius left to travel. Otherwise the
+// request includes the current claim. A position the driver cannot adopt also goes into the history.
 // @retail 0x1bcab0
 bool __stdcall actor_behavior_vehicle_combat_move(long actor_index, s_slot *slot)
 {
@@ -447,9 +451,9 @@ short vehicle_find_driver_seat(long object_index, long *seat_object_index);
 bool vehicle_gun_can_face_prop(long object_index, long prop_index);
 point3f *object_get_world_position(long object_index, point3f *result);
 
-// Has a passenger get out once nobody drives and its wait is over, unless a friendly player holds the
-// driver's seat or its attention or is within 2.5 units, which adds three seconds. A gunner waits ten seconds
-// more from alert state 3 on, but leaves a fixed gun at once that cannot face its visible target.
+// Passengers wait for the driver to leave and the exit delay to expire. A friendly player's driver seat
+// reservation or attention from the actor blocks exit. A friendly player within 2.5 units keeps
+// at least three seconds on the timer. Fixed gunners skip these driver and player checks.
 // @retail 0x1bbf40
 short __stdcall actor_behavior_vehicle_exit_trigger(long actor_index, s_slot *slot)
 {
@@ -458,7 +462,7 @@ short __stdcall actor_behavior_vehicle_exit_trigger(long actor_index, s_slot *sl
     if (actor->first_command_script_index == NONE && actor->vehicle_index != NONE && !actor->is_in_boarding_seat)
     {
         byte *tag = g_tag_instances[object_get(actor->vehicle_index)->tag_index & 0xffff].bytes;
-        /* the gunner of a fixed gun (movement class 6 of the vehicle's tag) */
+        /* Movement class 6 identifies a fixed gun. */
         bool special;
         if (*(short *)(tag + 0x1f0) == 6 && actor->is_gunner)
             special = true;
@@ -513,6 +517,7 @@ short __stdcall actor_behavior_vehicle_exit_trigger(long actor_index, s_slot *sl
             /* This empty statement is here to match the original's code. */
             do {} while (false);
         }
+        // At alert state 3 or higher, gunners keep at least ten seconds on the exit timer.
         if (actor->is_gunner)
         {
             if (actor->alert_state >= 3)
@@ -525,6 +530,7 @@ short __stdcall actor_behavior_vehicle_exit_trigger(long actor_index, s_slot *sl
             else
                 allow_exit = true;
         }
+        // A fixed gunner leaves immediately if the gun cannot face a target in state 1 or 2.
         if (special && actor->prop_index != NONE)
         {
             s_prop_node_view *prop = prop_node_get(actor->prop_index);

@@ -1,7 +1,6 @@
 // @flags /O2 /Gr
-/* Files in online storage: the tasks that upload and download them, from and to memory or a directory.
-   Also the upload of a game's results to a server of its own: the buffer, the connection, the choice of a
-   server and the repeated attempts. */
+/* Online storage tasks transfer files between the service and memory or a local directory.
+   Game results use a separate upload that keeps the compressed data in memory while trying servers. */
 
 #include "transaction_storage.h"
 #include "upload_storage.h"
@@ -59,7 +58,7 @@ void online_result_upload_memory_dispose(void)
 	}
 }
 
-// Ends an upload that is through: nothing waits any more, and the server query is closed.
+// Clears the pending upload and discards the server list and its query after a successful transfer.
 // @retail 0xb4020
 void online_result_upload_finish(void)
 {
@@ -95,9 +94,8 @@ extern wchar_t const g_online_storage_test_prefix_literal[] = L"test";
 wchar_t const *g_online_storage_test_prefix = g_online_storage_test_prefix_literal;
 void unicode_string_snprintf(word *buffer, long maximum_count, word const *format, ...);
 
-/* builds the server path of a file. Kind 0 is a file of the game itself, whose path starts with the build
-   number (0x2651), or with "test" on a development machine; kind 1 is a file of the user, and any other kind
-   one of the team that owner names. */
+/* Kind 0 prefixes the game's filename with the decimal build number (0x2651) or "test" on a
+   development machine. Kind 1 uses the user's storage. All other kinds use the team named by owner. */
 // @retail 0xb4120
 bool online_storage_build_server_path(long kind, struct _XUID owner, wchar_t const *filename, wchar_t *destination_buffer, dword *path_size)
 {
@@ -172,13 +170,13 @@ struct s_http_connection_ab
     bool send();
 };
 
-/* the connection that uploads game results. The original's start-up code constructs it and also clears the
-   0x1c bytes behind it, where g_upload_storage lies. */
+/* Startup constructs the game results connection and clears the following 0x1c bytes,
+   which include g_upload_storage. */
 s_http_connection_ab g_online_result_upload_connection;
 
 #if GAME_BUILD
-/* the port of the upload servers in network byte order. The original's data holds zero, and its start-up code
-   stores this value; the PC version sets it here. */
+/* The original sets the upload port from zero to 1000 in network byte order at startup.
+   The PC version initializes it here. */
 word g_online_result_upload_port = htons(1000);
 #else
 word g_online_result_upload_port;
@@ -228,8 +226,9 @@ bool online_result_service_connected();
 void online_result_cache_start();
 void online_result_cache_update();
 
-// Runs the pending upload: asks for the list of servers, then sends the data. The attempts end when the time
-// is over. When the connection to the online service comes or goes, all of it starts again.
+// Looks up servers and advances the pending upload. A timeout counts as a failed attempt.
+// A change in service connectivity clears the server list, connection and attempt count, but
+// leaves the pending data and its deadline in place.
 // @retail 0xb3de0
 void online_result_upload_update()
 {
@@ -268,7 +267,7 @@ void online_result_upload_update()
     }
 }
 
-/* the kind of storage, in the numbers of the online service: 4 the game's, 5 the user's, 3 the team's */
+/* The service uses 4 for game storage, 5 for user storage and 3 for team storage. */
 static inline long storage_facility_ab(long kind)
 {
     switch (kind)
@@ -279,8 +278,8 @@ static inline long storage_facility_ab(long kind)
     }
 }
 
-/* the error kind for a failed start of a transfer: 2 to 5 for known errors, 1 for all others. The caller
-   turns it into the result of the pending message. */
+/* A transfer that fails to start gives the pending message a result from 2 to 5 for known
+   errors and 1 for other errors. */
 static __forceinline long storage_error_ab(HRESULT error)
 {
     switch (error)
@@ -471,7 +470,7 @@ struct s_packed_clc;
 void packed_grs_write(s_grs_source const *source, s_packed_grs *packed);
 bool __stdcall online_result_upload_start(s_packed_clc const *data, long kind, char const *name);
 
-// Packs the results of a game and starts their upload.
+// Queues the packed game results for upload if possible and ignores a failed start.
 // @retail 0xb3e90
 void __stdcall online_result_upload_game_results(byte *results)
 {

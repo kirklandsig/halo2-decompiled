@@ -1,7 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* Short callbacks of the biped object type, called through its definition g_object_type_biped: placing,
-   removal, the loss of a structure or of a melee target, values for the object's functions, and the
-   correction of its axes when it moves. The larger callbacks are in bipeds.cpp. */
+/* These callbacks in g_object_type_biped adjust a biped's placement and orientation, report its state
+   to object functions and clear references when objects or scenery disappear. */
 
 #include <math.h>
 #include "base_definitions.h"
@@ -137,10 +136,9 @@ void __stdcall biped_on_object_removed(long index, long value)
 		object->melee_target_index = NONE;
 }
 
-// Gives one of three values by name, from 0 to 1: whether the biped is in flying physics (0x6000542), whether
-// it is stunned (0x70000c9), and its speed as a fraction of its maximum flying speed (0xc0005a4). flag tells
-// whether the value is above 0. Returns false for another name, for a biped that is not stunned, and for one
-// that has no flying speed.
+// The flight query (0x6000542) always succeeds and reports whether physics mode 2 is active.
+// The stun query (0x70000c9) succeeds only during stun. The speed fraction (0xc0005a4) requires a
+// positive maximum flying speed. Success stores a value from 0 to 1 and sets flag if it is positive.
 // @retail 0xde3b0
 bool __stdcall biped_query_function_value(long index, long code, real *out, bool *flag)
 {

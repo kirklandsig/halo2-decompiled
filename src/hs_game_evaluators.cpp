@@ -670,8 +670,9 @@ struct s_hs_object_header
 	s_object *object;
 };
 
-/* Checks whether a target lies within the given angle in degrees of the unit's facing. The test uses
-   the head marker for bipeds and vehicles and the center for other objects. It ignores obstacles. */
+/* Checks whether the angle to the target is strictly less than the limit in degrees, ignoring obstacles.
+   For bipeds and vehicles the test uses the head marker or, if absent, the first node.
+   For other targets it uses the object's center. */
 // @retail 0x29f7a0
 bool unit_can_see_object(long object_index, long unit_index, real degrees)
 {
@@ -934,7 +935,7 @@ void effect_create_at_flag(long effect_index, short cutscene_flag_index)
 struct s_effect_owner;
 void effect_start_at_named_marker(s_effect_owner const *owner, long object_index, long marker_name, real scale_a, long tag_index, short unknown18, real scale_b, point3f const *origin, vector3f const *direction);
 
-/* Starts the effect only if the object has the named marker. */
+/* A named marker must exist. A zero name also accepts the object's first node as a fallback. */
 // @retail 0x2a0650
 void effect_create_at_marker(long effect_index, long object_index, long marker_name)
 {
@@ -1228,7 +1229,8 @@ void weather_set_fade_target(real seconds, real target)
 	fade_record();
 }
 
-/* [25, 26] The argument collector evaluates one argument per call and returns NULL while it waits.
+/* [25, 26] The collector evaluates one argument per call while the types match, returning NULL each time.
+   It returns the argument array at the first type mismatch or after the last argument.
    Once the arguments are ready, these calls negate a boolean or clamp a real between two bounds. */
 // @retail 0x2a0c40
 void __stdcall hs_evaluate_boolean_negation(short function_index, long thread_index, bool initialize)
@@ -2060,7 +2062,8 @@ void __stdcall hs_evaluate_object_attachment(short function_index, long thread_i
 
 extern s_hs_builtin_signature const g_hs_attach_objects_signature = { _hs_type_void, 0, hs_evaluate_object_attachment, NULL, 4, { _hs_type_object, _hs_type_string_id, _hs_type_object, _hs_type_string_id } };
 
-/* [75] Returns the first child on the marker's node within one world unit of the marker, or NONE. */
+/* [75] Returns the first child on the marker's node less than one unit from the marker in node space.
+   A missing marker selects the origin of the first node. No matching child gives NONE. */
 // @retail 0x2a1c80
 void __stdcall hs_evaluate_marker_child(short function_index, long thread_index, bool initialize)
 {
@@ -2542,7 +2545,8 @@ void __stdcall hs_evaluate_object_orientation(short function_index, long thread_
 
 extern s_hs_builtin_signature const g_hs_object_orientation_signature = { _hs_type_void, 0, hs_evaluate_object_orientation, NULL, 2, { _hs_type_object, _hs_type_cutscene_flag } };
 
-/* [107] The fraction is clamped between 0 and 1 before it scales maximum vitality. */
+/* [107] Clamps the fraction to 0 through 1 and multiplies it by the maximum shield vitality.
+   This writes the product directly into the field that normally holds a fraction. */
 // @retail 0x2a2580
 void __stdcall hs_evaluate_shield_fraction(short function_index, long thread_index, bool initialize)
 {
@@ -2742,8 +2746,8 @@ struct s_hs_bitmap_group_view
 
 extern long g_texture_cache_frame_index;
 
-/* Checks each image in the tag and requests missing textures.
-   A texture marked for a later frame needs no check. */
+/* Requests missing textures even for images marked for a later frame.
+   An image with a texture skips the check only if its frame is still ahead. */
 // @retail 0x2a04f0
 void texture_cache_request_bitmap_group(long bitmap_index)
 {
@@ -3030,8 +3034,9 @@ extern s_hs_builtin_signature const g_hs_set_lights_enabled_signature = { _hs_ty
 
 void object_camera_set(long object_index, long string_handle, real seconds);
 
-/* [144, 145] The object camera follows a named marker until cleared.
-   The field of view is in degrees from 10 to 160. Zero leaves it unchanged. */
+/* [144, 145] The object camera follows a named marker or falls back to the first node.
+   The field of view is in degrees from 10 to 160. Zero leaves it unchanged.
+   Outside a cutscene the renderer clears the camera after the pass. */
 // @retail 0x2a2f00
 void __stdcall hs_evaluate_object_camera(short function_index, long thread_index, bool initialize)
 {
@@ -3310,7 +3315,8 @@ void __stdcall hs_unit_is_surprised(short function_index, long thread_index, boo
 
 extern s_hs_builtin_signature const g_hs_unit_is_surprised_signature = { _hs_type_boolean, 0, hs_unit_is_surprised, NULL, 1, { _hs_type_unit } };
 
-/* [199] Reports the time left in ticks at 30 per second, counting the last two ticks as zero. */
+/* [199] Converts the remaining seconds to ticks at 30 per second, then subtracts two ticks.
+   It clamps negative counts to zero before narrowing the result to a signed 16-bit value. */
 // @retail 0x2a3450
 void __stdcall hs_evaluate_unit_animation_time(short function_index, long thread_index, bool initialize)
 {
@@ -3495,7 +3501,6 @@ void __stdcall hs_animation_hold_final_pose(short function_index, long thread_in
 
 extern s_hs_builtin_signature const g_hs_animation_hold_end_signature = { _hs_type_void, 0, hs_animation_hold_final_pose, NULL, 1, { _hs_type_boolean } };
 
-// Changes a global object setting enabled when a cutscene begins and cleared when it ends.
 // @retail 0x2a3840
 void __stdcall hs_filter_sound_curves(short function_index, long thread_index, bool initialize)
 {
@@ -3635,8 +3640,8 @@ extern s_hs_builtin_signature const g_hs_unit_restrict_damage_signature = { _hs_
 
 void unit_animation_channel_blend_set(long object_index, short channel, real value, real time);
 
-/* [216] The unit leaves its current seat before trying the first free,
-   compatible seat with the given label. It may end up without a seat. */
+/* [216] A seated unit first requests an exit. Only a unit without a parent
+   can then request the first free, compatible seat with the given label. */
 // @retail 0x2a3ad0
 void __stdcall hs_unit_enter_seat(short function_index, long thread_index, bool initialize)
 {
@@ -3790,8 +3795,8 @@ void __stdcall hs_unit_set_alternate_camera(short function_index, long thread_in
 
 extern s_hs_builtin_signature const g_hs_unit_alternate_camera_signature = { _hs_type_void, 0, hs_unit_set_alternate_camera, NULL, 2, { _hs_type_unit, _hs_type_boolean } };
 
-/* [226, 227] The usual exit is mode 0. Mode 1 ejects the unit,
-   mode 2 ejects and kills it and mode 3 requests a quick dismount. */
+/* [226, 227] Mode 0 requests a normal exit and mode 3 a quick dismount. Modes 1 and 2 request
+   ejection. Mode 2 also requests death after an animated ejection. */
 // @retail 0x2a3e90
 void __stdcall hs_unit_request_exit(short function_index, long thread_index, bool initialize)
 {
@@ -3897,7 +3902,7 @@ void __stdcall hs_objects_set_vitality(short function_index, long thread_index, 
 extern s_hs_builtin_signature const g_hs_objects_set_vitality_signature = { _hs_type_void, 0, hs_objects_set_vitality, NULL, 3, { _hs_type_object_list, _hs_type_real, _hs_type_real } };
 
 /* [232, 233] The seat mapping selects which seats to fill or empty.
-   The result counts the units that boarded or left. */
+   The result counts accepted entry or exit requests. */
 // @retail 0x2a40e0
 void __stdcall hs_vehicle_load_units(short function_index, long thread_index, bool initialize)
 {
@@ -4696,8 +4701,8 @@ void __stdcall hs_ai_spawn_aboard(short function_index, long thread_index, bool 
 
 extern s_hs_builtin_signature const g_hs_ai_spawn_aboard_signature = { _hs_type_void, 0, hs_ai_spawn_aboard, NULL, 2, { _hs_type_ai, _hs_type_ai } };
 
-/* [293, 294] The floor test requires every selected unit and swarm creature
-   to be protected from death and out of health. An empty selection passes. */
+/* [293, 294] Each selected unit or swarm creature must have death protection and
+   body vitality at or below 0.0002 to pass the floor test. An empty selection passes. */
 // @retail 0x2a50d0
 void __stdcall hs_ai_prevent_death(short function_index, long thread_index, bool initialize)
 {
@@ -5547,7 +5552,8 @@ void __stdcall hs_ai_starting_vehicle(short function_index, long thread_index, b
 
 extern s_hs_builtin_signature const g_hs_ai_starting_vehicle_signature = { _hs_type_vehicle, 0, hs_ai_starting_vehicle, NULL, 1, { _hs_type_ai } };
 
-/* [341, 342] The boolean reserves or releases a seat by label or all seats in the vehicle. */
+/* [341, 342] The boolean reserves or releases the first matching vehicle seat or all seats.
+   Both searches collect up to 64 seats. The all-seats form returns true for any vehicle other than NONE. */
 // @retail 0x2a5e00
 void __stdcall hs_ai_reserve_seat(short function_index, long thread_index, bool initialize)
 {
@@ -5579,7 +5585,8 @@ void __stdcall hs_ai_reserve_all_seats(short function_index, long thread_index, 
 extern s_hs_builtin_signature const g_hs_reserve_all_seats_signature = { _hs_type_boolean, 0, hs_ai_reserve_all_seats, NULL, 2, { _hs_type_vehicle, _hs_type_boolean } };
 
 /* [343-346] Boarding makes actors go to the vehicle. Loading puts them directly in the seats.
-   The closest actor chooses first, with an optional seat mapping to limit the choice. */
+   Actors marked busy choose last. Within each group the closest actor chooses first.
+   An optional seat mapping limits the choice. */
 // @retail 0x2a5ec0
 void __stdcall hs_ai_board_selected_seats(short function_index, long thread_index, bool initialize)
 {
@@ -6032,8 +6039,8 @@ void __stdcall hs_ai_run_trio_script(short function_index, long thread_index, bo
 
 extern s_hs_builtin_signature const g_hs_ai_trio_script_signature = { _hs_type_void, 0, hs_ai_run_trio_script, NULL, 4, { _hs_type_ai_command_script, _hs_type_ai, _hs_type_ai, _hs_type_ai } };
 
-/* [370-372] A queued script may already be running. Both tests accept any matching actor,
-   but the queue length is available only for an individual actor. */
+/* [370-372] A queued script may already be running. Both tests accept any matching actor.
+   The count includes the running script and requires an actor or starting location. */
 // @retail 0x2a6810
 void __stdcall hs_ai_is_script_running(short function_index, long thread_index, bool initialize)
 {
@@ -6563,8 +6570,8 @@ void __stdcall hs_command_look_at_object(short function_index, long thread_index
 
 extern s_hs_builtin_signature const g_hs_command_face_object_signature = { _hs_type_void, 0, hs_command_look_at_object, NULL, 2, { _hs_type_boolean, _hs_type_object } };
 
-/* [401] Takes a heading, a travel distance and a facing
-   angle relative to the move. Both angles use degrees. */
+/* [401] Takes a heading, a travel distance and a facing angle relative to the move.
+   Both angles use degrees. The facing angle selects one of four directions. */
 // @retail 0x2a7620
 void __stdcall hs_command_move_by_heading(short function_index, long thread_index, bool initialize)
 {
@@ -6596,8 +6603,8 @@ void __stdcall hs_command_wait(short function_index, long thread_index, bool ini
 
 extern s_hs_builtin_signature const g_hs_command_wait_signature = { _hs_type_void, 1, hs_command_wait, NULL, 1, { _hs_type_real } };
 
-/* [403-405] The firing switch can stand alone.
-   Supplying an object or point also sets the look target when firing starts. */
+/* [403-405] The firing switch can stand alone. Starting fire at an object or point
+   other than NONE sets the look target and clears the separate aim target. */
 // @retail 0x2a76f0
 void __stdcall hs_command_set_firing(short function_index, long thread_index, bool initialize)
 {
@@ -6704,7 +6711,8 @@ void __stdcall hs_command_jump_velocity(short function_index, long thread_index,
 
 extern s_hs_builtin_signature const g_hs_command_jump_velocity_signature = { _hs_type_void, 1, hs_command_jump_velocity, NULL, 2, { _hs_type_real, _hs_type_real } };
 
-/* [410] Order 11 waits for the unit to leave animation state 14. */
+/* [410] The thread yields, but command_script_start_order skips order 11.
+   Its update would wait while the unit's dialogue priority is 14. */
 // @retail 0x2a7a00
 void __stdcall hs_command_wait_for_dialogue(short function_index, long thread_index, bool initialize)
 {
@@ -7005,9 +7013,9 @@ void __stdcall hs_command_deploy(short function_index, long thread_index, bool i
 
 extern s_hs_builtin_signature const g_hs_command_deploy_signature = { _hs_type_void, 1, hs_command_deploy, NULL, 1, { _hs_type_point_reference } };
 
-/* [429-432] The distances set where to stop and how far the target may stray
-   from the start before and after arrival. Approach orders wait for arrival.
-   Follow orders let the script continue once the target is in range. */
+/* [429-432] The distances give the stopping distance, the search radius from the actor's start
+   and the follow radius from where the actor first reaches the target. Approach orders wait for
+   arrival. Follow orders let the script continue once the target is in range. */
 // @retail 0x2a81b0
 void __stdcall hs_command_approach_object(short function_index, long thread_index, bool initialize)
 {
@@ -7113,7 +7121,8 @@ void __stdcall hs_command_override_flight_turn(short function_index, long thread
 
 extern s_hs_builtin_signature const g_hs_command_flight_turn_signature = { _hs_type_void, 0, hs_command_override_flight_turn, NULL, 2, { _hs_type_boolean, _hs_type_real } };
 
-/* [436] Sets the vehicle's forward speed immediately and keeps that speed as the script's override. */
+/* [436] If the actor is driving, the vehicle's forward speed changes immediately.
+   The script keeps that speed as its override. */
 // @retail 0x2a8480
 void __stdcall hs_command_set_vehicle_speed(short function_index, long thread_index, bool initialize)
 {
@@ -7146,7 +7155,7 @@ void __stdcall hs_command_boost(short function_index, long thread_index, bool in
 extern s_hs_builtin_signature const g_hs_command_boost_signature = { _hs_type_void, 0, hs_command_boost, NULL, 1, { _hs_type_boolean } };
 
 /* [438-440] Alert and damage can each end a command script.
-   An alert limit of 10 disables the alert level cutoff. */
+   An alert limit of 10 or more disables the alert level cutoff. */
 // @retail 0x2a8520
 void __stdcall hs_command_end_on_alert(short function_index, long thread_index, bool initialize)
 {
@@ -7294,7 +7303,6 @@ void __stdcall hs_command_set_style(short function_index, long thread_index, boo
 
 extern s_hs_builtin_signature const g_hs_command_set_style_signature = { _hs_type_void, 0, hs_command_set_style, NULL, 1, { _hs_type_style } };
 
-// Stores a command script option only when its value is between zero and four.
 // @retail 0x2a88a0
 void __stdcall hs_command_override_alertness(short function_index, long thread_index, bool initialize)
 {
@@ -7643,7 +7651,6 @@ void __stdcall hs_players_enable_control(short function_index, long thread_index
 
 extern s_hs_builtin_signature const g_hs_players_enable_control_signature = { _hs_type_void, 0, hs_players_enable_control, NULL, 1, { _hs_type_boolean } };
 
-// Stores the requested switch beside the local player control settings.
 // @retail 0x2a8f30
 void __stdcall hs_players_allow_look_only(short function_index, long thread_index, bool initialize)
 {
@@ -8876,7 +8883,6 @@ void __stdcall hs_hud_set_visible(short function_index, long thread_index, bool 
 
 extern s_hs_builtin_signature const g_hs_hud_visibility_signature = { _hs_type_boolean, 0, hs_hud_set_visible, NULL, 1, { _hs_type_boolean } };
 
-// Stores a HUD option and returns the requested setting.
 // @retail 0x2aa640
 void __stdcall hs_hud_enable_tutorials(short function_index, long thread_index, bool initialize)
 {
@@ -9365,8 +9371,9 @@ void __stdcall hs_hud_position_timer(short function_index, long thread_index, bo
 
 extern s_hs_builtin_signature const g_hs_hud_timer_position_signature = { _hs_type_void, 0, hs_hud_position_timer, NULL, 3, { _hs_type_short_integer, _hs_type_short_integer, _hs_type_hud_corner } };
 
-/* [670, 671] Enabling the countdown and pausing it are independent.
-   A pause stores the remaining ticks so the same start time can be used on resumption. */
+/* [670, 671] Enabling the countdown and pausing it are independent. For a positive tick count,
+   pausing subtracts elapsed ticks and resuming adds them back, keeping the original start time.
+   Repeating the same request adjusts the count again if it is still positive. */
 // @retail 0x2ab010
 void __stdcall hs_hud_enable_timer(short function_index, long thread_index, bool initialize)
 {
@@ -9690,7 +9697,6 @@ void __stdcall hs_effect_disable_colors(short function_index, long thread_index,
 
 extern s_hs_builtin_signature const g_hs_effect_disable_colors_signature = { _hs_type_void, 0, hs_effect_disable_colors, NULL, 0 };
 
-/* [718] The first argument sets g_hs_paired_flags_first and the second sets g_hs_paired_flags_second. */
 // @retail 0x2ab670
 void __stdcall hs_set_paired_flags(short function_index, long thread_index, bool initialize)
 {
@@ -10564,7 +10570,7 @@ void __stdcall hs_bloom_request_reset(short function_index, long thread_index, b
 
 extern s_hs_builtin_signature const g_hs_bloom_request_reset_signature = { _hs_type_void, 0, hs_bloom_request_reset, NULL, 1, { _hs_type_boolean } };
 
-/* [891-895] A value of -1 leaves a bloom setting unchanged by the script. The renderer limits
+/* [891-895] A value of -1 removes the override for that setting. The renderer limits
    the pass count to nonnegative values and the other four settings to the range 0 to 1. */
 // @retail 0x2ac6b0
 void __stdcall hs_bloom_set_passes(short function_index, long thread_index, bool initialize)

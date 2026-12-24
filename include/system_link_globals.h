@@ -4,8 +4,8 @@
 #ifndef SYSTEM_LINK_GLOBALS_H
 #define SYSTEM_LINK_GLOBALS_H
 
-/* network_create_subsystems sets the block, network_shut_down_subsystems clears it. search_results has
-   search_slot_count entries of 0x784 bytes. */
+/* network_create_subsystems sets the link and gateway. network_shut_down_subsystems clears the block.
+   system_link_search_start supplies search_results with search_slot_count entries of 0x784 bytes. */
 struct s_network_link_globals
 {
 	bool initialized;

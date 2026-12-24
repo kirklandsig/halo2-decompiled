@@ -98,7 +98,8 @@ struct s_global_material_view
 	byte unknown38[0xb4 - 0x38];
 };
 
-/* the breakable surface tag; particle_density is the distance between two particles, 0.25 if it is zero */
+/* The tag sets the particle grid spacing in particle_density. A magnitude below 0.0001 gives a
+   spacing of 0.25. Each sample moves randomly by up to 0.75 cells along each grid axis. */
 struct s_breakable_tag_view
 {
 	real maximum_vitality;
@@ -147,9 +148,9 @@ inline void decal_flatten_point(real const *point, short axis, bool side, point2
 
 extern real const g_math_real_one;
 
-// Plays the effects of a breakable surface that shatters. index is the instanced geometry, or NONE for the
-// structure itself. From the collision surface that was hit, every connected one of the same breakable
-// surface and material gets a grid of particles, and the sound plays in the middle of all of them.
+// Pass the geometry instance or NONE for the structure. Starting at the hit face, follow shared edges
+// to faces with the same breakable number and material. Emit particles at grid samples inside each face
+// and play the optional sound at the center of the combined bounding box.
 // @retail 0x184440
 void __stdcall breakable_surface_play_effects(long index, long breakable_index, s_surface_shatter_event const *input, long surface_index)
 {

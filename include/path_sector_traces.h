@@ -8,7 +8,7 @@
 #include "pathfinding_surfaces.h"
 #include "path.h"
 
-/* where a sector trace stops (0x24 bytes) */
+/* The trace stores its stopping point and distance in this 0x24-byte result. */
 struct s_path_trace_result
 {
 	long blocked;
@@ -18,10 +18,11 @@ struct s_path_trace_result
 	byte unknown1c[8];
 };
 
-/* The same with its fields named. edge_index is 0xffff when the trace does not stop at an edge.
-   jump_transition_distance is how far along the trace first enters a sector that does not face straight up,
-   over an edge with bit 9 of its flags set. It is -0.1 when the trace starts in such a sector, and the
-   largest real when it never enters one. */
+/* The trace writes only the first byte of blocked in s_path_trace_result. This view names the
+   fields it writes. edge_index is 0xffff when the trace does not stop at an edge.
+   jump_transition_distance records the first crossing of an edge with bit 9 set into a sector
+   without the +z flag. It is -0.1 if the first sector examined lacks that flag and stays at the
+   largest real if the trace records no transition. */
 struct s_sector_trace_result
 {
 	bool blocked;
@@ -36,7 +37,9 @@ struct s_sector_trace_result
 };
 
 /* Traces from origin, which lies in sector_index, along direction up to distance or until it reaches
-   target_sector_index (NONE for no target). True when something is in the way. */
+   target_sector_index (NONE for no target). Returns true for a blockage, including a target missed
+   at the distance limit. The trace is clear if pathfinding is null, the start sector is invalid
+   or the horizontal component of direction has length at most 0.00001. */
 bool path_trace_sectors(s_pathfinding_data const *pathfinding, point3f const *origin, long sector_index,
 	long target_sector_index, vector3f const *direction, real distance, s_path_location const *location,
 	s_path_trace_result *trace);

@@ -94,6 +94,7 @@ extern dword g_input_gamepad_change_grace_start_time;
 
 // The main menu and shared map come first. In the menu or with no scenario loaded, selecting
 // level 1 gives the introduction priority over the shared campaign map unless a session supplies a map.
+// If the introduction is already queued, map_load_request_update leaves its priority unchanged.
 // @retail 0x163680
 bool map_load_request_get(s_map_load_request *request)
 {
@@ -262,7 +263,7 @@ static inline long cache_copy_priority_inlined(char const *map_name)
 }
 
 // Modes 0 and 1 request a minimum priority of 0 or 1 and return immediately.
-// Mode 2 requests at least priority 2 and shows the intro or copy progress while it waits.
+// All other modes request at least priority 2 and show the intro or copy progress while waiting.
 // Only mode 2 returns false after three failed attempts to copy the map.
 // @retail 0x163890
 bool __stdcall map_request_and_wait(char const *map_name, long mode)
@@ -331,7 +332,7 @@ bool __stdcall map_request_and_wait(char const *map_name, long mode)
 					progress = 0.0f;
 				}
 				map_load_request_update();
-				// A higher priority request can displace the awaited map from the queue.
+				// A request of equal or higher priority can displace the awaited map from the queue.
 				if (map_location_get(map_name) == _map_location_none)
 				{
 					map_copy_request(map_name, priority);

@@ -29,9 +29,8 @@ struct s_havok_pair_key_order
 	}
 };
 
-// Decides whether a new pair may be added. placed_query_shape.h declares the same object, without this
-// function, as c_havok_pair_filter_interface. The result is a record and not a plain bool to match the
-// original's code.
+// The dispatcher calls accept through the slot declared as slot_0 in c_havok_pair_filter_interface
+// in placed_query_shape.h. The filter returns a record containing a bool to match the original's code.
 class c_havok_broadphase_pair_filter
 {
 public:

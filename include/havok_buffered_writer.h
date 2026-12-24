@@ -4,7 +4,7 @@
 #define HAVOK_BUFFERED_WRITER_H
 #include "havok_sized_reference.h"
 
-// A yes-or-no answer of a stream; a record and not a plain bool to match the original's code.
+// Streams return their status in a struct to match the original's code.
 struct s_havok_stream_status
 {
 	bool value;
@@ -30,9 +30,9 @@ public:
 	virtual long tell() { return -1; }
 };
 
-// size is the number of bytes in the buffer. A writer made from storage has no stream and writes into that
-// memory, which it does not free; writing ends when it is full. flush returns the number of bytes that the
-// stream took.
+// The size field counts buffered bytes. The flush method returns the number the stream accepted.
+// With caller-owned storage there is no stream and writes stop at capacity. If zero is true, the writer
+// clears the storage and reserves the last byte for a trailing zero.
 class c_havok_buffered_writer : public c_havok_stream_writer
 {
 public:

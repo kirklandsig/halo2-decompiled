@@ -33,7 +33,7 @@ short __stdcall actor_behavior_search_priority(long actor_index)
 	return result;
 }
 
-/* What the search group keeps in its slot. */
+/* The search group times both the search and its callout from start_time. */
 struct s_slot_22
 {
 	s_slot_header header;
@@ -61,9 +61,9 @@ bool clump_can_announce_search(long prop_index, long actor_index, long clump_ind
 
 void prop_search_finish(long prop_ref_index, short type, long actor_index);
 
-// Finishes the search when its time is up, and then goes on to the after-search behavior (type 0x27) if that
-// may run. During the search the actor makes one call after a delay. The last test uses view without the
-// check for null, as in the original.
+// Ends the search once its duration has passed. Any finished search can lead to behavior 0x27.
+// The actor requests a call only on the scheduled tick and with the group's approval.
+// The final test reads view without a null check, as in the original.
 // @retail 0x1b5aa0
 short __stdcall actor_behavior_search_evaluate(long actor_index, s_slot *slot, bool active)
 {

@@ -22,7 +22,7 @@
 #include "projection_outline.h"
 #include "object_queries.h"
 
-/* the pool of lights (s_light_ab) */
+/* Each slot in the light pool holds an s_light_ab. */
 s_record_pool *g_lights;
 #include "light_marks_storage.h"
 s_light_marks_storage g_light_marks_storage;
@@ -139,9 +139,9 @@ void __stdcall lights_on_object_deleted(long object_index)
 	saved_object->has_effect_lights = false;
 }
 
-/* The place of a light. endpoint is a point it shines toward: one unit along forward or, for a placed light,
-   at the end of its reach. If a placed light is outside the map, map_entry_point is the first point inside on
-   the way to endpoint, and clip_distance how far along it is. */
+/* For attachments and effects, endpoint is position plus forward. A placed light aims toward its target
+   or along its axis. When the map search succeeds, map_entry_point is the first sample inside a cluster
+   and clip_distance is its distance from the light. */
 struct s_light_frame_ab
 {
     point3f position;
@@ -283,8 +283,8 @@ void light_shape_from_definition(s_light_definition_ab const *definition, s_ligh
 	}
 }
 
-// Copies the kind and sizes of a light shape from the scenario placement. The second radius of a sphere keeps
-// the proportion that it has in the definition.
+// Copies the shape from the scenario placement. Both sphere radii start at the placed radius.
+// If the definition's second radius is nonzero, its ratio to the first scales the second placed radius.
 // @retail 0xc1980
 void light_shape_from_placement(s_light_placement_ab const *placement, s_light_definition_ab const *definition, s_light_shape_ab *shape)
 {
@@ -415,7 +415,7 @@ long light_find_by_scenario_name(short name_index)
 	return result;
 }
 
-/* the distances from the camera at which the fades of a light start, by the setting in its definition */
+/* The light definition selects the camera distance at which each fade starts. */
 extern real const g_light_distance_fade_start_table[] = { 20.0f, 15.0f, 10.0f, 5.0f, 0.0f };
 extern real const g_light_color_fade_start_table[] = { 15.0f, 10.0f, 7.0f, 3.0f, 0.0f };
 extern real const g_light_radius_fade_start_table[] = { 2.5f, 2.0f, 1.5f, 1.0f, 0.5f };
@@ -445,8 +445,8 @@ void light_update_distance_fades(long light_index)
 
 bool light_allowed_in_view_mode(long index);
 
-// Collects the lights that show only in first person (bit 0x20 of the definition) and need no place in the
-// map (bit 0x40000), and returns their number. Without an object it finds none.
+// Collects up to maximum first-person lights allowed in this view that can draw without a map cluster
+// (definition bits 0x20 and 0x40000). NONE skips the scan. Any other object_index allows all owners.
 // @retail 0xc3950
 long lights_collect_first_person(long object_index, long *indices, long maximum)
 {
@@ -553,10 +553,10 @@ struct s_light_animation_ab
     byte *pair;
 };
 
+// The inline depth matches the original's code.
 #pragma inline_depth(0)
 // Applies the animation functions of a light definition to its intensity, its color and a pair of values.
-// The time is the same for all lights with bit 0x1 of the flags; without it each light is ahead by its own
-// part of a minute, so that lights of one definition do not run together.
+// Animation flag 0x1 synchronizes lights to game time. Otherwise the seed adds an offset under a minute.
 // @retail 0xc0b00
 void light_animation_apply(s_light_animation_ab const *animation, long seed, real range, real *intensity, vector3f *colour, real *pair)
 {
@@ -721,7 +721,7 @@ void light_shape_compute_extents(s_light_frame_ab const *frame, s_light_shape_ab
     shape->ready = true;
 }
 
-/* in ctf_touch_return.cpp to match the original's code */
+/* This function is defined in ctf_touch_return.cpp to match the original's code. */
 bool lights_engine_enabled(bool respect_engine);
 
 /* Tells whether a light's shape covers anything. */
@@ -754,7 +754,8 @@ bool light_prepare_for_render(long light_index, s_light_shape_ab *shape, bool re
     return result;
 }
 
-// Gets the four near and four far corners of the volume a light shines into, if the light can be drawn.
+// Gets four corners at the light and four at the unscaled far distance for the fade sphere.
+// The near distance and the frame's radius scale do not move these corners.
 // @retail 0xc35a0
 bool light_get_volume_corners(long light_index, point3f *corners)
 {
@@ -842,14 +843,14 @@ void light_beam_queue_draw(long object_index, long tag_index, point3f const *pos
     vector3f const *first, vector3f const *second, real scale, real width,
     vector3f const *third);
 
-/* set when an object has a second marker for a light; nothing reads it */
+/* This records whether a flare search has ever found a second object marker. */
 byte g_light_extra_markers_seen;
 
 #define PIN(x, low, high) ((x) < (low) ? (low) : ((x) > (high) ? (high) : (x)))
 
-/* Queues the lens flare of a lit light (the definition's tag at +0x94), at the marker of its object or at
-   the light itself, and its light beam (+0xa0), both weaker by the camouflage of the object (+0xc8). Only
-   the first marker is used. object_index has a name of its own to match the original's code. */
+/* Queues the flare (+0x94) at the first matching marker or, for lights without an attachment, at the
+   light itself. The beam (+0xa0) uses the light's frame. Camouflage (+0xc8) reduces flare alpha and
+   the value passed as beam width. The separate object_index matches the original's code. */
 // @retail 0xc3340
 void __stdcall light_submit_lens_flare(long light_index, long unused)
 {
@@ -902,8 +903,9 @@ void __stdcall light_submit_lens_flare(long light_index, long unused)
     }
 }
 
-// Works out the sphere that holds all a light can reach, then the sphere its distance fades use. For a light
-// that is not a sphere, the radius goes to the farthest corner of its far side.
+// Computes the bounding sphere and then the fade sphere. For a cone, the distance to the farthest
+// far corner sets the radius before scaling and applying the minimum. Clipping moves the center to
+// the map entry point, but only spherical lights add the clipped distance to the radius.
 // @retail 0xc28b0
 void light_compute_bounding_sphere(long light_index)
 {
@@ -1229,11 +1231,9 @@ bool __stdcall collision_fit_sphere_in_free_space(long flags, point3f const *poi
 void location_find_for_position(s_location *location, point3f const *point);
 point3f *transform4x3f_apply_point(transform4x3f const *matrix, point3f const *point, point3f *out);
 
-/* Brings a lit light to the marker of its owner or to the node of its parent, works out the sphere it
-   reaches and puts it into the cluster partition. With bit 0x8000 of the definition, the center of the
-   sphere is first moved into free space. A light outside the map can take the location of its object, if the
-   definition has bit 0x8. The references and the names used only once are there to match the original's
-   code. */
+/* Updates a lit light from its marker or parent node and adds its bounding sphere to the partition.
+   If the light has no cluster, it can use its object's root location when definition bit 0x8 is set
+   or light flag 0x1 is clear. The local references and single-use names match the original's code. */
 // @retail 0xc2d00
 void __stdcall light_connect_to_map(long light_index)
 {
@@ -1281,6 +1281,7 @@ void __stdcall light_connect_to_map(long light_index)
         }
     }
     light_compute_bounding_sphere(light_index);
+    // Definition bit 0x8000 requests a free-space fit for an unconnected sphere without a cluster.
     if (!(flags & 8) && light->location.cluster_index == NONE &&
         (*(long *)definition & 0x8000) && light->radius > 0.0f)
     {
@@ -1318,11 +1319,9 @@ void __stdcall light_update_color_and_intensity(long light_index);
 #define FLAG(bit) (1 << (bit))
 #define SET_FLAG(flags, bit, value) ((value) ? ((flags) |= FLAG(bit)) : ((flags) &= ~FLAG(bit)))
 
-/* Creates the light of a scenario placement, with its axes from the placement's rotation and its endpoint
-   toward the placement's target. A light that is not a sphere does not follow a target more than 60 degrees
-   off its axis. Returns NONE if the pool is full or the light is not wanted: with bit 0x1 of the definition,
-   or with the value 3 at +0x40 of the placement unless force is set. A light with a lens flare is always
-   wanted. */
+/* A placed light uses the placement rotation and aims at the target. Nonspherical lights ignore targets
+   over 60 degrees off axis. Without a flare, definition bit 0x1 or placement value 3 at +0x40 prevents
+   creation. The force option overrides only the placement test. A full pool always returns NONE. */
 // @retail 0xc0520
 long __stdcall light_create_from_placement(long tag_index, long placement_index, bool force,
     s_light_placement_ab *placement)
@@ -1410,9 +1409,8 @@ struct s_light_setup_scenario_ab
     s_light_palette_setup_ab *palette;
 };
 
-// Creates a light for each light placement of the scenario that has a valid palette entry. mode is the state
-// of the game options; 4 and 5 also allow the placements that light_create_from_placement makes only by
-// force.
+// Tries each scenario placement with a valid palette tag. Game option states 4 and 5 set force
+// in light_create_from_placement.
 // @retail 0xc09c0
 void lights_create_from_scenario(long mode)
 {
@@ -1445,15 +1443,13 @@ bool object_root_is_in_clusters(long object_index);
 struct s_object_list;
 extern s_object_list *g_object_globals;
 
-// Works out the color, intensity and radius of a light, and connects or disconnects it as it goes on or off.
-// An attachment follows a function of its object, an effect light with a lifetime gets weaker with its age,
-// and any other has its full strength. The camouflage of a unit dims its lights, unless the definition has
-// bit 0x80. A light without a radius or a color is off.
+// An object function or a lifetime curve blends the light's colors and intensity. Otherwise it uses
+// the second colors and intensity, with scale still controlling the radius blend. Root unit camouflage
+// dims both colors unless definition bit 0x80 is set. A lit light needs positive radius and some color.
 // @retail 0xc0c80
 void __stdcall light_update_color_and_intensity(long light_index)
 {
-    /* s_light_ab with the fields for its look named; fraction places it between the two looks of its
-       definition */
+    /* This view of s_light_ab exposes the blend fraction and the resulting colors and intensity. */
     struct s_light_dynamic
     {
         short salt;
@@ -1630,10 +1626,9 @@ struct s_light_flag_bits
     word high : 11;
 };
 
-// Creates the light of an object attachment. node_index is the number of the attachment, name the function
-// of the object that the light follows, and value the tint color of the object that it takes. Returns NONE
-// if the pool is full or the light is not wanted: with bit 0x1 of the definition and no lens flare, or with
-// the value 2 at +0xa4 of the definition outside the game modes 4 and 5.
+// The attachment index is node_index. The object function name controls the blend and value selects a tint.
+// Returns NONE for a full pool or definition bit 0x1 without a flare. A value of 2 at +0xa4 also
+// prevents creation outside game option states 4 and 5.
 // @retail 0xc0230
 long __stdcall light_create_for_attachment(long tag_index, long object_index, short node_index, long name, short value)
 {
@@ -1710,7 +1705,7 @@ void lights_advance_tick()
 }
 
 // Creates the light of an effect part, in the world or on a node of an object, and returns its index or NONE.
-// scale is its strength. On an object, the place is relative to the node.
+// The position and axes are relative to the node when attached. The scale sets the initial blend fraction.
 // @retail 0xc0350
 long light_create_for_effect(long tag_index, long object_index, long node_index, point3f const *position,
     vector3f const *forward, vector3f const *up, real scale)

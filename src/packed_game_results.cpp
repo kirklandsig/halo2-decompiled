@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /Gr
 /* Packs the results of a game (the 'grs' record) and of a finished campaign level (the 'clc' record) for
-   the upload to the online service. Every record starts with a 'b...' tag and ends with the matching 'e...'
-   tag, and has no padding between its fields. */
+   upload to the online service. The packed fields have no padding. Matching begin and end tags enclose
+   each upload and many of its sections. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -420,7 +420,8 @@ inline s_player_slot_profile *local_profile_slot_get(long index)
 	return slot;
 }
 
-/* Copies the profile of a signed-in player and returns its index, or NONE when nobody is signed in. */
+/* Copies the profile only if this slot is signed in. Returns the stored profile index or NONE if
+   the slot is missing or signed out. */
 PRIVATE __forceinline long player_slot_copy_active_profile(s_player_slot_profile const *slot, s_ppr_source *destination)
 {
     long copied_index = NONE;
@@ -432,8 +433,9 @@ PRIVATE __forceinline long player_slot_copy_active_profile(s_player_slot_profile
     return copied_index;
 }
 
-/* Packs the end of a campaign level with the profiles of the four player slots. The bytes that no field
-   writes stay 0xcd. size is 0x2651 here and in packed_grs_write, although neither record has that size. */
+/* Packs a campaign level completion with four profiles. A missing profile index gives an empty
+   tagged record. Both this record and packed_grs_write store 0x2651 in size, though their actual
+   sizes are 0x33b and 0x150bc bytes respectively. */
 // @retail 0x1c5ca0
 void packed_clc_write(s_clc_source const *source, s_packed_clc *packed)
 {
@@ -446,6 +448,7 @@ void packed_clc_write(s_clc_source const *source, s_packed_clc *packed)
 	packed->campaign_id = source->campaign_id;
 	packed->map_id = source->map_id;
 	packed->map_path = source->map_path;
+	/* The repeated assignment matches the original code. */
 	packed->campaign_id = source->campaign_id;
 	packed->challenge_level = source->challenge_level;
 	packed->is_cooperative = source->is_cooperative;
@@ -544,7 +547,8 @@ static inline void packed_shorts_write(long *packed_count, short *packed, short 
 	}
 }
 
-/* Packs the statistics of the 16 players. */
+/* Packs statistics and medals for 16 players, followed by two values per ordered pair of players
+   and 45 characters per name. */
 // @retail 0x1c6010
 void packed_sta_write(s_sta_source const *source, s_packed_sta *packed)
 {
@@ -713,6 +717,7 @@ void packed_grs_write(s_grs_source const *source, s_packed_grs *packed)
 	packed->begin = 'bgrs';
 	packed->version = 6;
 	packed->size = 0x2651;
+	/* The original writes the end time here and again with the other times. */
 	packed->end_time = source->end_time;
 	packed->playlist_slot = source->playlist_slot;
 	i = 0;

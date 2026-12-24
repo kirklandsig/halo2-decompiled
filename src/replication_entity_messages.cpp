@@ -249,7 +249,7 @@ void c_replication_entity_channel::v3(long index, long operation, long observers
 	}
 }
 
-// Ends this packet with kind zero so the next write starts a fresh tracking node.
+// Kind zero ends the entity messages. Clearing the node starts a fresh record on the next packet.
 // @retail 0x98aa0
 void c_replication_entity_channel::v4(long key, s_bitstream *stream)
 {
@@ -277,8 +277,9 @@ public:
 	virtual void v7(long handle, long update_value, long item_count, void *items) = 0;
 };
 
-// Checks every slot before creating a chain. A chain deletion must match the current handles
-// in both length and order so that a stale message cannot remove a different chain.
+// Checking a creation can remove old occupants even if another member blocks the new chain.
+// A chain deletion must match the current handles in both length and order so that a stale
+// message cannot remove a different chain.
 // @retail 0x98fb0
 void c_replication_entity_channel::v6(s_replication_entity_request *request)
 {

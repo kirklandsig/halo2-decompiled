@@ -164,8 +164,8 @@ inline float havok_pair_cast_dot3(__m128 const &a, __m128 const &b)
 	return result;
 }
 
-// Select the closest point routine by both shape types. The optional second collector receives
-// contacts at the starting position before the cast tests whether the shapes approach each other.
+// Both shape types select the closest point routine. Before testing for approach, the cast sends
+// the nearest starting contact to the optional second collector if its gap is below the original tolerance.
 // If the iteration limit runs out, the main collector still receives the last estimate.
 // @retail 0x2fe830
 void __cdecl havok_pair_linear_cast(void const *a_, void const *b_, void const *input_, void *collector_, void *second_collector_)

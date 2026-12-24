@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
-/* The memory functions that the console's libraries call. The game's versions send the voice requests to the
-   voice pools and the sound driver's to a static block. The check for a demo disc start is here too. */
+/* The game routes voice allocations to voice pools and type 1 sound driver requests to a static
+   block. This file also checks for demo disc launches. */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -28,13 +28,12 @@ bool launch_data_check_demo(void)
     return true;
 }
 
-/* network_voice.cpp */
 void *voice_allocate(long size, long attributes);
 void voice_free(void *pointer, long attributes);
 
 LPVOID WINAPI sound_driver_static_block_allocate(SIZE_T size, DWORD attributes);
 
-/* the block for allocator 0x82, which sound_driver_static_block_allocate hands out */
+/* Allocator 0x82 reuses this block for type 1 objects. */
 void *g_sound_driver_static_block;
 bool g_sound_driver_static_block_used;
 
@@ -42,7 +41,8 @@ bool g_sound_driver_static_block_used;
 __forceinline LPVOID __stdcall XMemAlloc(SIZE_T dwSize, DWORD dwAllocAttributes);
 #endif
 
-// Allocators 0x89 and 0x8a use the voice pools, 0x82 the static block, all others the default memory.
+// Allocators 0x89 and 0x8a use the voice pools. Only type 1 objects from allocator 0x82 use the static
+// block. All other requests use the default allocator.
 // @retail 0x12280
 LPVOID __stdcall XMemAlloc(SIZE_T dwSize, DWORD dwAllocAttributes)
 {
@@ -62,7 +62,7 @@ LPVOID __stdcall XMemAlloc(SIZE_T dwSize, DWORD dwAllocAttributes)
 __forceinline void __stdcall XMemFree(PVOID pAddress, DWORD dwAllocAttributes);
 #endif
 
-// Gives memory back to where XMemAlloc took it from.
+// Freeing the static block only marks it available. Other objects from 0x82 use the default release.
 // @retail 0x122c0
 void __stdcall XMemFree(PVOID pAddress, DWORD dwAllocAttributes)
 {

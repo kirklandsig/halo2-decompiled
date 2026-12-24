@@ -201,8 +201,9 @@ long breakable_surface_is_intact(long index, long bit)
 	return TRUE;
 }
 
-// Returns the simulation entity of the group that a surface belongs to, or NONE. a is the number of the
-// surface, b the instance, or NONE for the structure itself.
+// Looks up the group entity for surface number a in instance b (NONE for the structure).
+// An unmapped surface or a surface number of NONE leaves the unsigned slot byte at 0xff.
+// This differs from NONE (-1), so the lookup returns group 7's identifier, which may itself be NONE.
 // @retail 0x184400
 long breakable_surface_get_group_entity(long a, long b)
 {
@@ -260,8 +261,8 @@ PRIVATE inline long slot_identifier(long entry, long owner)
 	return result;
 }
 
-/* Gives a surface the network slot index, in both tables. The first surface of a group also asks for the
-   simulation entity of the group. used tells which groups have one. */
+/* Records the network slot in both tables. The used flags track which groups have received a surface,
+   even if the host could not create an entity. Clients temporarily use group numbers as identifiers. */
 __forceinline void slot_assign(long owner, long entry, long index, bool *used)
 {
 	long slot = index / 32;
@@ -279,9 +280,9 @@ __forceinline void slot_assign(long owner, long entry, long index, bool *used)
 	}
 }
 
-// Numbers the breakable surfaces of the structure and then of its instances, cluster by cluster, and asks for
-// a simulation entity for each group of 32. In game mode 4, a client, the entities are forgotten again at the
-// end.
+// Numbers the structure's breakable surfaces first, then those of its instances by cluster. The host
+// requests one entity per group of 32. Clients (mode 4) keep the mappings but clear the temporary
+// identifiers and active group count at the end.
 // @retail 0x185630
 void breakable_surface_build_groups()
 {

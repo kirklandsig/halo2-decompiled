@@ -95,6 +95,7 @@ bool link_connection_get_address(s_link_connection *connection, s_network_addres
 	return result;
 }
 
+// Passing NONE disables the owner's credentials but leaves the stored ID and key in place.
 // @retail 0x75a90
 void network_observer_set_owner_key(s_network_observer *observer, long owner, long key_index, const byte *key, const s_network_session_id *id, long local)
 {
@@ -453,7 +454,7 @@ struct s_network_message_gateway;
 void network_message_gateway_send_pending_messages_to_address(s_network_message_gateway *gateway, s_network_address_and_port const *address);
 
 /* The observer closes the connection and flushes pending messages before clearing the address.
-   Marking the owner tells network_observer_channel_find_address to skip it on the next attempt. */
+   Marking the owner excludes it from address searches until the channel clears its owner flags. */
 // @retail 0x784a0
 void network_observer_channel_forget_address(s_network_observer *observer, long channel_index, bool mark_owner, long reason)
 {
@@ -767,6 +768,7 @@ void network_observer_update_connection(s_network_observer *observer, long chann
 					switch (connection->close_reason)
 					{
 					case 9:
+						// The test below then sets state 9 and counts one attempt.
 						network_observer_channel_forget_address(observer, channel_index, true, 0);
 						network_observer_set_channel_state(observer, 2, channel_index);
 						channel->attempts = 0;
@@ -1060,6 +1062,7 @@ real network_observer_rate_above(s_network_observer *observer, real minimum, boo
 	return result;
 }
 
+// The observer clears all channel slots and starts with bandwidth control disabled.
 // @retail 0x75970
 bool network_observer_initialize(s_network_observer *observer, void *unknown04, s_network_observer_configuration *configuration, void *unknown0c, void *link)
 {
@@ -1467,7 +1470,7 @@ void network_observer_channel_start_bandwidth(s_network_observer *observer, long
 					long minimum_burst = *(long *)((byte *)observer->configuration + 0xe0);
 					if (reduced <= minimum) reduced = minimum;
 					if (burst <= minimum_burst) burst = minimum_burst;
-					// All reduced rates use the new channel's callback flags.
+					// Reduced rates use the new channel's old callback flags.
 					real rate = network_observer_rate_for_size(observer, reduced, channel->has_callback, channel->callback_inactive);
 					network_observer_channel_set_rate(observer, i, reduced, burst, rate);
 				}
@@ -1586,8 +1589,8 @@ void s_network_observer::channel_reduce_bandwidth(long index, bool pass_on)
 	network_observer_channel_reset_probe(observer, index);
 }
 
-// The observer cuts the budget every few failed probes. Once the failure count
-// reaches the baseline threshold, each failure raises the baseline delay instead.
+// At the configured failure interval the observer cuts the budget and resets the count.
+// If the count reaches the baseline threshold first, each failure raises the baseline delay instead.
 // @retail 0x7a160
 void network_observer_channel_probe_failed(s_network_observer *observer, long index)
 {
@@ -1892,7 +1895,8 @@ void network_observer_channel_update_probe(s_network_observer *observer, long in
 	}
 }
 
-// Consecutive cycles with a budget, packet rate or burst limit qualify a channel for a probe.
+// A budget, packet rate or burst limit stays recorded across cycles until a new trial starts.
+// Each cycle with a recorded limit counts toward the next probe.
 // A new low in round-trip delay replaces the baseline and clears the failure count.
 // @retail 0x79480
 void network_observer_finish_bandwidth_cycle(s_network_observer *observer)
@@ -2146,7 +2150,7 @@ static inline bool observer_session_b_get(c_network_game_session **session)
 	return result;
 }
 
-// A change in the simulation callback restarts measurement for that connection.
+// Adding or removing a simulation callback or changing its active flag restarts measurement.
 // The observer checks for excessive delay every update, but only starts new probes
 // at the configured interval and in priority order.
 // @retail 0x78ac0
@@ -2279,6 +2283,8 @@ s_network_observer::s_network_observer()
 	memset(owners, 0, sizeof(owners));
 }
 
+// The shared budget uses the callback payload size. As in network_observer_rate_for_size,
+// an inactive callback limits the rate to one packet every two frames.
 static __forceinline real observer_budget_rate(s_network_observer *observer, long size, bool limit)
 {
 	real frame_rate = network_frame_rate();
@@ -2344,7 +2350,7 @@ void network_observer_update_channel_budgets(s_network_observer *observer)
 		{
 			long count = 0;
 			long losses = 0;
-			/* Only recent sample windows count. Lost packets also count as late. */
+			/* Windows longer than the limit are skipped. Lost packets count as late. */
 			byte *sample_span = (byte *)&observer->channels[0] + 0x46c;
 			for (long channels_left = MAXIMUM_OBSERVER_CHANNELS; channels_left > 0; channels_left--, sample_span += sizeof(s_network_observer_channel))
 			{
@@ -2541,7 +2547,7 @@ void s_network_observer::channel_advance_connection(long channel_index)
 		}
 		if (channel->attempts || (channel->flags & 4))
 		{
-			// After the first attempt, a retry needs an owner that still wants to send.
+			// Retries need a willing owner, as does the first attempt after a disconnect.
 			for (long i = 0; i < MAXIMUM_OBSERVER_OWNERS; i++)
 				if ((channel->owner_mask & (1 << i)) && observer->owners[i].active->channel_may_send(channel_index, (channel->flags >> 2) & 1))
 					wanted = true;
@@ -2697,7 +2703,7 @@ send_refusal:
 	network_message_of_band_queue(observer->link, (long)address, 5, sizeof(outcome), outcome.refusal_message);
 }
 
-// Bit 0 asks the observer to start the handshake as soon as the address is ready.
+// Bit 0 requests a handshake once the address is ready and the configured delay has elapsed.
 // @retail 0x76a40
 void network_observer_request_channel(s_network_observer *observer, long index)
 {

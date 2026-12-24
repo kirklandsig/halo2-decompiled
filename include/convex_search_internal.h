@@ -28,15 +28,15 @@ struct s_havok_segment_closest_points
 	float distance_squared;
 };
 int __cdecl havok_segments_find_closest_points(__m128 const *, __m128 const *, __m128 const *, __m128 const *, s_havok_segment_closest_points *);
-// The corner of a tetrahedron that lies opposite the face towards the point, or -1 when the point is inside.
-// The last corner is never the answer. Defined in havok_convex_feature_search.cpp.
+// Tests the three faces that contain the last vertex. Returns the corner opposite the selected
+// separating face, or -1 if no face is selected. The search treats -1 as overlap.
 int __cdecl havok_tetrahedron_select_separating_face(__m128 const *point, __m128 const *vertices, float orientation);
 extern __m128 g_havok_zero_vector;
 static __declspec(align(16)) const unsigned long search_sign[4] = {0x80000000,0x80000000,0x80000000,0x80000000};
 static __declspec(align(16)) const unsigned long search_magnitude[4] = {0x7fffffff,0x7fffffff,0x7fffffff,0x7fffffff};
-// What to do with a triangle, by the bits of havok_convex_test_triangle_edges (a bit is set when the point
-// lies inside that edge): from 0 on the corner nearest to the point, else, with 8 added, the corner to drop
-// (1 if it exceeds 3).
+// Each set bit from havok_convex_test_triangle_edges marks an edge with the point on its inner side.
+// Mask 7 keeps the triangle. A nonnegative entry selects a corner to test against its adjacent edges.
+// For a negative entry, add 8 to get the corner to drop, using corner 1 if the result exceeds 3.
 static const signed char search_corner[8] = {-1,0,1,-6,2,-7,-8,-1};
 static const signed char search_previous[5] = {2,0,1,2,0};
 
@@ -56,7 +56,7 @@ struct s_havok_convex_search_features
 	__m128 edge_dots;
 };
 
-// x + y + z, in the first lane
+// The first lane holds the sum of x, y and z.
 inline __m128 search_sum(__m128 v)
 {
 	return _mm_add_ss(_mm_shuffle_ps(v,v,0xaa), _mm_add_ss(_mm_shuffle_ps(v,v,0x55),v));
@@ -68,7 +68,7 @@ inline float search_dot(__m128 a, __m128 b)
 	return result;
 }
 
-// 1 when the dot product is negative, else 0
+// Returns the sign bit of the dot product, including for negative zero.
 inline int search_negative_dot(__m128 a, __m128 b)
 {
 	return _mm_movemask_ps(search_sum(_mm_mul_ps(a,b))) & 1;
@@ -111,7 +111,7 @@ __forceinline __m128 search_inverse_direction(c_query_transform const *t, __m128
 	return search_negate(_mm_add_ps(_mm_add_ps(r0,r1),r2));
 }
 
-// As search_transform, with the sums in another order to match the original's code.
+// Uses the same sums as search_transform but takes the point by pointer.
 inline __m128 search_transform_ordered(c_query_transform const *t, __m128 const *point)
 {
 	__m128 const p = *point;
@@ -125,10 +125,9 @@ __forceinline void search_transform_points(c_query_transform const *t, __m128 *t
 	for (int i = count - 1; i >= 0; --i) { *target = search_transform_ordered(t,source); ++source; ++target; }
 }
 
-// Drops points of the two features until a pair is left whose separating direction is known. Returns 1 when
-// the shapes overlap, else 0 with that direction in normal. A case is the number of points of the first
-// feature times 8 plus that of the second. The odd nesting and the references are there to match the
-// original's code.
+// Reduces the features until normal gives a separating direction (return 0). Overlap and unhandled
+// pairs return 1. Each case is eight times the first vertex count plus the second vertex count.
+// The nesting and references match the original's code.
 __forceinline int search_reduce_features(s_havok_convex_search_features &s)
 {
 	c_havok_convex_feature_reducer *helper = (c_havok_convex_feature_reducer *)&s;
@@ -137,7 +136,7 @@ __forceinline int search_reduce_features(s_havok_convex_search_features &s)
 		switch ((s.first_vertex_count << 3) | s.second_vertex_count)
 		{
 		{
-		// an edge and a triangle: 1 is an overlap, 2 leaves two edges, and the rest is separated
+		// For an edge and a triangle, 1 means overlap, 2 leaves two edges and 0 means separation.
 		case 19:
 			switch (helper->havok_convex_reduce_segment_triangle((s_havok_search_segment *)s.a,(s_havok_triangle_with_sources *)s.b,&s.first_vertex_count,&s.second_vertex_count,s_havok_triangle_plane_priority(s.previous_b == 2),1))
 			{

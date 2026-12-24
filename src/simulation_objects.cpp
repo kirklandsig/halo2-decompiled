@@ -208,7 +208,7 @@ long simulation_object_get_received_entity(long index)
 	return result;
 }
 
-// Tells whether this machine is a client (mode 4) and the object is its copy of one that the host controls.
+// Returns true on a client (mode 4) for any object linked to a simulation entity.
 // @retail 0xa7670
 bool simulation_object_is_client_copy(long index)
 {
@@ -220,7 +220,7 @@ bool simulation_object_is_client_copy(long index)
 
 void simulation_entity_mark_changed(long index, dword mask);
 
-// Marks parts of an object as changed, so that the host sends them to the clients. Bits 0 to 9 of the mask
+// The host records pending changes for entities it owns. Bits 0 to 9 of the mask
 // are the parts that simulation_object_write_update writes. Units have more: bit 10 their player and actor
 // slot, bits 14 to 17 the types and bits 18 to 21 the states of their four weapons.
 // @retail 0xa7a30
@@ -610,10 +610,9 @@ bool biped_is_moving_freely(long index)
 #include "real_math_types.h"
 #include "vector_products.h"
 
-// Keeps a correction of a vehicle's position or velocity from counting as acceleration that is felt. The
-// place (+0x270) from which the vehicle's ride acceleration is measured moves along with the correction.
-// Those of the riders move by what the change in velocity adds in one tick, and their acceleration is
-// smoothed more for one tick (bit 28 of their state flags).
+// Adjusts the positions used to measure ride acceleration (+0x270). Despite its name, previous_position
+// is the incoming position. The vehicle adds its current position minus that input. Riders add one tick
+// of the velocity change and get extra acceleration smoothing for the next update (state bit 28).
 // @retail 0xaa9e0
 void vehicle_discount_correction(long index, point3f const *previous_position, vector3f const *velocity)
 {
@@ -696,8 +695,9 @@ void simulation_object_release_entity(long index)
  }
 }
 
-// Lists an object and the variant objects attached to it (bit 26 of their flags) that need entities, with the
-// entity type of each. It ends when the lists are full, at maximum.
+// Collects up to maximum objects and their entity types. Only an object added to the list leads to a
+// search of its variant children (object flag bit 26). Objects marked for deletion or already linked to
+// entities are skipped.
 // @retail 0xa7970
 void __stdcall simulation_object_gather_entity_types(long index, bool flag, long maximum, long *count, long *types, long *objects)
 {
@@ -836,9 +836,9 @@ PRIVATE inline bool z_state_real_valid(real value)
  return (*(long *)&value & 0x7f800000) != 0x7f800000;
 }
 
-// Reads the changed parts of an object and sets the flag of each part that came. False if a value is out of
-// its range or the stream ran out. The parts and their order are those of simulation_object_write_update. The
-// number of joints is read twice to match the original's code.
+// Reads the fields in simulation_object_write_update order and sets their flags. Returns false on invalid
+// values or a short stream. The joint count comes from the stream once and is reloaded from the state for
+// each of the two joint masks to match the original's code.
 // @retail 0xa6d50
 bool simulation_object_read_update(long flags_address, long state_address, s_bitstream *stream, c_object_type_definition const *definition)
 {
@@ -926,7 +926,7 @@ bool simulation_object_read_update(long flags_address, long state_address, s_bit
 bool simulation_entities_new(long *identifiers, long count, long const *handler_indices, long const *object_indices);
 void object_attach_simulation_entity(long object_index, long value);
 
-// Creates and announces the simulation entities for an object and its variant objects, on the host only.
+// The host creates and announces up to four entities for the object and its variant children together.
 // @retail 0xa7870
 void __stdcall simulation_object_create_entities(long index)
 {
@@ -983,10 +983,9 @@ PRIVATE inline void z_encode_state_scalar(s_bitstream *stream, real value, real 
  bitstream_write_number(stream, real_to_long((value - minimum) * multiplier), bits);
 }
 
-// Writes the changed parts of an object to a stream, as far as they fit. b has the flags of the parts to
-// write, c is the address of the flags to which those written are added, d that of the state and e that of
-// the stream; g is the number of bits that must stay free. a or f asks for a position that is still inside
-// the world after the loss of precision. False if there is no room at all.
+// Writes fields selected by mask b from state d to stream e and adds their flags to the mask at c.
+// A nonzero low byte of a or a true f asks to keep the decoded position inside the world.
+// Returns false if the ten presence bits and g reserved bits do not fit, even before any field data.
 // @retail 0xa69a0
 bool simulation_object_write_update(long a, long b, long c, long d, long e, bool f, long g)
 {
@@ -1067,9 +1066,9 @@ PRIVATE inline void z_orientation_matrix(vector3f const *forward, vector3f const
  matrix->up = *up;
 }
 
-// Turns the smoothed axes 35 percent of the way to the true ones, or takes the true ones and ends. The test
-// compares the angles of the two rotations from the world's axes, not the angle between them, so the
-// smoothing also ends at once when the true rotation has the smaller angle.
+// Blends the saved and current quaternions with 35 percent weight on the current rotation, then normalizes.
+// The test compares each rotation's angle from the world axes. Smoothing ends unless the current angle
+// exceeds the saved angle by more than 0.0001 radians.
 // @retail 0xa9b40
 void simulation_object_blend_orientation(long index, s_z_copy_state *state)
 {
@@ -1110,8 +1109,8 @@ void simulation_object_blend_orientation(long index, s_z_copy_state *state)
  }
 }
 
-// Moves the smoothed position and axes of an object closer to the true ones, once each tick. The smoothing
-// ends when both have arrived or the object is attached to a parent.
+// Before physics, awake objects blend their saved position and axes toward the current ones.
+// Smoothing stops when both blends finish, the saved state is unavailable or the object has a parent.
 // @retail 0xa9570
 void simulation_object_update_smoothing(long index)
 {
@@ -1198,7 +1197,8 @@ void simulation_unit_begin_actor(long index)
  }
 }
 
-// Unlinks an object from its entity without ending the entity, then deletes the object.
+// If the object has an entity, unlinks it and requests deletion of the object. The entity survives but
+// becomes inactive in a replicated world.
 // @retail 0xa7ab0
 void simulation_object_delete_keep_entity(long index)
 {
@@ -1234,8 +1234,8 @@ PRIVATE inline long creation_definition_lookup(byte *globals, long index)
     return result;
 }
 
-// Reads what simulation_object_write_creation wrote, and tells whether it is valid for this scenario: the
-// definition is known and the map item, if there is one, exists.
+// Reads the common creation fields. Rejects a short stream, an unknown definition or a map item index
+// outside the scenario list. The value 0xff means no map item. The placement index is unchecked.
 // @retail 0xa6810
 bool simulation_object_read_creation(s_entity_info *info, s_bitstream *stream, c_object_type_definition const *definition)
 {

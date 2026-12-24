@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* The retreat behavior (type 0x3a): the actor runs to a firing position away from its threat, and on to
-   another one until it is out of the threat's sight. The start is in actor_behavior_retreat_start.cpp, the
-   movement step in actor_retreat_movement.cpp and the control update in actor_behavior.cpp. */
+/* In retreat (type 0x3a), the actor seeks firing positions away from its threat until it reaches safety
+   or the search fails. The start is in actor_behavior_retreat_start.cpp, the movement step in
+   actor_retreat_movement.cpp and the control update in actor_behavior.cpp. */
 
 #include "base_definitions.h"
 #include "slot_handler.h"
@@ -10,7 +10,7 @@
 #include "actor_firing_position_request.h"
 #include "props.h"
 
-/* what the behavior keeps in its slot; reference is the position it runs to */
+/* The slot keeps the destination reference and the two flags that end the retreat. */
 struct s_slot_3a
 {
 	s_slot_header header;
@@ -134,7 +134,7 @@ struct s_follow_search_state
 	long actor_index;
 };
 
-/* the fields of s_firing_position_request that only this search names */
+/* These fields of s_firing_position_request let the search use a remembered actor as the threat. */
 struct s_follow_search_fields
 {
 	byte unknown00[0x20];
@@ -154,10 +154,9 @@ struct s_follow_search_fields
 
 void actor_update_path_location(long actor_index);
 
-// Searches for a position away from the threat, or from the remembered actor when there is no threat, and
-// claims it. It must be at least 4 units from the actor and from the threat; 7 from the threat is preferred.
-// During a forced retreat, positions that the actor used lately and a random choice are allowed as well. The
-// control update then moves the actor there.
+// Requests at least 4 units of travel and 4 units of separation from the threat or remembered actor.
+// The preferred separation is 7 units. A forced retreat allows flagged positions, including recent
+// ones, and a random fallback. The control update sets the movement goal and claims the position.
 // @retail 0x1b0540
 void actor_find_retreat_position(long actor_index, s_follow_search_state *state)
 {

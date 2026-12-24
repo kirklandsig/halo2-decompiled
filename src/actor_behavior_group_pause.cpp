@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* The group pause (behavior 0x70): a short stop that the actors of a group make together once most of those
-   of the same actor type are in a joint search. */
+/* Group pause (behavior 0x70) lets actors pause together once most members of their behavior class
+   in the group have joined a search. */
 
 #include "base_definitions.h"
 #include "slot_handler.h"
@@ -46,8 +46,8 @@ struct s_clump_readiness_iterator
 
 static inline s_actor_view *actor_group_pause_next_member(s_clump_readiness_iterator *iterator);
 
-// Returns priority three when over 60 percent of the group's actors of the same actor type are in a joint
-// search (behavior 0x1b).
+// Returns priority three when over 60 percent of the group members in the actor's behavior class have
+// joint search (behavior 0x1b) on their behavior stack.
 // @retail 0x256070
 short __stdcall actor_behavior_group_pause_priority(long actor_index)
 {
@@ -95,8 +95,7 @@ static inline s_actor_view *actor_group_pause_next_member(s_clump_readiness_iter
 	return member;
 }
 
-// Starts the behavior with the longest time that another actor of the group has been in it, so that all of
-// them stop together.
+// Copies the longest elapsed pause in the group so that late arrivals finish with the others.
 // @retail 0x256150
 bool __stdcall actor_behavior_group_pause_start(long actor_index, s_slot *slot)
 {

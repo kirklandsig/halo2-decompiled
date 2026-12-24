@@ -9,7 +9,8 @@
 struct s_havok_child_query_body;
 struct s_havok_sphere_capsule_body;
 
-// The fourth position component holds the distance. The normal points from body B to body A.
+// The fourth position component holds the signed separation for closest points or the path fraction
+// for a cast hit. The normal points from body B to body A.
 struct s_havok_collision_point
 {
 	__m128 position;

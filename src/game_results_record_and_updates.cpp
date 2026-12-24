@@ -478,9 +478,9 @@ bool game_results_counters_find_changes(s_input_counter *current, long count, s_
 	return changed;
 }
 
-/* Builds the update that turns the previous record into the current one, with only the values that changed.
-   The record of a player is sent whole when more than the active flag and standing changed, that of a team
-   when more than those and the score changed. */
+/* Includes the start time whenever present and the end time when final, even if unchanged.
+   A partial player update carries the active flag and standing. A partial team update also carries
+   the score. Any other change to a player or team sends its whole record. */
 // @retail 0x198540
 void __stdcall game_results_build_update(s_input_record const *previous, s_input_record const *current, s_input_update *update)
 {
@@ -1010,10 +1010,9 @@ static __forceinline long game_results_read_running_team_score(long team)
 	return result;
 }
 
-/* Brings the results up to date, once a tick: the teams that take part, the names, looks and levels of the
-   players, the standings, the team scores, and the machines. The machine that runs this marks itself as the
-   host. The while loop, the short team number and the two ways to read a team's score match the original's
-   code. */
+/* Updates teams, player settings and machines each tick. The local machine is marked as host if listed.
+   Bit 5 of the multiplayer flags triggers new standings and team scores clamped to 0 through 32767.
+   The while loop, short team number and two ways to read a team's score match the original's code. */
 // @retail 0x195ed0
 void game_results_update(void)
 {
@@ -1069,7 +1068,6 @@ void game_results_update(void)
 				g_game_results.counters.groups[index][0].value = 1;
 			}
 		}
-		/* Bit 5 is set when the standings must be built again. */
 		if ((bool)((game_engine_multiplayer_state()->flags >> 5) & 1))
 		{
 			s_results_ranking ranking;
@@ -1219,7 +1217,7 @@ void game_results_set_start_time(void)
 	}
 }
 
-// Marks one machine of the results as the host and clears the mark of all others.
+// Marks only the given machine as host. An unused index or -1 clears the host flag on all used slots.
 // @retail 0x1994a0
 void game_results_set_host_machine(long index)
 {
@@ -1234,7 +1232,7 @@ void game_results_set_host_machine(long index)
 	}
 }
 
-// Stores the time the game ended. When no machine is marked as the host, this machine is.
+// Stores the end time. If there is no host, the local machine becomes host if it is in the results.
 // @retail 0x196430
 void game_results_set_end_time(void)
 {
@@ -1311,10 +1309,9 @@ static inline bool record_identifier_equal(void const *a, void const *b)
 	return memcmp(a, b, 12) == 0;
 }
 
-/* Called when the players of the game change: moves the record, statistics and events of each player to the
-   player's present index. A player is found again by identifier, and one who is not found starts anew with
-   empty statistics. Events of a player who is gone name player -1. An index that no player has keeps its
-   old record, but its statistics are cleared. */
+/* When players change, matches them by identifier and moves their records and statistics to the new
+   indices. Events use the new indices or -1 for departed players. New players start with empty statistics.
+   Vacant slots retain their old player records but lose their statistics. */
 // @retail 0x196470
 void game_results_rearrange_players(void)
 {

@@ -22,14 +22,14 @@ struct s_screen_request : s_screen_parameters
 		field_c = 0;
 	}
 
-	/* a and b are the screen's window channel and index; the request's own id is copied out to id */
+	/* The channel is a and the window slot is b. A non-null id receives the request's saved focus.
+	   A null id clears the saved focus to NONE. */
 	void build(word type, dword *id, short user_flags, long a, long b, long load)
 	{
 		screen_parameters_initialize((s_message *)this, type, id, user_flags, a, b, load);
 	}
 };
 
-/* one window, the base of all channels */
 class c_window_channel
 {
 public:
@@ -46,7 +46,7 @@ public:
 	/* window is the address of a c_render_window */
 	virtual void render(long window);
 	virtual void set_next(c_ui_screen *screen, s_screen_parameters *request);
-	/* goes back from the current screen */
+	/* Starts closing the current screen unless it is already closing. */
 	virtual void v7();
 	/* takes a screen out of the window and frees it */
 	virtual void remove(c_ui_screen *screen);
@@ -97,13 +97,13 @@ public:
 	byte unknown40[0x10];
 	real end_scale;
 	byte unknown54[0xc];
-	/* milliseconds */
+	/* The background fade lasts 250 milliseconds by default. */
 	long transition_time;
-	/* 0 to 3 by the focused screen (see update), or NONE */
+	/* The focused screen selects a fade state from 0 to 3. The initial state is NONE. */
 	long state;
 };
 
-/* a screen in the history: the request that loads it again, and its screen ID in window */
+/* Each history entry keeps the reload request and stores the screen ID in window. */
 struct s_queued_request
 {
 	s_queued_request *next;
@@ -166,11 +166,12 @@ struct s_channel_message
 /* one controller's latest message */
 struct s_channel_slot
 {
-	/* when the message stops showing, on the window manager's clock; 0 while it does not show */
+	/* The five-second display ends when the window manager's clock passes this time.
+	   Zero means the timer is inactive. */
 	dword time;
 	byte unknown04[4];
 	s_channel_message message;
-	/* set when a message arrives, cleared when it starts to show */
+	/* An incoming message sets this flag. Starting the display timer clears it. */
 	bool shown;
 	byte unknown59[7];
 };
@@ -298,10 +299,9 @@ public:
 		s_game_variant edited_variant;
 		byte variant_edit_buffer[0x130];
 	};
-	/* the profile being edited, which other files call g_profile_edit_state */
+	/* The settings screens edit a working copy of the player profile here. */
 	s_profile_edit profile_edit;
-	/* The session menu values at 0x54e7b8..0x54e7c8 share this object.
-	   At 0x2c4ea0 the order of stores reflects possible aliasing. */
+	/* The session menus keep their variant and campaign selections in the window manager. */
 	bool has_selected_variant;
 	byte unknown1221[3];
 	/* Stores the selected game variant index used to set the lobby playlist */
@@ -312,7 +312,6 @@ public:
 	long campaign_map_id;
 	/* Stores the difficulty selected for the next campaign map */
 	long selected_challenge_level;
-	/* other files call this g_window_manager.is_campaign_resume_requested */
 	bool is_campaign_resume_requested;
 	byte was_campaign_chosen;
 	byte message_local_time[0x10];
@@ -426,7 +425,7 @@ struct s_ui_globals_definition
 		short lower;
 		short upper;
 	} *ranges;
-	/* the screens' titles have four sizes, picked by the flags of the screen's definition */
+	/* Screen flags select one of four fonts and the corresponding title and subtitle bounds. */
 	short title_fonts[4];
 	color4f title_color;
 	struct

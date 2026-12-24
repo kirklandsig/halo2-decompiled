@@ -97,7 +97,7 @@ struct s_clump_prop_view
 	byte unknown31[0x50 - 0x31];
 };
 
-/* the view of a prop_ref's tracking, or NULL if it has none */
+/* Returns the tracking view for this prop reference or NULL if none exists. */
 inline s_prop_tracking_view *prop_ref_view(s_prop_datum *datum)
 {
 	s_prop_tracking_view *result = NULL;
@@ -112,7 +112,7 @@ inline s_prop_tracking_view *prop_ref_view(s_prop_datum *datum)
 	return result;
 }
 
-/* forgets the progress of the search for a lost prop, so that the search starts over */
+/* Clears both individual and joint search progress so the search can start over. */
 inline void prop_view_reset(s_prop_tracking_view *view)
 {
 	view->is_joint_search_complete = false;
@@ -170,9 +170,9 @@ bool __stdcall vocalization_request(short type, long unit_index, long target_ind
 real normalize2d(point2f *v);
 bool actor_request_animation(long actor_index, long animation, long const *target);
 
-// Records a surprise that is stronger than the current one. From level 3 on the actor may retreat (behavior
-// 0x43) and calls out (line 0x27). It also plays one of two animations if direction, which points to the
-// source, lies within 45 degrees of straight ahead or straight behind.
+// Records only stronger surprises. At level 3 or above the actor requests retreat behavior 0x43 and
+// line 0x27. If free to act, it requests a front or rear animation when the horizontal direction to
+// the source is within 45 degrees of straight ahead or behind.
 // @retail 0x25ace0
 void actor_raise_surprise_level(short level, long actor_index, long prop_ref_index, vector3f const *direction)
 {
@@ -216,9 +216,9 @@ void actor_raise_surprise_level(short level, long actor_index, long prop_ref_ind
 	}
 }
 
-// Reacts to damage. An actor below activity mode 4 that an enemy or an unknown source has hit gets a
-// surprise of level 5, from the tracked direction of the attacker or else from where the damage came. The
-// actor looks at the attacker for two seconds, and a hostile attacker ends its close approach.
+// A hostile or unidentified hit below activity mode 4 raises surprise to level 5. The actor uses the
+// tracked direction or reverses a damage vector longer than 0.5. A hostile hit ends close approach.
+// A known attacker gets a two-second look unless a higher priority override is active.
 // @retail 0x25b9f0
 void actor_react_to_attacker(long actor_index, long prop_ref_index, vector3f const *damage_direction)
 {
@@ -474,8 +474,8 @@ void prop_search_reset(long prop_ref_index)
 	prop->was_search_outcome_announced = false;
 }
 
-// Frees a prop's tracking record and its slot in the actor. An enemy becomes unknown to the actor again; any
-// other prop that was out of sight or remembered counts as perceived.
+// Frees the tracking record and its slot in the actor. An enemy becomes unknown again.
+// Other props in state 2 or higher return to perception state 1.
 // @retail 0x25c780
 void prop_tracking_release(long actor_index, long prop_ref_index)
 {
@@ -530,9 +530,8 @@ short prop_ref_get_event_priority(long prop_ref_index)
 }
 
 #pragma inline_depth(0)
-// Marks the search for a prop as complete and has the actor call out its outcome if the clump permits it:
-// type 1, the time ran out (line 0x33); 2, there is no new place to search (0x32); 3, the last known
-// position cannot be reached (0x35 or 0x3b), which makes the search a failure. Other types have no line.
+// Ends the search. If the clump permits, type 1 reports a timeout (0x33), type 2 no new place to
+// search (0x32) and type 3 an unreachable position (0x35 or 0x3b). Only type 3 marks failure.
 // The lookups and the pragma are written this way to match the original's code.
 // @retail 0x25d420
 void prop_search_finish(long prop_ref_index, short type, long actor_index)
@@ -635,7 +634,6 @@ void actor_forget_remembered_props(long actor_index)
 	}
 }
 
-// Returns the perceived state for a prop reference index.
 // @retail 0x25d670
 s_actor_object_observation *prop_state_get_by_index(long prop_ref_index)
 {
@@ -745,9 +743,8 @@ PRIVATE __forceinline s_ai_prop *prop_get_by_index(long prop_index)
 	return (s_ai_prop *)(g_props->data + (prop_index & 0xffff) * sizeof(s_ai_prop));
 }
 
-// Tests whether the actor can remember a prop after losing it. A tracked prop can be remembered unless it
-// is a mounted weapon (behavior class 15) or a passenger without a gun, an untracked one only if it is a
-// friendly player.
+// A tracked prop can be remembered unless its actor is a mounted weapon (class 15) or a passenger
+// who is not a gunner. An untracked prop must be a nonhostile player.
 // @retail 0x25da40
 bool prop_ref_can_be_remembered(s_prop_datum *datum)
 {
@@ -805,10 +802,9 @@ struct s_actor_prop_cleanup_view
 	short bsp_index;
 };
 
-/* Makes inactive actors forget their tracked props to free tracking records. First come the actors that
-   have been inactive for more than 15 seconds and are outside the loaded structure bsp, then those that
-   meet one of the two conditions, then all inactive ones; it stops once five props are forgotten. Returns
-   whether any was. */
+/* Frees tracking records of actors inactive for over 15 seconds and outside the loaded structure BSP.
+   If fewer than five records have been freed after a full pass, the next pass accepts either condition,
+   then any inactive actor. Returns true if at least one record was freed. */
 // @retail 0x25db60
 bool prop_tracking_reclaim_inactive()
 {
@@ -858,7 +854,7 @@ bool prop_tracking_reclaim_inactive()
 
 /* Starts to track a prop. It takes a free slot of the actor's eight, or the slot with the lowest priority
    below the given one (of equal ones the one sampled longest ago), whose prop the actor then forgets.
-   Returns the tracking record, or NONE. */
+   Returns the tracking index or NONE. */
 // @retail 0x25c570
 long prop_tracking_allocate(long actor_index, long prop_ref_index, short priority)
 {
@@ -952,9 +948,9 @@ void actor_announce_heard_prop(long prop_ref_index, long actor_index, bool unkno
 	}
 }
 
-// Marks a prop as remembered. For a tracked prop this saves the last known position and starts a memory of 30
-// seconds. If the actor has ever seen the prop, the search direction points from there to where the object
-// really is now.
+// On entering memory, a tracked prop saves its last known position and starts a 30-second timer.
+// If previously seen, its search direction points from there to the object's actual position.
+// Repeated calls do not restart the timer.
 // @retail 0x25c860
 void actor_remember_prop(long prop_ref_index)
 {
@@ -995,9 +991,8 @@ void actor_remember_prop(long prop_ref_index)
 	}
 }
 
-// Checks whether the actor has to perceive the prop itself. It does not once the clump shares the awareness
-// of it (awareness_state 1), except for an enemy or a living player. The test of type against the value it
-// was read from is never true; it is written this way to match the original's code.
+// Shared awareness (state 1) skips individual perception tests except for enemies and player-controlled
+// props of nonzero kind. The redundant comparison with awareness_state matches the original's code.
 // @retail 0x25d610
 bool prop_ref_can_test_perception(s_prop_datum *datum)
 {
@@ -1048,9 +1043,9 @@ long actor_find_known_prop(long actor_index, long object_index)
 	return NONE;
 }
 
-/* Returns the actor's reference to the prop of an object or of its swarm, noticed or not, and NONE for the
-   actor's own object. With create set, an active actor that belongs to a clump gets a missing one, and for
-   60 seconds the distance of the object does not count when the clump rates it. */
+/* Looks up an object or its swarm even if unnoticed. The actor's own objects return NONE. With create
+   set, a clump member able to update perception can add a missing reference. The new prop bypasses the
+   clump's 50-unit cutoff for 60 seconds. */
 // @retail 0x25d810
 long actor_resolve_object_prop(long object_index, long actor_index, bool create)
 {
@@ -1121,9 +1116,9 @@ struct s_seated_unit_view
 bool __stdcall vocalization_request(short type, long unit_index, long target_index, long unknown, short unknown2, s_ai_event_payload const *data);
 s_ai_player *ai_player_get(long player_index);
 
-/* Makes the actor leave its vehicle so that a friendly player can take the seat, with line 0x6a as driver,
-   0x6b as gunner or 0x6c as passenger. The actor does not get in again for 15 seconds, and the seat stays
-   reserved for the player for 5. */
+/* Requests a vehicle exit with line 0x6a for a driver, 0x6b for a gunner or 0x6c for a passenger.
+   If accepted, the actor waits 15 seconds before reentry. A player with an AI record gets a five-second
+   reservation for the vacated seat. */
 // @retail 0x25c050
 void actor_yield_vehicle_seat(long player_index, long actor_index)
 {
@@ -1208,10 +1203,9 @@ short actor_rate_audibility(long actor_index, s_perception_origin_view const *or
 short actor_rate_visual_detection(point3f const *origin, long actor_index, point3f const *point, point3f const *endpoint, char posture, short mode, bool use_facing, bool *out_of_range);
 void prop_sample_object_motion(long object_index, s_object_motion_view *result);
 
-// Rates how well the actor hears a unit: 0 not at all, else 2 or 3. A deaf squad hears nothing, and a
-// recent event of type 1 (gunfire) or 2 is always heard. A unit in a vehicle sounds like the vehicle, and a
-// mounted weapon (behavior class 15) makes no sound. With campaign modifier 14 every unit has the loudest
-// sound type, 2.
+// Deaf squads hear nothing. Otherwise gunfire (event 1) and event 2 score 3. For other sounds, mounted
+// weapons (class 15) are silent and occupants use the vehicle's sound. Campaign modifier 14 gives
+// sources sound type 2, the full hearing range. The result is 0 for silence or 2 or 3 for audible sounds.
 // @retail 0x25cb60
 short prop_rate_audibility(long listener_index, long object_index, short event_type, void *origin, void *point, s_location const *location, short line_of_sight)
 {
@@ -1288,9 +1282,9 @@ short prop_rate_visibility(long actor_index, long prop_ref_index, bool is_player
 	return result;
 }
 
-/* Decides whether the actor may dive out of the way if the prop is its current hazard. It may not when the
-   hazard is attached to it, and cries out instead (line 0xae). It always may for a unit (type 1), a wreck
-   (type 4) or a friendly hazard, and otherwise by the character's chance. */
+/* An attached hazard prevents a dive and prompts line 0xae. Otherwise the actor may always dive for
+   a unit (type 1), a driverless vehicle with pending damage (type 4), or a hazard from itself or an
+   ally. Other hazards use the character's chance to dive. */
 // @retail 0x25b910
 void actor_set_dive_eligibility(long actor_index, long prop_ref_index)
 {
@@ -1445,9 +1439,9 @@ bool prop_state_update_from_object(s_actor_object_observation *state, long objec
 
 void actor_on_prop_noticed(long actor_index, long prop_ref_index, bool is_new);
 
-// Marks a prop as perceived, raises its tracking priority to the given or the shared one and starts to
-// track an enemy. If the actor did not perceive the prop before, it is examined at once and the actor
-// reacts to it. Always returns true.
+// Marks the prop as perceived and uses the highest of the old, shared and supplied tracking priorities.
+// Tries to track enemies. On first notice or renewed contact the actor samples the prop and reacts.
+// Always returns true.
 // @retail 0x25c230
 bool __stdcall actor_notice_prop(long actor_index, long prop_ref_index, short priority)
 {
@@ -1483,10 +1477,9 @@ bool __stdcall actor_notice_prop(long actor_index, long prop_ref_index, short pr
 void __stdcall prop_update_path_location(long prop_index);
 void actor_set_alert_state(long actor_index, short mode);
 
-// Reacts to the body of an ally at alert states below 3. The actor takes an enemy it knows of to be where
-// the body lies, a player if there is one, else the last enemy of its list: the original compares distances
-// but never keeps the best one. Without an enemy the actor goes to alert state 3. Either way it may visit
-// the body (behavior 0x64) within the next two seconds.
+// Below alert state 3, the actor places an enemy at the ally's body. It picks the first player enemy
+// or the last enemy below the fixed distance limit, which never shrinks. If the update fails it sets
+// alert state 3. Either way it requests a visit (behavior 0x64) for the next two seconds.
 // @retail 0x25b440
 void __stdcall actor_on_finding_ally_body(long actor_index, long body_prop_ref_index)
 {
@@ -1548,9 +1541,9 @@ PRIVATE inline void actor_projectile_scale_velocity(vector3f const *vector, real
 	out->k = vector->k * scale;
 }
 
-// Calls out a visible projectile (line 6). If a known enemy fired it and the actor has not noticed that
-// enemy, or not perceived it for three seconds, the enemy is taken to be where the projectile is now. The
-// search for it then goes back along the flight, unless the projectile is attached to something.
+// Requests line 6 for a visible projectile. For a hostile shot, the projectile marks the shooter's
+// position if the shooter is unnoticed or its last detection at level 2 or higher is over three seconds
+// old. For an unattached projectile, the tracked search direction opposes its horizontal velocity.
 // @retail 0x25b6b0
 void actor_on_projectile_noticed(long actor_index, long prop_ref_index)
 {
@@ -1612,10 +1605,9 @@ bool prop_has_strong_actor(long node_index);
 bool prop_has_powerful_weapon(long node_index);
 void clump_record_enemy_sighting(long prop_index, long clump_index, bool immediate, bool *available, bool *first, bool *notify);
 
-// Reacts to the sight of a prop. The first sight of an ally's body starts a visit to it. The first sight of
-// an enemy is recorded in the clump and may be called out: line 0xb for a powerful weapon, 6 for a unit in
-// a seat, 0xa for the first enemy of the clump, 7 for a strong character, else 6. A tracked prop seen again
-// gets a look of two seconds. The sight of a player sets bit 3 of the squad's flags.
+// A player sighting sets squad flag bit 3. A new ally's body may prompt a visit. Enemy callouts favor
+// a powerful weapon (0xb), then a seated unit (6), the clump's first enemy (0xa), a strong enemy (7)
+// or the default (6). A tracked prop seen again can prompt a two-second look and a callout.
 // @retail 0x25b120
 void __stdcall actor_on_prop_sighted(long actor_index, long prop_ref_index, bool is_new)
 {
@@ -1726,9 +1718,9 @@ void actor_on_prop_noticed(long actor_index, long prop_ref_index, bool is_new)
 	}
 }
 
-// Reacts to gunfire and ends the close approach of the listener. It learns where a hostile shooter is. A
-// friendly one gives away its target instead: what a player shot at in the last three seconds, or the
-// target of an actor at alert state 6 or more. source_index is the actor that fired, or NONE.
+// Hearing gunfire ends close approach. A hostile prop identifies the shooter. Otherwise the listener
+// can learn of a player's hostile unit target from the last three seconds or an actor's target at
+// alert state 6 or higher. source_index is the firing actor or NONE.
 // @retail 0x25bcf0
 void actor_on_hearing_gunfire(long listener_index, long prop_ref_index, long source_index)
 {

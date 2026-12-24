@@ -118,8 +118,8 @@ bool online_result_get_address(long index, IN_ADDR *address)
     return result;
 }
 
-// Starts the query (task type 0x28) for up to eight servers and returns the task, or NONE. The attributes are
-// pairs of an id and a size, for the fields of s_online_cached_result: id, address, key id and key.
+// Returns the task index for a query of up to eight servers (type 0x28), or NONE on failure.
+// Each attribute id and size pair requests one field of s_online_cached_result in record order.
 // @retail 0xb37f0
 long online_result_query_start(void)
 {
@@ -148,7 +148,7 @@ long online_result_query_start(void)
     return index;
 }
 
-// Puts the servers in random order.
+// The caller supplies a nonempty list because the unsigned loop bound subtracts one from count.
 // @retail 0xb38d0
 void online_result_shuffle(dword count, s_online_cached_result *records)
 {
@@ -192,8 +192,8 @@ void online_result_query_finish(s_online_operation_record *task)
     }
 }
 
-// Registers a server's key and gets the address to reach it at; false if either step fails. The text about a
-// failure is not used, and the original passes 0 for the error code's string.
+// Returns false if registration or address conversion fails. A conversion failure undoes registration.
+// The original passes 0 for the error string in the unused diagnostic text.
 // @retail 0xb3a70
 bool online_result_register(s_online_cached_result *record, IN_ADDR *address)
 {

@@ -31,8 +31,8 @@ inline __m128 havok_box_face_transform_point(s_havok_relative_box_transform cons
 
 // A face of one box and the corner of the other box that faces it. The fields first_frame_normal and
 // second_frame_normal hold that corner, a point, in the frame of each box. axis is the face's axis: 0 to 2
-// for the first box, 3 to 5 for the second. side is 1 when the second box lies toward the positive end of
-// that axis as seen from the first box, and -1 otherwise.
+// for the first box, 3 to 5 for the second. The value of side is -1 if the offset from the first centre
+// to the second is negative along that axis, and 1 otherwise.
 struct s_havok_box_face_candidate
 {
 	__m128 first_frame_normal;

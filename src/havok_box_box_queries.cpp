@@ -6,7 +6,7 @@
 #include "havok_timer_marks.h"
 #include "havok_box_manifold.h"
 
-// a contact found between two bodies, and the bodies; the fourth component of point is the distance
+// The fourth component of point holds the contact distance.
 struct s_havok_box_box_contact
 {
 	__m128 point;
@@ -16,7 +16,6 @@ struct s_havok_box_box_contact
 	char unknown28[0x30 - 0x28];
 };
 
-// whether a contact was found
 class c_havok_box_contact_found
 {
 public:
@@ -25,7 +24,7 @@ public:
 	char value;
 };
 
-// told of the contact found (slot_1)
+// The query sends the deepest contact to slot_1.
 class c_havok_box_contact_collector
 {
 public:
@@ -59,7 +58,7 @@ public:
 	c_havok_box_contact_found *havok_box_find_deepest_contact(c_havok_box_contact_found *found, s_havok_box_box_contact *contact);
 };
 
-// a box: a radius it is grown by, and its half extents with the smallest of them in the fourth component
+// The fourth component holds the smallest half extent before the radius is added.
 struct s_havok_box_box_shape
 {
 	char unknown0[0xc];
@@ -69,8 +68,8 @@ struct s_havok_box_box_shape
 
 void *__cdecl havok_convex_agent_create(long first_side, long second_side, long collision_input, long value);
 
-// Creates the box agent when both boxes are thicker than the tolerance, and the general agent for convex
-// shapes when one of them is thinner. value is the contact manager.
+// Uses the general convex agent if 1.999 times either box's smallest half extent is at most the
+// collision tolerance. The test excludes the rounding radii. value is the contact manager.
 // @retail 0x2ef2f0
 void *__cdecl havok_box_box_agent_create(long first_side, long second_side, long collision_input, long value)
 {
@@ -106,7 +105,7 @@ void c_havok_box_pair_agent::havok_box_box_agent_update(s_havok_transform_agent_
 	havok_timer_try_append("Et");
 }
 
-// Passes the deepest contact of the two boxes on, if they are within the tolerance.
+// Reports the deepest contact if the boxes pass the overlap test and a contact feature is found.
 // @retail 0x2ef4b0
 void c_havok_box_pair_agent::havok_box_box_agent_closest(s_havok_transform_agent_side const *a, s_havok_transform_agent_side const *b, s_havok_box_pair_input const *input, c_havok_box_contact_collector *collector)
 {
@@ -159,7 +158,6 @@ void __cdecl havok_box_box_closest_points(void const *a_, void const *b_, void c
 	havok_timer_try_append("Et");
 }
 
-// whether two boxes overlap
 class c_havok_box_overlap_result
 {
 public:
@@ -168,21 +166,20 @@ public:
 	char value;
 };
 
-// the part of the query that finds how the boxes lie to each other, which the overlap test needs first
+// The overlap test needs the transform from the second box into the first box's frame.
 class c_havok_box_pair_transform
 {
 public:
 	void havok_box_compute_relative_transform();
 };
 
-// the part of the query that tests for overlap
 class c_havok_box_box_overlap_view
 {
 public:
 	c_havok_box_overlap_result havok_box_pair_is_overlapping();
 };
 
-// told of a pair found overlapping (slot_1)
+// The query sends overlapping pairs to slot_1.
 class c_havok_box_overlap_collector
 {
 public:

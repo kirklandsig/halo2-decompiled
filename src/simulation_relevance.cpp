@@ -69,10 +69,9 @@ struct s_object_header_view
 	void *object;
 };
 
-// Rates from 0 to 1 how relevant a group of entities is to the observers. It is 1 if one of them is an
-// observer's own unit, and exact is then set. Otherwise it falls with the distance of the nearest one, to 0
-// at maximum_distance; a biped or vehicle that a player with a zoomed view looks at counts at least as much
-// as g_network_configuration says for that zoom level.
+// A matching observer entity scores 1 and sets exact. Otherwise the nearest object determines the
+// distance score, which falls to zero at maximum_distance. Looking at a biped or vehicle through
+// zoom can raise the score even beyond that distance.
 // @retail 0xaa4d0
 real simulation_entities_get_relevance(long count, long const *entity_indices, real maximum_distance,
 	s_relevance_observers const *observers, bool *exact)
@@ -135,6 +134,8 @@ real simulation_entities_get_relevance(long count, long const *entity_indices, r
 	}
 	else
 		relevance = 0.0f;
+	// Any passing direction test counts, but the last zoom setting examined supplies the minimum
+	// score, even if that particular direction failed the test.
 	if (facing && !(relevance > facing_relevance))
 		relevance = facing_relevance;
 done:
@@ -189,11 +190,9 @@ static inline long network_clock_elapsed(long time)
 	return network_time_now() - time;
 }
 
-// Gets the priority of the next update of an entity. relevance_out gets its relevance and period_out the
-// wanted time between its updates in milliseconds; both stay -1 for a type with a fixed priority. The
-// priority changes when the period is over and is stale_relevance from far_time on. Of the units (type 9),
-// an observer's own and one with bit 0 of the flags set, its death, have fixed priorities. A vehicle (type
-// 12) with a driver gets a bonus.
+// A positive fixed priority leaves both outputs at -1. Otherwise relevance_out gets the distance
+// and viewing score. For units (type 9), an exact match takes precedence over a death update (bit 0).
+// Both return special priorities and leave period_out at -1.
 // @retail 0xabac0
 real simulation_entity_get_update_relevance(real *relevance_out, s_creation_request const *request, s_update_state const *state, long *period_out)
 {
@@ -230,6 +229,7 @@ real simulation_entity_get_update_relevance(real *relevance_out, s_creation_requ
 	}
 	if (period_out)
 		*period_out = period;
+	// Once the update period expires, use the far weights until far_time, then the stale priority.
 	long time = network_clock_elapsed(state->time);
 	real result;
 	if (time < period)
@@ -238,6 +238,7 @@ real simulation_entity_get_update_relevance(real *relevance_out, s_creation_requ
 		result = (weight->far_relevance[1] - weight->far_relevance[0]) * relevance + weight->far_relevance[0];
 	else
 		result = weight->stale_relevance;
+	// A vehicle (type 12) with a driver gets a bonus even when its update is stale.
 	if (type == 12 && request->object_index != NONE)
 	{
 		s_object_carried_view *object = (s_object_carried_view *)((s_object_header *)g_object_headers->data)[request->object_index & 0xffff].object;

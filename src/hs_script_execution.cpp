@@ -461,7 +461,7 @@ void __stdcall hs_evaluate_wake_named_script(short function_index, long thread_i
 
 extern s_hs_builtin_signature const g_hs_wake_script_signature = { _hs_type_void, 2, hs_evaluate_wake_named_script, g_hs_usage_script_name, 0, { 0 } };
 
-// The named script goes dormant until an explicit wake. Without a script argument the caller sleeps.
+// The named script goes dormant even if it had finished. Without a script argument the caller sleeps.
 // @retail 0x208750
 void __stdcall hs_evaluate_suspend_script_until_woken(short function_index, long thread_index, bool initialize)
 {
@@ -706,8 +706,8 @@ void hs_thread_evaluate_expression(long thread_index, long *result, long express
 	}
 }
 
-// An object name stays a scenario index until the caller asks for an object. Other conversions
-// use the same table as hs_thread_return_value.
+// An object name resolves directly to an object index when the caller expects an object.
+// A request for an object list uses the same cast table as hs_thread_return_value.
 // @retail 0x20a290
 long hs_cast_primitive_value(long thread_index, short value_type, short type, long value)
 {
@@ -970,8 +970,9 @@ PRIVATE inline long hs_delay_ticks(long delay)
 	return real_to_long(seconds * (real)g_game_time_globals->ticks_per_second);
 }
 
-// The interval and optional timeout use thirtieths of a second. By default the thread checks
-// once a second with no timeout. It sleeps at least one tick per check, up to the deadline.
+// The interval and optional timeout use thirtieths of a second. The default is one second with
+// no timeout. The thread sleeps at least one tick after starting a test, up to the deadline.
+// It checks the result on the next visit, even if the test returned true immediately.
 // @retail 0x2089b0
 void __stdcall hs_evaluate_wait_for_condition(short function_index, long thread_index, bool initialize)
 {
@@ -1035,7 +1036,7 @@ void __stdcall hs_evaluate_wait_for_condition(short function_index, long thread_
 extern s_hs_builtin_signature const g_hs_condition_wait_signature = { _hs_type_void, 2, hs_evaluate_wait_for_condition, g_hs_usage_boolean_optional_short, 0, { 0 } };
 
 // Each choice starts at a random argument and wraps around to the first unused one.
-// After every expression runs once, the sequence returns the last result.
+// With 1 to 32 arguments, each runs once and the sequence returns the last result.
 // @retail 0x207cf0
 void __stdcall hs_evaluate_random_sequence(short function_index, long thread_index, bool initialize)
 {
@@ -1044,6 +1045,7 @@ void __stdcall hs_evaluate_random_sequence(short function_index, long thread_ind
 	short size = frame->size;
 	short *count = (short *)((byte *)frame + offsetof(s_hs_frame, local_values) + size);
 	frame->size = size + sizeof(short);
+	// The mask has one 32-bit slot. Beyond 32 arguments it overlaps the result slot.
 	dword *used = (dword *)hs_frame_allocate_value(thread_index);
 	long *result = hs_frame_allocate_value(thread_index);
 	if (initialize)
@@ -1229,8 +1231,8 @@ void hs_thread_run(long thread_index)
 	g_hs_running_thread_index = NONE;
 }
 
-// The caller gets the current result or NONE if evaluation cannot start. The temporary thread
-// is released even if the expression goes to sleep.
+// The caller gets NONE if evaluation cannot start. Otherwise it gets the result slot even if
+// the expression sleeps before writing a result. The temporary thread is always released.
 // @retail 0x209490
 long hs_evaluate_expression_immediately(long expression_index)
 {
@@ -1326,8 +1328,8 @@ extern s_hs_builtin_signature const g_hs_assignment_signature = { _hs_type_passt
 extern long g_loaded_scenario_datum;
 long record_pool_allocate_at_index(s_record_pool *data, long index);
 
-// A distributed client (mode 4) starts with an empty scheduler. On other machines a single
-// thread evaluates the scenario globals in order before scripts of types 0, 1 and 2 get threads.
+// The scheduler starts empty on a distributed client (mode 4) or when no scenario is loaded.
+// Otherwise one thread evaluates the globals in order before scripts of types 0, 1 and 2 get threads.
 // @retail 0x2090a0
 void hs_scheduler_map_begin(void)
 {
@@ -1354,6 +1356,7 @@ void hs_scheduler_map_begin(void)
             hs_thread_evaluate_expression(thread_index, kept, *(long *)(global + 0x24));
             if (thread->flags & 1)
             {
+                // Only initializers that push a call frame add a reference to an object list here.
                 hs_thread_run(thread_index);
                 s_record_pool *values = g_hs_global_values;
                 if (*(short *)(global + 0x20) == _hs_type_object_list)
@@ -1486,7 +1489,8 @@ bool object_list_erase_reference(long list_index, long object_index);
 void reference_list_free(s_record_pool *pool, long index);
 
 // Bit 28, set by hs_global_commit_value, tells the interpreter to check globals for the deleted
-// object. Direct references become NONE. Lists lose the object and are freed when empty.
+// object. Direct references become NONE. Each list global drops the first matching entry.
+// If that empties the list, the interpreter frees it and sets the global to NONE.
 // @retail 0x2095e0
 void __stdcall hs_on_object_deleted(long object_index)
 {

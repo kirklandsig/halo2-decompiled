@@ -17,10 +17,9 @@ PRIVATE __forceinline bool actor_find_prop_marker(s_prop_datum *datum, long mark
     return object_find_markers(root_index, marker_name, marker, 1, false);
 }
 
-// Gives the point at which to aim at a prop: the marker that actor_select_target_marker chose, if the prop
-// is the current target, otherwise the torso point of the prop's state. path_point_out, which is optional
-// like world_point_out, gets the point relative to the moving object that the prop stands on. Returns false
-// only if that conversion fails.
+// Uses the current target's marker from actor_select_target_marker if available, else the stored torso
+// point. Both outputs are optional. Only conversion to path coordinates can fail, in which case
+// world_point_out still receives the aim point. A binding makes the path point relative to an object node.
 // @retail 0x200110
 bool actor_get_prop_aim_point(long actor_index, long prop_index, point3f *world_point_out, s_path_node_position *path_point_out)
 {

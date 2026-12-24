@@ -7,8 +7,8 @@
 #define MAXIMUM_CACHE_FILES 6
 #define MAXIMUM_CACHE_COPIES 8
 
-/* A map whose copy has failed (0x108 bytes). state counts the failures; after three the map is not copied
-   again. last_used is the time of the last failure in milliseconds. */
+/* Each failure record occupies 0x108 bytes. Three failures in state block further copies while the
+   record remains in the table. The last_used time is in milliseconds and helps choose a record to reuse. */
 struct s_cache_copy
 {
 	char path[256];

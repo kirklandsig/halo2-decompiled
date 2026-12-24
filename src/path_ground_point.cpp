@@ -4,11 +4,12 @@
 #include "base_definitions.h"
 #include "slot_handler.h"
 
-short path_get_object_node_index(long object_index, long a); /* vocalization_selection.cpp */
-bool path_node_point_from_world(short output_index, point3f const *point, point3f *out); /* vocalization_selection.cpp */
+short path_get_object_node_index(long object_index, long a);
+bool path_node_point_from_world(short output_index, point3f const *point, point3f *out);
 
-/* Stores the point relative to the object's node when that node has a path node binding, otherwise the point
-   itself in the world. marker is the node's index. Always returns true. */
+/* Uses the low byte of marker to select the object's node unless marker is NONE. Stores the point
+   relative to that node if the binding and conversion succeed, otherwise in world space. Always
+   returns true. */
 // @retail 0x210420
 bool path_point_from_ground_contact(point3f const *point, long object_index, long marker, s_path_node_position *node_point)
 {

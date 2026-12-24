@@ -1,7 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* The drawing of effect beams, which are flat quads that start at a point of an effect and follow a
-   direction. They are queued for a view, handed to the render queue or the transparent queue, and drawn when
-   that queue reaches them. */
+/* Effect beams are flat quads that extend from an effect location along a direction.
+   Each view can queue up to 64 beams. A beam can draw through either queue or both. */
 
 #include "base_definitions.h"
 #include "render_state_cache.h"
@@ -73,8 +72,8 @@ void render_queue_add_material(short group, long tag, real distance, long level,
 void __stdcall effect_beam_draw_pass(byte *definition, point3f const *position, vector3f const *forward,
 	real value, long row, long column, long element, long entry);
 
-// Returns where a beam's material tag holds the index of its shader template. 'PRTM' and 'prt3' tags tell it
-// through their interface, any other tag holds it at +0x24.
+// Returns a pointer to the shader template index. 'PRTM' and 'prt3' tags supply it through their
+// interface. Other tags store the pointer at +0x24.
 static __forceinline long const *effect_beam_get_material_reference(long tag)
 {
 	dword group = *(dword *)((byte *)g_tag_instances + (short)tag * 16);
@@ -84,8 +83,8 @@ static __forceinline long const *effect_beam_get_material_reference(long tag)
 	return *(long const **)(definition + 0x24);
 }
 
-// Draws a pass of a queued beam. The render queue calls it for the records of
-// effect_beam_fill_material_record; entry is the index of the beam.
+// The render queue calls this for passes accepted by effect_beam_fill_material_record.
+// The entry parameter selects the queued beam.
 // @retail 0x156fe0
 void __stdcall effect_beam_on_material_draw(long unused0, long unused1, long row, long column,
 	long element, long entry, void *unused6)
@@ -95,10 +94,9 @@ void __stdcall effect_beam_on_material_draw(long unused0, long unused1, long row
 		row, column, element, entry);
 }
 
-// Fills in the draw record of a pass for the render queue. Returns 0 if the vertex shader of the pass has no
-// version for vertex type 8, the one that beams use. In the template's tables an entry has the index of its
-// first part in the low 9 bits and the number of parts in the others: rows lead to columns, which are the
-// stages, and these to elements, the passes.
+// Fills the draw record and returns 1 only if the pass has a vertex shader for beam vertex type 8.
+// Each template row lists stages and each stage lists passes. The low 9 bits give the first index
+// and the upper bits give the count.
 // @retail 0x156ed0
 long __stdcall effect_beam_fill_material_record(long tag, long unused1, long row, long column,
 	long element, long unused5, s_effect_beam_material_record *material)
@@ -135,8 +133,7 @@ long __stdcall effect_beam_fill_material_record(long tag, long unused1, long row
 	return 0;
 }
 
-// Draws every pass that a queued beam has in stage 15, the transparent one. The transparent queue calls it;
-// entry points to the index of the beam.
+// The transparent queue passes a pointer to the beam index. Draws all passes of stage 15 in row 0.
 // @retail 0x156e10
 void __stdcall effect_beam_on_transparent_draw(long const *entry)
 {
@@ -235,10 +232,9 @@ void __stdcall effect_beam_draw_pass(byte *definition, point3f const *position, 
 		attributes, attributes, attributes + 4);
 }
 
-// Queues a beam at the place of matrix, along its forward axis turned by the yaw and pitch of the
-// definition, which are functions of the progress in degrees. A material with a stage 15 (bit 15 of flags)
-// gets an item of the transparent queue, one with other stages is added to the render queue. Beams beyond 64
-// are dropped.
+// Queues up to 64 beams per view at the supplied transforms. The yaw and pitch curves give angles
+// in degrees that rotate the forward axis as the event progresses. Bit 15 requests a transparent
+// draw. Any other set bit also sends the material to the render queue.
 // @retail 0x156b60
 void effect_beam_queue_draw(s_effect_beam *beam, real progress, transform4x3f const *matrix)
 {

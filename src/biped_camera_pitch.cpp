@@ -9,7 +9,7 @@
 #include "slot_handler.h"
 #include <math.h>
 
-/* the unit fields read here; biped_camera_update_offset keeps the head offset up to date */
+/* biped_camera_update_offset saves the head position relative to the root node. */
 struct s_unit_camera_object
 {
 	long definition_index;
@@ -27,7 +27,7 @@ struct s_unit_camera_object_header
 	s_unit_camera_object *object;
 };
 
-/* the unit definition's camera settings; the pitches are radians below the horizon */
+/* The camera settings measure downward pitch in radians from the horizon. */
 struct s_unit_camera_definition
 {
 	byte unknown000[0x224];
@@ -47,7 +47,7 @@ extern vector2f *g_real_math_unit_i2d;
 bool vectors_are_orthonormal(vector3f const *forward, vector3f const *up);
 real curve_evaluate_transition(real x, short curve);
 
-/* returns the old length, or 0 for a vector shorter than 0.0001, which stays as it is */
+/* Returns the old length, or 0 for a vector shorter than 0.0001, which stays unchanged. */
 static inline real normalize2d(vector2f *v)
 {
 	real m = (real)sqrt(v->i * v->i + v->j * v->j);
@@ -66,8 +66,8 @@ static inline real dot_product2d(vector2f const *a, vector2f const *b)
 	return a->i * b->i + a->j * b->j;
 }
 
-// Finds the horizontal forward and left directions of a view. When the view is straight up or down, forward
-// comes from the up vector, which is reversed for a view upwards.
+// For a nearly vertical view, uses the horizontal part of up as forward, reversing it when looking up.
+// If both horizontal projections are shorter than 0.0001, falls back to the positive x axis.
 // @retail 0xde080
 void biped_camera_get_horizontal_axes(vector3f const *forward, vector3f const *up, vector2f *forward2d, vector2f *left2d)
 {

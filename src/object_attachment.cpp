@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* Objects in the world and attached to each other: finding markers, attaching and detaching, hiding, scale,
-   activity, entering and leaving the clusters of the map, creation from the scenario and removal with all
-   children. An object attached to a parent is placed relative to one of the parent's nodes. */
+/* An attached object's position and orientation are relative to a node on its parent.
+   These routines keep the object's placement, physics and cluster membership in step as it
+   joins or leaves a parent, moves through the map or leaves the game. */
 
 #include "object_lifecycle.h"
 #include "partition_colliding_storage.h"
@@ -38,7 +38,6 @@ struct s_model_definition_view
 	long render_model_index;
 };
 
-/* the parts of an object read here */
 struct s_object_view
 {
 	long definition_index;
@@ -143,7 +142,8 @@ void object_unlink_from_parent(long object_index)
 	*((char *)object + 0x18) = NONE;
 }
 
-// Gets the object whose markers stand for this one: its parent, the holder of a held item, or itself.
+// Definition bit 4 passes marker lookup up the parent chain. Otherwise a hidden item held in hand
+// uses its holder's markers, and all other objects use their own.
 // @retail 0xb8ca0 standard
 long __stdcall object_get_marker_source(long object_index)
 {
@@ -234,8 +234,9 @@ short object_find_markers(long object_index, long marker_name, s_object_marker *
 
 // Kept out of line to match the original's code.
 __declspec(noinline) void __stdcall object_set_physics_at_rest(long object_index, bool disable);
-// Marks the physics of an object as at rest, or wakes its rigid bodies, and marks the change for sending. For
-// bipeds, vehicles, machines, crates and creatures with active physics, the request to rest is ignored.
+// Sets the rest flag or wakes the object and its parents. Bipeds, vehicles, machines, crates and
+// creatures with an active physics component ignore rest requests and wake their rigid bodies on request.
+// Only items and projectiles with a replication entity mark the change for sending.
 // @retail 0xb9b90
 void __stdcall object_set_physics_at_rest(long object_index, bool disable)
 {
@@ -448,8 +449,8 @@ static __forceinline void object_cross_ab(vector3f const *a, vector3f const *b, 
     out->k = k;
 }
 
-// Makes up perpendicular to forward and both unit length. If up gives no direction, one is made from forward;
-// if forward is zero, both are taken from the object.
+// Makes forward and up perpendicular unit vectors. If forward is too short, both come from the object.
+// If up has no usable component perpendicular to forward, the function builds one from forward.
 // @retail 0xb91d0
 void object_fix_orientation_vectors(long object_index, vector3f *forward, vector3f *up)
 {
@@ -645,9 +646,9 @@ static __forceinline long object_query_next_ab(s_record_pool *data, long index)
     return data_datum_index(data, record_pool_get_next_used_index(data, index == NONE ? 0 : (index & 0xffff) + 1));
 }
 
-// Tells whether a player may see an object in the visible clusters, which keeps it from being cleaned up. A
-// player's unit must be closer than the object's radius, or within 1.2 times the range of its model (40 units
-// if that is 0) with the edge of the object inside 45 degrees of its aim. Zoom counts as being closer.
+// Tests visibility for cleanup in the root's visible clusters. Zoom reduces the distance used for the
+// radius and range tests. Beyond the radius, the object must lie within 45 degrees of aim plus its
+// angular radius and within 1.2 times model range (40 units for nonpositive range, zero without a model).
 // @retail 0xbba80
 bool object_is_seen_by_player(long object_index)
 {
@@ -752,9 +753,9 @@ static __forceinline transform4x3f const *object_attachment_node_transforms(byte
     return (transform4x3f const *)(object + *(short const *)(object + 0x116));
 }
 
-// Recomputes the bounding spheres of an object and enters it in the clusters again when it has moved more
-// than 0.1 units or changed size. Crates with active physics take the sphere from their rigid bodies. Returns
-// whether it moved, which is always true for an object that is not in the clusters.
+// Updates the bounds, using rigid bodies for active crates when available. Definition bit 12 selects
+// the light sphere for cluster tests. A center shift over 0.1 units or any radius change renews cluster
+// membership and returns true. Objects outside the clusters always update and return true without joining.
 // @retail 0xbdef0
 bool __stdcall object_update_bounding_sphere(long object_index)
 {
@@ -903,7 +904,8 @@ struct s_collision_test_result;
 bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f const *vector,
     long ignore_object_index, long ignore_unit_index, s_collision_test_result *collision);
 
-// Moves an object back to where the ray from a point to it is blocked; false when no valid place is found.
+// A clear path to an object already in a cluster succeeds without moving it. Otherwise the object
+// moves to the trace position if that position has a cluster, or the function returns false.
 // @retail 0xbc1d0
 bool __stdcall object_move_out_of_wall(long object_index, point3f const *point, long ignore_unit_index)
 {
@@ -1097,8 +1099,9 @@ bool simulation_object_is_client_copy(long object_index);
 void __stdcall object_request_deletion(long object_index);
 void __stdcall havok_object_attach_recursive(long parent_index, long object_index);
 
-// Enters an object in the clusters its sphere reaches, and makes it active or inactive by those clusters. One
-// marked for it is deleted instead of made inactive. An object that had no cluster before gets its physics.
+// Links the object to clusters reached by its sphere (all clusters for bit 21) and updates activity.
+// Outside active clusters, bit 17 requests deletion unless this is a client copy.
+// The first valid cluster triggers physics attachment for the object and its children.
 // @retail 0xb8600
 void __stdcall object_add_to_clusters(long object_index, long supplied_location)
 {
@@ -1216,7 +1219,8 @@ void objects_match_baked_lighting();
 void lights_connect_unattached();
 void havok_object_sync_body_placement(long object_index, bool position_unchanged, bool force);
 
-// Enters the objects without a parent in the clusters of a newly loaded structure.
+// Adds parentless objects to the new structure's clusters unless their placement is hidden.
+// Restores baked lighting and reconnects unattached lights after notifying the objects.
 // @retail 0xb6bb0
 void objects_enter_structure_bsp()
 {
@@ -1263,7 +1267,7 @@ int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const
 __declspec(noinline) void matrix4x3_from_position_and_axes(transform4x3f *out, point3f const *position, vector3f const *forward, vector3f const *up);
 void matrix4x3_invert(transform4x3f const *in, transform4x3f *out);
 
-// Moves an object so that one of its markers lies on the given matrix.
+// Moves and turns the object so its marker matches the target position and orientation.
 // @retail 0xb92d0
 void object_move_by_marker(long object_index, s_object_marker const *old_parent, transform4x3f const *new_parent)
 {
@@ -1286,6 +1290,7 @@ void object_dispatch_adjust_placement(long *placement);
 long __stdcall object_allocate(short size);
 void __stdcall object_free(long index);
 bool object_memory_append(long index, long field, short size, long alignment);
+// The last output receives the animation tag index when both tags exist.
 bool object_get_lightmap_models(long index, long *render_model, long *arg_0e6cbc_2);
 void object_refresh_cluster_record(long index);
 bool object_dispatch_create(long index, long placement, long failed);
@@ -1406,7 +1411,8 @@ long __stdcall object_create_by_scenario_name(short name_index, bool force)
     return result;
 }
 
-// Creates the object a received entity refers to in the scenario, and deletes the old one in its place.
+// Deletes the object with the placement's identifier before checking the palette, keeping its entity.
+// Creates a replacement only if the palette entry matches the received definition.
 // @retail 0xa73b0
 long __stdcall simulation_object_create_from_scenario(s_entity_info *info)
 {
@@ -1635,7 +1641,8 @@ void __stdcall object_attach_by_markers(long parent_index, long parent_marker_na
 void object_placement_set_defaults(void *data, long tag, long object, s_effect_owner const *owner);
 point3f *object_get_world_position(long object, point3f *result);
 
-// Creates the objects that the model variant of an object lists, and attaches each at its marker.
+// Creates the children listed by the model variant and attaches them at their markers.
+// Each new child gets bit 26, which object_detach_from_parent clears.
 // @retail 0xbe760
 void __stdcall object_create_variant_objects(long index)
 {

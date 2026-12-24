@@ -9,8 +9,8 @@
 #include "input_record.h"
 
 /* Gets a player's count for one category of damage, or -1. statistic is 0 kills, 1 deaths, 2 betrayals,
-   3 suicides, 4 shots fired, 5 shots that hit or 6 headshots. category is one of the 45 of
-   game_results_category_from_damage_type. */
+   3 suicides, 4 shots fired, 5 shots that hit or 6 headshots. The record has 45 category slots.
+   game_results_category_from_damage_type returns indices 0 through 40. */
 // @retail 0x001969d0
 long game_results_get_player_category_statistic(long player, long statistic, long category)
 {
@@ -111,7 +111,8 @@ long game_results_get_team_score(long team)
 	return score;
 }
 
-/* a player's standing, which in a team game is that of the player's team, or -1 */
+/* Returns the player's standing or -1 if unavailable. In team games this reads the team's standing
+   from any of the 16 slots, although game_results_get_team_standing accepts only teams 0 through 7. */
 // @retail 0x00196bf0
 long game_results_get_player_standing(long player)
 {

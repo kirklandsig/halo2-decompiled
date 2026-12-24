@@ -1,6 +1,5 @@
 // @flags /O2 /Gr
-/* Leaving a map: every subsystem is told that the game is over, in the reverse of the order in which the
-   subsystems start. */
+/* When the game leaves a map, subsystems with map end callbacks run them in reverse startup order. */
 
 #include "game_subsystem_callbacks.h"
 #include "globals.h"

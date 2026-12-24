@@ -18,11 +18,10 @@ struct S3TC_COLOR
 };
 
 /* One resource of a block and the place that refers to it. offset is where the resource lies in the block's
-   resource data, or NONE for an entry to skip. target_offset is the place in the block.
-   type 0: the place is an s_fixup_pointer; its count becomes value divided by target_index
-   type 1: the same, but the count becomes value
-   type 2: the place is an s_fixup_element, or a pointer to an array of them that target_index indexes;
-           a target_index of 0xFFFF means the element itself */
+   resource data, or NONE for an entry to skip. target_offset counts from the end of the eight-byte header.
+   Types 0 and 1 target an s_fixup_pointer. Type 0 sets count to value divided by target_index.
+   Type 1 uses value directly. For type 2, target_index 0xFFFF selects the s_fixup_element at target_offset.
+   Otherwise target_index selects an element in the array whose pointer lies four bytes past target_offset. */
 struct s_fixup_entry
 {
 	byte type;
@@ -40,8 +39,8 @@ struct s_fixup_pointer
 	byte *pointer;
 };
 
-/* The header by which the graphics device knows the data of an element. packed is its address without the
-   top four bits. */
+/* The header by which the graphics device knows the data of an element. packed holds the low 28 bits of
+   the resource address minus first_vertex_offset. */
 struct s_fixup_trailer
 {
 	long count;
@@ -62,8 +61,8 @@ struct s_fixup_element
 };
 
 /* The description of a block. It is the same memory as s_geometry_block_info (geometry_cache.h):
-   data_offset is the size of the section data, behind which the resource data lies. pointer_offset is where
-   this structure keeps the pointer to the loaded block. */
+   data_offset is the size of the section data, behind which the resource data lies. pointer_offset locates
+   the root s_fixup_pointer relative to the start of this structure. */
 struct s_fixup_group
 {
 	byte unknown0[8];

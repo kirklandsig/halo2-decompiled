@@ -11,14 +11,14 @@ long __stdcall actor_behavior_cover_regroup_join(long actor_index, s_slot *slot)
 short __stdcall actor_behavior_cover_regroup_invite(long actor_index, long leader_index, long a, long b);
 short actor_cover_get_remaining_ticks(long actor_index);
 
-/* the part of a prop's tracking view that this behavior reads */
+/* The actor checks whether its target attacked recently. */
 struct s_prop_view_36
 {
 	byte unknown00[0x2a];
 	bool is_recent_attacker;
 };
 
-/* what the behavior keeps in its slot; element_index is the index of the joint */
+/* The slot stores the joint index in element_index. */
 struct s_slot_36
 {
 	s_slot_header header;
@@ -30,7 +30,7 @@ struct s_slot_36
 	byte unknown1e[0x40 - 0x1e];
 };
 
-/* a joint (an element of g_joint_states); status: 0 invited, 1 withdrawn, 2 declined, 3 accepted */
+/* Status in g_joint_states is 0 for invited, 1 for withdrawn, 2 for declined or 3 for accepted. */
 struct s_joint_participant_36
 {
 	long actor_index;
@@ -59,8 +59,9 @@ PRIVATE __forceinline real point3f_distance(point3f const *source_point, point3f
 	return (real)sqrt(v.k * v.k + v.j * v.j + v.i * v.i);
 }
 
-// Tells whether the other actor is within 4 and leaves cover within 4 seconds. Also gives its distance and
-// its ticks left in cover, which are 0x7fff when it is too far away or has no such timer.
+// Returns true if the ally is less than 4 units away and has less than 4 seconds left in cover.
+// The optional outputs give the actual distance and the ticks left, or 0x7fff ticks if out of range
+// or without a cover timer. An ally ready to regroup has zero ticks left.
 // @retail 0x1be9e0
 bool actor_ally_is_leaving_cover(long actor_index, long other_index, real *distance, short *ticks)
 {
@@ -84,8 +85,8 @@ bool actor_ally_is_leaving_cover(long actor_index, long other_index, real *dista
 	return result;
 }
 
-// Accepts the first invitation and declines the rest, or starts a joint of its own. Returns the joint, or
-// NONE.
+// Joins the first group it can and declines later invitations. If none succeeds, it tries to form a
+// group. Returns the joint index or NONE.
 // @retail 0x1bead0
 long __stdcall actor_behavior_cover_regroup_join(long actor_index, s_slot *slot)
 {
@@ -124,10 +125,9 @@ long __stdcall actor_behavior_cover_regroup_join(long actor_index, s_slot *slot)
 
 static __forceinline long real_to_long(real value);
 
-/* Goes on while the target is out of sight, is no recent attacker, and other actors are in the joint or may
-   still join. Here `accepted` counts the invited who may still join and `declined` those who have accepted.
-   When nobody is left to join, it waits 1.5 seconds and ends. `waiting` is written this way to match the
-   original's code. */
+/* Stops if the target is missing, visible or a recent attacker. Here accepted counts eligible invitees
+   still deciding, and declined counts those who accepted, including the leader. Once no replies are
+   pending, the actor starts a final 1.5-second wait. */
 // @retail 0x1beb70
 short __stdcall actor_behavior_cover_regroup_evaluate(long actor_index, s_slot *slot, bool active)
 {
@@ -135,6 +135,7 @@ short __stdcall actor_behavior_cover_regroup_evaluate(long actor_index, s_slot *
 	s_joint_36 *joint = (s_joint_36 *)element_502424_get(state->element_index);
 	short accepted = 0;
 	s_actor_view *actor = actor_get(actor_index);
+	/* Written this way to match the original's code. */
 	bool waiting = false;
 
 	if (actor->prop_index != NONE)

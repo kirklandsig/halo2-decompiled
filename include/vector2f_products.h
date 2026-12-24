@@ -10,8 +10,7 @@ static inline real dot_product2d(vector2f const *a, vector2f const *b)
 	return a->i * b->i + a->j * b->j;
 }
 
-/* The same dot product, summed one component at a time. Written this way to match the original's code, which
-   in some places adds the i product first and in others, where dot_product2d is used, the j product. */
+/* Accumulates the i product before the j product to match the original's code. */
 static inline real dot_product2d_stepwise(vector2f const *a, vector2f const *b)
 {
 	real dot = a->i * b->i;
@@ -20,13 +19,13 @@ static inline real dot_product2d_stepwise(vector2f const *a, vector2f const *b)
 	return dot;
 }
 
-/* the z component of a x b (positive when b lies counterclockwise of a) */
+/* Returns the z component of a x b, positive for a counterclockwise turn of less than half a turn. */
 static inline real cross_product2d(vector2f const *a, vector2f const *b)
 {
 	return a->i * b->j - a->j * b->i;
 }
 
-/* turns the vector counterclockwise, in place, by the angle whose sine and cosine are given */
+/* Rotates in place using the supplied sine and cosine. Positive angles turn counterclockwise. */
 static inline void rotate2d(point2f *vector, real sine, real cosine)
 {
 	real y = vector->x * sine + vector->y * cosine;

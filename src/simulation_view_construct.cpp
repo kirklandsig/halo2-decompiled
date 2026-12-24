@@ -4,7 +4,7 @@
 #include "base_definitions.h"
 #include <string.h>
 
-/* the fields of c_simulation_view that are cleared when a view is made */
+/* Only the callback, establishment and ring buffer fields of c_simulation_view are cleared here. */
 struct s_simulation_view_initial_fields
 {
 	byte unknown00[0x44];
@@ -21,7 +21,6 @@ struct s_simulation_view_initial_fields
 	long ring_storage;
 };
 
-// Clears the fields of a newly allocated simulation view.
 // @retail 0x81550
 void simulation_view_construct(s_simulation_view_initial_fields *fields)
 {

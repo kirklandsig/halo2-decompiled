@@ -1,6 +1,6 @@
-/* The character tag an actor is made from (s_actor_datum::character_index). A character may name another that
-   it inherits from: where a block of its own is empty, the block of that one is used. The accessors in
-   src/character_tag_accessors.cpp do this. */
+/* An actor's character tag (s_actor_datum::character_index) can inherit settings from a parent.
+   The accessors in src/character_tag_accessors.cpp check the parent when a block is empty or
+   when a weapon, grenade or vehicle has no matching entry in the child. */
 
 #ifndef CHARACTER_TAG_ACCESSORS_H
 #define CHARACTER_TAG_ACCESSORS_H
@@ -51,7 +51,6 @@ enum
 	k_character_situation_entry_size = 0x34
 };
 
-/* a character tag */
 struct s_character_definition
 {
 	byte unknown00[8];

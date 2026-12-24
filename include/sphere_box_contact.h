@@ -91,9 +91,9 @@ inline __m128 havok_sphere_box_broadcast_scalar(float value)
 	return _mm_shuffle_ps(single, single, 0);
 }
 
-// Finds the contact of sphere a_ with box b_. The normal points from the box to the sphere, and the
-// separation is negative when they overlap. Returns false when they are farther apart than the tolerance of
-// the input.
+// Finds the point on rounded box b_ and the outward normal toward sphere a_ when its centre is
+// outside the box. Only this case tests the separation against tolerance. Inside, the nearest face
+// supplies the outward normal. Negative separation means overlap.
 __forceinline bool havok_sphere_box_compute_contact(void const *a_, void const *b_, void const *input_, s_havok_sphere_box_contact &contact)
 {
 	s_havok_sphere_box_body const *a = (s_havok_sphere_box_body const *)a_;

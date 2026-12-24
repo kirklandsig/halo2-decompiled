@@ -89,8 +89,10 @@ struct s_timed_effect_globals
 	byte unknown1ad[3];
 	dword bitmap_tag_index;
 	byte unknown1b4[0x1f8 - 0x1b4];
-	real values[32][2];	/* the start and end value of each value timed_effect_get_value returns */
-	real times[32][2];	/* their start and end times */
+	/* For each script index, timed_effect_get_value interpolates between the two values over the
+	   interval in times and clamps the result to the range 0 to 1. */
+	real values[32][2];
+	real times[32][2];
 	real screen_gamma;
 };
 

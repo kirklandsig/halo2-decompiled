@@ -53,7 +53,8 @@ struct s_havok_weld_candidate
 	long field_70;
 	long field_74;
 	long field_78;
-	// Only contacts from agents of kind 1 or 2 have state 1 and take part in the visibility test.
+	// Only contacts from agents of kind 1 or 2 have state 1 and can be culled.
+	// Contacts from other agents can still hide them.
 	char state;
 	char field_7d;
 };

@@ -31,7 +31,8 @@ static __forceinline long network_session_manager_get_state(void)
 }
 
 // Gets the number of players in the match session, its maximum and its minimum, in that order, through a, b
-// and c, which are pointers held in a long. Returns false unless matchmaking is gathering players.
+// and c, which hold pointers. Only matchmaking mode 3 at stage 2 or 4 can report counts.
+// Without a hopper, callers requesting the maximum must also supply space for the minimum.
 // @retail 0x594a0
 bool __stdcall network_session_manager_player_counts(long a, long b, long c)
 {
@@ -105,7 +106,7 @@ bool network_session_manager_get_match(c_network_game_session **session)
 
 dword network_session_manager_current_state(void);
 
-/* src/session_local_users.cpp, src/matchmaking_hopper_list.cpp */
+/* src/session_local_users.cpp, src/matchmaking_hopper_get.cpp and src/matchmaking_hopper_list.cpp */
 long network_session_interface_get_value_49c8(void);
 struct s_surface_description;
 s_surface_description *matchmaking_hopper_get(long index);
@@ -149,8 +150,8 @@ bool network_session_manager_is_joining(void)
 	return result;
 }
 
-/* Sets can_lead when there is no session, or when this machine leads a live one. A session in any other state
-   leaves it as it is. */
+/* With no session, this machine can lead the join. In a live session, only the leader can do so.
+   Other states leave can_lead unchanged. */
 PRIVATE __forceinline void network_session_can_lead_join(const c_network_game_session *session, bool *can_lead)
 {
 	long session_state = session->state;
@@ -300,7 +301,7 @@ bool network_session_manager_session_a_established(void)
 	return false;
 }
 
-// Returns the mode of matchmaking. Once a match has begun (2), the start-match state holds it.
+// After matchmaking requests start-match or post-match, mode 2 redirects the lookup to start-match.
 // @retail 0x594f0
 long network_session_manager_get_match_mode(void)
 {
@@ -384,8 +385,8 @@ PRIVATE __forceinline void network_session_manager_request_lobby(c_network_game_
 		*is_requested = *(volatile bool *)is_requested;
 }
 
-// Asks the party to go back to the pre-game lobby (mode 1). Returns true if it was asked or is there already,
-// false if there is no session or this machine does not lead the party.
+// Returns true for anyone already in the pre-game lobby. Otherwise only the leader of a live party
+// can request lobby mode 1, and the request can succeed before the host applies it.
 // @retail 0x59610
 bool network_session_manager_set_mode(void)
 {
@@ -408,9 +409,9 @@ done:
 	return result;
 }
 
-// Gets the session that counts in the current state: the party's up to and while joining, the match's from
-// the start of a match on. While matchmaking it is the match's as soon as there is one, unless the hopper
-// limits the party.
+// Uses the party through joining and the match from start-match through post-match. During matchmaking
+// the match takes precedence only if it exists and the selected hopper is valid and does not limit
+// the party.
 // @retail 0x596d0
 bool network_session_manager_get_session(c_network_game_session **session)
 {
@@ -466,7 +467,7 @@ bool network_session_manager_get_any_session(c_network_game_session **session)
 	return result;
 }
 
-// Gets the party's session if this machine hosts it online (network type 1).
+// Gets the party's session if this machine hosts it over System Link (network type 1).
 // @retail 0x59840
 bool network_session_manager_get_hosted_session(c_network_game_session **session)
 {
@@ -635,8 +636,8 @@ bool __stdcall network_session_host(c_network_game_session *session, long mode, 
 
 void network_session_interface_update_session(c_network_game_session *session);
 
-// Hosts a new party session if there is none. mode is the network type: 0 offline, 1 online, 2 system link.
-// kid and key are the id and key of an existing session, or NULL to make new ones.
+// Hosts a new party session if there is none. Mode 0 is offline, 1 is System Link and 2 is online.
+// Networked sessions reuse the supplied ID and key when both are present and create new ones otherwise.
 // @retail 0x59890 standard
 bool __stdcall network_session_manager_host_session(long mode, const XNKID *kid, const XNKEY *key)
 {
@@ -662,6 +663,7 @@ bool network_session_manager_host_offline(void)
 	return network_session_manager_host_session(0, NULL, NULL);
 }
 
+// Despite its name, this starts a System Link session.
 // @retail 0x591f0
 bool network_session_manager_host_online(void)
 {

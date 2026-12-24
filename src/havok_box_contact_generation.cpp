@@ -12,7 +12,6 @@ static __declspec(align(16)) const unsigned long g_havok_vector_absolute_value_m
 static const long g_havok_first_box_axis_table[9] = {0, 1, 2, 0, 1, 2, 0, 1, 2};
 static const long g_havok_second_box_axis_table[9] = {0, 0, 0, 1, 1, 1, 2, 2, 2};
 
-// a yes or no answer
 struct s_havok_box_feature_result
 {
 	bool value;
@@ -88,14 +87,14 @@ public:
 	void havok_box_orient_edge_normal(s_havok_edge_axis_pair *out) const;
 };
 
-// a box's axes and position in the world
+// The axes and position place a box in the world.
 struct s_havok_box_coordinate_frame
 {
 	__m128 axes[3];
 	__m128 position;
 };
 
-// a contact the pair keeps: its distance and normal
+// Only the distance and normal of each saved contact are needed here.
 struct s_havok_box_contact_separation
 {
 	char unknown0[0xc];
@@ -153,8 +152,8 @@ public:
 	int havok_box_select_contact_feature(c_havok_box_feature_table *table, s_havok_box_feature_key *key, s_havok_box_contact_candidate *feature);
 };
 
-// Adds the contact of two edges unless the manifold has it already, the edges do not meet, or their distance
-// is below 0.999 times the given one.
+// Tries to add a new edge pair if its closest points pass the edge contact tests and its signed distance
+// is at least 0.999 times the given distance.
 // @retail 0x3076a0
 void c_havok_box_contact_generator::havok_box_try_edge_contact(c_havok_box_feature_table *table, s_havok_box_feature_key *key, float distance)
 {
@@ -210,9 +209,8 @@ void c_havok_box_contact_generator::havok_box_test_neighboring_edges(c_havok_box
 	havok_box_try_edge_contact(table, &key, distance);
 }
 
-// Adds more contacts when the boxes meet with faces that are nearly parallel, which the normal of the pair's
-// first contact must match within about 11 degrees (0.98 is the cosine). None is added that is deeper than
-// the deepest one so far, and four corners on faces make the manifold full.
+// Tries corners on both faces when each face axis lies within about 11 degrees of the first contact normal
+// in either direction (absolute dot product at least 0.98). Four face contacts make the manifold full.
 // @retail 0x307840
 void c_havok_box_contact_generator::havok_box_expand_contact_manifold(c_havok_box_feature_table *table, s_havok_box_feature_key key)
 {	int const count = table->count;
@@ -295,6 +293,7 @@ void c_havok_box_contact_generator::havok_box_expand_contact_manifold(c_havok_bo
 	second_key.corner_or_edge = (unsigned short)(((_mm_movemask_ps(first) & 7) << 4) | ((second_bits >> 20) & 0x800));
 	key.index = (unsigned short)first_axis;
 	second_key.index = (unsigned short)(second_axis + 3);
+	// The corner tests allow one float epsilon below the smallest existing separation, capped at 1.
 	float distance = 1.0f;
 	for (int i = 0; i < table->count; i++)
 	{
@@ -326,9 +325,8 @@ void c_havok_box_contact_generator::havok_box_expand_contact_manifold(c_havok_bo
 	((c_havok_box_manifold_completion *)this)->havok_box_check_manifold_completion((c_havok_box_coverage_manifold *)table, first_mask, second_mask);
 }
 
-// Picks the features of the next contact, trying up to eight axes from the greatest separation down. Returns
-// 2 for a new contact, 1 when the manifold has it already and 0 when there is none. The separation of an axis
-// that fails is overwritten, so that it is not picked again.
+// Tries up to eight axes in order of decreasing separation. Returns 2 for a new contact, 1 for a pair
+// already in the manifold or 0 if all attempts fail. Each failed axis gets the lowest finite float.
 // @retail 0x307c40
 int c_havok_box_contact_generator::havok_box_select_contact_feature(c_havok_box_feature_table *table, s_havok_box_feature_key *key, s_havok_box_contact_candidate *feature)
 {

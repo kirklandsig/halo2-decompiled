@@ -6,7 +6,7 @@
 #include "slot_handler.h"
 #include "ai_dialogue_requests.h"
 
-/* what the behavior keeps in its slot, after the slot's header; actor_index is the threatening actor */
+/* The slot data after the header can already name the actor to flee and set the minimum retreat time. */
 struct s_slot_3a_data
 {
 	short minimum_retreat_ticks;
@@ -21,7 +21,7 @@ struct s_slot_3a_data
 	byte unknown18[0x34 - 0x18];
 };
 
-/* the part of a prop (an element of g_props) that the start reads: the actor that the prop stands for */
+/* The threat's entry in g_props identifies the actor it represents. */
 struct s_retreat_threat_prop
 {
 	byte unknown00[0x1c];
@@ -47,7 +47,8 @@ short __stdcall actor_behavior_retreat_priority(long actor_index)
 	return result;
 }
 
-// Remembers the threatening actor, clears the destination and the timers and has the unit call out (0x42).
+// Preserves a preset threat actor and minimum retreat time. Otherwise remembers the threat's actor
+// and sets no minimum. Clears the destination and dialogue delay and requests callout 0x42.
 // Fails when there is neither a threat nor a remembered actor.
 // @retail 0x1afe50
 bool __stdcall actor_behavior_retreat_start(long actor_index, s_slot *slot)

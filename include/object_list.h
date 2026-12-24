@@ -7,7 +7,7 @@
 #include "base_definitions.h"
 #include "real_math_types.h"
 
-/* the motion of one object of the list, as platform_update_motion records it */
+/* platform_update_motion records the motion of one carrier here. */
 struct s_object_list_entry
 {
 	byte unknown00[0xc];
@@ -21,7 +21,7 @@ struct s_object_list_entry
 	byte unknowne6[0xe8 - 0xe6];
 };
 
-/* entries[i] belongs to object_indices[i]; locked is true while a map is loaded */
+/* Each entry uses the same index as its carrier in object_indices. The list is locked during a map. */
 struct s_object_list_state
 {
 	s_object_list_entry entries[32];

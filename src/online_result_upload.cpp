@@ -7,7 +7,7 @@
 void online_result_registration_clear(void);
 void online_task_close(long task_index);
 
-/* the number of upload servers, none while the list is not valid */
+/* An invalid list counts as zero servers even if the previous count is still cached. */
 static __forceinline long online_result_server_count(void)
 {
 	long count = 0;
@@ -15,8 +15,8 @@ static __forceinline long online_result_server_count(void)
 	return count;
 }
 
-/* Counts a failed upload attempt. After three for each server, or at once without a server list, it drops the
-   list, its query and the pending upload. */
+/* The failure limit is three times the server count across all attempts. Reaching it cancels the query
+   and pending upload and invalidates the list. Without a valid list the first failure is enough. */
 // @retail 0xb4050
 void online_result_upload_record_failure(void)
 {

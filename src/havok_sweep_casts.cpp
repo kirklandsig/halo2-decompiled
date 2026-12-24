@@ -379,8 +379,8 @@ __forceinline void havok_sweep_cast_swap_bounds(unsigned long &a, unsigned long 
 	b = kept;
 }
 
-// Reports boxes that overlap at the start, then reports each new overlap on all three axes
-// until the next crossing exceeds the collector's stopping fraction.
+// Reports initial overlaps, then checks all three axis bits at each leading face crossing
+// up to the collector's stopping fraction. A box can be reported again if its bits stay set.
 // @retail 0x2e4660
 void c_havok_axis_sweep::havok_sweep_cast_box(s_havok_sweep_box_cast const *ray, c_havok_sweep_cast_collector *collector)
 {

@@ -6,7 +6,6 @@
 #include <stdio.h>
 #include <string.h>
 
-/* the appearance fields a profile carries (colors, model, emblem) */
 struct s_player_appearance
 {
 	char colors[4];
@@ -16,7 +15,8 @@ struct s_player_appearance
 	byte emblem_flags;
 };
 
-/* the text of player_identity_to_string: 12 bytes as hex pairs with colons, 37 bytes with the terminator */
+/* player_identity_to_string writes 35 visible characters. The last format call writes two null
+   bytes, one for the final separator and one for the string terminator. */
 char g_player_identity_text[0x28];
 
 // Tells whether the colors, the model and the emblem of an appearance are all in range. A color or a model
@@ -63,7 +63,7 @@ char *__stdcall player_identity_to_string(byte const *address)
 	return g_player_identity_text;
 }
 
-/* a profile's record (0x90 bytes) */
+/* Each profile record occupies 0x90 bytes. */
 struct s_profile_record
 {
 	byte unknown00[0x40];
@@ -82,6 +82,7 @@ struct s_profile_record
 };
 
 // Clears a profile record. The levels, the rating and the rated playlist become -1, for none.
+// The repeated clears match the original's code.
 // @retail 0x1537f0
 void player_configuration_reset(s_profile_record *record)
 {

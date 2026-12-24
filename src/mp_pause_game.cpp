@@ -130,8 +130,8 @@ c_ui_screen *__stdcall handicap_settings_screen_load(s_screen_parameters *parame
 c_ui_screen *__stdcall mp_change_teams_screen_load(s_screen_parameters *parameters);
 c_ui_screen *__stdcall squad_privacy_screen_load(s_screen_parameters *parameters);
 
-/* A non-guest leaves the session for this machine when playing alone locally or using
-   the only active account. In all other cases only the selected profile signs out. */
+/* A non-guest starts leaving the session for this machine when playing alone locally or using
+   the only active non-guest account. Otherwise the menu requests sign-out for the selected profile. */
 // @retail 0x232c9e
 bool __stdcall mp_pause_game_quit_confirmed(long controller_index)
 {
@@ -251,6 +251,8 @@ bool __stdcall mp_pause_game_controller_settings_only(long controller_index)
 	return result;
 }
 
+/* The chosen settings screen opens in the same window and accepts input only from the
+   controller that selected Settings. */
 // @retail 0x232aff
 void mp_pause_game_list_choose_settings(c_ui_screen *screen, s_controller_reference **controller)
 {

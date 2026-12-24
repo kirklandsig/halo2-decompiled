@@ -61,7 +61,7 @@ void c_havok_constraint::event_2(hkEntity *entity)
 	if (owner) ((s_havok_constraint_owner *)owner)->slot1(this);
 }
 
-// Both bodies must be detached before the base destructor releases the registry reference.
+// The constraint detaches from both bodies before the base destructor clears any registered name.
 // @retail 0x31b9e0
 c_havok_constraint::~c_havok_constraint()
 {

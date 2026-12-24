@@ -1,5 +1,5 @@
 // @flags /O2 /Gr
-/* Works out what an actor may path through, from its character, squad, command script and vehicle. */
+/* The character, squad, command script and vehicle determine which routes an actor may take. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -10,7 +10,7 @@
 
 long character_movement_settings_get(long index);
 
-/* a style tag; the first of its masks says what kinds of path surface may be used */
+/* The first style mask selects the allowed path surface types. */
 struct s_path_mask_tag
 {
 	byte unknown00[0x4c];
@@ -18,14 +18,13 @@ struct s_path_mask_tag
 	long *masks;
 };
 
-/* the character tag, with the style it refers to */
 struct s_path_character_tag
 {
 	byte unknown00[0x20];
 	long style_tag_index;
 };
 
-/* the movement settings of a character (character_movement_settings_get) */
+/* These limits come from character_movement_settings_get. */
 struct s_path_movement_properties
 {
 	byte unknown00[0x10];
@@ -38,7 +37,7 @@ struct s_path_movement_properties
 	long marker_flags;
 };
 
-/* a squad (g_squads) and its definition in the scenario, which has masks like those of a style */
+/* Each squad in g_squads refers to a scenario definition with masks like those of a style. */
 struct s_path_squad_view
 {
 	byte unknown00[0x2a];
@@ -76,10 +75,9 @@ inline s_path_squad_definition *path_squad_definition_get(short index)
 	return result;
 }
 
-// Fills in the path settings. flags has a bit for each type of path surface: the style of the character
-// allows some of them (all without a style), the style of the actor's command script or else its squad
-// limits them further, and bit 0 is always set. The jump and obstacle limits come from the character, or
-// for a driver from its settings for the vehicle. Jump height class 7 lifts the limit on jumps.
+// The character style selects path surfaces (0xff without a style). A command script override
+// narrows the selection, otherwise the squad or its variant can do so. Surface 0 is always allowed.
+// Drivers use jump mask 1 and only take the ignore priority from the vehicle entry.
 // @retail 0x1f9240
 bool actor_build_path_settings(long actor_index, s_path_settings *settings)
 {
@@ -118,7 +116,7 @@ bool actor_build_path_settings(long actor_index, s_path_settings *settings)
 	else if (actor->squad_index != NONE)
 	{
 		s_path_squad_view *squad = &((s_path_squad_view *)g_squads->data)[actor->squad_index & 0xffff];
-		/* the volatile read matches the original's code */
+		/* The volatile read matches the original's code. */
 		s_path_squad_definition *definition = path_squad_definition_get(*(short const volatile *)&squad->definition_index);
 
 		if (definition)
@@ -168,6 +166,7 @@ done:
 	}
 	else if (properties)
 	{
+		/* Classes 1 through 6 allow jumps up to that class. Higher classes bypass the mask test. */
 		if (properties->jump_height_class > 0)
 		{
 			settings->jump_type_mask = (1 << (properties->jump_height_class > 6 ? 6 : properties->jump_height_class)) - 1;

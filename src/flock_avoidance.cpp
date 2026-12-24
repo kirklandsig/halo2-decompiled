@@ -18,7 +18,7 @@ struct s_flock_avoidance_state
 	short disturbance_ticks;
 };
 
-/* the flock's definition in the scenario, as read here */
+/* The scenario sets the speed range, avoidance radius and steering weight. */
 struct s_flock_avoidance_settings
 {
 	byte field_0[0x54];
@@ -56,20 +56,20 @@ __forceinline void vector3f_accumulate_scaled(vector3f *sum, real scale, vector3
 	sum->k = vector->k * scale + sum->k;
 }
 
-// Computes the way a flock member moves off from players and from a recent disturbance, how strongly, and how
-// fast. A player has full effect within the proximity radius (3 units if none is set) and none beyond twice
-// that. A disturbance does the same, with both its radius and its effect scaled by its strength. When nothing
-// is near, direction is zero and strength and speed are left as they were. The player mask is read as signed,
-// so with the bit of the 16th player set all players are ignored, as in the original.
+// Combines directions away from players and a disturbance. The strongest force sets strength,
+// scales the combined direction by that force times avoidance_weight and sets speed up to maximum_speed.
+// Without a positive force, direction is zero and strength and speed stay unchanged.
 // @retail 0x294050
 void flock_compute_avoidance(s_flock_avoidance_state const *flock, s_flock_avoidance_settings const *definition, point3f const *member_position,
 	vector3f *direction, real *strength, real *speed)
 {
 	*direction = *g_real_math_zero_vector3d;
 	real strongest = 0.0f;
+	// Players have full effect inside the radius (3 units by default), fading to zero at twice it.
 	real avoidance_radius = 3.0f;
 	if (definition->proximity_radius > 0.0f)
 		avoidance_radius = definition->proximity_radius;
+	// A positive mask enables all players. Bit 15 makes the signed mask negative and skips them all.
 	if (flock->nearby_player_mask > 0)
 	{
 		s_record_pool_iterator player_iterator;
@@ -107,6 +107,7 @@ void flock_compute_avoidance(s_flock_avoidance_state const *flock, s_flock_avoid
 		vector3f disturbance_offset;
 		vector3d_from_points3d(member_position, &flock->disturbance_position, &disturbance_offset);
 		real disturbance_distance = vector3f_normalize_get_length(&disturbance_offset);
+		// The disturbance strength scales both the radius and the force.
 		real disturbance_radius = flock->disturbance_strength * avoidance_radius;
 		real disturbance_force = 0.0f;
 		if (disturbance_radius > disturbance_distance)

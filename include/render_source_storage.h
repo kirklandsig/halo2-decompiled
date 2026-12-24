@@ -8,9 +8,9 @@
 
 struct s_record_source;
 
-/* One render queue. Bit n of flags is set when some source draws in render mode n. Drawing starts at the
-   source first: a batch that is drawn on its own is added behind the others, with first moved to it and
-   the flags of the others kept in saved_flags. */
+/* Bit n of flags means at least one source in the current batch requests render mode n.
+   To draw a batch separately, the renderer saves the old mask in saved_flags, clears flags and
+   sets first to the index where it starts appending sources. Drawing starts at that index. */
 struct s_record_sources
 {
     dword capacity;

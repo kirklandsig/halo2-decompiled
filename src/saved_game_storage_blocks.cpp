@@ -61,7 +61,7 @@ static inline void saved_game_drive_root(char *root, long maximum_count)
 	}
 }
 
-/* The estimate adds six clusters for directory entries before rounding up to whole 16 KB blocks. */
+/* The estimate adds six disk clusters to the file size before rounding up to whole 16 KB blocks. */
 // @retail 0x216c70
 long saved_game_file_size_in_blocks(long size)
 {

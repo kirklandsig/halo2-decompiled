@@ -27,7 +27,7 @@ struct s_flock_update_state
 	byte field_26[2];
 };
 
-/* the flock's definition in the scenario; spawn_rate is in members per second */
+/* The scenario gives spawn_rate in members per second. */
 struct s_flock_population_definition
 {
 	short level_section_index;
@@ -90,10 +90,9 @@ __forceinline short flock_random_spawn_delay(short minimum, short maximum)
 	return minimum + (short)(((g_random_seeds->deterministic_seed >> 16) * (maximum - minimum)) >> 16);
 }
 
-// Updates a flock of the loaded structure bsp. An active flock gets a new member from time to time until it
-// has its maximum; the wait after each is 1 to 1.5 times the interval that spawn_rate gives (one second if
-// none is set). Active members are steered. Those marked for deletion go, and a member that has been inactive
-// for three seconds is marked.
+// Active flocks in the loaded BSP can spawn below the population limit.
+// Members get steering updates while active. More than three seconds of inactivity marks a member
+// for deletion on the next update.
 // @retail 0x293b30
 void flock_update(long flock_index)
 {
@@ -116,6 +115,8 @@ void flock_update(long flock_index)
 						members_per_second = definition->spawn_rate;
 					if (flock_spawn_member(flock_index) != NONE)
 					{
+						// The base interval defaults to one second. The upper bound of 1.5 intervals
+						// is truncated to ticks and excluded from the random draw.
 						long minimum_delay = game_time_seconds_to_ticks(1.0f / members_per_second);
 						short maximum_delay = (short)((3 * minimum_delay) / 2);
 						flock->spawn_delay_ticks = flock_random_spawn_delay((short)minimum_delay, maximum_delay);

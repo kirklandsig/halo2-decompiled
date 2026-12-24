@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* Where an object is and how its nodes stand: its matrix in the world, its velocities, the clusters of the
-   map it is in, searches for objects near a point, and the step from an animation pose to the node matrices.
-   Also the defaults for placing a new object, and the two scripted lights. */
+/* Object placement and animation determine where an object and its nodes are in the world.
+   Cluster records let the game find nearby objects. This file also sets initial placement values,
+   updates velocities and configures the two scripted lights. */
 
 #include "object_lifecycle.h"
 #include "object_tag_definitions.h"
@@ -607,10 +607,9 @@ void object_build_root_matrix(point3f const *position, vector3f const *forward, 
 #include "cluster_marks_storage.h"
 short __stdcall structure_flood_from_sphere(short cluster_index, point3f const *point, real radius, short maximum_count, short *clusters);
 
-/* Collects the objects whose bounding spheres meet the sphere at position, each once, and returns their
-   number; it stops when maximum_count are found. Bit 0 of mask asks for the collidable objects and bit 1 for
-   the others; type_mask has one bit for each object type; 0 means all in both. Only the clusters the sphere
-   reaches from the one in location are searched, at most 512, and with a radius of 0 only that one. */
+/* Returns the number of distinct objects stored whose bounds touch or overlap the search sphere.
+   Bits 0 and 1 of mask select collidable and noncollidable objects. Each type has a bit in type_mask.
+   Zero selects all for either mask. A match beyond maximum_count ends the search. */
 // @retail 0xbb050
 short __stdcall objects_search_by_radius(long mask, dword type_mask, void const *location, point3f const *position, real radius, long *objects, short maximum_count)
 {
@@ -620,6 +619,7 @@ short __stdcall objects_search_by_radius(long mask, dword type_mask, void const 
     short cluster = *(short *)((byte const *)location + 4);
     short cluster_count = 0;
     short clusters[0x200];
+    // Search up to 512 clusters reachable from the starting cluster, or just that one for radius zero.
     if (cluster != NONE)
     {
         if (radius > 0.0f)
@@ -866,8 +866,9 @@ bool __stdcall havok_object_apply_impulse(long object_index, long node_index, po
 void object_wake_with_parents(long object_index);
 void object_request_late_update(long object_index);
 
-// Applies an impulse at a point of an object, wakes it and stores the velocities that result. The object that
-// moves and is woken is the root of the objects the hit one is attached to.
+// Applies an impulse through the root of the attachment chain. Only a hit on the main body causes
+// this function to wake the owner and store both velocities. Despite its name, angular_impulse adds
+// linear velocity when the body can rotate.
 // @retail 0xb7880
 void __stdcall object_apply_impulse(long object_index, long node_index, point3f const *point,
     vector3f const *impulse, vector3f const *angular_impulse)
@@ -894,8 +895,9 @@ bool __stdcall object_set_placement(long object_index, point3f const *position, 
 void __stdcall object_request_deletion(long object_index);
 void object_wake_with_parents(long object_index);
 
-// Moves an object to a position, forward and up, each of which may be NULL to stay as it is, and deletes it
-// when it cannot be placed there. A network client (mode 4) keeps its copies of the host's objects.
+// A NULL point keeps the position. A NULL forward keeps both axes, otherwise up must also be supplied.
+// Set unknown to request a forced physics update. Failed placement requests deletion unless the object
+// has a synchronization index on a network client (mode 4).
 // @retail 0xb75a0
 inline void object_set_position_and_axes(long object_index, point3f const *point, vector3f const *forward, vector3f const *up,
     s_location const *location, bool unknown)
@@ -949,11 +951,9 @@ void __stdcall matrix4x3_to(transform4x3f *out, rigid_transform_scaled const *or
 
 bool object_is_settling_after_creation(long object_index);
 void dword_flag_set(dword *flags, long bit, bool value);
-// Returns the node matrices to draw an object with. When a model section about to be drawn needs nodes that
-// object_nodes_build_from_pose skipped, they are sampled now, into input_matrices. A unit's overlay
-// animations are added to a copy in g_matrices_storage, so they show on screen only. The nodes parameter
-// holds the section drawn for each region of the model, 0xff for none.
-// The object is read again through its header in places to match the original's code.
+// Returns the node matrices for drawing. Each byte of nodes selects a section for one model region
+// (0xff for none). If a selected section needs deferred nodes, the whole deferred set is sampled.
+// Unit overlays use a copy in g_matrices_storage. Without overlays, updates go into input_matrices.
 // @retail 0xbd610
 transform4x3f const *__stdcall object_nodes_complete_for_rendering(long object_index, byte const *nodes,
 	transform4x3f const *input_matrices)
@@ -978,6 +978,7 @@ transform4x3f const *__stdcall object_nodes_complete_for_rendering(long object_i
 			transform4x3f const *final_matrices = input_matrices;
 			transform4x3f *matrices = 0;
 			rigid_transform_scaled *orientations = 0;
+			// The object is read again through its header in places to match the original's code.
 			if ((bool)((*(dword *)(object + 4) >> 30) & 1) &&
 				!((bool)((*(dword *)((byte *)header->object + 4) >> 29) & 1)) &&
 				(!((1 << definition->object_type) & 1) || !((byte *)header->object)[0x34b]))
@@ -1104,7 +1105,7 @@ void __stdcall object_change_velocities_and_wake(long object_index, vector3f con
 #include "animation_state.h"
 #include "quaternion_and_segment_math.h"
 
-// Bit 0 is set when g_sample_mask_storage is first needed.
+// The pose builder sets bit 0 before sampling, even if no sample mask is needed.
 dword g_object_animation_sample_mask_initialized;
 extern real_quaternion_transform *g_real_math_identity_transform;
 void __stdcall havok_component_update_node_matrices(byte *component, dword *mask, real amount);
@@ -1128,10 +1129,8 @@ void __stdcall matrix4x3_to(transform4x3f *out, rigid_transform_scaled const *or
 bool simulation_object_get_smoothed_position(long index, vector3f *position);
 bool simulation_object_get_smoothed_orientation(long index, vector3f *up, vector3f *forward);
 
-// Computes an object's node matrices from its animation pose, placement and parent. Nodes that physics moves
-// get their matrices from the physics bodies instead, and a biped whose ragdoll has come to rest (2 at
-// +0x34b) keeps all its matrices. Nodes in the model's mask at +0xa4 are not animated here; flag 30 of the
-// object notes that, and object_nodes_complete_for_rendering samples them when they are drawn.
+// Builds node matrices from the pose, placement and parent. Physics supplies the matrices for nodes
+// it controls. A biped whose ragdoll has come to rest (2 at +0x34b) keeps all its matrices.
 // @retail 0xbd090
 void __stdcall object_nodes_build_from_pose(long object_index)
 {
@@ -1192,6 +1191,8 @@ void __stdcall object_nodes_build_from_pose(long object_index)
                 {
                     if (!(g_object_animation_sample_mask_initialized & 1)) g_object_animation_sample_mask_initialized |= 1;
                     dword *sample_mask = 0;
+                    // Only objects that store orientations can defer the nodes marked at model offset 0xa4.
+                    // Bit 30 tells object_nodes_complete_for_rendering to sample them if needed.
                     if (stored && !((s_bit_vector const *)(model + 0xa4))->is_empty())
                     {
                         memcpy(g_sample_mask_storage.mask, model + 0xa4, sizeof(g_sample_mask_storage.mask));

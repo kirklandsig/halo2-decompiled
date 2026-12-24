@@ -1,7 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* What the packets of a distributed network game carry beside the entities: the event dispatcher, which
-   passes each event on to the definition of its type, and the channel that sends and receives the controls
-   and motions of units. */
+/* The dispatcher routes each network event to the definition for its type. A separate channel carries
+   unit controls and motion between machines in a distributed game. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -96,8 +95,8 @@ void simulation_aim_target_to_entity(s_object_relevance_source *source, s_object
 	}
 }
 
-// Reads the data of an event into a new block and adds it to the items. Returns 0, 2 if there is no memory,
-// or 3 if the type or the data is not valid.
+// Decodes the event into a new payload item. Events without data need no item.
+// Returns 0 on success, 2 if allocation fails or 3 if the type or data is invalid.
 // @retail 0x8b110
 long c_simulation_event_dispatcher::v0(long index, long entity_references, long maximum_count, long *count, s_replication_payload_item *items, void *stream)
 {
@@ -186,10 +185,9 @@ void c_simulation_event_dispatcher::v2(long index, long data_size, long data, lo
 	handlers->handlers[index]->v9(data_size, data, stream);
 }
 
-// Gets the priority of sending an event to a machine, and its size in bits. Both are 0 if the event is not
-// for that machine, or while the machine does not know all entities of the event yet. An entity that this
-// machine created must be known there (state 3). An entity that is being deleted only does no harm if the
-// type of the event allows it.
+// Returns zero priority and size if the event does not apply to this machine or any entity handle is stale.
+// Locally created entities must be in state 3 and clear of deletion, unless the event definition allows
+// a pending deletion. Eligible events use a fixed priority or one scaled by relevance.
 // @retail 0x8b2a0
 void c_simulation_event_dispatcher::v4(s_simulation_event_header *event, s_simulation_event_context *context, real *priority, long *size)
 {
@@ -241,8 +239,8 @@ fail:
 	*size = 0;
 }
 
-// Is told that nobody waits for an event any more. If the event kept its entities from being deleted, they
-// are free of it now.
+// When the event leaves the queue, releases its hold on each entity. Deletion can proceed once the last
+// event that needs the entity releases it.
 // @retail 0x8b450
 void c_simulation_event_dispatcher::v3(s_simulation_event_header *event)
 {
@@ -265,7 +263,7 @@ void c_simulation_event_dispatcher::v3(s_simulation_event_header *event)
 	}
 }
 
-// Writes a text about an event into the buffer.
+// Formats the event description using the maximum distance configured for its type.
 // @retail 0x8b410
 void c_simulation_event_dispatcher::v5(s_simulation_event_header *event, long context, long buffer_size, long buffer)
 {
@@ -281,10 +279,9 @@ bool c_control_replicator::v0()
 	return active_mask != 0 || pending_motion_mask != 0;
 }
 
-// Lists the indices with a control or a motion to send, with the priority and the size in bits of each. An
-// index takes 8 bits, a control 50 more and a motion 113. The priority of a control depends on the
-// relevance of the unit and on the time since the index was last sent: before its update interval has
-// passed, after it, or much later.
+// Estimates 8 bits per pending index plus 50 for control and 113 for motion. Actual lengths can vary.
+// Motion alone and stale controls have fixed priorities. Other controls use the unit's relevance,
+// scaled according to whether its update interval has elapsed.
 // @retail 0x8b890
 long c_control_replicator::v1(long observers, long max_count, void *entries)
 {
@@ -418,9 +415,9 @@ static __forceinline void release_input_block(void *block, long *size)
  globals->count--;
 }
 
-// Reads controls and motions from a packet until a 0 bit, each into a new block. Returns 0, 2 if there is
-// no memory, or 3 if the data is not valid; an index with neither a control nor a motion counts as not
-// valid.
+// Reads one block per index until a zero bit or an error. Earlier blocks still count on error.
+// Returns 0 on success, 2 on allocation failure or 3 for invalid data or too many blocks.
+// Each index must carry a control, a motion or both.
 // @retail 0x8bbd0
 long c_control_replicator::v5(dword key, s_bitstream *stream, long max_blocks, s_replication_receive_block *blocks, long *count)
 {
@@ -524,8 +521,8 @@ struct s_weapon_activity_result;
 struct s_unit_control_input;
 void simulation_control_to_actor_state(const s_weapon_activity_result *input, s_unit_control_input *state);
 
-// Gets the control state of the unit of an actor, newly received from the authority or stored. Fails if it
-// is older than g_network_configuration.control_expiry_time seconds.
+// Takes any new control from the authority and caches it for the actor's unit. Returns false if no
+// control has arrived or its age in seconds reaches g_network_configuration.control_expiry_time.
 // @retail 0x8b660
 bool __stdcall simulation_world_actor_get_control(s_simulation_world_actor *actor, long *object_index, s_unit_control_input *output)
 {

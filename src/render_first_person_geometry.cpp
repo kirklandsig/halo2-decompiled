@@ -1,7 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* Draws the first-person models of a view, such as the weapon in the hands: after the rest of the world, with
-   their own passes and with the light of the lights remembered for them. Also builds the list of everything
-   that is visible from a camera. */
+/* Builds the visible geometry list for a camera. After the world is drawn, separate passes draw
+   first-person models such as the held weapon and apply the lights cached for those models. */
 
 #include "render_source_storage.h"
 #include "render_state_cache.h"
@@ -31,9 +30,9 @@ s_bit_vector_pool *visibility_query_run(long mode, long extra, byte const *camer
 void __stdcall visible_geometry_collect(bool enabled);
 void visible_entries_mark_parts(void);
 
-// Works out what is visible from a camera and builds the visible geometry list. The given object, the
-// viewer's own unit, is added even when the search does not find it. While the depth blur is on, the search
-// also gets a plane at the distance that parts the near layer from the far one. identifier is not used.
+// Builds the visible geometry list and adds the viewer's unit if the search missed it and the list has
+// room before its last slot. Depth blur supplies the split distance relative to the near plane.
+// The search uses the view's cluster regardless of identifier.
 // @retail 0x3f2c0
 void visibility_build_for_camera(s_planar_camera_source const *source, byte const *view, long object_index, long identifier)
 {
@@ -160,10 +159,8 @@ bool light_prepare_for_render(long light_index, s_light_shape_ab *shape, bool re
 void light_begin_rendering(long resource_index, s_view_source *source, s_view_camera *camera,
     s_view_flags *flags, real unused_scale, bool enabled, real scale);
 
-/* Queues the first-person geometry that one remembered light reaches. The light's entries are copied behind
-   those of the view in the visible geometry list, and their parts go to queue 1, the lit geometry. mode is
-   the depth layer: 0 takes everything, 1 what lies beyond the split distance and 2 what lies before it. The
-   repeated loop test and the pointer beside the counter are written this way to match the original's code. */
+/* Appends a cached light's first-person geometry after the view's entries and queues visible parts
+   in group 1 for lighting. Mode 0 uses both depth layers, 1 the far layer and 2 the near layer. */
 // @retail 0x402b0
 void first_person_geometry_queue_lit(long cache_index, long mode)
 {
@@ -181,6 +178,7 @@ void first_person_geometry_queue_lit(long cache_index, long mode)
         g_material_records_storage.positions.current += g_first_person_light_cache.records.blocks[cache_index + 1].count;
         dword selection = !mode ? ~0UL : mode == 2 ? 0x10 : 0x20;
 
+        // The repeated loop test and the pointer beside the counter match the original's code.
         long n = 0;
         if (n < g_first_person_light_cache.records.blocks[cache_index + 1].count)
         {
@@ -220,7 +218,7 @@ void first_person_geometry_queue_lit(long cache_index, long mode)
     }
 }
 
-// Draws the light of each remembered light on the first-person geometry, without shadows. The walk up to the
+// Applies each cached light to first-person geometry without shadows. The walk up to the
 // light's root object has no effect. The result is always true.
 // @retail 0x404b0
 bool first_person_geometry_draw_lights(long mode)

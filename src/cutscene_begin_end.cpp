@@ -15,7 +15,7 @@ extern s_unknown_78 *g_camera_scripting_globals;
 extern byte g_cutscene_object_shadows_enabled;
 byte *g_bloom_settings;
 
-/* the end of g_object_globals that a cutscene sets */
+/* These flags control the final pose and sound curves during a cutscene. */
 struct s_object_reset_flags
 {
 	byte unknown00[0x80];
@@ -23,7 +23,7 @@ struct s_object_reset_flags
 	bool filters_sound_curves;
 };
 
-/* the start of g_cutscene_globals */
+/* The first value in g_cutscene_globals is the current letterbox fade. */
 struct s_interface_reset_flags
 {
 	real value;
@@ -31,9 +31,8 @@ struct s_interface_reset_flags
 	bool is_playing;
 };
 
-// Ends a cutscene: gives the players back their control and the characters their voices, hides the letterbox,
-// sets the screen effect to its neutral values and stops the camera's change of the field of view. Bloom uses
-// the fades for play again.
+// Restores player control and AI vocalizations and starts fading out the letterbox.
+// Resets the screen effect, cancels the scripted field of view and restores the gameplay bloom fades.
 // @retail 0x13ca80
 void cutscene_end(void)
 {
@@ -64,9 +63,8 @@ void cutscene_end(void)
 
 void projectile_delete_all(void);
 
-// Starts a cutscene: takes control from the players, silences the characters, shows the letterbox, deletes
-// all projectiles and lets bloom use its fades for cutscenes. Objects cast no shadows until a script asks for
-// them.
+// Disables player control and AI vocalizations, starts fading in the letterbox and deletes all projectiles.
+// Bloom uses its cutscene fades. Objects cast no shadows until a script asks for them.
 // @retail 0x13bff0
 void cutscene_begin(void)
 {

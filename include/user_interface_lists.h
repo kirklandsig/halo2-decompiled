@@ -8,9 +8,9 @@
 #include "screen_widgets.h"
 
 /* Every list keeps its entries in a data pool and shows them in its item widgets (items). get_item_count is
-   the number of these widgets, so a list can have more or fewer entries than that. Where a list has its own
-   v1, it focuses the entry that is in effect. v3 runs at each update, v20 fills in one widget, and
-   handle_item acts on the chosen entry.
+   the number of these widgets, so a list can have more or fewer entries than that. A list can override v1
+   to focus the current setting or the last choice when it opens. v3 runs at each update, v20 fills
+   in one widget, and handle_item acts on the chosen entry.
    In the comments the name in quotes is the one that a list gives to its data pool, and the address is the
    place of the virtual table in the original. The original has one copy of the methods that are equal in
    several lists (user_interface_list_methods.cpp). */
@@ -292,11 +292,12 @@ public:
 	long game_type;
 	long value49a0;
 	long previous_edit_file_index;
-	/* A choice opens the variant's editor in edit mode, or goes on to the choice of a map; with neither flag
-	   it sets the variant of the squad. */
+	/* Edit mode offers actions for a saved variant and makes a copy of a built-in one.
+	   Outside edit mode, a choice opens the map list if opens_map_selection is set.
+	   Otherwise it sets the squad's variant. */
 	bool is_edit_mode;
 	bool opens_map_selection;
-	/* set while the user is asked whether to delete a variant that cannot be read */
+	/* If loading fails on selection, v3 refreshes the list when the deletion prompt clears. */
 	bool refreshes_after_deletion;
 	c_list_item_handler handler;
 };
@@ -315,15 +316,15 @@ public:
 	void handle_item(s_controller_reference **controller, long *item);
 
 	c_ui_list_entry items[2];
-	/* Set by the pause menu, whose screens save the profile at each choice. The lists below have this flag
-	   too. */
+	/* The pause menu sets saves_on_selection so each choice saves the profile. */
 	bool saves_on_selection;
 	byte unknown189[0x18c - 0x189];
 	c_list_item_handler handler;
 };
 
 /* "voice through tv list" (vtable 0x45cc38; profile_and_variant_screens.cpp): where the voices of other
-   players are heard: 0 in the headset if there is one, 1 on the speakers, 2 in the headset only, 3 nowhere */
+   players are heard. Option 0 uses the headset if available and the speakers otherwise.
+   Option 1 uses speakers, 2 uses only the headset and 3 turns voices off. */
 class c_voice_through_tv_list : public c_ui_item_list
 {
 public:
@@ -688,7 +689,7 @@ class c_campaign_level_handles_list : public c_ui_item_list
 public:
 	c_campaign_level_handles_list(word user_flags, bool alternate);
 
-	/* focuses the level chosen last */
+	/* Focuses the last level chosen if it appears in the list. */
 	virtual void v1();
 	virtual bool v10(s_widget_event *event) { return c_ui_item_list::v10(event); }
 	virtual void *get_item_data() { return items; }
@@ -700,7 +701,7 @@ public:
 	c_ui_list_entry items[15];
 	c_list_item_handler handler;
 	bool alternate;
-	/* set once the player's profile has room for its saved game */
+	/* Reserving a save file unlocks solo level selection. Squad play skips this requirement. */
 	bool unlocked;
 	/* the map of the last level in the list */
 	long last_map_id;
@@ -731,8 +732,8 @@ public:
 	c_list_item_handler handler;
 };
 
-/* the screen that picks a game type (vtable 0x45aff0; settings_and_options_screens.cpp); its flags are those
-   of the list */
+/* The game type screen (vtable 0x45aff0, settings_and_options_screens.cpp) copies its flags
+   to the list in v17. */
 class c_variant_game_engine_type_screen : public c_screen_with_menu
 {
 public:
@@ -806,7 +807,7 @@ public:
 };
 
 /* The screen that picks a level of the campaign (vtable 0x45ae38; settings_and_options_screens.cpp).
-   alternate is that of its list. */
+   The alternate parameter selects the squad level list. */
 class c_level_select_screen : public c_screen_with_menu
 {
 public:
@@ -820,8 +821,8 @@ public:
 	c_campaign_level_handles_list list;
 };
 
-/* The screen between the menus and a campaign level (settings_and_options_screens.cpp). It waits until the
-   level's map is copied and the menu's music has been silent for its time, and then starts the level. */
+/* The campaign loading screen (settings_and_options_screens.cpp) starts the level once the map
+   is open, the menu music's silence interval has elapsed and the loading bar is full. */
 class c_campaign_options_screen : public c_ui_screen
 {
 public:
@@ -834,7 +835,7 @@ public:
 
 	/* the screen only copies and starts the map in mode 0 */
 	long loading_mode;
-	/* set once the screen has gone back, because the copy failed or a dialog is open */
+	/* A load failure or an open dialog requests a return only once. */
 	bool has_requested_return;
 };
 

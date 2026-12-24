@@ -1,7 +1,6 @@
 // @flags /O2 /Gr
 /* Peers request changes to session settings, and the host sends the resulting settings back.
-   These message formats also carry the start countdown and acknowledgements of mode changes.
-   Each decoder returns whether the message passes its checks. */
+   These message formats also carry the start countdown and acknowledgements of mode changes. */
 
 #include "base_definitions.h"
 #include "bitstream.h"

@@ -33,8 +33,9 @@ __forceinline real real_geometric_mean(real first, real second)
 	return (real)sqrt(first * second);
 }
 
-// Each coefficient is the geometric mean of the two material values. When a vehicle (type 1)
-// hits a biped (type 0) at a vehicle speed above 1, friction drops to 0 and restitution becomes 1.
+// Each coefficient defaults to the geometric mean of the two material values. If both component
+// indices are present and a vehicle (type 1) touches a biped (type 0), the vehicle's root object
+// supplies the speed. A speed above 1 sets friction to 0 and restitution to 1.
 // @retail 0x277ec0
 void havok_combine_contact_materials(real *friction, real *restitution, short *own_id, short *other_id,
 	s_havok_material_body *own_body, s_havok_material_body *other_body, long component_index, long other_index)

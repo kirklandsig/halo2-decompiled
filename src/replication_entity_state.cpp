@@ -4,6 +4,7 @@
 
 #include "replication_entity_channel.h"
 
+// The index is a full handle. Entering or leaving state zero removes or adds the slot in the active list.
 // A pending deletion takes precedence over dirty fields when counting work for a known entity.
 // @retail 0x99690
 c_replication_entity_channel *replication_entity_set_state(c_replication_entity_channel *self, long index, long new_state)

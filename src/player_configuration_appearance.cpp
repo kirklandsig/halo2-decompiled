@@ -3,7 +3,7 @@
 #include "base_definitions.h"
 #include <string.h>
 
-// a player of the cache: the four colors, the model and the emblem
+// The cached player stores all four colors in one word of 32 bits.
 struct s_player_status_source
 {
 	byte unknown00[0x4c];
@@ -14,7 +14,7 @@ struct s_player_status_source
 	byte emblem_flags;
 };
 
-// the appearance as the lists take it: the colors in value, then the model and the emblem's bytes in flags
+// The lists read the colors from value and the model and emblem from flags.
 struct s_player_status_values
 {
 	long value;

@@ -128,10 +128,9 @@ struct s_havok_distance_collector
  s_havok_distance_contact inline_contacts[8];
 };
 
-// Finds the point of the component's bodies that is closest to query_point, and the normal there. Fixed
-// bodies are left out. Returns false if the component is not in the world or nothing is found. The query uses
-// a sphere of 0.05 units around the point. Floating point exceptions are masked during it, and the game's
-// control word is set again after it.
+// Queries nonfixed bodies with a sphere of radius 0.05 centered on query_point. The contact with
+// the smallest distance supplies the point and normal. Returns false without changing either output
+// if the component is outside the world or no contact qualifies.
 // @retail 0x183910
 bool havok_component_find_closest_point(long component_index, point3f const *query_point, point3f *closest_point, vector3f *closest_normal)
 {
@@ -141,6 +140,8 @@ bool havok_component_find_closest_point(long component_index, point3f const *que
  bool is_found = false;
  if (TEST_FIELD_BIT(component->flags.is_in_world))
  {
+  // Mask floating-point exceptions for the query. The cleanup clears exception flags and sets
+  // the game's control word without restoring the previous vector exception masks.
   _control87(0x9001f, 0x8001f);
   _mm_setcsr(_mm_getcsr() | 0x1f80);
   c_havok_sphere_shape sphere(0.05f);

@@ -7,9 +7,10 @@
 #include "base_definitions.h"
 #include "globals.h"
 
-/* An element of g_command_scripts. From type to second_reference it holds the present order, whose types are
-   listed at s_cs_order in command_scripts.cpp. The rest are settings that hold until the script changes
-   them. A target of type 1 is an object, one of type 2 a script point. */
+/* Each record in g_command_scripts holds the current order from type through second_reference.
+   See s_cs_order in command_scripts.cpp for the order types. The remaining fields track the queue,
+   joint script, settings and follow order. Target type 1 denotes an object and type 2 a script point.
+   The script's look target directs the actor's aim and its aim target directs the actor's gaze. */
 struct s_command_script
 {
 	byte unknown00[4];
@@ -80,7 +81,7 @@ struct s_command_script
 	byte unknownd1[3];
 };
 
-/* the script whose thread runs at the moment, or NONE */
+/* This is the index of the script whose thread is running, or NONE. */
 extern long g_command_script_current_index;
 
 inline s_command_script *command_script_get(long index)

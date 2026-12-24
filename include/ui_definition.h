@@ -18,8 +18,7 @@ enum e_shell_mode
 	_shell_mode_main_menu
 };
 
-/* the first element of the global tag data's block of interface tag references; only the three references to
-   shared globals are read */
+/* Only the first entry supplies the three references to shared globals. */
 struct s_ui_tag_references
 {
 	byte unknown00[0x80];
@@ -32,8 +31,7 @@ typedef char assert_interface_tag_references_main_menu[(offsetof(s_ui_tag_refere
 typedef char assert_interface_tag_references_campaign[(offsetof(s_ui_tag_references, campaign_shared_globals.tag_index) == 0x8c) ? 1 : -1];
 typedef char assert_interface_tag_references_multiplayer[(offsetof(s_ui_tag_references, multiplayer_shared_globals.tag_index) == 0x94) ? 1 : -1];
 
-/* the part of the global tag data (g_globals_tag) read here: the block of interface tag references, which may
-   be empty */
+/* The block of interface tag references in g_globals_tag can be empty. */
 struct s_global_interface_tags_view
 {
 	byte unknown000[0x110];
@@ -42,7 +40,7 @@ struct s_global_interface_tags_view
 };
 typedef char assert_global_interface_tags_view_size[(sizeof(s_global_interface_tags_view) == 0x118) ? 1 : -1];
 
-/* the part of the scenario (g_scenario) read here: its e_shell_mode */
+/* The shell_mode field of g_scenario holds an e_shell_mode value. */
 struct s_scenario_shell_mode_view
 {
 	byte unknown00[0x10];
@@ -50,28 +48,26 @@ struct s_scenario_shell_mode_view
 };
 typedef char assert_scenario_shell_mode_view_offset[(offsetof(s_scenario_shell_mode_view, shell_mode) == 0x10) ? 1 : -1];
 
-/* one game mode's shared globals tag (the part read here) */
+/* Each game mode has its own shared globals tag. */
 struct s_user_interface_shared_globals
 {
-	/* the user interface globals tag (s_ui_globals_definition) */
+	/* This reference points to an s_ui_globals_definition. */
 	s_tag_reference_8 ui_definition;
-	/* the screen definitions the window manager looks up by id (ui_definition_find_screen_tag) */
+	/* The window manager looks up screens by ID with ui_definition_find_screen_tag. */
 	long screen_count;
 	s_tag_reference_8 *screens;
-	/* the game variant settings tag (s_game_variant_settings, game_variant_settings.h) */
+	/* This tag holds the s_game_variant_settings defined in game_variant_settings.h. */
 	s_tag_reference_8 game_variant_settings;
-	/* the string list of the game variants' names (matchmaking_hopper_build_common) */
+	/* matchmaking_hopper_build_common reads variant names and descriptions from this list. */
 	s_tag_reference_8 game_variant_strings;
 };
 typedef char assert_ui_mode_definition_size[(sizeof(s_user_interface_shared_globals) == 0x20) ? 1 : -1];
 typedef char assert_ui_mode_definition_settings[(offsetof(s_user_interface_shared_globals, game_variant_settings.tag_index) == 0x14) ? 1 : -1];
 
-/* ui_definition.cpp; its ui_definition_get is declared in window_channels.h, ui_definition_get_skin in
-   ui_widget_base.h */
+/* window_channels.h declares ui_definition_get and ui_widget_base.h declares ui_definition_get_skin. */
 s_user_interface_shared_globals *ui_mode_definition_get(void);
 void ui_game_variant_build_default(s_game_variant *variant, long engine_type);
 
-/* ui_definition_lookups.cpp */
 void ui_definition_get_subtitle_text(long subtitle_type, word *buffer);
 long ui_definition_find_range(long value);
 

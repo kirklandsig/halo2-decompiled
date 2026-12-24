@@ -118,7 +118,7 @@ void animation_blend_counter_set(s_blend_counter *p, char flag, real x);
 struct s_object;
 s_object *object_try_get(long object_index, dword type_mask);
 
-/* sets the greatest health and shield of an object that is not dead and fills both up */
+/* Leaves depleted bodies alone. Each positive maximum fills its meter and any other value empties it. */
 inline void object_set_maximum_vitality(long object_index, real maximum_body_vitality, real maximum_shield_vitality)
 {
 	if (object_index != NONE)
@@ -134,8 +134,8 @@ inline void object_set_maximum_vitality(long object_index, real maximum_body_vit
 	}
 }
 
-/* Sets the greatest health and shield of every object in a list. Both are then full, or empty where the
-   maximum is zero. Dead objects are left as they are. */
+/* Sets health and shield limits for the list, skipping dead objects. Each meter starts full if its
+   new limit is positive and empty otherwise. */
 // @retail 0x11a220
 void object_list_set_health_limits(long list_index, real maximum_body_vitality, real maximum_shield_vitality)
 {
@@ -153,9 +153,9 @@ extern s_damage_owner const *g_damage_owner_none;
 void object_mark_shield_depleted(long object_index);
 void __stdcall object_mark_body_depleted(long object_index, s_damage_owner const *owner, bool notify_parent, bool unknown);
 
-/* Sets the health and shield of an object that is not dead. The values are in the units of the object's
-   maximums, which they cannot exceed; the object stores fractions of these. What falls to zero counts as
-   depleted, so an object whose health becomes zero dies. */
+/* Converts absolute health and shield values to fractions of their maxima, capped at 1. A nonpositive
+   maximum gives zero. A drop from positive to zero or below marks the shield or body depleted.
+   Objects whose bodies are already depleted are skipped. */
 // @retail 0x11a320
 void object_set_health_and_shield(long object_index, real body_vitality, real shield_vitality)
 {
@@ -191,7 +191,6 @@ void object_set_health_and_shield(long object_index, real body_vitality, real sh
 	}
 }
 
-/* calls object_set_health_and_shield for every object in a list */
 // @retail 0x11a430
 void object_list_set_health_and_shield(long list_index, real body_vitality, real shield_vitality)
 {
@@ -253,8 +252,8 @@ void unit_list_set_hit_reactions_disabled(long list_index, bool flag)
 	}
 }
 
-/* Marks every unit in a list so that the weapons and grenades it gives up are deleted instead of dropped
-   (unit_discard_object). There is no way here to take the mark back. */
+/* Makes unit_discard_object request deletion of discarded items instead of tossing them.
+   This call can only set the flag. */
 // @retail 0x11a680
 void unit_list_set_delete_dropped_items(long list_index)
 {
@@ -421,7 +420,7 @@ inline bool unit_iterator_next(s_scripted_unit_iterator *iterator)
 	return iterator->unit != NULL;
 }
 
-/* lists the seats of an object and of the units riding it; returns their number */
+/* Counts and lists seats on live units, following only child units marked as variant children. */
 inline long object_get_seats(long object_index, s_object_seat *seats, short maximum_count)
 {
 	short count = 0;
@@ -431,8 +430,7 @@ inline long object_get_seats(long object_index, s_object_seat *seats, short maxi
 
 long unit_collect_filtered_seats(long unit_index, long filter_range, long seat_type, long occupancy, s_object_seat *results, long maximum_count);
 
-/* Whether the unit sits in a seat of the vehicle or of a unit riding it. The seat must have the label,
-   unless that is NONE. */
+/* Checks up to 64 seats on the vehicle and its variant children for this unit. NONE matches any label. */
 // @retail 0x11ab60
 bool unit_is_in_vehicle_seat(long vehicle_index, long label, long unit_index)
 {
@@ -460,8 +458,8 @@ done:
 	return result;
 }
 
-/* Whether any unit in the list sits in a seat of the vehicle or of a unit riding it. The seat must have
-   the label, unless that is NONE. */
+/* Checks up to 64 seats on the vehicle and its variant children for a rider in the list.
+   NONE matches any seat label. */
 // @retail 0x11ac30
 bool vehicle_seat_has_unit_from_list(long vehicle_index, long label, long list_index)
 {
@@ -497,8 +495,8 @@ bool vehicle_seat_has_unit_from_list(long vehicle_index, long label, long list_i
 	return result;
 }
 
-/* Makes a living unit enter the first seat of the vehicle that has the label, is free and suits the unit. A
-   unit that sits in another seat leaves it at once first (request 0x1e), even if it then finds no new one. */
+/* With a nonzero label, a living rider first requests immediate exit (0x1e), even if no new seat fits.
+   Once detached, it requests the first free, compatible seat with that label and stops even on failure. */
 // @retail 0x11ade0
 void unit_enter_seat_with_label(long unit_index, long vehicle_index, long label)
 {
@@ -560,9 +558,9 @@ void unit_board_seat_of_current_vehicle(long unit_index, long label)
 	}
 }
 
-/* Makes the unit leave its seat: mode 0 gets out, 1 is thrown out, 2 is thrown out and dies, 3 gets out in
-   a hurry. For modes 1 and 2 the original does not set the byte after the flag, which
-   unit_action_vehicle_ejection reads as an order to end an ejection at once. */
+/* Mode 0 requests a normal exit and 3 a hurried one. Modes 1 and 2 request ejection, with death in
+   mode 2. Both leave the next byte unset. If nonzero, unit_action_vehicle_ejection ends the ejection
+   immediately without saving the requested death flag. */
 // @retail 0x11af90
 void unit_leave_seat_by_mode(long unit_index, short mode)
 {
@@ -598,9 +596,9 @@ void unit_leave_seat_by_mode(long unit_index, short mode)
 	}
 }
 
-/* Puts the units in a list into the free seats of the vehicle that the seat filter allows, each into the
-   first that suits it, and returns how many got in. A unit that rides something leaves it at once first. The
-   pragmas are written to match the original's code, which calls script_list_head_object here. */
+/* Tries compatible free seats on the vehicle and its variant children until entry succeeds for each
+   unit. A unit with a parent requests immediate exit before each attempt. Returns the number accepted.
+   The pragmas preserve the original call to script_list_head_object. */
 // @retail 0x11b0c0
 short vehicle_load_units_from_list(long vehicle_index, long filter_range, long list_index)
 {
@@ -649,7 +647,8 @@ short vehicle_load_units_from_list(long vehicle_index, long filter_range, long l
 	return (short)result;
 }
 
-/* makes the units leave the seats of the vehicle that the seat filter allows; returns how many started to */
+/* Requests normal exits from filtered seats on the vehicle and its variant children.
+   Returns the number of successful requests. */
 // @retail 0x11b2b0
 short vehicle_unload_riders(long vehicle_index, long filter_range)
 {
@@ -751,9 +750,9 @@ struct s_object_globals_animation_flag_view
 	bool should_hold_animation_end;
 };
 
-/* The unit's animation control, at the offset that the unit holds at +0x33e.
-   unit_animation_play_from_graph sets the bit named attached when the animation does not hold its end; it
-   says nothing about the attached object. */
+/* At the unit's offset stored at +0x33e, attached means the base animation releases at its end.
+   unit_animation_play_from_graph sets it for base playback. Only attached_object_index identifies
+   an attachment. */
 struct s_unit_scripted_animation
 {
 	union
@@ -785,10 +784,9 @@ bool unit_animation_play_from_graph(long animation_graph_index, long unit_index,
 void object_blend_node_orientations(long object_index, real seconds);
 void object_cancel_pose_blend(long unit_index);
 
-/* Plays an animation of any graph on a unit, in a loop if flag is set, and keeps the unit active
-   meanwhile. interpolate blends from the present pose over 0.267 seconds. With an attached object the unit
-   leaves its parent and the physics world and moves to the origin, as unit_adjust_root_matrix then places it
-   relative to that object. */
+/* Keeps the unit active during playback. flag loops the animation and interpolate blends for 0.267 seconds.
+   An attached unit leaves its parent and the physics world and moves to the origin so unit_adjust_root_matrix
+   can place it relative to the attached object. */
 // @retail 0x11b520
 bool unit_start_scripted_animation(long unit_index, long animation_graph_index, long animation_name, bool interpolate,
 	long attached_object_index, bool flag)
@@ -872,7 +870,8 @@ bool unit_list_play_scripted_animation(long list_index, long animation_graph_ind
 	return result;
 }
 
-/* plays a scripted animation on a unit from the given frame on, at 30 frames a second */
+/* Requests a starting frame at 30 frames per second. Success means playback started, even if the
+   channel lacks the graph or animation needed to set the frame. */
 // @retail 0x11b4a0
 bool unit_start_scripted_animation_at_frame(long unit_index, long animation_graph_index, long animation_name, bool interpolate, short frame)
 {
@@ -918,11 +917,8 @@ struct s_unit_placement_flags_view
 	word blocks_physics_reentry : 1;
 };
 
-/* Ends a unit's scripted animation and puts it back into the rest pose (0x400000c) for the weapons it
-   holds. field_7c is the animation mode to go back to; 0x7000101, which stands for the present one, becomes
-   0x6000085. 0x400054b is the weapon class of a unit with two weapons. If the animation was relative to an
-   object and did not hold its end, the unit is placed where its root node is and enters the physics world
-   again. */
+/* Restores the weapon rest pose (0x400000c) in mode field_7c, replacing 0x7000101 (current) with
+   0x6000085. Dual weapons use class 0x400054b. */
 // @retail 0x11b710
 void unit_end_scripted_animation(long unit_index, long field_7c)
 {
@@ -975,6 +971,8 @@ void unit_end_scripted_animation(long unit_index, long field_7c)
 				}
 			}
 
+			/* For relative animations that release at the end, use the root transform to place
+			   the unit back in the physics world only if it has no parent. */
 			if (attached && attached_object_index != NONE)
 			{
 				transform4x3f matrix;
@@ -996,7 +994,8 @@ void unit_end_scripted_animation(long unit_index, long field_7c)
 
 real unit_animation_get_elapsed_time(long object_index, real *duration);
 
-/* the seconds left of the unit's scripted animation, whose state name is 0xe0000c2; 0 when none plays */
+/* Returns seconds left on the base channel in state 0xe0000c2, or zero outside that state.
+   A scripted overlay alone does not put the base channel in this state. */
 // @retail 0x11b6b0
 real unit_scripted_animation_get_time_left(long unit_index)
 {
@@ -1015,7 +1014,7 @@ real unit_scripted_animation_get_time_left(long unit_index)
 	return result;
 }
 
-/* whether the unit plays a scripted animation, whose state name is 0xe0000c2 */
+/* Tests for scripted state 0xe0000c2 on the base channel. An overlay alone does not count. */
 // @retail 0x11b930
 bool unit_is_playing_scripted_animation(long unit_index)
 {

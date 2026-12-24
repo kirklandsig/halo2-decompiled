@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* The patrol behavior (type 0x6d): an actor goes from one area of its squad to the next, on foot or in a
-   vehicle, and starts a new circuit when it has visited them all. */
+/* On patrol (type 0x6d), an actor moves between squad areas on foot or in a vehicle. Each circuit
+   covers up to 32 areas. */
 
 #include "base_definitions.h"
 #include "slot_handler.h"
@@ -43,7 +43,8 @@ short __stdcall actor_behavior_patrol_priority(long actor_index)
 	return result;
 }
 
-/* The areas visited in this circuit, a bit for each of the squad's first 32, and the area chosen now. */
+/* Each bit in tried marks one of the first 32 areas returned by the search. The actor marks an area
+   when it chooses it, before it arrives. */
 struct s_squad_choice
 {
 	dword tried;
@@ -70,7 +71,7 @@ bool __stdcall actor_behavior_patrol_start(long actor_index, s_slot *slot)
 	return actor_patrol_select_destination(actor_index, choice);
 }
 
-// Keeps the actor moving through its destinations and sets vehicle speed to sixty percent.
+// Allows the actor to pass through destinations and play idle animations. Vehicles use 60 percent speed.
 // @retail 0x1b3540
 void __stdcall actor_behavior_patrol_set_pace(long actor_index, s_slot *slot)
 {

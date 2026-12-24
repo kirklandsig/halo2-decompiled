@@ -16,8 +16,7 @@ static inline void cross3f(vector3f const *a, vector3f const *b, vector3f *resul
 	result->k = a->i * b->j - b->i * a->j;
 }
 
-/* the cross product a x b with every component computed before the first is stored, so result may be either
-   input */
+/* Computes all components of a x b before storing any of them, so result may be either input. */
 static inline void cross3f_staged(vector3f const *a, vector3f const *b, vector3f *result)
 {
 	real k = a->i * b->j - a->j * b->i;
@@ -29,7 +28,7 @@ static inline void cross3f_staged(vector3f const *a, vector3f const *b, vector3f
 	result->k = k;
 }
 
-/* result may be the vector itself */
+/* The output may be the vector itself. */
 static inline void vector3f_negate_ab(vector3f const *vector, vector3f *result)
 {
 	result->i = 0.0f - vector->i;
@@ -37,7 +36,7 @@ static inline void vector3f_negate_ab(vector3f const *vector, vector3f *result)
 	result->k = 0.0f - vector->k;
 }
 
-/* the dot product, summed i, then k, then j to match the original's code */
+/* Sums the dot product in i, k, j order to match the original's code. */
 static __forceinline real basis_dot_xzy(vector3f const *a, vector3f const *b)
 {
 	real result = a->i * b->i;
@@ -48,7 +47,7 @@ static __forceinline real basis_dot_xzy(vector3f const *a, vector3f const *b)
 	return result;
 }
 
-/* the dot product, summed k, then i, then j to match the original's code */
+/* Sums the dot product in k, i, j order to match the original's code. */
 static __forceinline real dot3f_kij(vector3f const *a, vector3f const *b)
 {
 	real result = a->k * b->k;
@@ -57,7 +56,7 @@ static __forceinline real dot3f_kij(vector3f const *a, vector3f const *b)
 	return result;
 }
 
-/* the triple product (a x b) . c, positive when b lies counterclockwise of a, seen from the tip of c */
+/* Returns (a x b) . c, positive when the turn from a to b appears counterclockwise from the tip of c. */
 static inline real triple_product3f(vector3f const *a, vector3f const *b, vector3f const *c)
 {
 	vector3f cross;
@@ -66,7 +65,7 @@ static inline real triple_product3f(vector3f const *a, vector3f const *b, vector
 	return dot3f(&cross, c);
 }
 
-/* multiplies in double precision and rounds each component back to real; output may be the input */
+/* Multiplies in double precision and rounds each component back to real. The output may be the input. */
 static inline vector3f *scale_vector_by_double(vector3f const *input, double scale, vector3f *output)
 {
 	output->i = scale * input->i;
@@ -100,7 +99,7 @@ static inline void vector3f_rotate_into_axes(matrix3x3 const *matrix, vector3f c
 	result->k = k;
 }
 
-/* result may be either input */
+/* Either input can hold the sum. */
 static __forceinline void vector3f_add(vector3f const *a, vector3f const *b, vector3f *result)
 {
 	result->i = a->i + b->i;
@@ -115,7 +114,7 @@ static inline void point3f_midpoint(point3f const *a, point3f const *b, point3f 
 	result->z = (a->z + b->z) * 0.5f;
 }
 
-/* a + b * scale; result may be either input */
+/* Stores a + b * scale in result, which may be either input. */
 static __forceinline void vector3f_add_scaled(vector3f const *a, vector3f const *b, real scale, vector3f *result)
 {
 	result->i = a->i + b->i * scale;
@@ -123,15 +122,15 @@ static __forceinline void vector3f_add_scaled(vector3f const *a, vector3f const 
 	result->k = a->k + b->k * scale;
 }
 
-/* (second - first) * scale, for points or vectors given as three reals */
+/* Computes (second - first) * scale for points or vectors given as three reals. */
 static __forceinline void scaled_difference3f(real const *first, real const *second, real scale, real *result)
 {
     for (long component = 0; component < 3; ++component)
         result[component] = (second[component] - first[component]) * scale;
 }
 
-/* Builds the matrix that rotates about a unit axis by the angle whose sine and cosine are given. Each product
-   of two components is stored in the matrix first and changed there, to match the original's code. */
+/* Builds the matrix that rotates about a unit axis by the angle whose sine and cosine are given. Each pair of
+   off-diagonal entries shares a product stored in the matrix first to match the original's code. */
 static inline void rotation_from_axis_sine_cosine(matrix3x3 *matrix, vector3f const *axis, real sine, real cosine)
 {
 	vector3f squares;
@@ -157,7 +156,7 @@ static inline void rotation_from_axis_sine_cosine(matrix3x3 *matrix, vector3f co
 	matrix->left.k += sine_axis.i;
 }
 
-/* point + vector * t; result may be the point itself */
+/* Stores point + vector * t in result, which may be the point itself. */
 static inline void point_offset_along_vector(point3f const *point, vector3f const *vector, real t, point3f *result)
 {
 	result->x = vector->i * t + point->x;
@@ -165,7 +164,8 @@ static inline void point_offset_along_vector(point3f const *point, vector3f cons
 	result->z = vector->k * t + point->z;
 }
 
-/* the plane through the point, held as its unit normal and its distance from the origin along that normal */
+/* Copies the normal unchanged. With a unit normal, d is the signed distance from the origin to the
+   plane through the point, measured along the normal. */
 static inline void plane3f_from_normal_and_point(plane3f *plane, vector3f const *normal, point3f const *point)
 {
 	plane->n = *normal;

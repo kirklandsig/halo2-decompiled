@@ -1,7 +1,6 @@
 // @flags /O2 /Gr
-// The keys that name the child shapes of the level's physics shape: whether the thing behind a key is there
-// at the moment, and the walk over all keys. Also how the collision model of an object is found, and the walk
-// over its BSPs.
+// The level's physics shape uses keys to identify surfaces, geometry instances and scenery.
+// These routines enumerate children, check which are active and walk an object's collision BSPs.
 #include <string.h>
 #include "base_definitions.h"
 #include "globals.h"
@@ -158,7 +157,7 @@ struct s_table
 	s_group *groups;
 };
 
-/* the part of s_lookup that is needed here: table is its tag_b */
+/* The table pointer occupies the same slot as tag_b in s_lookup. */
 struct s_table_holder
 {
 	byte unknown00[8];
@@ -303,7 +302,7 @@ struct s_mix_values
 	signed char values[16];
 };
 
-/* an s_iterator as it is started; id is the address of the collision model */
+/* These fields initialize s_iterator. The id holds the address of the collision model. */
 struct s_mix_output
 {
 	long id;
@@ -311,10 +310,9 @@ struct s_mix_output
 	long position;
 };
 
-// Starts an s_iterator over the BSPs of a collision model. indices has the permutation of each region of the
-// model, which source, the model, turns into those of the collision model; regions that nothing leads to are
-// left out. Without source, indices are already those of the collision model. Without indices, the first
-// permutation of each region is taken. No more than 16 regions count.
+// Maps the selected permutations of up to 16 model regions to collision regions for s_iterator.
+// Unmapped regions are skipped. Without source, indices already refer to collision permutations.
+// Without indices, the iterator starts with permutation zero in every region.
 // @retail 0x1efbd0
 void collision_model_bsp_iterator_initialize(dword id, s_mix_output *output, s_mix_source *source, signed char *indices)
 {
@@ -379,7 +377,7 @@ struct s_surface_flags
 	byte field_6[2];
 };
 
-/* the collision BSP of the structure */
+/* The structure's collision BSP supplies the list of surfaces. */
 struct s_surface_list
 {
 	byte field_0[0x28];
@@ -420,10 +418,8 @@ struct s_surface_object_header
 	s_object_view *object;
 };
 
-/* Tells whether the thing that a key names is there at the moment. A breakable surface must be whole; its bit
-   lies behind the first byte of g_breakable_surface_state, which has 256 bits for each structure. Scenery
-   must exist, must not be about to be deleted (header flag 0x10), and must show the permutation that the key
-   names. Whole instances always count. owner is not used, but every caller computes it. */
+/* Whole instances always count. Breakable surfaces must be intact. Scenery needs a mapped object
+   with the selected permutation and no pending deletion (header flag 0x10). The owner is unused. */
 // @retail 0x1ef3e0
 bool havok_surface_key_is_active(void const *owner, dword key)
 {
@@ -445,6 +441,7 @@ bool havok_surface_key_is_active(void const *owner, dword key)
 			s_surface_flags *surface = &((s_surface_list *)g_structure_collision_bsp)->surfaces[object_index];
 			if (surface->flags & 8)
 			{
+				// After the first byte, g_breakable_surface_state holds 256 bits per structure.
 				long bit = surface->bit;
 				if (bit != NONE && !(((dword *)(g_breakable_surface_state + 1))[g_scenario_loaded_structure * 8 + (bit >> 5)] & (1 << (bit & 31))))
 					result = false;
@@ -498,7 +495,7 @@ void havok_bsp_filter_surface_keys(s_surface_key_array *array, void *owner)
  {
   do
   {
-   /* the address of c_shape_owner::object */
+   /* The caller passes the address of c_shape_owner::object. */
    if (!havok_surface_key_is_active((byte *)owner + 0x14, array->keys[index]))
    {
     array->count--;
@@ -565,10 +562,9 @@ PRIVATE inline bool surface_object_has_physics(long object_index)
  return object_model_bind_transforms(&info, object_index);
 }
 
-// Finds the next permutation of a scenery object's model that supplies a shape. position and the result are
-// the 13 middle bits of a key; NONE starts with the first permutation and is returned after the last. With a
-// physics model, a permutation counts if its first body has a level (at +0x1e) above 1. Without one, it
-// counts if the collision model has a permutation for it.
+// Finds the next scenery permutation in the middle 13 key bits. NONE marks both ends of the search.
+// A physics permutation needs a first body with a level above 1 at offset 0x1e. Without a physics model,
+// the region and permutation must both map to the collision model.
 // @retail 0x1ef500
 long havok_scenery_next_collision_permutation(long object_index, long position)
 {
@@ -644,7 +640,8 @@ long havok_scenery_next_collision_permutation(long object_index, long position)
 
 bool scenery_has_collision_surfaces(long object_index);
 
-// Counts the permutations that havok_scenery_next_collision_permutation finds for a scenery object.
+// Returns zero for scenery without collision surfaces. Otherwise counts all eligible permutations,
+// including those the object does not currently display.
 // @retail 0x1ef8d0
 long havok_scenery_count_collision_permutations(long object_index)
 {
@@ -706,10 +703,9 @@ long havok_bsp_find_next_scenery(long index)
  return index;
 }
 
-/* Returns the key after the given one, or NONE after the last: first the surfaces of the structure, then the
-   instances of geometry that have surfaces, then the permutations of the scenery. The last surface of the
-   structure is left out if bit 4 of its flags is set. The keys are not tested with
-   havok_surface_key_is_active. */
+/* Advances from a valid key through structure surfaces, whole instances with surfaces, then scenery
+   permutations. Bit 4 excludes the last structure surface. The walk skips the activity test in
+   havok_surface_key_is_active and returns NONE after the last key. */
 // @retail 0x1ef6d0
 dword c_shape_global_owner::next_key(dword key) const
 {

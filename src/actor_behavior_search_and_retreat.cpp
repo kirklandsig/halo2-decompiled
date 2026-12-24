@@ -120,9 +120,8 @@ short actor_behavior_choose_sequential(long actor_index, long a, short level);
 
 /* Inlining is off here to match the original's code. */
 #pragma inline_depth(0)
-// Gives priority 3 when the actor has only just lost sight of its target (threat level 5) or is invited to a
-// joint search for it. An actor that pursues aggressively or closes in on its target does not search, nor
-// does one whose search for this target is finished.
+// Gives priority 3 for a target at threat level 5 or an invitation to search for that target. The actor
+// needs search settings and an unfinished search. Aggressive pursuit and close approach rule out searching.
 // @retail 0x1b4680
 short __stdcall actor_behavior_joint_search_priority(long actor_index)
 {
@@ -172,10 +171,9 @@ long actor_resolve_object_prop(long object_index, long actor_index, bool create)
 bool __stdcall actor_update_object_knowledge(long actor_index, long object_index, long type, long prop_ref_argument,
 	long reference_actor_index, long reference_index);
 
-// Joins the search for the same target that the actor was invited to, or starts one, and returns the index of
-// the joint. The first actor draws the times of the search and the others take them over. When an actor
-// joins, the older sighting of the target is brought up to date from the newer one, on either side. Some
-// calls are kept out of line to match the original's code.
+// Joins or creates a search for the same target and returns its joint index or NONE. The initiator draws
+// the shared grace period and time limit. A newcomer takes the group's newer sighting or shares its own
+// if newer. Some calls stay out of line to match the original's code.
 // @retail 0x1b47b0
 long __stdcall actor_behavior_joint_search_join(long actor_index, s_slot *slot)
 {
@@ -300,9 +298,9 @@ done:
 	return element_index;
 }
 
-// Ends the search at its time limit, or once the grace time is over and the target has moved too far from
-// where the actor believes it to be. Two to four seconds after the start the actor may say that it searches
-// (0x2a).
+// Ends the search if the target or settings are missing, the time limit has passed, or after the grace
+// period the target is too far from its recorded position. Each actor may announce the search (0x2a)
+// two to four seconds after joining.
 // @retail 0x1b4bd0
 short __stdcall actor_behavior_joint_search_evaluate(long actor_index, s_slot *slot, bool active)
 {
@@ -383,7 +381,7 @@ static inline s_actor_view *actor_search_next_clump_member(long &next, long &cur
 	return member;
 }
 
-// Invites the other members of the clump to search and returns the number invited.
+// Returns the number of other clump members added as candidates for a search invitation.
 // @retail 0x1b4e70
 short __stdcall actor_behavior_joint_search_invite(long actor_index, long leader_index, long a, long b)
 {
@@ -405,7 +403,7 @@ short __stdcall actor_behavior_joint_search_invite(long actor_index, long leader
 	return (short)count;
 }
 
-// Clears the removed target reference from both the actor and its search group.
+// Clears a matching target reference from the actor's search slot and the joint.
 // @retail 0x1b4f10
 void __stdcall actor_behavior_joint_search_release(long actor_index, s_slot *slot, long index)
 {
@@ -480,7 +478,6 @@ PRIVATE __forceinline word actor_retreat_check_pressure(s_slot *slot, long actor
 	return result;
 }
 
-// Requests a retreat when the threat to the actor is too high.
 // @retail 0x1b50e0
 short __stdcall actor_behavior_retreat_pressure_trigger(long actor_index, s_slot *slot)
 {
@@ -507,8 +504,8 @@ short __stdcall actor_behavior_retreat_shield_trigger(long actor_index, s_slot *
 	return result;
 }
 
-// Requests a retreat from a target in sight that is nearer than the character allows, unless the actor is to
-// close in on it.
+// Requests a retreat if the target is in perception state 1 or 2 and closer than the character allows.
+// The actor skips this check when close approach is enabled.
 // @retail 0x1b51f0
 short __stdcall actor_behavior_retreat_proximity_trigger(long actor_index, s_slot *slot)
 {
@@ -557,8 +554,8 @@ PRIVATE __forceinline real actor_retreat_random_fraction(void)
     return (real)(*seed >> 16) * (1.f / 65535.f);
 }
 
-// Rolls for a retreat after a leader died nearby (actor_on_ally_death queues this trigger), if no other
-// member of the leader's type is left in the clump. A character without retreat settings always retreats.
+// After a nearby leader dies, actor_on_ally_death queues this check. If no leader of that type remains
+// in the clump, the actor rolls for retreat. Without retreat settings it skips the roll and requests retreat.
 // @retail 0x1b52a0
 short __stdcall actor_behavior_retreat_leader_trigger(long actor_index, s_slot *slot)
 {
@@ -600,9 +597,9 @@ done:
 	return result;
 }
 
-// Rolls for a retreat after an ally of the actor's own type died nearby (actor_on_ally_death queues this
-// trigger). Within two seconds of the last such loss another chance applies. A character without retreat
-// settings always retreats.
+// For a nearby death of the same actor type, actor_on_ally_death queues a retreat roll. A second check
+// within two seconds uses the repeated loss chance. Without settings the chance is 1, so only a draw of
+// exactly 1 fails.
 // @retail 0x1b53a0
 short __stdcall actor_behavior_retreat_casualty_trigger(long actor_index, s_slot *slot)
 {
@@ -770,8 +767,8 @@ void __stdcall actor_behavior_joint_search_leave(long actor_index, s_slot *slot,
 		group->prop_index = NONE;
 }
 
-// Requests a retreat when the target is stronger than the actor by the character's threshold and pays
-// attention to it (0.8 or more), unless the retreat group may not run now.
+// Requests retreat if the group can run, the target's strength advantage meets a positive threshold
+// and its attention to the actor is at least 0.8.
 // @retail 0x1b4fe0
 short __stdcall actor_behavior_retreat_outmatched_trigger(long actor_index, s_slot *slot)
 {
@@ -812,9 +809,9 @@ real random_draw_fraction(dword *seed);
 void *actor_get_current_grenade_settings(long actor_index);
 bool actor_plan_grenade_throw(long actor_index, s_path_node_position const *point, long target_index, bool unknown);
 
-// May throw a grenade between the actor and its threat, by the character's chance and once the last throw is
-// long enough ago. The threat must be beyond the grenade's minimum distance. The grenade goes halfway to it,
-// but never nearer than that distance. The trigger itself never starts a behavior.
+// May plan a grenade throw if the threat is beyond minimum range and the cooldown has elapsed. The
+// character sets the chance. The aim point is halfway to the recorded threat position or at minimum range,
+// whichever is farther. The trigger itself never starts a behavior.
 // @retail 0x1b54d0
 short __stdcall actor_behavior_retreat_grenade_trigger(long actor_index, s_slot *slot)
 {

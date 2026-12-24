@@ -133,8 +133,8 @@ c_havok_physics_entity::~c_havok_physics_entity()
 	}
 }
 
-// The shape owner and the registry object store size and reference count at the same offsets,
-// so both registry methods can use the shared implementation.
+// Both methods use bit 15 of the entity's flags to track whether it has a name in the registry.
+// A null name removes the entry.
 unsigned int c_havok_physics_entity::v1(char *buffer, unsigned int size)
 {
 	return ((c_a *)this)->c_a::v1(buffer, size);

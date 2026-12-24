@@ -23,7 +23,8 @@ struct s_object_link
 	byte unknown28[0xc];
 };
 
-/* a trigger of a weapon. state: 0 idle, 1 charging, 2 charged; value is the ticks left of the state. */
+/* Trigger states 0, 1 and 2 mean idle, charging and charged. Higher states cover release and targeting.
+   The value counts the ticks left in the state. */
 struct s_object_slot
 {
 	signed char state;
@@ -243,11 +244,9 @@ PRIVATE inline s_object *weapon_holder_get_object(long object_index)
 	return object;
 }
 
-// Tells whether the next shot of a firing barrel is due. out_a says that the burst may end, as it has had its
-// fewest shots; out_b says that it must end, as it has had its most or the barrel has dry fired (bit 6 of
-// flags). The time between shots grows with the weapon's heat. The shot waits for the other barrel of the
-// weapon if the definition says so, and for a second weapon of the same kind in the other hand that fired in
-// this tick.
+// Tests whether the barrel can fire again. Heat can lengthen the interval between shots.
+// out_a allows the burst to end when the trigger is released. out_b forces it to end at the maximum
+// shot count or after a dry fire (bit 6), even if the trigger is still held.
 // @retail 0x102100
 bool weapon_barrel_shot_is_due(short link_index, long object_index, bool *out_a, bool *out_b)
 {
@@ -267,6 +266,7 @@ bool weapon_barrel_shot_is_due(short link_index, long object_index, bool *out_a,
 	if (OBJECT_TAG(object)->heat_delay_scale > 0.0f)
 		rate = (object->heat * OBJECT_TAG(object)->heat_delay_scale + 1.0f) * rate;
 
+	/* The other barrel can block this shot during its burst, its recovery or both. */
 	bool flag9 = TEST_FIELD_BIT(tag_link->waits_for_burst_end);
 	if ((flag9 || TEST_FIELD_BIT(tag_link->waits_for_recovery_end)) && OBJECT_TAG(object)->link_count > 1)
 	{
@@ -329,6 +329,8 @@ bool weapon_barrel_shot_is_due(short link_index, long object_index, bool *out_a,
 			if (object_index == second_index)
 				other_index = first_index;
 
+			/* Wait if the matching barrel of an identical weapon in the other hand is firing
+			   with its timer still at zero. */
 			if (other_index != NONE)
 			{
 				s_object *other = OBJECT_HEADER(other_index)->object;

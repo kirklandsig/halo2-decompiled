@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
 // The default error handler keeps separate lists of silenced report IDs and source locations.
-// Locations match by line number and file name, ignoring letter case.
+// Locations match by line number and file name, ignoring the case of ASCII letters.
 #include "havok_default_error_handler.h"
 
 // Both removal routines search backwards and return zero on success or one if the entry is missing.

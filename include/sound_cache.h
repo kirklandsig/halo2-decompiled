@@ -8,11 +8,11 @@
 #include "base_definitions.h"
 #include "data_array.h"
 
-/* a chunk of sound data in the map's cache file (12 bytes) */
+/* This 12-byte record locates a variable-sized chunk of sound data in the map's cache file. */
 struct s_sound_chunk
 {
 	dword file_offset;
-	dword size_flags;	/* the low 30 bits are the size */
+	dword size_flags;	/* The low 30 bits give the size in bytes. */
 	long cache_index;	/* the cache entry that holds the chunk, or NONE */
 };
 

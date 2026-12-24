@@ -83,7 +83,7 @@ public:
 	virtual void method6(long unknown);
 	virtual void method7(long unknown);
 
-	/* Return the bytes in use in the first 16 size classes as a fraction of 966656 bytes. */
+	/* Return the bytes in use in size classes 1 through 16 as a fraction of 966656 bytes. */
 	real get_used_fraction(void);
 
 	long current_page;

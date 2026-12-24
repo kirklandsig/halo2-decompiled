@@ -7,8 +7,8 @@
 #include <stdlib.h>
 #include <time.h>
 
-/* Fills a buffer with count random bytes. They come from the network library once the transport layer is
-   set up, before that from a simple generator seeded with the time. */
+/* Fills a buffer with count random bytes. The network library supplies them once the address cache is ready.
+   Until then the generator mixes a random value with the tick count and the current time for its seed. */
 // @retail 0x7ad80
 void transport_get_random_bytes(long count, byte *buffer)
 {
@@ -23,7 +23,7 @@ void transport_get_random_bytes(long count, byte *buffer)
 	for (long i = 0; i < count; i++)
 	{
 		seed = seed * 0x19660d + 0x3c6ef35f;
-		/* the top byte of the seed */
+		/* The two shifts and multiplication select the high byte of the updated seed. */
 		buffer[i] = (byte)(((seed >> 16) * 256) >> 16);
 	}
 }

@@ -535,7 +535,8 @@ c_ui_screen *__stdcall campaign_pause_screen_create(s_screen_parameters *paramet
 	return screen;
 }
 
-// Opening the campaign pause menu stops the game clock and sound together if the game is running.
+// Unless the game clock is already active and paused, the campaign menu sets the pause flag
+// and asks the sound system to pause eligible voice streams and impulse sounds.
 // @retail 0x23203e
 c_pause_game_screen::c_pause_game_screen(long a, long b, word user_flags) :
 	c_screen_with_menu(0x12, a, b, user_flags, &list),

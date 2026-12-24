@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-// Visibility queries search a geometry tree for parts that intersect a sphere or a volume bounded by planes.
+// Visibility queries test tree node boxes against a sphere or a volume bounded by planes.
 // The list named second receives individual leaf indices. For each fully enclosed subtree, the walk
 // appends the first and last leaf indices to the list named first so the renderer can mark the whole range.
 #include <xmmintrin.h>

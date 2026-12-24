@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
-// The collision dispatcher uses a swept pair agent when either shape can sweep.
-// The agent converts each body's motion into a local offset for convex contact queries.
+// The swept pair agent extends a swept shape along its motion only when the body's speed
+// exceeds the threshold and havok_can_apply_shape_velocity allows it. Otherwise the agent
+// clears the shape's local offset before the convex contact query.
 #include "havok_agent_table.h"
 #include "havok_convex_pair.h"
 #include "havok_timer_marks.h"

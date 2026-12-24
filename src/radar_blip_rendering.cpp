@@ -21,7 +21,7 @@ void __stdcall vertex_shader_apply(void *memory);
 void combiner_program_set(D3DPIXELSHADERDEF const *program);
 extern long g_render_main_target_index;
 extern D3DPIXELSHADERDEF g_render_pixel_shader_definition;
-#if !GAME_BUILD // in the PC version render_state_cache.h makes these entries of its table
+#if !GAME_BUILD // On PC, render_state_cache.h maps the depth function to a table entry.
 extern dword g_render_state_depth_function;
 
 #endif

@@ -19,7 +19,7 @@ inline bool vector3f_is_unit_length(vector3f const *vector)
 
 __declspec(noinline) bool real_is_nearly_equal(real a, real b);
 
-// Tells whether the difference of two reals is finite and under a thousandth.
+// Tells whether the absolute difference of two reals is finite and under a thousandth.
 // @retail 0xa0200
 bool real_is_nearly_equal(real a, real b)
 {
@@ -66,6 +66,7 @@ inline bool __stdcall vector3f_limit_length(vector3f *vector, real maximum)
 
 bool vectors_are_orthonormal(vector3f const *forward, vector3f const *up);
 
+// simulation_read_player_motion stores the forward axis in up and the up axis in forward.
 struct s_z_transform_state
 {
 	long identifier;
@@ -111,9 +112,9 @@ struct s_z_input_state
  short third;
 };
 
-// Tells whether an input is within its limits: valid angles, movement from -1 to 1, only the low four flags,
-// and choices of -1 (none) or 0 to 3. The first two choices, the weapons, may not be the same slot; the third
-// is the grenade.
+// Checks the angles, each movement component from -1 to 1 and that only the low four flags are set.
+// Each weapon slot and the grenade choice may be -1 (none) or 0 to 3. Both hands may be empty,
+// but they cannot select the same weapon slot.
 // @retail 0xab510
 bool player_input_state_is_valid(s_z_input_state const *state)
 {

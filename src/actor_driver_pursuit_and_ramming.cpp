@@ -242,8 +242,8 @@ void __stdcall actor_behavior_vehicle_ram_control(long actor_index, s_slot *slot
 
 /* ---- the charge, behavior 0x52 ---- */
 
-// Starts the charge if the driver has a target. After a special attack of type 3 the weapon has to wait for
-// three charges before the next one (remaining_charge_count); each start counts one off.
+// The charge starts only with a target. A type 3 special attack blocks another for three charge starts.
+// Each start with a type 3 weapon counts one off, even if the driver lacks a target.
 // @retail 0x1abcf0
 bool __stdcall actor_behavior_vehicle_charge_start(long actor_index, s_slot *slot)
 {
@@ -269,7 +269,8 @@ void __stdcall actor_behavior_vehicle_charge_stop(long actor_index, s_slot *slot
 	actor_get(actor_index)->last_vehicle_charge_time = g_game_time_globals->game_time;
 }
 
-// Requests a path to the target, and stops the vehicle when there is none. False without a target or a path.
+// Returns false without a target. If path updates are allowed and setting the target goal fails,
+// the driver holds position, disables further path updates and returns false.
 // @retail 0x1abfa0
 bool __stdcall actor_behavior_vehicle_charge_move(long actor_index, s_slot *slot)
 {
@@ -289,7 +290,7 @@ bool __stdcall actor_behavior_vehicle_charge_move(long actor_index, s_slot *slot
 	return result;
 }
 
-// Faces the target and fires, unless the current weapon can be fired only while standing still.
+// Requests precise facing toward the target. The driver requests fire unless the weapon requires a stop.
 // @retail 0x1ac010
 void __stdcall actor_behavior_vehicle_driver_aim_during_pursuit(long actor_index, s_slot *slot)
 {
@@ -308,10 +309,9 @@ void __stdcall actor_behavior_vehicle_driver_aim_during_pursuit(long actor_index
 	}
 }
 
-// Tells whether the driver faces the target well enough to keep closing. Once the distance, less value (the
-// distance gained at the closing speed), is below the alignment range (15 when the settings give none), the
-// target must lie within 60 degrees of the facing. Despite its name, strict makes the test easier: it takes
-// both the range and the cosine at 0.8 of that. A target without a tracking view fails.
+// Subtracts the estimated closing distance (value) before testing range. Inside the alignment range
+// (default 15), the target must be within 60 degrees of forward. The strict flag relaxes both tests
+// by scaling the range and required cosine by 0.8. A missing tracking view always fails.
 // @retail 0x1ab950
 bool actor_vehicle_has_charge_angle(long actor_index, long prop_index, s_tag_element_52 *element, real value, bool strict)
 {
@@ -375,9 +375,8 @@ bool actor_vehicle_has_closing_room(long actor_index, long prop_index, real *out
 	return result;
 }
 
-// Rates a charge at 4 when the angle, the distance, the closing speed and the time since the last charge
-// allow it, else at 0. A target marked as unreachable is not charged, nor a flying one by a driver on the
-// ground.
+// Rates a charge at 4 if visibility is at least 2 and range, closing speed, angle and cooldown allow it.
+// Unreachable targets and flying targets of ground drivers score 0, as does any failed check.
 // @retail 0x1abbc0
 short __stdcall actor_behavior_vehicle_charge_priority(long actor_index)
 {

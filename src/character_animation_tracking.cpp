@@ -81,9 +81,9 @@ void character_physics_begin_animation_tracking(s_tracked_point *tracked, point3
 	*(volatile short *)&tracked->location.animation_index = NONE;
 }
 
-/* Ends the movement by animation. An object without a parent takes the position of its body. If the body
-   moves along the last velocity of the animation, and both speeds are above 1, it loses up to the speed of
-   the animation less 1 in that direction. */
+/* An unparented object takes its body's position when tracking ends. If the last animation speed
+   and the body's velocity component along that direction both exceed 1, the body loses the smaller
+   of that component and the animation speed minus 1. */
 // @retail 0x1fc350
 void character_physics_end_animation_tracking(long object_index, s_tracked_point *tracked)
 {
@@ -217,10 +217,9 @@ void character_physics_check_animation_alignment(s_tracked_point *tracked, s_tra
 	}
 }
 
-/* Computes the velocity that brings the body to where the animation has it after the next tick. Within one
-   animation the result differs from the animation's own velocity by at most half a unit per second. Once
-   the difference is above that times the length of a tick, it is made exactly that large, even if less
-   would do. */
+/* Aims the body at the animation's predicted position one tick ahead. If the animation is unchanged
+   and the required velocity differs from the animation velocity by at least 0.5 times the tick length
+   in seconds, the correction is exactly 0.5 units per second, even if less would do. */
 // @retail 0x1fc4b0
 void character_physics_track_animation_motion(s_tracked_point *tracked, s_tracking_output *output, s_tracking_state const *state)
 {
@@ -287,9 +286,8 @@ PRIVATE inline bool actor_weapon_position(long unit_index, point3f *position)
 	return result;
 }
 
-/* Gets the point that an actor aims from: the muzzle of its weapon, or of the mounted weapon that it uses
-   (weapon_holder_index). Without a muzzle it is the eye of the unit at a mounted weapon, and otherwise the
-   position that the actor keeps of its unit. */
+/* Uses the weapon holder's muzzle when weapon_holder_index is set, falling back to the unit's eyes.
+   Otherwise uses the unit's own muzzle or its position last recorded by the actor. */
 // @retail 0x1fc710
 void actor_get_aim_origin(long actor_index, point3f *position)
 {

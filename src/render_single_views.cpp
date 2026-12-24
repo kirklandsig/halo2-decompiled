@@ -126,8 +126,8 @@ void __stdcall render_interface_view(byte const *source)
 
 typedef void (__stdcall *t_aux_view_callback)(void *context);
 
-// Draws a whole frame of one color and lets a callback draw on it. The color comes in position, as red, green
-// and blue in x, y and z; without one the frame is black.
+// Clears the frame and lets an optional callback draw on it. The x, y and z components of position
+// give red, green and blue. A null position or a change of filter state selects black.
 // @retail 0x2ca00
 void render_frame_with_callback(point3f const *position, t_aux_view_callback callback, void *context)
 {
@@ -229,9 +229,9 @@ void render_scene_in_rectangle(short left, short top, short right, short bottom,
     *(long *)(frame.view_effects + 0x1c) = 0;
     frame.view_effects[0x28] = false;
 #if GAME_BUILD
-    /* nobody sets these two. The first says that the view has fog of its own, which is the empty record above: none. The
-       console's stack was not 0 there at any look, so a model of the menus is drawn clear; with 0 it keeps the fog of the
-       view drawn before it. The second only adds a clear of a helper picture: there it was on for a page's first model */
+    /* The console leaves both fields unset. The fog flag reads as true, so the empty records clear
+       the previous view's fog. The PC sets it explicitly and disables scaling. On the console the
+       first model on a page can also trigger a full-screen clear through the scaling flag. */
     frame.view_effects[0] = true;
     frame.scaled = false;
 #endif

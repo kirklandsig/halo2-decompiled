@@ -18,7 +18,7 @@ class c_havok_collision_filter_bases : public c_havok_referenced_query_filter, p
 };
 
 // Destroys the bases of the filter, the last one first. The filter itself has nothing to clean up.
-// havok_default_filter_destroy calls this and frees the memory.
+// havok_default_filter_destroy calls this and frees the memory if bit 0 of its flags is set.
 // @retail 0x30d280
 void __fastcall havok_collision_filter_destroy_bases(c_havok_collision_filter_bases *object)
 {

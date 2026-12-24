@@ -158,9 +158,9 @@ static __forceinline bool carried_object_motion_apply(long object_index, vector3
 	return result;
 }
 
-// On success, delta receives the platform's velocity at the rider. If the platform turns the
-// rider, velocity receives the rider's rotated relative velocity. Otherwise the rider keeps
-// its facing and velocity receives the value from before the displacement correction.
+// When the rider turns with the platform, delta gets the platform velocity at the new position
+// and velocity gets the rider's rotated relative velocity. With facing fixed, delta gets the
+// displacement per second and velocity gets the rider's velocity before that amount is subtracted.
 // @retail 0x109a00
 bool object_move_with_platform(long object_index, vector3f *delta, bool rotate, vector3f *velocity)
 {

@@ -1,11 +1,11 @@
 // @flags /O2 /GL-
-// The diagonal motion step stores the linear and angular velocities just after the transform.
+// Before advancing the pose, the motion saves both velocities for sweep interpolation.
 // Each step advances the centre of mass and rebuilds the transform from the normalized rotation.
 
 #include "havok_motion_integration.h"
 #include <stddef.h>
 
-// This view covers only the fields used by the step and inherits the base's virtual destructor.
+// This view ends after the saved velocities and inherits the base's virtual destructor.
 class c_havok_diagonal_motion_step : public c_havok_motion_dispatch_base
 {
 public:

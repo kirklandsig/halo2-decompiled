@@ -5,7 +5,7 @@
 #include <stddef.h>
 #include "base_definitions.h"
 
-// Each search raises stamp; an object whose mark, by its index, equals stamp was seen in this search already.
+// Each search increments stamp. A matching entry in marks means this search has seen the object.
 struct s_object_masks_storage
 {
     bool active;

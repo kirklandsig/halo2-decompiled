@@ -3,9 +3,9 @@
 // of the pair or keeps its saved contacts up to date (src/havok_box_pair_collision.cpp).
 #include <xmmintrin.h>
 
-// The sizes here are not points: from and to are the half extents of the first and the second box, grown_from
-// and grown_to the same with the contact distance added. radius is that contact distance, and tolerance the
-// least length the cross product of two edges must have for them not to count as parallel.
+// The caller includes each box's rounding radius in the half extents from and to. Adding the contact
+// distance (radius) gives grown_from and grown_to. For edge contacts, tolerance is the minimum length
+// of the cross product of half the first edge with the full second edge.
 class c_havok_box_box_query
 {
 public:

@@ -305,8 +305,8 @@ static inline s_sound_promotion *sound_promotion_get(s_sound_promotion_tag const
 	return result;
 }
 
-// Asks for the animation data of a unit's sound to be loaded when the sound gets a voice. The two unused
-// arguments are the index of the playing sound and the address of its marker.
+// Requests cached animation data for a unit's sound when its class allows voice sharing on the object.
+// The two unused arguments are the index of the playing sound and the address of its marker.
 // @retail 0x18c630
 void __stdcall sound_source_on_voice_start(long object_index, long tag_index, long a, long b)
 {
@@ -389,9 +389,9 @@ real sound_permutation_reference_duration(long definition_index, s_sound_permuta
 
 /* The pragma keeps the calls below out of line, to match the original's code. */
 #pragma inline_depth(0)
-// Moves the animation of the units whose impulse sounds are in the active slots. Frees a slot ten ticks after
-// its sound has ended, or when the unit is gone. In an active slot, source_index is the unit and end_time the
-// tick at which the sound began.
+// Updates unit animations for active impulse slots. A slot is freed when the unit is gone or more than
+// ten ticks have passed since the sound ended. In an active slot, source_index identifies the unit and
+// end_time holds the tick at which the sound began.
 // @retail 0x18bf90
 void sound_impulse_update_unit_animations(void)
 {
@@ -519,7 +519,7 @@ PRIVATE inline long loop_location_object_index(s_loop_location_datum const *soun
 	return sound->type == 1 ? sound->owner : NONE;
 }
 
-/* Leaves a looping sound without a position and silent, because what it followed is gone. */
+/* Clears the position and scale when an impact or effect stops or the effect lookup fails. */
 PRIVATE __forceinline void loop_location_clear(s_sound_source_location *location)
 {
 	location->flags |= 2;
@@ -616,7 +616,7 @@ void object_looping_sound_get_location(long looping_sound_index, s_sound_source_
 		char audible = 1;
 		sound_adjust_local_player_spatialization(audible_object_index, &audible, NULL);
 		location->audible = audible;
-		/* flag 8 of the definition keeps a sound of the local player's own unit spatialized */
+		/* Flag 8 restores positioning for the local unit and objects above or below it. */
 		if ((*definition & 8) && !location->audible)
 		{
 			location->audible = 1;

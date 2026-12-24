@@ -50,7 +50,8 @@ struct s_mapping_scenario
 struct s_scenario_object_placement;
 bool object_placement_can_spawn_here(const s_scenario_object_placement *datum, bool force);
 
-// Only live scenery with an eligible scenario placement contributes an object index.
+// Only live scenery in a cluster contributes an object index. The placement check ignores
+// the automatic placement flag but still enforces any explicit BSP mask.
 // Scenario mapping indices start at one. Zero leaves the object out of the table.
 // @retail 0x1edc10
 void havok_scenery_map_rebuild()

@@ -1,8 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* Aim assistance for players, and the choice of an ai actor's next behavior. The first part collects the
-   targets in a cone around the view and rates them by angle and distance; the best one gives turn rates that
-   follow it, and shots are bent toward it. The second part picks the running child of each behavior group
-   from tables, timers and requests (actor_behavior.cpp keeps the stack of running behaviors). */
+/* Aim assistance rates targets in a cone around the player's view by angle and distance. The best visible
+   candidate guides the player's turn and can draw shots toward it. AI actors choose a child behavior for
+   each group using tables, timers and requests. The running behaviors form a stack in actor_behavior.cpp. */
 #include "object_masks_storage.h"
 #include <math.h>
 #include <stdlib.h>
@@ -71,7 +70,7 @@ struct s_type_mask_definition
 	dword enabled_types[5];
 };
 
-/* an aiming candidate (s_sort_candidate_view) as the sorting reads it */
+/* The comparison uses these fields of an aiming candidate (s_sort_candidate_view). */
 struct s_sort_element
 {
 	long identifier;
@@ -100,7 +99,7 @@ s_flag_bits g_actor_behavior_default_types;
 
 #define ACTION_ID_VALID(id) ((id) >= 0 && (id) < 0x83)
 
-/* whether the deciding actor may use the behavior type */
+/* Each bit allows the deciding actor to use one behavior type. */
 PRIVATE __forceinline bool action_type_bit_set(short id)
 {
 	return (g_actor_behavior_allowed_types[id >> 5] & (1 << (id & 0x1f))) != 0;
@@ -129,8 +128,8 @@ bool aim_assist_object_can_be_target(long object_index)
 void __stdcall biped_get_autoaim_capsule(point3f *bottom, vector3f *axis, long object_index, real *radius);
 void capsule_find_point_nearest_line(vector3f const *b, vector3f const *a, point3f *out, point3f const *c, point3f const *p, real radius);
 
-/* Gets the point of the biped's aim capsule nearest to the line from origin along direction; false when the
-   capsule has no radius. */
+/* Finds the point in the biped's aim capsule nearest the line from origin along direction.
+   Returns false if the radius is at most 0.0001. */
 // @retail 0x1a62e0
 bool aim_assist_get_biped_point(long object_index, point3f const *origin, vector3f const *direction, point3f *out)
 {
@@ -393,7 +392,7 @@ void actor_behavior_stamp_running(long owner_index)
 }
 
 // Asks whether the running child of a group goes on, ends or hands over to another behavior. out gets the
-// type that runs on or takes over, or NONE. A child that does not go on gets the state 1 (stopped).
+// type that runs on or takes over, or NONE. A child that asks to stop or switch gets state 1 (stopped).
 // @retail 0x1a7030
 short actor_behavior_evaluate_child(long owner_index, short slot_index, long argument, short *out)
 {
@@ -453,7 +452,6 @@ short actor_behavior_evaluate_child(long owner_index, short slot_index, long arg
 	return result;
 }
 
-/* links a node in right behind an element, with the order 0 */
 PRIVATE __forceinline void behavior_node_insert_after(s_action_node *element, s_action_node *node)
 {
 	node->next = element->next;
@@ -461,7 +459,7 @@ PRIVATE __forceinline void behavior_node_insert_after(s_action_node *element, s_
 	node->order = 0;
 }
 
-/* links a node into the list of an element, behind the nodes of a lower order */
+/* Inserts the request before any other request of the same or higher order. */
 PRIVATE __forceinline void behavior_node_insert_by_order(s_action_node *element, s_action_node *node, short node_order)
 {
 	if (element->next)
@@ -542,8 +540,8 @@ bool actor_behavior_link_requests(short count, short id, s_action_node **list)
 	return result;
 }
 
-/* where the children of a group start in g_actor_behavior_child_nodes and how many there are, by the group's
-   behavior type and the actor type (filled by actor_behavior_tables_initialize) */
+/* For each behavior group and actor type, actor_behavior_tables_initialize records the first index
+   in g_actor_behavior_child_nodes and the number of children. */
 struct s_action_table_entry
 {
 	short index;
@@ -673,7 +671,7 @@ s_action_node **actor_behavior_get_children(long owner_index, short id, bool *va
 	return nodes;
 }
 
-/* the start of an s_action_node, as the priority check reads it */
+/* The priority check reads these fields at the start of each s_action_node. */
 struct s_action_request
 {
 	short id;
@@ -683,17 +681,16 @@ struct s_action_request
 	real seconds;
 };
 
-/* the slot of the group; time is the tick at which the group started */
+/* The group's slot records the tick when the group started. */
 struct s_action_context
 {
 	byte unknown00[8];
 	long time;
 };
 
-// Gets the type and priority of a child behavior now; NONE and 0 when it may not run or its delay has not
-// passed. A trigger (a handler of kind 0) names the behavior to run, always with priority 3. The timer -2
-// allows a child only in the tick in which its group starts. The timers 0 to 13 belong to the actor and are
-// set again each time the child is looked at, whether it is chosen or not.
+// Returns NONE and priority 0 for a blocked child. A trigger (kind 0) can select a behavior at priority 3.
+// Timer -2 allows only the group's starting tick. Actor timers 0 to 13 require more than the specified
+// delay since the last evaluation. Evaluation resets the timer even if another child wins.
 // @retail 0x1a7430
 void actor_behavior_get_child_priority(long owner_index, s_action_request *request, short *out_id, short *out_state, s_action_context *context, long argument)
 {
@@ -770,9 +767,9 @@ dword actor_behavior_get_state_mask(long owner_index)
 	return (1 << owner->unknown086_byte) | ((1 << (byte)shift) << 10);
 }
 
-// Gets the set of behaviors that the actor may use. It comes from its command script, if that has a style of
-// its own, else from its squad, else it is every behavior. The style of the character's entry for the vehicle
-// it is in, or without one the character's own style, takes some away.
+// Starts with the command script's style override, the squad's allowed types or all types, in that order.
+// A vehicle style restricts this set unless the actor is in a boarding seat. Without an applicable vehicle
+// style, the character's own style restricts the set if present.
 // @retail 0x1a7b30
 void actor_behavior_get_allowed_types(long owner_index, s_flag_bits *result)
 {
@@ -820,10 +817,9 @@ short actor_behavior_get_insert_level(short type, s_slot_owner_entry *entry, sho
 bool actor_behavior_start_at_level(long index, short type, s_slot *data, short slot);
 void actor_behavior_tick_requests(long actor_index);
 
-// Works through the actor's behavior levels until a behavior that acts has started or goes on. A group
-// chooses a child for the level below it. A behavior that finds none or refuses is out for this step, and the
-// level above chooses again. The type 0x38 is the retreat group; 1 is the root of an actor and 0x72 that of a
-// swarm.
+// Starts at the actor root (1) or swarm root (0x72) and follows each group's choice until an action
+// accepts or the search backs out of the root. A failed choice disables that behavior for this step
+// so its parent can try again. Blocking retreat disables group 0x38 from the start.
 // @retail 0x1a7cc0
 void __stdcall actor_behavior_run_decision_step(long actor_index)
 {
@@ -966,11 +962,9 @@ static inline s_slot *actor_slot_get(long actor_index, short level)
 	return &((s_slot_owner_entry *)actor_get(actor_index))->slots[level];
 }
 
-/* Chooses the child with the highest priority from the nodes first to last - 1 and the behaviors linked to
-   them. The search ends at the first priority above 1, or at the child that runs now (current): only children
-   in front of it that can interrupt, and linked ones, are tried against it. When a linked behavior stands in
-   place of a child, those linked after that child are not tried. skip_first leaves out the first node and
-   those linked in front of it. */
+/* Keeps the best score from first to last - 1, stopping at current or the first priority above 1.
+   Only interruptible nodes and linked requests can challenge current. A replacement skips the node and
+   its later requests. skip_first skips scoring the first node and requests before or in place of it. */
 // @retail 0x1a75f0
 short actor_behavior_choose_best_child(long actor_index, s_action_node **nodes, short first, short last, s_slot *slot, long argument,
 	short current, bool children, bool skip_first, short *out_score, short *out_index)
@@ -1116,9 +1110,8 @@ short actor_behavior_choose_looping(long actor_index, long argument, short level
 	return result;
 }
 
-/* The choice of a group that runs the best of its children: a running child gives way only to one in front of
-   it with a priority above 1. active is read as a full long, since the caller passes the address of the new
-   slot's data in it. */
+/* An earlier child needs priority above 1 to override the running child's decision to continue or hand
+   over to another behavior. The caller passes the new slot's address in active, so it is read as a long. */
 // @retail 0x1a79e0
 short __stdcall actor_behavior_choose_prioritized(long actor_index, short level, t_slot_choice_argument active)
 {
@@ -1385,9 +1378,9 @@ bool weapon_is_ready_to_track(long weapon_index);
 /* Reads the pool's data pointer again at each lookup. Written this way to match the original's code. */
 #define WEIGHT_OBJECT_HEADER(index) (&((s_object_header *)((s_record_pool volatile *)g_object_headers)->data)[(index) & 0xffff])
 
-// Gets the aim limits of the unit's weapons; zooming in narrows the angles and lengthens the ranges. The
-// secondary fields hold the unzoomed limits of a second weapon. false without a weapon, or for one that helps
-// only zoomed in.
+// Zoom narrows the primary weapon's aim angles and extends its ranges. The secondary fields keep the
+// second weapon's unzoomed limits. Returns false without a primary weapon or when that weapon requires
+// zoom for assistance and the player has not zoomed in.
 // @retail 0x1a50a0
 bool aim_assist_get_weapon_limits(long unit_index, short zoom, s_sort_weight_view *weights)
 {
@@ -1525,9 +1518,9 @@ struct s_target_link_definition
 bool aim_assist_vehicle_is_valid(long object_index, long excluded_index, short team, bool *has_hostile);
 bool vehicle_check_riders_allegiance(long object_index, short team, bool *has_hostile);
 
-// Tells whether an object may be aimed at. A unit whose body vitality is used up does not count, and a
-// vehicle without a team only if aim_assist_vehicle_is_valid accepts it. Despite its name, has_hostile is set
-// when the object is not hostile to the team.
+// Rejects the excluded object and units with depleted bodies or unit_flags bit 21 set. A vehicle without
+// a team must pass aim_assist_vehicle_is_valid. Despite its name, has_hostile marks a unit treated as
+// nonhostile to the team.
 // @retail 0x1a5910
 bool __stdcall aim_assist_target_is_valid(long object_index, long excluded_index, short team, bool *has_hostile)
 {
@@ -1656,8 +1649,8 @@ struct s_candidate_unit_definition
 };
 
 // Fills an aiming candidate with the point nearest to the line of aim and its direction, distance and angle.
-// The point lies on a biped's aim capsule or, with a marker, on a sphere at first or a capsule from first to
-// second. Without a marker any object but a biped fails.
+// The point can lie inside the sphere at first or the capsule from first to second. Without a marker,
+// only a biped qualifies, using its aim capsule.
 // @retail 0x1a5e40
 bool aim_assist_candidate_build(long object_index, bool alternate, long marker_index, s_target_marker const *marker,
 	transform4x3f const *first, transform4x3f const *second,
@@ -1802,7 +1795,8 @@ PRIVATE __forceinline s_target_link_definition *object_get_targeting_definition(
 	return (s_target_link_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
 }
 
-// Adds an object and each of its target markers to the list of at most 64 aiming candidates.
+// Tests the biped's aim capsule and any target markers, keeping up to 64 candidates that pass scoring.
+// For units with unit_flags bit 19 set, the player control settings supply the aim assist scale.
 // @retail 0x1a5c00
 long aim_assist_add_object_candidates(s_sort_weight_view const *weights, long object_index, bool alternate,
 	point3f const *origin, vector3f const *direction, long count, s_sort_candidate_view *candidates)
@@ -1853,7 +1847,7 @@ struct s_object_center_and_radius
 	real bounds_radius;
 };
 
-/* The cone test compares squared distances from the aim origin. */
+/* The cone test uses the squared distance from the aim origin to the centre of the object. */
 PRIVATE inline real local_0(vector3f const *delta)
 {
 	real result = delta->i * delta->i;
@@ -1910,9 +1904,8 @@ short structure_flood_from_cone(short cluster_index, real cosine, point3f const 
 	real maximum_distance, real scale, short maximum_count, short *clusters, short *count);
 short objects_find_in_clusters(long mask, short cluster_count, short const *clusters, short maximum, long *objects);
 
-// Collects the aiming candidates among the objects in the clusters that the cone reaches, and among all
-// player units and what they ride. The marks keep an object from being looked at twice. cluster_index is the
-// origin's.
+// Searches clusters reached by the cone from the origin's cluster (cluster_index). Also searches each
+// player's unit or its topmost parent. The marks prevent adding the same root to the list twice.
 // @retail 0x1a54a0
 long __stdcall aim_assist_collect_candidates(s_sort_weight_view const *weights, short cluster_index,
 	point3f const *origin, vector3f const *direction, long excluded_index, short team, s_sort_candidate_view *candidates)
@@ -2268,10 +2261,9 @@ struct s_view_ray_collision
 	byte field_26[0x5c - 0x26];
 };
 
-// Turns a player's shot from point to what the view points at, up to 128 world units away, bent toward the
-// aim target by its strength; primary picks the strength of the first or the second weapon. The shot of a
-// seated player stays within the weapon's outer angle. In the game modes 4 and 5 a target with flag bit 1
-// gives the point itself. true when the shot goes fully to the target.
+// Blends the direction from point to the view ray's hit (128-unit trace) toward the target using the
+// primary or secondary weapon score. Returns true at full strength unless the seated player's cone clips
+// the shot. In modes 4 and 5, flag bit 1 aims directly at the stored point and returns true immediately.
 // @retail 0x1a4c00
 bool player_adjust_shot_direction(long player_index, s_entry_pair *pair, bool primary, point3f *point, vector3f *direction)
 {

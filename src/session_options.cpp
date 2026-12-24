@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* The game checks the map, rules and roster before starting a session.
+/* The game checks session settings and the roster. It compares the map name and game rules
+   when checking whether two sets of options match.
    A local game builds its roster from up to four controllers. */
 
 #include "base_definitions.h"
@@ -28,9 +29,9 @@ static inline dword string_length_bounded(const char *string, dword maximum_leng
 	return length;
 }
 
-/* Machines and active player IDs must be unique. A player who has left still counts toward
-   the session's player limit but must have an empty machine address. All other active
-   players must belong to a machine in the roster. */
+/* Machines and active player IDs must be unique. An active slot still counts toward the player limit
+   after its player leaves, but its machine address must then be empty. All other active players
+   must belong to a machine in the roster. */
 // @retail 0x138180
 bool __stdcall session_options_are_valid(const s_session_options *options)
 {

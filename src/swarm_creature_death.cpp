@@ -25,13 +25,13 @@ struct s_swarm_loss_history
 long ai_resolve_damage_source(long object_index, bool prefers_gunner);
 void __stdcall actor_on_damage(long actor_index, word damage_type, long attacker_index, real amount, long direction);
 
-// Counts the death among the swarm's recent ones, which can make it scatter (swarm_behaviors.cpp), and tells
-// its actor of damage by the attacker, 1 divided by the number of creatures. In a vehicle the gunner counts
-// as the attacker, but for damage type 9 the driver. The type is read through a pointer to match the
-// original's code.
+// Counts a loss toward scattering and reports damage of 1 divided by the swarm size to its actor.
+// For an attacking unit, damage type 9 skips the gunner. Otherwise the gunner takes priority over
+// the driver, with the unit itself as the fallback.
 // @retail 0x28fc50
 void swarm_on_creature_death(long object_index, word damage_type, long attacker_index)
 {
+	// The pointer matches the original's code.
 	word const *damage_type_reference = &damage_type;
 	s_handler_object_view *object = handler_object_get(object_index);
 	s_swarm_creature_owners *owners = object->creature_controller_type ? NULL : (s_swarm_creature_owners *)((byte *)object + object->ai_offset);

@@ -9,7 +9,7 @@
 struct s_sphere_frustum;
 long frustum_classify_sphere(s_sphere_frustum const *frustum, point3f const *center, real radius);
 
-/* how many frustums a section is seen through, and the first of them, for each group */
+/* Each camera has a count and a starting index for the frustums through which it sees this section. */
 struct s_frustum_section_ranges
 {
 	short unknown0;
@@ -24,8 +24,8 @@ struct s_frustum_set_view
 	byte unknown2[0x1974 - 2];
 };
 
-// Tells whether a sphere touches any frustum of a section. contained tells whether one of them holds it
-// wholly.
+// Returns true if any frustum for this visible cluster passes the sphere test. contained means the sphere
+// lies strictly inside the sides and far plane of a passing frustum. It may cross the near plane.
 // @retail 0x165010
 bool frustum_set_test_sphere(s_frustum_set_view const *set, long section_index, point3f const *center, real radius, bool *contained)
 {

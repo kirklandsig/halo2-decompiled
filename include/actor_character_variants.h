@@ -12,8 +12,7 @@ struct s_scenario_starting_location_variant
 	byte unknown22[0x7c - 0x22];
 };
 
-/* A character variant. Each of the block_indices belongs to one block of the character tag and holds the
-   index of an element plus one, or 0 for the default index. */
+/* A positive block index selects an element by its index plus one. A nonpositive value uses default_index. */
 struct s_character_variant
 {
 	byte unknown00[0x24];
@@ -22,7 +21,7 @@ struct s_character_variant
 	char block_indices[11];
 };
 
-/* The variant of a starting location and that of an actor; NULL if there is none. */
+/* The two tag lookups return NULL if there is no variant. */
 void *scenario_starting_location_get_variant(s_scenario_starting_location_variant *location);
 void *actor_get_character_variant(long actor_index);
 short actor_get_default_variant_index(long actor_index);

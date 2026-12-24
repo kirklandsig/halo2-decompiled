@@ -3,7 +3,7 @@
 #include "base_definitions.h"
 #include "real_math_types.h"
 
-// the space a biped takes up, as a line from center along the axis with a radius around it
+// The biped's capsule extends vertically from center. Its radius includes 0.15 units of extra clearance.
 struct s_ai_capsule_view
 {
  byte active;
@@ -51,9 +51,9 @@ PRIVATE __forceinline void ai_projectile_predict_position(point3f const *origin,
  predicted_position->z = arc + predicted_position->z;
 }
 
-// Follows the flight in steps of 0.2 seconds and tells whether nothing is in the way: neither the level and
-// its objects nor a friend of the actor. The last tenth of the flight is not tested. ignored_object_index
-// may be hit, and with ignore_vehicles set so may any vehicle.
+// Tests the first 90 percent of flight time in steps of up to 0.2 seconds. The collision trace skips
+// ignored_object_index and optionally vehicles. Each segment must also clear up to 32 friendly biped
+// capsules, even when the trace ignores their objects.
 // @retail 0x1c9290
 bool ai_projectile_path_is_clear(long actor_index, point3f const *origin, vector3f const *velocity,
  real flight_time, real gravity, long ignored_object_index, bool ignore_vehicles)

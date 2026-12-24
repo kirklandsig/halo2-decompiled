@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): finds the leaves of a collision tree that a set of planes or a sphere
-// touches or encloses. The tree is a stream of byte commands with fixed-point coordinates. The walk keeps the
-// box of the node it has reached and narrows it on the way down.
+// Havok visibility queries test collision tree boxes against a sphere or a set of planes.
+// The walk reads byte commands with fixed-point coordinates. It records enclosed branches as
+// pairs of first and last leaf offsets and lists leaves reached individually in a separate array.
 #include <xmmintrin.h>
 #include "havok_growable_array.h"
 #include "havok_text_stream.h"
@@ -77,13 +77,13 @@ __forceinline long havok_tree_read_three_bytes(unsigned char const *p)
 
 static __declspec(align(16)) const unsigned long g_havok_vector_absolute_value_mask[4] = {0x7fffffff, 0x7fffffff, 0x7fffffff, 0x7fffffff};
 
-// The commands, where three or more in a row stand for the axes x, y and z in turn:
-//   0x00 ends a branch; 0x01 to 0x04 move the corner and lower the shift by the command's number
-//   0x05 to 0x07 skip bytes; 0x09 to 0x0b add to the offset or replace it
-//   0x10 to 0x12 and 0x20 to 0x25 split a node along an axis and give each side its bound
-//   0x13 to 0x1c split a node and leave both sides its whole box
-//   0x26 to 0x28 bound a node along an axis; 0x29 to 0x2b do the same with three-byte coordinates
-//   0x30 to 0x4f and 0x50 to 0x53 are leaves; 0x60 to 0x6b set a value
+// Command 0x00 ends a branch. Commands 0x01 to 0x04 move the corner and lower the shift by the command value.
+// Commands 0x05 to 0x07 skip bytes. Commands 0x09 and 0x0a add to the leaf offset and 0x0b replaces it.
+// Commands 0x10 to 0x12 and 0x20 to 0x25 split a box along x, y or z in repeating groups of three.
+// Commands 0x13 to 0x1c visit both branches with the whole box.
+// Commands 0x26 to 0x28 set x, y or z bounds. Commands 0x29 to 0x2b do so with three-byte coordinates.
+// Commands 0x30 to 0x4f encode a leaf directly and 0x50 to 0x53 read its offset from the following bytes.
+// Commands 0x60 to 0x6b set a value.
 
 // the sum of a vector's first three terms, in the first
 inline __m128 havok_vector_add_components(__m128 const &v)
@@ -107,9 +107,9 @@ struct s_havok_four_planes
 	__m128 d;
 };
 
-// The planes a walk tests against, in groups of four and relative to the tree's origin, with their distances
-// doubled, and the magnitudes of their normals. held takes the first and the last leaf of each node that lies
-// wholly inside.
+// Each group holds four planes with doubled signed distances at the tree origin. The magnitudes
+// array holds the absolute value of each normal component. For an enclosed node, held records
+// the first and last leaf.
 struct s_havok_plane_set_test
 {
 	c_havok_tree_node_collector held;
@@ -119,9 +119,9 @@ struct s_havok_plane_set_test
 	s_havok_four_planes groups[8];
 	s_havok_four_planes magnitudes[8];
 
-	// Returns 0 when the box lies outside one of the planes, 1 when it lies inside all of them, and 2 when it
-	// lies partly inside. The inner side of a plane is the negative one. The box's centre and extent are
-	// doubled.
+	// Returns 0 if any plane excludes the box, 1 if all planes contain it, and 2 for further testing.
+	// Each plane faces outwards. The test uses the sign bits of the minimum and maximum plane values
+	// over the box, computed with twice the centre and twice the half extents.
 	__forceinline int test_box(__m128 const *box, s_havok_tree_walk_state const *position, unsigned char const *commands)
 	{
 		int inside = 0xf;
@@ -419,7 +419,7 @@ void c_havok_tree_plane_query::havok_tree_collect_within_planes(s_havok_tree_wal
 			value = copy.values[0];
 			havok_tree_walk_state_make_copy(position, copy)->values[0] = value;
 			continue;
-		// an unknown command is reported, and a write to address 0 then stops the game
+		// The game reports an unknown command and then stops by writing to address 0.
 		default:
 			g_havok_output_streams->slot_1()->havok_text_stream_write_formatted("unknown command %i\n", op);
 			((c_havok_text_stream_flush_view *)g_havok_output_streams->slot_1())->havok_text_stream_flush_target();
@@ -461,8 +461,8 @@ struct s_havok_sphere_box_test
 	char unknown4[0xc];
 	__m128 sphere;
 
-	// Returns 0 when the box misses the sphere, 1 when it lies wholly inside, and 2 when it lies partly
-	// inside.
+	// Returns 0 if the nearest point is outside the sphere and 1 if the farthest corner is strictly
+	// inside. Otherwise the walk continues with 2, including when the box just touches the sphere.
 	__forceinline int test_box(__m128 const *box, s_havok_tree_walk_state const *position, unsigned char const *commands)
 	{
 		__m128 const extent = _mm_sub_ps(box[1], box[0]);
@@ -745,7 +745,7 @@ void c_havok_tree_sphere_collector::havok_tree_collect_touching_sphere(s_havok_t
 			value = copy.values[0];
 			havok_tree_walk_state_make_copy(position, copy)->values[0] = value;
 			continue;
-		// an unknown command is reported, and a write to address 0 then stops the game
+		// The game reports an unknown command and then stops by writing to address 0.
 		default:
 			g_havok_output_streams->slot_1()->havok_text_stream_write_formatted("unknown command %i\n", op);
 			((c_havok_text_stream_flush_view *)g_havok_output_streams->slot_1())->havok_text_stream_flush_target();

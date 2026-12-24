@@ -49,7 +49,7 @@ static inline s_online_operation_record *online_task_try_and_get(long task_index
 	return task;
 }
 
-/* A valid probe reply supplies the 0x14c bytes of s_session_description_payload. */
+/* A decoded probe reply fills the 0x14c bytes after the validity flag and padding. */
 struct s_search_result_details
 {
 	bool valid;
@@ -92,7 +92,7 @@ struct s_search_result
 };
 
 /* State 0 means the search ended, 1 means it is running and 2 means it was stopped.
-   States 4 and 5 mean the query or the probes failed to start, respectively.
+   State 4 records a query that failed to start. State 5 records a zero probe handle.
    rating_expansion counts levels added to each end of the range. NONE permits any level. */
 struct s_session_search
 {
@@ -193,7 +193,8 @@ bool online_match_get_found_session(long task_index, s_match_result_data *result
 	return success;
 }
 
-/* The minimum score falls from the initial score to the final score as the range widens. */
+/* The minimum score moves from the initial score toward the final score as the range widens.
+   An unrestricted search or a range with no room to expand uses the final score. */
 static inline void session_search_set_minimum_score(s_session_search *search)
 {
 	if (search->rating_expansion != NONE && search->maximum_rating_expansion > 0)
@@ -257,8 +258,8 @@ struct s_match_session_id_view
 	XNKID session_id;
 };
 
-// Deleting a listing returns a task index or NONE. Only the service error that sets unavailable
-// makes the caller discard its copy of the listing.
+// Returns the deletion task index or NONE. If starting the task fails with 0x80155100,
+// unavailable tells the caller to discard the listing immediately.
 // @retail 0x90020
 long online_match_session_delete(s_search_session const *session, bool *unavailable)
 {
@@ -537,8 +538,8 @@ void session_search_mark_session(s_session_search *search, s_search_session cons
 	}
 }
 
-// Progress includes the current expansion step, the step limit and counts of sessions and public players.
-// A hopper that allows unrestricted searches adds one step to the limit.
+// Counts all valid results and their public players, including sessions already seen.
+// An unrestricted query reports the maximum expansion as its step and one more as the limit.
 // @retail 0x91380
 void session_search_get_progress(s_session_search *search, long *first, long *last, long *count, long *total)
 {
@@ -672,9 +673,9 @@ done:
 	return result;
 }
 
-// Only changed results need scoring and sorting. Scores favor similar levels, an exact fit for the
-// party, older sessions up to the age cap in seconds, a language match and short round trips.
-// A party with enough bandwidth earns a bonus if the current host falls below either threshold.
+// A change anywhere in the results triggers a full rescore and sort. Scores use the level gap,
+// exact party fit, capped age in seconds, language pair and median round trip time.
+// A party meeting both bandwidth thresholds earns a bonus if the host falls below either one.
 // @retail 0x91000
 void __stdcall session_search_score_and_sort(s_session_search *search)
 {
@@ -795,8 +796,9 @@ bool session_search_select(s_session_search *search, s_search_session *session)
 	return result;
 }
 
-// Kind 1 requests the initial reply. After that reply, kind 0 measures connection quality
-// if the measurement is missing or has expired.
+// Kind 1 requests the initial reply. Kind 0 then measures connection quality when the measurement
+// is missing or expired. The original tests for a zero handle here, although qos_lookup returns
+// NONE on failure.
 // @retail 0x90420
 void __stdcall session_search_start_probes(s_session_search *search, long kind)
 {
@@ -923,8 +925,8 @@ static __forceinline long session_search_get_lowest_level(s_surface_description 
 
 #pragma intrinsic(_ReadWriteBarrier)
 #pragma inline_depth(0)
-// The first query uses the party's levels within the hopper's limits. If allocation fails,
-// the search releases any buffers it obtained and leaves the active flag unchanged.
+// The first query uses the party's levels within the hopper's limits. The return value is the active
+// flag, which stays set if the query fails to start and stays unchanged if buffer allocation fails.
 // The repeated heap calls and reuse of hopper_index for block sizes match the original's code.
 // @retail 0x90880
 bool session_search_start(s_session_search *search, long hopper_index, long party_size, long average_level, long maximum_level, long minimum_level, long downstream_bandwidth, long upstream_bandwidth, s_search_team_identity const *team_identity, long language)

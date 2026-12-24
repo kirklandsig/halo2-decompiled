@@ -100,8 +100,9 @@ bool session_description_valid(const s_session_description *description)
 	return true;
 }
 
-/* The decoder rejects invalid counts, out-of-range settings and incomplete streams.
-   The second player count and team mask say what to read. The first pair says what to keep. */
+/* The second player count and team mask say what to read. The first pair says what to keep.
+   The second count must cover the first, but the masks can differ. The decoder ignores
+   the appearance check and rejects stream overflow or a failed session_description_valid check. */
 // @retail 0x7c110
 bool __stdcall session_description_decode(s_bitstream *stream, void *session)
 {

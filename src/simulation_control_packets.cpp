@@ -276,7 +276,8 @@ void simulation_control_read_weapon_triggers(long object_index, s_object_relevan
        result->active[hand][trigger_index] = true;
       break;
      case 1:
-      // A held fire request needs the aim target when each machine creates its own projectiles.
+      // In distributed games, barrel mode 1 creates projectiles locally without a fire event.
+      // A fire request in this mode includes the aim target only if it maps to an entity.
       if ((trigger_state[4] & 0x20) && trigger->barrel != NONE &&
        *(short *)(definition->barrels + trigger->barrel * 0xec + 0x34) == 1)
       {
@@ -356,7 +357,7 @@ void simulation_control_to_actor_state(const s_weapon_activity_result *input, s_
  byte *result = (byte *)state;
  vector3f *direction = (vector3f *)(result + 0x34);
 #if GAME_BUILD
- // The PC version keeps the cosine in double precision until after multiplication, as in the original.
+ // The PC version keeps the cosines and sine in double precision through the horizontal products.
  double pitch_cos = cos(*(const real *)(source + 4));
  direction->i = (real)(cos(*(const real *)source) * pitch_cos);
  direction->j = (real)(sin(*(const real *)source) * pitch_cos);

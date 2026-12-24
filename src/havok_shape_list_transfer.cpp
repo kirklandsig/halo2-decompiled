@@ -21,6 +21,7 @@ void c_havok_shape_list_storage::havok_shape_list_export_entries(s_havok_shape_l
 }
 
 // The list retains each nonnull child. A missing filter array gives each such child a null filter.
+// A null child still counts toward the list size, but the loop leaves its entry untouched.
 // @retail 0x2fc2a0
 void c_havok_shape_list_storage::havok_shape_list_set_children(c_havok_referenced_object **first, long count, c_havok_referenced_object **second)
 {

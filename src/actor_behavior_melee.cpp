@@ -193,8 +193,9 @@ void actor_melee_update_approach(long actor_index, real distance, bool *approach
 	}
 }
 
-// Marks the target as unreachable when it is out of range and no route leads close enough, else clears the
-// mark, and has it scored again. Only for an actor that can fire and a target of threat level 6 or more.
+// For an actor that can fire and update its path, rescores targets of threat level 6 or higher.
+// Marks an out-of-range target unreachable if forced or if no valid route gets close enough.
+// Otherwise clears the mark. Swarms skip this check.
 // @retail 0x1a9e00
 void actor_melee_update_target_score(long actor_index, real distance, bool force)
 {
@@ -451,7 +452,7 @@ real normalize2d(point2f *v);
 extern vector2f *g_real_math_unit_i2d;
 
 /* strike_type is 0 for a normal strike, 1 for one at a target behind the actor, 2 for one while attacks are
-   restricted and 3 for the extended strike. Delays and reaches come from the strike animations. */
+   restricted and 3 for the extended strike. Strike delays are in ticks. */
 struct s_actor_melee_state
 {
 	long start_time;
@@ -551,7 +552,7 @@ bool __stdcall actor_behavior_melee_move(long actor_index, s_slot *slot)
 				else
 				{
 					real target_distance;
-					/* 1 when the target moves straight away from the actor, 0 when it comes straight at it */
+					/* Lead is 1 for motion directly away and 0 for motion directly toward the actor. */
 					real lead_fraction = 0.0f;
 					real target_speed = magnitude3d(&target_motion->velocity);
 					if (target_speed > 0.0f)
@@ -588,7 +589,7 @@ bool __stdcall actor_behavior_melee_move(long actor_index, s_slot *slot)
 					else
 						goto update_movement;
 				}
-				/* These strikes need the target within 30 degrees of the actor's facing. */
+				/* The facing check allows a horizontal strike direction within 30 degrees of forward. */
 				if (!state->can_ignore_facing && (state->strike_type == 0 || state->strike_type == 2 || state->strike_type == 3))
 				{
 					vector2f horizontal_direction = *(vector2f *)&strike_direction;
@@ -653,8 +654,9 @@ struct s_character_leap_melee_settings
 
 static __forceinline long real_to_long(real value);
 
-// Closes on the target, leaps at it along a computed arc and strikes when in reach. A target too close for a
-// leap is left to the melee behavior. Returns false once an earlier call has ended or given up the attack.
+// Closes on the target and uses its predicted distance to decide whether to leap at its current position.
+// Before takeoff, a nonflying target below the minimum distance prompts a switch to ordinary melee.
+// Returns false if a previous call ended the attack or the approach failed.
 // @retail 0x1aab50
 bool __stdcall actor_behavior_leap_melee_move(long actor_index, s_slot *slot)
 {
@@ -744,7 +746,7 @@ bool __stdcall actor_behavior_leap_melee_move(long actor_index, s_slot *slot)
 						}
 						else if (settings->maximum_leap_distance > target_distance)
 						{
-							/* If the launch speed is too low, the lowest that reaches the target is tried. */
+							/* If the minimum speed is below the limit, retry at 0.03 above that minimum. */
 							real speed = settings->launch_speed;
 							real arc_vertical_speed;
 							real arc_horizontal_speed;
@@ -790,7 +792,7 @@ bool __stdcall actor_behavior_leap_melee_move(long actor_index, s_slot *slot)
 					point2f horizontal_direction = *(point2f const *)&strike_direction;
 					if (normalize2d(&horizontal_direction) > 0.0f)
 					{
-						/* The target must be within 18 degrees of the facing, after the leap within 90. */
+						/* The facing limit is about 18 degrees before the leap and 90 degrees after. */
 						real minimum_alignment = data->has_leaped ? 0.0f : 0.95f;
 						if (minimum_alignment > actor->forward.i * horizontal_direction.x + actor->forward.j * horizontal_direction.y)
 						{
@@ -827,7 +829,7 @@ bool __stdcall actor_behavior_leap_melee_move(long actor_index, s_slot *slot)
 			{
 				if (data->has_leaped)
 				{
-					/* Half a second on the ground after the leap without a strike ends the attack. */
+					/* More than half a second grounded after the leap without a strike ends the attack. */
 					if ((real)data->grounded_ticks * g_game_time_globals->rate > 0.5f)
 						data->should_abort = true;
 				}
@@ -849,8 +851,9 @@ bool __stdcall actor_behavior_leap_melee_move(long actor_index, s_slot *slot)
 	return result;
 }
 
-// Rates a melee attack: 4 if the actor cannot fire, or can strike a target close behind it; 3 if it pursues
-// aggressively, or by chance at a target on foot and in range after the cooldown.
+// For an eligible target, aggressive pursuit takes precedence and gives priority 3. Otherwise an actor
+// that cannot fire or has a rear strike available against a close target gets priority 4. After cooldown,
+// a target in range outside a vehicle can also earn priority 3 by chance.
 // @retail 0x1a9ec0
 short __stdcall actor_behavior_melee_priority(long actor_index)
 {
@@ -907,8 +910,9 @@ struct s_melee_character_radius
 	real radius;
 };
 
-// Resets the state, takes the delays and reaches of the strikes from their animations and requests a callout.
-// With flag set it uses the leap animation. Fails without melee settings or if the unit's attacks are barred.
+// Resets the attack, reads strike timing and requests a callout if there is a target. With flag set,
+// the leap uses the configured strike distance. Ordinary melee can extend that reach using animation
+// travel. The attack needs melee settings and must pass the unit's attack restrictions.
 // @retail 0x1aa750
 bool __stdcall actor_melee_initialize_attack(long actor_index, s_slot *slot, bool flag)
 {

@@ -29,8 +29,9 @@ struct s_action_node
 	byte unknown12[2];
 };
 
-/* An extra child for a group. kind says where it goes: 0 before the first child, 1 before the child of the
-   type key, 2 in place of that child, 3 after it, 4 after the last child. */
+/* For requests, kind 0 goes first and 4 goes last. Kinds 1, 2 and 3 go before, in place of or after
+   the child named by key. For actor type overrides, actor_behavior_merge_children inserts kind 0
+   immediately and leaves kind 1 and all later entries unused. */
 struct s_candidate_entry
 {
 	short kind;

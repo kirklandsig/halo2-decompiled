@@ -64,8 +64,8 @@ struct s_screen_group_view
 	c_ui_screen *current;
 };
 
-/* A visible screen can draw once its animation delay expires. A group (type 5) shows only its
-   current screen. */
+/* Drawing requires both value6d and is_visible to be set and the animation delay to have elapsed.
+   A group (type 5) shows only its current screen. */
 // @retail 0x22f6ab
 bool c_ui_screen::v16()
 {
@@ -228,7 +228,8 @@ void c_ui_screen::v25(s_screen_focus *focus)
 }
 
 /* B (button 1) and Back (button 13) close the screen on channels 2 and 3. On channel 5 they
-   return to the previous screen in the window's history. */
+   return to the previous screen if one is saved. With no history, the window closes the screen
+   only if closes_when_history_empty is set. */
 // @retail 0x2300ea
 bool c_ui_screen::v10(s_widget_event *event)
 {

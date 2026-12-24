@@ -36,8 +36,8 @@ struct s_transition_globals
     long count;
     s_transition_settings *settings;
 };
-/* The movement settings of a character. Bits of marker_flags say which markers it can use: 0 and 1 vault,
-   5 to 7 leap, 10 to 12 climb. */
+/* The character can use vault markers selected by bits 0 and 1, leap markers by bits 5 to 7 and climb
+   markers by bits 11 and 12. Bit 10 also allows a climb in path_collect_outgoing_links. */
 struct s_transition_character
 {
     byte unknown00[0x1c];
@@ -53,7 +53,7 @@ struct s_transition_surface
     word destination_node;
     short source_output, destination_output;
 };
-/* the pathfinding data of the structure bsp */
+/* The animation helpers read this block before probing the ground but do not use the pointer. */
 struct s_transition_path_block
 {
     byte unknown00[0xc4];
@@ -198,7 +198,6 @@ short path_collect_climb_markers(long object_index, s_object_marker *markers, sh
     return count;
 }
 
-/* the point at distance t along a vector from a point */
 static inline void point_along_vector(point3f const *point, vector3f const *vector, real t, point3f *result)
 {
     result->x = vector->i * t + point->x;
@@ -226,6 +225,7 @@ bool path_project_onto_marker(s_object_marker const *marker, point3f const *posi
         }
         else
         {
+            /* The repeated clamp matches the original's code. */
             if (distance < 0.f) distance = 0.f;
             else if (distance > marker->scale) distance = marker->scale;
         }
@@ -282,7 +282,7 @@ static __forceinline void scale_vector3d_bx(vector3f const *vector, real scale, 
     result->k = vector->k * scale;
 }
 
-/* the squared distance from a point to a segment */
+/* Segments with squared length at most 0.0001 count as a single point at the start. */
 static __forceinline real distance_squared_segment_bx(point3f const *start, vector3f const *segment, point3f const *point)
 {
     real squared_distance;
@@ -359,9 +359,9 @@ bool path_choose_climb_marker(long actor_index, long object_index, real distance
     return result;
 }
 
-// Picks the upright vault marker of an object that is best for the actor: the distance to its span counts
-// once when the actor comes along the marker's left axis and up to three times when it comes at a right angle
-// to it. The parameters mean the same as those of path_choose_leap_marker, and out gets the marker.
+// Picks the upright vault marker with the lowest weighted distance from the actor to its projection.
+// The distance counts once along either direction of the marker's left axis and three times perpendicular
+// to it. As in path_choose_leap_marker, distance sets the end margin and point receives the projection.
 // @retail 0x26f990
 bool path_choose_vault_marker(long actor_index, long object_index, real distance, s_object_marker *out, point3f *point)
 {
@@ -422,9 +422,9 @@ bool path_build_animation_start_transform(long object_index, long mode, long set
     return result;
 }
 
-// Where a second animation (target_mode, target_set) has to be placed so that a unit starts it just where the
-// first one, placed at position and forward, starts. All outputs are optional: the position, the facing, and
-// the ground below as a path point (location, an s_path_node_position) and a sector.
+// Places the second animation so the unit starts both animations at the same position and facing.
+// Optional outputs give the second placement and its ground probe. If the probe misses, location gets
+// the placement as an s_path_node_position and node_index gets NONE. Both animations must be available.
 // @retail 0x2702a0
 bool path_align_animation_starts(long actor_index, long mode, long set, long target_mode, long target_set,
     point3f const *position, vector3f const *forward, point3f *out_position,
@@ -504,13 +504,8 @@ bool path_get_animation_start_location(long actor_index, long mode, long set, po
     return result;
 }
 
-// Works out where a surface record's move starts and ends. The start goes to entry, which is written despite
-// its const, and parent_node_index_out; the end goes to out and out_node_index. False for the other types.
-// Jumps (1 and 6): vertices 0 and 1 are the segment to leave from, 2 and 3 the one to land on. The same
-// fraction is used along both: where the parent point projects on the first, a radius from its ends, or the
-// middle. Climbs (5) and vertical movements (2): the start is where the unit has to stand to begin the
-// animation. When that cannot be found, a climb starts at the parent point and a vertical movement up to 0.2
-// units from its end, along its direction.
+// Writes the start point and sector to entry and parent_node_index_out, and the end to out and
+// out_node_index. Returns false for unsupported surface types or a jump without a parent point.
 // @retail 0x26f3f0
 bool path_build_transition_endpoints(long actor_index, s_path_node_position const *entry, s_path_search_state *state,
     s_pathfinding_data *pathfinding, long surface_index, s_path_node_position const *parent_point, long parent_node_index,
@@ -524,6 +519,9 @@ bool path_build_transition_endpoints(long actor_index, s_path_node_position cons
     {
     case 1:
     case 6:
+        /* Jumps use the same fraction along the takeoff and landing segments. The parent projects onto
+           the takeoff segment at least one radius from each end, or halfway if it is too short.
+           If either segment has zero length, both points come from the first vertex of their segment. */
         if (parent_point && (long)surface->vertices[0] != NONE && (long)surface->vertices[1] != NONE &&
             (long)surface->vertices[2] != NONE && (long)surface->vertices[3] != NONE)
         {
@@ -573,6 +571,8 @@ bool path_build_transition_endpoints(long actor_index, s_path_node_position cons
         }
         return result;
     case 5:
+        /* A climb starts at the ground probe for the animation, or at the parent point if there is
+           no actor or the animation is unavailable. */
         {
             point3f const *position = &pathfinding->vertices[surface->vertices[2]];
             vector3f direction = *(vector3f const *)&pathfinding->vertices[surface->vertices[3]];
@@ -595,6 +595,8 @@ bool path_build_transition_endpoints(long actor_index, s_path_node_position cons
         }
         return result;
     case 2:
+        /* A vertical move uses the animation's ground probe. Without an actor the probe starts from
+           the destination. A missing animation calls for a trace up to 0.2 units along the move direction. */
         {
             point3f const *vertices = ((s_pathfinding_data *)state->pathfinding)->vertices;
             point3f const *direction_point = &vertices[surface->vertices[2]];

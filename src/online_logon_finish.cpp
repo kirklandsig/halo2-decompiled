@@ -42,7 +42,6 @@ bool pending_message_request_receive(s_pending_message_header *header, long valu
 long online_friends_startup(void);
 long online_offering_check_new_content(void);
 
-/* requests one of the files for a controller */
 static inline void online_file_request_receive(s_pending_message_header *header, long controller)
 {
 	s_pending_message_values values;
@@ -51,10 +50,9 @@ static inline void online_file_request_receive(s_pending_message_header *header,
 	pending_message_request_receive(header, controller, values, 0);
 }
 
-/* Finishes a logon task (type 0), or one that changed the users of the logon (type 1), once the connection is
-   up. The files, the friends list and the check for new content are requested only after a new logon. The
-   result, also stored in the task, is 1 for success, 2 if an account needs management, 5 if the connection
-   is gone and 10 if there are no users or a required service is missing. Returns whether it is 1. */
+/* Only a new logon (type 0) requests the three files, friends list and content check. A change of users
+   (type 1) skips them. Returns true for task result 1. Result 2 means an account needs management,
+   5 means the connection is down and 10 means the user list or a required service is unavailable. */
 // @retail 0x6bff0
 bool __stdcall online_logon_finish(s_online_operation_record *task)
 {

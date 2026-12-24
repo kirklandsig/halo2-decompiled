@@ -39,7 +39,9 @@ static inline long saved_game_pack_file_index(long generation, short index, bool
 	return (handle << 8) | (type & 15);
 }
 
-// Resolves a signed-in profile in the current cache by slot or saved directory and returns its index or -1.
+// After cache disposal, built-in profiles keep their slot and disk profiles must match by type
+// and directory. The old index leaves the retained list even if the search fails.
+// Without retained locations, only indices from the current generation survive. Failure returns -1.
 // @retail 0x2170e0
 long saved_game_refresh_profile_index(long file_index)
 {
@@ -154,7 +156,8 @@ void saved_game_memory_dispose(void)
 	g_saved_game_storage_globals.is_memory_active = 0;
 }
 
-// Copies a file location from the storage cache or the retained profile list when the cache is absent.
+// The cache supplies locations only for files on disk. Without it, the lookup uses the retained
+// profile list and requires an exact file index match.
 // @retail 0x216800
 bool saved_game_file_get_location(long file_index, void *location)
 {

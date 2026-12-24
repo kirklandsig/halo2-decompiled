@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): writing bytes into a buffered writer, which passes its buffer on to
-// the stream beneath it each time it fills.
+// A Havok buffered writer flushes when it needs room for more input. A write that exactly fills
+// the buffer leaves it full.
 
 void __cdecl havok_memory_copy_bytes(void *destination, void const *source, long count);
 

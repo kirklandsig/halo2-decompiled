@@ -1,5 +1,5 @@
 // @flags /O2 /GL- /GX
-// Reinserting an entity restores its constraints and queues pairs of entities whose
+// When an entity stops being fixed, reinsertion restores its constraints and queues pairs of entities whose
 // constraints or actions may require their simulation islands to merge.
 
 #include "havok_growable_array.h"
@@ -42,7 +42,7 @@ ELEMENTS_2D91D0(s_havok_entity_constraints, c_havok_entity_constraint *);
 class c_havok_entity_action;
 ELEMENTS_2D91D0(s_havok_owned_actions, c_havok_entity_action *);
 
-// An island or the world can own constraints and actions.
+// The fixed island holds constraints and actions that the body can take to its new island.
 class c_havok_constraint_owner
 {
 public:

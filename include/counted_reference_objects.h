@@ -11,7 +11,6 @@
 class c_sized_reference
 {
 public:
-    /* built with one reference */
     c_sized_reference() { reference_count = 1; }
     virtual ~c_sized_reference() {}
     word flags;
@@ -35,7 +34,6 @@ public:
     virtual void v4(dword unused);
 };
 
-/* a reference object with a value for its user, zero when built */
 class c_valued_reference : public c_reference_object
 {
 public:
@@ -43,14 +41,14 @@ public:
     long user_value;
 };
 
-/* a capsule between two points; destroying one runs only the destructor of c_reference_object */
+/* The temporary capsule owns no extra storage. Its base destructor removes any registered name. */
 class __declspec(align(16)) c_z_capsule_temp : public c_valued_reference
 {
 public:
     c_z_capsule_temp(void const *first, void const *second, real radius);
     virtual ~c_z_capsule_temp();
     real radius;
-    /* the two points, the radius in the last lane of each */
+    /* Both endpoints store the radius in their last lane. */
     __m128 first_point;
     __m128 second_point;
 #if GAME_BUILD
@@ -69,7 +67,7 @@ public:
     virtual void gather(unsigned short const *offsets, int count, __m128 *out) const;
     virtual void get_first_vertex(__m128 *out) const;
     virtual long vertex_count() const { return 2; }
-    /* the memory of a shape is freed with the tag 0x22 */
+    /* The allocator uses tag 0x22 for shape memory. */
     static void operator delete(void *block)
     {
         g_havok_memory_allocator->allocate((long)block, ((c_sized_reference *)block)->flags, 0x22);

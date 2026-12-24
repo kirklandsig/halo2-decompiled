@@ -69,12 +69,11 @@ struct s_firing_position_request
 	short preferred_flags;
 	bool restricts_default_areas;
 	byte unknown69d[0x6a0 - 0x69d];
-	/* what the search has already visited (path_collect_area_flight_points adds to it) */
+	/* path_collect_area_flight_points adds up to 30 flight points from the search areas to this list. */
 	byte history[0xb6];
 	byte unknown756[0x758 - 0x756];
 };
 
-/* Clears a request and sets its defaults. */
 inline void request_initialize(s_firing_position_request *request)
 {
 	memset(request, 0, sizeof(*request));

@@ -48,8 +48,8 @@ bool transport_security_register_key(long index, long local, bool host, const XN
 	return is_registered;
 }
 
-// Creates the key of a session that this console hosts and registers it. online picks a key for the online
-// service, otherwise it is one for system link. A local session gets a key of zeros.
+// Creates a host key and marks its identifier for online play or system link. Local sessions use zeros.
+// Even if key creation fails, the function tries to register the key and returns the registration result.
 // @retail 0x7a8a0
 bool transport_security_create_key(long local, long index, bool online)
 {

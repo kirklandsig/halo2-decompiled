@@ -108,9 +108,9 @@ static inline long local_player_first_index(void)
 	return result;
 }
 
-/* Plays a sound in the world near the first local player's camera, at the sound's minimum distance. The angle
-   is in degrees from the camera's forward direction toward its left. Without a local player it reads the
-   record before the first camera, as the original does. */
+/* Places a sound at its minimum distance in the first local camera's coordinates, then applies the
+   camera's scale and rotation. The angle is in degrees from forward toward the left. Without a local
+   player it reads the record before the first camera, as the original does. */
 // @retail 0x189b20
 void sound_play_at_camera_angle(long tag_index, real angle, real scale)
 {
@@ -129,7 +129,7 @@ void sound_play_at_camera_angle(long tag_index, real angle, real scale)
 		direction.j = (real)sin(radians);
 		direction.k = 0.0f;
 
-		/* flag 0x400: the minimum distance comes from the sound's class */
+		/* Flag 0x400 selects the sound class distance instead of the one in the sound globals. */
 		if (definition->flags & 0x400)
 			distance = ((s_sound_promotion_distance_view *)sound_class_by_index(definition->promotion_index))->minimum_distance;
 		else

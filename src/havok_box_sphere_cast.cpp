@@ -37,8 +37,8 @@ void __cdecl havok_box_sphere_linear_cast(void const *a, void const *b, void con
 	}
 }
 
-// Brings the contact of the pair up to date and adds it to the collector. Only the normals of the hits added
-// here are reversed; those that were in the list before are left alone.
+// Updates the pair's contact and reverses the normal of any hit the update adds.
+// Earlier hits in the collector keep their normals.
 // @retail 0x2f27a0
 void c_havok_box_sphere_agent::process_contacts(void const *a, void const *b, void const *input, s_havok_swapped_contact_collector *collector)
 {

@@ -1,6 +1,6 @@
 // @flags /O1 /Oi /arch:SSE /Gr
-/* Fills in one item of the online Y menu's recent players list. It is a file of its own, with other build
-   flags than the rest of the list in online_y_menu_lists.cpp, to match the original's code. */
+/* Shows a recent player's cached name and appearance alongside current session, voice and invitation
+   information on the online Y menu. */
 
 #include "base_definitions.h"
 #include <string.h>
@@ -37,9 +37,8 @@ void player_configuration_get_appearance(s_player_status_values *values, s_playe
 void widget_item_set_value_range(long value, s_widget_item *item);
 void widget_populate_item_groups(s_widget_item *items, c_ui_widget *widget, long count);
 
-/* Fills in a recent player's item, only while the recent players tab shows: gamertag, status text and the
-   voice, session and invitation icons. The icons have the frames of y_menu_fill_player_row; 30 is a player
-   who talks. */
+/* Updates only the visible tab. The icons use the frames from y_menu_fill_player_row, with frame 30
+   for a speaking player. Here session frame 0 requires the player to be in the session. */
 // @retail 0x2b3a9d
 void c_y_menu_recent_players_list::v20(c_ui_widget *item, long index)
 {
@@ -78,8 +77,8 @@ void c_y_menu_recent_players_list::v20(c_ui_widget *item, long index)
         bool unavailable = !has_voice || (player != NONE ? voice_port_flag1(player) : false);
         bool muted = player != NONE && local_player != NONE ? voice_test_unknownF0(local_player, player) : false;
         bool speaking = player != NONE ? voice_player_is_speaking(player) : false;
-        /* blocked means that a game invitation from the player waits, and invitation that the user has sent
-           the player a friend request. */
+        /* blocked marks a game invitation from this player. It takes priority over an outgoing
+           friend request, recorded in invitation. */
         bool blocked = false;
         bool active = false;
         bool joinable = false;

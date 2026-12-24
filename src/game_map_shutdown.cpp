@@ -1,6 +1,5 @@
 // @flags /O2 /Gr
-/* Unloading the current map: ends the game that runs on it, frees what was loaded for it and gives its memory
-   back. */
+/* Unloading the current map ends the running game and frees the map resources and memory. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -25,10 +24,9 @@ void main_map_unload_caches(void);
 void scenario_release_and_structure(void);
 void texture_cache_dispose_from_old_map(void);
 
-// Ends the running game, if there is one, and unloads the map. The simulation keeps its views when it or the
-// map only restarts. g_main_map_state tells what there is to free: 0 nothing, 2 and 4 a loaded map with its
-// caches, 5 only the texture cache that is used while no map is loaded. No code sets state 4, and the other
-// states must not occur here.
+// A simulation or map restart skips disposal of the simulation views. For g_main_map_state, 0 skips further
+// cleanup, 2 and 4 release the map and caches, and 5 releases the texture cache used without a map.
+// No code sets state 4. Other states must not reach the switch.
 // @retail 0x18eb80
 void main_unload_current_map(void)
 {

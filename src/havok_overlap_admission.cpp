@@ -17,8 +17,8 @@ public:
 	virtual void ask(s_havok_overlap_admission_event *event) = 0;
 };
 
-// A body already in the list starts out rejected. Listeners run from last to first and can each change
-// the answer. The caller still excludes duplicates even if the listeners accept the body.
+// Only duplicates found by the caller's optional check start out rejected. Listeners run from last
+// to first and can each change the answer. The caller still skips any duplicate it found.
 // @retail 0x30af20
 int c_havok_overlap_admission_query::havok_volume_is_overlap_rejected(long value, s_havok_prior_overlap_flag flag)
 {

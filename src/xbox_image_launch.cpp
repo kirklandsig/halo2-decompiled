@@ -1,6 +1,6 @@
 // @flags /O1 /Gr
 /* Leaving the game for another program: the demos and the content downloader on the disc, and the pages of
-   the console's dashboard. The launch functions do not return. */
+   the console's dashboard. A disc launch returns only if the program is missing. */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -13,7 +13,7 @@ bool file_ref_exists(s_file_path_record *file);
 void main_finish_background_work(void);
 void online_logon_end(void);
 
-/* whether the demos and the downloader are on the disc, and whether that still has to be checked */
+/* Each disc program has a flag for its pending check and another for the result. */
 bool g_xbox_disc_demos_unchecked = true;
 bool g_xbox_disc_downloader_unchecked = true;
 bool g_xbox_disc_demos_found;
@@ -103,7 +103,7 @@ void xbox_launch_content_downloader(void)
 	}
 }
 
-/* the dashboard launch data: the reason, then the context and parameters */
+/* The dashboard receives the reason, context and parameters in a full launch data buffer. */
 struct s_dashboard_launch_data
 {
 	LD_LAUNCH_DASHBOARD dashboard;

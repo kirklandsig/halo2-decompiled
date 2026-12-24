@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* Packs a unit vector into a 17 bit index: one of the 20 faces of an icosahedron and a point of a 64 by 64
-   grid on it. src/direction_dequantization.cpp turns the index back into a vector. */
+   grid in its plane. src/direction_dequantization.cpp turns the index back into a vector. */
 
 #include "base_definitions.h"
 #include "bitstream_vectors.h"
@@ -10,8 +10,8 @@ long icosahedron_nearest_face(vector3f const *direction, real *cosine);
 /* The planes of the faces, in the order of g_icosahedron_face_frames_table. */
 extern plane3f g_icosahedron_face_planes_table[20];
 
-/* Turns a point into the coordinates of a face: along its two sides and its normal, from the corner at
-   origin. A face of scale 0 gives zeros. */
+/* Measures the point from the face origin along two perpendicular axes in the face and its normal.
+   A face of scale 0 gives zeros. */
 PRIVATE __forceinline void direction_face_inverse(s_direction_face const *face, vector3f const *point, vector3f *out)
 {
 	if (face->scale != 0.f)

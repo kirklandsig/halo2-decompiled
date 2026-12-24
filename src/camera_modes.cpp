@@ -235,7 +235,7 @@ struct s_camera_follow_state
 void camera_install_update_callback(long index, void *proc, bool use_defaults);
 
 // Switches a local player between the first person and the following camera when the seat phase changes. With
-// force the camera is set up again in any case, and at once instead of with a transition.
+// force, it always sets up the camera and leaves any remaining transition time unchanged.
 // @retail 0x155920
 void camera_update_seat_view(long local_index, bool force)
 {
@@ -331,9 +331,9 @@ void camera_activate_free_view(long local_index, bool force)
     }
 }
 
-// With reset, returns to first person. Otherwise keeps the camera in step with the player: the view that
-// suits its unit, or the observer camera while it has none. Outside multiplayer a player that has not spawned
-// yet (bit 3 of the flags) does not observe. Nothing changes under scripted control or at game speed 0.
+// Reset always selects first person. Otherwise, only a positive game speed with scripting off allows
+// a switch between the unit's view and the spectator camera. A player without a unit observes unless
+// outside multiplayer and still waiting for the first spawn (flag bit 3).
 // @retail 0x155c60
 void camera_update_player_mode(long local_index, bool reset)
 {
@@ -370,8 +370,8 @@ void camera_update_player_mode(long local_index, bool reset)
     }
 }
 
-// Lets the local player whose unit falls to its death watch it with the observer camera, which moves on to
-// another target after two seconds.
+// Lets the local player watch the unit fall to its death. The spectator tries to switch targets
+// after two seconds, even in multiplayer.
 // @retail 0x155b60
 void camera_start_fall_observer(long unit_index)
 {
@@ -463,7 +463,7 @@ struct s_camera_axis_state
     real target;
 };
 
-// Sets up the camera and the input axes of every local player and clears the scripted camera's mode and unit.
+// Sets up each local player's camera and input axes and clears the scripted camera's mode and object.
 // The mode is 0 here, so each camera starts in first person and the other cases never run.
 // @retail 0x155380
 void camera_modes_reset(void)
@@ -553,8 +553,9 @@ __declspec(noinline) void camera_observer_submit_command(long user_index, s_obse
 // camera_modes_update calls camera_activate_free_view in the original, so it must not be expanded there.
 __declspec(noinline) void camera_activate_free_view(long local_index, bool force);
 
-// Runs the camera of each local player and hands its command to the camera observer. Only the first player in
-// the game runs the scripted camera. A camera that sets no view leaves the last command with bit 0 cleared.
+// Submits a command for each assigned local player. Only the first assigned slot sees a pending reset
+// or runs the scripted callback directly. A camera that sets no view leaves the last command with bit 0
+// cleared.
 // @retail 0x1554b0
 void camera_modes_update(real elapsed)
 {

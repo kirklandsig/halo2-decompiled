@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // When an island wakes or sleeps, world listeners receive the island first. Each entity's listeners
-// then receive that entity. Each list runs in reverse order before cleared slots are removed in order.
+// then receive that entity. Each list runs in reverse order. A second backward pass removes
+// empty slots without changing the order of the remaining listeners.
 
 class c_havok_island_activation_listener
 {

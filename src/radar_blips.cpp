@@ -10,7 +10,7 @@
 #include <math.h>
 
 /* A blip at a point of the sensor's image, which is 64 by 64 with the player in the middle. The types are: 0
-   none, 1 the player, 2 an ally, 3 an enemy, 4 an allied or empty vehicle, 5 an enemy vehicle, 6 no object
+   none, 1 the player, 2 an ally, 3 an enemy, 4 an allied vehicle, 5 an enemy vehicle, 6 no object
    (it pulses), 7 an ally who speaks, 8 an enemy who speaks. height is a class of size, not a height: 0
    normal, 1 small, 2 large. */
 struct s_motion_sensor_blip
@@ -145,7 +145,7 @@ struct s_sensor_tag_globals
 
 s_motion_sensor_globals *g_motion_sensor_globals;
 real g_motion_sensor_pulse_scale;
-/* A script variable: the sensor also shows objects that do not move. */
+/* This script flag bypasses the motion and camouflage tests. */
 bool g_motion_sensor_shows_all_objects;
 real g_motion_sensor_pulse_decay_scale = 1.1f;
 /* What the size class of a blip adds to its size. */
@@ -249,7 +249,7 @@ void motion_sensor_initialize(void)
 	g_motion_sensor_globals = (s_motion_sensor_globals *)game_state_reserve_block("motion sensor", NULL, sizeof(s_motion_sensor_globals));
 }
 
-// Tells whether an object moves fast enough for the sensor. Vertical speed counts only a third. The unit of a
+// Tells whether an object moves fast enough for the sensor. Vertical speed is scaled by 0.33. The unit of a
 // player must reach 1.05 times a speed from the globals, any other object the minimum speed of the HUD's tag.
 // @retail 0x1a1d55
 bool motion_sensor_object_moving(long object_index)
@@ -289,9 +289,8 @@ void motion_sensor_blip_set_position(point2f const *point, s_motion_sensor_blip 
 }
 
 // Gets the type of an object's blip as a local player sees it (see s_motion_sensor_blip). A vehicle without a
-// hostile actor takes the side of its gunner, else of its driver. An empty vehicle counts as allied, unless
-// it has several seats and the first has the label 0xa000082. Players who speak have their own types in
-// multiplayer.
+// hostile actor takes the side of its gunner, then its driver if there is no gunner. With neither, it counts
+// as allied unless it has several seats and the first has the label 0xa000082.
 // @retail 0x1a1e49
 char motion_sensor_object_type(long local_player_index, long object_index)
 {
@@ -389,8 +388,8 @@ static inline short motion_sensor_clamp_height(short height)
 }
 
 /* Sets the type and the size class of a blip from the object it shows. The class comes from the object's tag,
-   and players who speak get the large one in multiplayer. The volatile pointer to the parameter is there to
-   match the original's code. */
+   and speaking blips (7 and 8) get the large one in multiplayer. The volatile pointer to the parameter
+   matches the original's code. */
 // @retail 0x1a1faf
 void motion_sensor_blip_set_type(long local_player_index, long object_index, s_motion_sensor_blip *blip)
 {
@@ -452,13 +451,13 @@ done:
 	return result;
 }
 
-// Tells whether an object shows on the sensor. A unit that fires (bits 0x21 of weapon_control_flags) or that
-// prepares or holds a grenade always shows. Other objects show while they move or have reported motion, but
-// not under active camouflage, which hides them only outside multiplayer.
-// The pointer to the parameter is there to match the original's code.
+// Units with either firing bit (0x21) or a grenade state other than 0 or 3 always show. Otherwise units
+// need movement or reported motion and active camouflage hides them outside multiplayer. Creatures need
+// movement. The script flag g_motion_sensor_shows_all_objects overrides these restrictions.
 // @retail 0x1a20e6
 long __stdcall motion_sensor_object_visible(long object_index)
 {
+	// The pointer to the parameter matches the original's code.
 	long const *shown_object = &object_index;
 	s_sensor_object *object = SENSOR_OBJECT(*shown_object);
 	bool always = false;
@@ -702,8 +701,8 @@ void motion_sensor_build_sample(long local_player_index)
 }
 
 // Draws the sensor of a local player around a point, given in pixels from the corner of the view. The older a
-// sample is, the darker and larger are its blips. A scripted view and a view of no known kind have no sensor
-// (types 2 and 3 of camera_get_view_type).
+// sample is, the darker and larger are its blips. Only view types 0 and 1 show the sensor.
+// camera_get_view_type returns 2 for scripted views and 3 as its fallback.
 // @retail 0x1a2823
 void motion_sensor_render(long local_player_index, short const *origin)
 {
@@ -738,9 +737,9 @@ void motion_sensor_render(long local_player_index, short const *origin)
 	}
 }
 
-// Tells whether an enemy vehicle with a boarding seat stands or moves slowly within 4 units of the player's
-// unit. In spite of the name, the vehicle must be more than 30 degrees away from the unit's forward
-// direction.
+// Checks the nonplayer list for an enemy vehicle with a boarding seat, speed below 1.5 and distance
+// below 4 units. Despite the name, the direction to the vehicle must be more than 30 degrees from the
+// player's forward direction.
 // @retail 0x1a2965
 bool motion_sensor_enemy_vehicle_ahead(long local_player_index)
 {
@@ -804,8 +803,9 @@ bool motion_sensor_enemy_vehicle_ahead(long local_player_index)
 	return result;
 }
 
-// Tells whether an enemy or an enemy vehicle among the other objects is within the sensor's range. The units
-// of players are not tested. The volatile read is there to match the original's code.
+// Checks for enemy bipeds or vehicles within horizontal sensor range, even if they have no visible blip.
+// The loop skips the player list and the type mask excludes creatures. The volatile read matches the
+// original's code.
 // @retail 0x1a2b6b
 bool motion_sensor_enemy_nearby(long local_player_index)
 {
