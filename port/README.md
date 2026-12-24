@@ -1,10 +1,16 @@
 # The native port
 
-This folder makes Halo 2 a program of your own PC: the game's decompiled
-source, built with another compiler than the console's, and native code in the
-place of the console's libraries. It needs no emulator, no console firmware and
-no BIOS. It does need your own copy of the game, of which nothing is in this
-repository.
+This folder makes Halo 2 a program of your own PC: the game's decompiled source, built with another
+compiler than the console's, and native code in the place of the console's libraries. It needs no
+emulator, no console firmware and no BIOS. It does need your own copy of the game, of which nothing
+is in this repository.
+
+**This is the original game as it was.** The port is made to preserve it, so on Windows and Linux it
+shows and plays the game as the console did: the console's picture, enlarged to your window and no
+finer or wider, 30 pictures a second, the console's rules and menus, and no options the console did
+not have. The few settings there are tell it about your PC: where your files are, a window or the
+full screen, the devices, the keys. Others are welcome to build on it and to add what this port
+leaves out, under the terms of the [LICENSE](../LICENSE).
 
 The game's source is not changed for it. What the console gave the game comes
 from the folders here: Vulkan or the processor for the graphics, the PC's sound,
@@ -12,10 +18,9 @@ files, clock, threads, gamepads and network. Where the port fits in the project
 is in [docs/RECOMPILING.md](../docs/RECOMPILING.md), "Native port".
 
 For a player: [What works](#what-works-today), [Getting it and starting
-it](#getting-it-and-starting-it), [Your saves](#where-the-saves-are), [When
-something fails](#when-something-fails), [Settings](#settings).
-For work on the port: [First steps for work](#first-steps-for-work) and all that
-follows it.
+it](#getting-it-and-starting-it), [Your saves](#where-the-saves-are), [When something
+fails](#when-something-fails), [Settings](#settings). For work on the port: [First steps for
+work](#first-steps-for-work) and all that follows it.
 
 ## What works today
 
@@ -24,42 +29,46 @@ follows it.
 | The menus | all of them, with profiles, settings, game types and the lobbies |
 | The campaign | plays from the first level on, with its opening scenes and saves. A program that plays by itself has gone from the start through the first four levels into the fifth, on easy; nobody has played the later levels to their end |
 | Split screen | up to four players on one PC, a gamepad each |
-| System link | two to four copies of the port, from the lobby through a game and back; tried with copies on one PC, Linux and Windows ones together, not yet between two PCs. The folder for a player has it; `demo.py` leaves it out unless you ask ("System link", below) |
+| System link | from the lobby through a game and back: between two PCs, and with up to four copies on one PC, Linux and Windows ones together ("System link", below) |
 | Sound and music | stereo or six speakers. The music needs a decoder your system has or can install |
 | Keyboard and mouse | they stand for a gamepad, so every control works |
 | Linux and Windows | both programs come from the same source and are made on Linux |
 | The online service | not there: nobody signs in, no matchmaking, no friends |
-| The game's films | play with their sound where the decoder for them is there: on Linux the system's (the last install line below), on Windows two files beside the program, which you put there ("A folder for a player"). Without it a film is passed over and the game goes on |
+| The game's films | play with their sound when their folder, `bink`, lies beside `maps` in your copy and the decoder for them is there: on Linux the system's (the last install line below), on Windows two files beside the program, which the test build has and a folder you make gets from you ("A folder for a player"). Without either a film is passed over and the game goes on |
 
-**How well it is tried.** Every run on record was made on one Linux PC where the
-processor drew the picture, by programs that press the buttons and read the
-result. The port has not been run on a real graphics card, with a real gamepad,
-or on Windows itself: the Windows program has run under Wine alone. So its speed
-on a graphics card is not known, and a first start on another PC may well find
-something new. ["What only a Windows PC can show"](#what-only-a-windows-pc-can-show)
-lists what to look at.
+**How well it is tried.** People have played it on at least four Windows PCs, among them two with
+Windows 11, a GeForce RTX 3070 in one and an RTX 4090 in the other, and one with Windows 10 and a
+Radeon RX 9060 XT. The one with the RTX 3070 keeps a steady 30 pictures a second in play, as the
+console did, and 60 in the menus. Split screen works, and so does system link, between two Windows
+PCs and between three copies on one. Two faults they reported are mended, and the player with the
+RTX 4090 has confirmed both: an echo on the sounds, and dark stripes in dark places. On the Radeon
+card, which showed the stripes too, nobody has looked again yet. Nobody has told of a Linux PC with
+a graphics card, nor of most kinds of gamepads: all else on record are the port's own tests, on one
+Linux PC where the processor draws, with the Windows program under Wine. ["What only a Windows PC can
+show"](#what-only-a-windows-pc-can-show) lists what is worth a look on yours; [the testers'
+issue](https://github.com/kirklandsig/halo2-decompiled/issues/2316) is the place to say how it went.
 
 ## Getting it and starting it
 
-For Windows there is a test build: the ZIP file linked in
-[the testers' issue](https://github.com/kirklandsig/halo2-decompiled/issues/2316).
-Unpack the whole of it; the text file in it says how to start. It holds none of
-the game's data.
+For Windows there is a test build, a ZIP file linked in [the testers'
+issue](https://github.com/kirklandsig/halo2-decompiled/issues/2316), with none of the game's data.
+Unpack the whole of it; the text file in it says how to start. Should a virus scanner take the
+program away, read [this](#when-a-virus-scanner-takes-the-program-away) first.
 
-Everything else is built from this repository on a 64-bit Linux PC, also the
-program for Windows, which is then copied over.
+Everything else is built from this repository on a 64-bit Linux PC, also the program for Windows,
+which is then copied over.
 
 You need **your own copy of the game**, in one of two forms:
 
-- the **image of the disc**, one file. The folder for a player, below, takes it
-  and copies the game's files out of it once, about 4 GB;
-- a **folder with the disc's files**: the `maps` folder, whole, with its map files
-  and the `fonts` folder, and `default.xbe` beside it. The port reads some
-  start-up values of the physics from `default.xbe`. Without it the menus work and
-  the game stops as a level begins, in the campaign and on a split screen.
+- the **image of the disc**, one file. The folder for a player, below, takes it and copies the
+  game's files out of it once, about 4 GB;
+- a **folder with the disc's files**: the `maps` folder, whole, with its map files and the `fonts`
+  folder; `default.xbe` beside it, from which the port reads some start-up values of the physics
+  (without it the menus work and the game stops as a level begins); and beside both the films'
+  folder, `bink`, without which the films are passed over.
 
-The port only reads these files. It never writes to them. The game's own copies of
-its maps and your saves take about 2 GB more.
+The port only reads these files. The game's own copies of its maps and your saves take about 2 GB
+more.
 
 ### On Linux
 
@@ -70,12 +79,11 @@ its maps and your saves take about 2 GB more.
        sudo apt install libsdl2-2.0-0:i386 libvulkan1:i386 mesa-vulkan-drivers:i386 libpulse0:i386
        sudo apt install libavcodec60:i386
 
-   The port is a 32-bit program, as the game was, so it needs the 32-bit form of
-   each library, which most PCs lack. An NVIDIA card needs its own driver's
-   32-bit package in place of `mesa-vulkan-drivers`. The last line is for the
-   music and the films; the number in the name differs with each release of the
-   system.
-   Clang 18, LLVM 18, GCC 13 and Python 3.12 are what it was built with.
+   The port is a 32-bit program, as the game was, so it needs the 32-bit form of each library,
+   which most PCs lack. An NVIDIA card needs its own driver's 32-bit package in place of
+   `mesa-vulkan-drivers`. The last line is for the music and the films; the number in the name
+   differs with each release of the system. Clang 18, LLVM 18, GCC 13 and Python 3.12 are what it
+   was built with.
 
 2. Get the source, build the game and play:
 
@@ -83,34 +91,32 @@ its maps and your saves take about 2 GB more.
        cd halo2-decompiled
        python3 port/window/demo.py --data /path/to/your/copy --sound
 
-   The source is about 130 MB. The first start builds everything, two minutes on
-   a fast PC and longer on others; later ones build only what changed. It says
-   before the build what the PC lacks and which graphics card will draw, and at
-   the end how the game ended. It wants a desktop to open its window on: over a
-   plain ssh line it says so and ends. `--fullscreen`, `--mouse 1.5` and the
-   other options are in [window/README.md](window/README.md), or `--help`.
+   The source is about 130 MB. The first start builds everything, two minutes on a fast PC and
+   longer on others; later ones build only what changed. It says before the build what the PC
+   lacks and which graphics card will draw, and at the end how the game ended. It wants a desktop
+   to open its window on: over a plain ssh line it says so and ends. `--fullscreen`, `--mouse 1.5`
+   and the other options are in [window/README.md](window/README.md), or `--help`.
 
-   The window is dark for some seconds, then the title comes. Press Escape
-   there. The first time the game wants a profile: Enter makes a new one, and on
-   the screen's keyboard Escape takes the name it offers. Then the main menu is
-   there. A game started by this command ends by itself after the time that
-   `--seconds` gives, an hour if you give none; the folder below has no such end.
+   The window is dark for some seconds. With the films in your copy one plays then, which a key
+   ends. The title comes: press Escape there. The first time the game wants a profile: Enter makes
+   a new one, and on the screen's keyboard Escape takes the name it offers. Then the main menu is
+   there. A game started by this command ends by itself after the time that `--seconds` gives, a
+   day if you give none; the folder below has no such end.
 
 ### A folder for a player, for Linux and for Windows
 
-One command on the Linux PC builds the game and puts it into a folder that needs no
-source and no tools, and starts with a double click:
+One command on the Linux PC builds the game and puts it into a folder that needs no source and no
+tools, and starts with a double click:
 
     python3 port/link/player_folder.py --linux ~/halo2
     python3 port/link/player_folder.py --windows ~/halo2-windows
 
-It needs the tools above, and for Windows also `sudo apt install libwine:i386` (for
-the lists of what Windows's libraries offer; Wine itself is not run). Beside the
-folder it leaves the same as one file to copy to another PC, a `.tar.gz` for Linux
-and a `.zip` for Windows. The game's films need a decoder that Windows does not have:
-copy the files that `port/library/film_decoder_build.sh windows ...` makes from
-FFmpeg's source ([library/README.md](library/README.md), "Movies") into the Windows
-folder, beside `play.cmd`. Without them the films are passed over there.
+It needs the tools above, and for Windows also `sudo apt install libwine:i386` (for the lists of
+what Windows's libraries offer; Wine itself is not run). Beside the folder it leaves the same as one
+file to copy to another PC, a `.tar.gz` for Linux and a `.zip` for Windows. The game's films need a
+decoder that Windows does not have: copy the files that `port/library/film_decoder_build.sh windows
+...` makes from FFmpeg's source ([library/README.md](library/README.md), "Movies") into the Windows
+folder, beside `play.cmd`.
 
 | | On Linux | On Windows |
 | --- | --- | --- |
@@ -118,18 +124,16 @@ folder, beside `play.cmd`. Without them the films are passed over there.
 | 2. What the PC lacks | `check-pc.sh`, right-click, "Run as a Program" | `check-pc.exe`, a double click |
 | 3. Play | a double click on `halo2-port` | a double click on `play.cmd` |
 
-The first time a window asks for your copy: choose the disc's image, or
-`default.xbe` in the folder of the disc's files. The game looks at it, says in plain
-words when something is wrong with it, and remembers it. `READ ME FIRST.txt` in the
-folder has all of this, the keys and the way out. [link/README.md](link/README.md),
-"A folder for a player", says what else is in it and what each system needs.
+The first time a window asks for your copy: choose the disc's image, or `default.xbe` in the folder
+of the disc's files. The game looks at it, says in plain words when something is wrong with it, and
+remembers it. `READ ME FIRST.txt` in the folder has all of this, the keys and the way out.
+[link/README.md](link/README.md), "A folder for a player", says what else is in it and what each
+system needs.
 
-- **Linux:** the program starts on Ubuntu 22.04, Debian 12, Fedora 35 and newer, by
-  the versions it asks for; it was started on Ubuntu 24.04 only. `sh play.sh --menu`
-  puts it into the desktop's menu.
-- **Windows:** it has to be a 64-bit one, with the graphics card's current driver,
-  which brings Vulkan. The editions with an N in their name need the Media Feature
-  Pack for the music.
+- **Linux:** the program starts on Ubuntu 22.04, Debian 12, Fedora 35 and newer, by the versions it
+  asks for; it was started on Ubuntu 24.04 only. `sh play.sh --menu` puts it into the desktop's menu.
+- **Windows:** it has to be a 64-bit one, with the graphics card's current driver, which brings
+  Vulkan. The editions with an N in their name need the Media Feature Pack for the music.
 
 ### The keys
 
@@ -144,28 +148,26 @@ folder has all of this, the keys and the way out. [link/README.md](link/README.m
 | press the left stick; the right stick | left Ctrl or C; Z or the middle button |
 | full screen | F11 or Alt+Enter |
 
-The keys stand for a gamepad's controls ([window/README.md](window/README.md)
-has each, and how to change them). The keyboard is player one and the first
-gamepad player two, unless `HALO2_PORT_WINDOW_PLAYER=first` gives both to one
-player. A fourth gamepad shares player one with the keyboard.
+The keys stand for a gamepad's controls ([window/README.md](window/README.md) has each, and how to
+change them). The keyboard is player one and the first gamepad player two, unless
+`HALO2_PORT_WINDOW_PLAYER=first` gives both to one player. A fourth gamepad shares player one with
+the keyboard.
 
-**To leave**, open the menu in the level, take its last line, and close the
-window in the main menu, which has no line that ends the program. Ctrl+C in the
-terminal does the same as the window's close. A save under way is finished
-first.
+**To leave**, open the menu in the level, take its last line, and close the window in the main
+menu, which has no line that ends the program. Ctrl+C in the terminal does the same as the
+window's close. A save under way is finished first.
 
 ### System link
 
-The folder for a player has the networking in it. For `demo.py` it goes behind two
-dashes:
+Every build has the networking in it, but for one made with `--no-online-native`. System Link in the
+main menu finds other PCs that run the port on the same network, but no real consoles: the port has
+its own form of the packets. The steps for everybody, the firewall's too, are in
+[online/README.md](online/README.md#playing-together-on-a-home-network).
 
-    python3 port/window/demo.py --data /path/to/your/copy --sound -- --online-native
-
-Then System Link in the main menu finds other PCs
-that run the port on the same network. It uses the ports 31000 to 31006, which
-the firewall has to let through. It does not find real consoles: the port has
-its own form of the packets. [online/README.md](online/README.md) says more,
-also about headsets.
+A PC can be on several networks at once: a VPN, two network cards, a virtual machine. The game looks
+on all of them. If you and the others still do not find each other, keep it to one: write this PC's
+address on *their* network into `settings.txt` ("Settings"), as in `PORT_ONLINE_ADDRESS = 192.0.2.7`.
+On Windows `ipconfig` in a command prompt shows it as "IPv4 Address"; on Linux `ip -4 address` does.
 
 ## Where the saves are
 
@@ -184,54 +186,58 @@ The console's own drives are folders on the PC. All of them lie in one place:
 | --- | --- |
 | `u` | your profiles and saved games: the folder to keep a copy of. `port~saves.room` in it (4 MB) keeps room for a save should the disk fill up |
 | `z` | the game's copies of its maps, up to 1.5 GB. They can be deleted: the game makes them again |
+| `d` | the game's files, where they were copied out of a disc image (about 4 GB) |
 | `n`, `t` and other letters | settings, and what the game works with |
-| `d` | the game's files, when they were copied out of a disc's image |
 | `log.txt`, `log-before.txt` | on Linux, what the last game said and the one before it |
+| `settings.txt` | what the game has to be told about your PC, for you to change ("Settings") |
 | `data-folder.txt` | where your copy of the game is; delete it to be asked again |
 | `shapes.bin` | what the graphics card was asked to draw, so that the next start is ready for it |
 
 - **To start from nothing**, delete the folder. **To keep your saves**, copy `u`.
-- **A newer version** of the port finds them by itself, wherever you unpack it. Only
-  a folder `drives` that you made beside the start file has to come along.
-- **Saves of an older version go on**, campaigns too, from Linux to Windows as well:
-  the game makes anew, after each load, whatever in a save belongs to one build. The
-  oldest tried are of 2026-12-19. Where a version cannot take a campaign, its level
-  begins at the start, and nothing says why.
-- One game at a time uses a folder. A second one says so and ends. Two on one PC
-  need a folder each: `HALO2_PORT_ROOT`.
-- For a user with no such folder they are in the folder of the program: in
-  `.local/share/halo2-port` for a Linux user with no home, in `halo2-port` where
-  Windows names no folder for the user's files. The game says so in one line.
+- **A newer version** of the port finds them by itself, wherever you unpack it. Only a folder
+  `drives` that you made beside the start file has to come along. The first test version for Windows
+  kept them in such a folder: a newer one that is unpacked near it copies them at its first start.
+- **Saves of an older version go on**, campaigns too, from Linux to Windows as well: the game makes
+  anew, after each load, whatever in a save belongs to one build. The oldest tried are of 2026-12-19.
+  Where a version cannot take a campaign, its level begins at the start, and nothing says why.
+- **A campaign for two keeps no place in a level**, as on a console: what stays is how far each of the
+  two has come. A campaign saved alone is still there afterwards.
+- One game at a time uses a folder. A second one says so and ends. Two on one PC need a folder
+  each: `HALO2_PORT_ROOT`, or an empty folder `drives` beside one's start file.
 
 ## When something fails
 
-First start the check: `check-pc.sh` on Linux, `check-pc.exe` on Windows. It says
-in plain words what the PC lacks and what to do, and leaves the same in
-`pc-check.txt`, which holds no name, address or folder and can be sent to
-somebody who helps you.
+A message says what is wrong and what to do. For more start the check, `check-pc.sh` on Linux,
+`check-pc.exe` on Windows: it says what the PC lacks.
+
+**To ask for help, send one file.** Double-click `make-report.cmd` on Windows; on Linux right-click
+`make-report.sh`, "Run as a Program". (Is it not in your folder: `check-pc.exe --report`, or `sh
+check-pc.sh --report`.) It leaves `report.txt` beside the program: which build this is, the settings
+you changed, what the last two games said, and the check's answer. Names, folders, network addresses
+and serial numbers are taken out of it, and nothing in it comes out of the game's files. Read it
+before you send it. Make it before you play twice more: the words of two games are kept.
 
 | What you see | What it is |
 | --- | --- |
 | nothing happens at a double click | on Linux the 32-bit libraries are missing: right-click `check-pc.sh`, "Run as a Program". On Windows the ZIP file was not unpacked |
 | a black window and no more | the game cannot use your copy of its files. Its lines, "port link: game data: ...", say which file is missing, cut short or of another build |
 | the menus work and the game stops as a level begins | `default.xbe` is not beside the `maps` folder ("Physics library start-up values were not found") |
-| a second or more for each picture | the processor draws. The graphics card's Vulkan driver is not there in its 32-bit form; the line "graphics: Vulkan backend ..." says what draws. With no card at all, `HALO2_PORT_RASTER_HALF=1` or `2` helps |
-| the game says that the disc is dirty or damaged | the disk is full, or the folder for the saves cannot be written to. The log says which |
-| the game says that there are too many profiles | the same, for the folder `u` |
+| a second or more for each picture | the processor draws. The graphics card's Vulkan driver is not there in its 32-bit form; the line "graphics: Vulkan backend ..." says what draws. With no card at all most PCs are too slow for a level |
+| the game says that the disc is dirty or damaged, or that there are too many profiles | the disk is full, or the folder for the saves (`u` for the profiles) cannot be written to. The log says which |
 | the game has run out of blocks and offers the dashboard | the disk of the folder `u` is full. The first choice ends the game, and a message says how much is missing; the other one goes on, and a campaign you have is still saved |
 | after a death the level begins anew, not at its last checkpoint | the disk was full as the game started, so the checkpoint had no place. The log says so. Leaving the level saves it where you are |
-| a gamepad does nothing | the log and the check above say why. On Linux your account may not read it: the package with the rules for gamepads (`steam-devices` on most systems) mends that. Windows's gamepad library knows Xbox pads and those that act as one: a program that shows yours to Windows as an Xbox pad helps |
+| a gamepad does nothing | the log and the check say why. On Linux your account may not read it: the package with the rules for gamepads (`steam-devices` on most systems) mends that. On Windows it plays Xbox pads and those that act as one, the DualShock 4, the DualSense and the Switch Pro Controller; for another a program that shows it to Windows as an Xbox pad helps |
 | the voices are there and the music is not | the decoder is missing; the log has "the music is silent" |
 | no sound at all | it is off unless `--sound` was given to `demo.py`; `play.sh` turns it on |
 | the first start asks for your copy again and again | the sentence above the question says what is wrong with the file you chose ([link/README.md](link/README.md), "The first start") |
 | "a fixed place of the program was taken" | another program, often one that draws over games, sits where the game needs its memory. The game starts again by itself and mostly gets it. Where it does not, end that program |
-| the picture tears | `HALO2_PORT_WINDOW_VSYNC=1` |
-| the game is gone | the last line of the log says why, in words. Send that log with `pc-check.txt`. It can hold names of folders: look before you send it |
+| "The game's program ... is not the one of ..." | the start file and the program are of two builds: one stayed from an older version, or a virus scanner took the new program away. Unpack the whole file into a new folder |
+| the picture tears | an X11 desktop on Linux that shows windows as they are drawn: `HALO2_PORT_WINDOW_VSYNC=1 sh play.sh` has each picture wait for the display |
+| a setting does nothing | its line still has a `#` in front, or the log has a line about it, "port runtime: settings: ..." |
+| the game is gone | the last line of the log says why, in words. Send `report.txt`, not the log itself: that has names of your folders in it |
 
-The log is `log.txt`: beside `play.cmd` on Windows, in the folder of the saves on
-Linux. One of its first lines says which settings the game was started with. A game
-started in a terminal says its lines there instead.
-
+The log is `log.txt`: beside `play.cmd` on Windows, with the saves on Linux; a game started in a
+terminal says its lines there. Among the first are the build's name and the settings of that start.
 The program ends with one of these numbers, which `play.cmd` puts into words:
 
 | Status | Meaning |
@@ -241,158 +247,103 @@ The program ends with one of these numbers, which `play.cmd` puts into words:
 | 3 | a crash, on Windows |
 | 4 | no window could be opened |
 | 5 | a time limit that was asked for |
+| 6 | no copy of the game's files was given |
 | 99 | a crash, on Linux |
 | 130, or -1073741510 on Windows | you ended it, by its window or by Ctrl+C |
 
+### When a virus scanner takes the program away
+
+The port is a new program that few PCs have, so a scanner may guess. Windows's own did on a tester's
+PC: it said that it had found a threat, and `halo2-port.exe` was gone from the folder. A threat's name
+with `!ml` at its end stands for such a guess by machine learning; a guess can be right or wrong.
+
+1. **Leave the scanner on.** Never switch it off for the game.
+2. **Compare the ZIP file with the release page before you take anything back.** In a command prompt
+   `certutil -hashfile "%USERPROFILE%\Downloads\NAME.zip" SHA256`, with the file's own name and place,
+   shows its checksum. It must be the one on the release page, letter for letter.
+3. **If they differ,** or the page has none, take nothing back. Delete the ZIP file and its folder and
+   say so in [the testers' issue](https://github.com/kirklandsig/halo2-decompiled/issues/2316).
+4. **If they are the same,** it is the file that was put there. That is no promise that it is safe: the
+   choice is yours, and the source is here to read and to build from. The scanner's list is in Windows
+   Security, "Virus & threat protection", "Protection history"; "Restore" is among the entry's
+   actions. Let only that one file through, and tell the issue the name the scanner gave.
+
 ## Settings
 
-All are environment variables, read when the game starts. On Linux put them in
-front of the command (`HALO2_PORT_WINDOW_FULLSCREEN=1 sh play.sh`), on Windows
-type `set HALO2_PORT_WINDOW_FULLSCREEN=1` in a command prompt before `play.cmd`.
-None is needed to play: `demo.py`, `play.sh` and `play.cmd` set the window, the
-graphics card and the sound, and leave alone what you have set.
+None is needed to play: the start files choose the window, the graphics card and the sound, and
+everything about the game itself is in its own menus, as on the console. What a PC may have to be
+told, the network among it, is in one text file, `settings.txt`, in the folder of the saves
+("Where the saves are"): on Linux `~/.local/share/halo2-port/settings.txt`, on Windows
+`%LOCALAPPDATA%\halo2-port\settings.txt`. The game writes it at its first start with every line
+below, each switched off by a `#` in front. To change one, open the file with any editor, take the
+`#` away, put your value behind the `=` and start the game again:
 
-"On" means unset or `1`, and `0` turns it off. `check`, where it is given, runs
-the faster and the plain way side by side, compares them and tells a difference
-on the standard error; nothing else changes. The folder in brackets has a README
-with more words on each.
+    HALO2_PORT_WINDOW_FULLSCREEN = 1
 
-| Setting | Values, and what they do |
-| --- | --- |
-| **Your files (`runtime/`, `library/`, `link/`)** | |
-| `HALO2_PORT_DRIVE_D` | the folder that holds your copy's `maps` folder, which is only read; or the name of a disc's image; `ask`: the copy of last time, else you are asked; `ask:NAME`: that one first |
-| `HALO2_PORT_XBE` | your copy's executable, where it is not `default.xbe` in that folder |
-| `HALO2_PORT_ROOT` | the folder for saves, settings and the copies of the maps ("Where the saves are") |
-| `HALO2_PORT_DRIVE_U` and the other letters | one of the console's drives in a folder of its own |
-| `HALO2_PORT_DATA_CHECK` | set to anything: the program looks at your files, says what is wrong with them and ends before the game, with status 1 when something was |
-| **The window, the keyboard and the mouse (`window/`)** | |
-| `HALO2_PORT_WINDOW` | `1`: a window; without it nothing is shown and only a gamepad plays |
-| `HALO2_PORT_WINDOW_NEEDED` | `1`: with no window to open the game says why and ends (status 4); `0`: it goes on; unset: `1` where nobody reads its lines |
-| `HALO2_PORT_WINDOW_CLOSE` | `now`: the closed window ends the game at once. Unset: a campaign level, or a game with other PCs, is left first, so that the level is saved at its last checkpoint and the others are told; closed once more, it ends at once |
-| `HALO2_PORT_WINDOW_ROOM` | the game has 4 GB of addresses, as every 32-bit program, and leaves the level in good order before they run out: the MB that must still fit in one piece, and after a comma the MB held back for the way out (unset `48,48`; `0`: no such watch) |
-| `HALO2_PORT_WINDOW_FULLSCREEN`, `HALO2_PORT_WINDOW_FULLSCREEN_KEY` | `1`: full screen from the start; the key that switches it (unset `f11`; `none`), beside Alt+Enter |
-| `HALO2_PORT_WINDOW_SCALE` | the window's size in frames, 1 to 16; `auto`: the largest that fits |
-| `HALO2_PORT_WINDOW_FIT`, `HALO2_PORT_WINDOW_ASPECT` | `whole`: only whole multiples of the frame; the picture's shape, such as `16:9` |
-| `HALO2_PORT_WINDOW_FILTER` | `nearest` (unset), `linear` (soft) or `sharp`: the picture where it is no whole multiple |
-| `HALO2_PORT_WINDOW_VSYNC` | `1`: each frame waits for the display's refresh, against tearing |
-| `HALO2_PORT_WINDOW_MOUSE`, `HALO2_PORT_WINDOW_CAPTURE` | the mouse's sensitivity, 0 to 100 (unset 1); `0`: the pointer is never held |
-| `HALO2_PORT_WINDOW_WALK` | the walk key's part of the stick's way, above 0 and up to 1 (unset 0.5) |
-| `HALO2_PORT_WINDOW_MAP`, `HALO2_PORT_WINDOW_MAP_FILE` | your own keys, as a line or a file |
-| `HALO2_PORT_WINDOW_PLAYER` | `first`: the keyboard and the first gamepad are one player's |
-| `HALO2_PORT_WINDOW_TITLE_RATE` | `1`: the frames a second in the window's title |
-| `HALO2_PORT_WINDOW_RENDERER` | how the window draws: `auto`, `accelerated`, `software`, `surface` |
-| `HALO2_PORT_WINDOW_LIBRARY`, `HALO2_PORT_WINDOW_DRIVER` | another file for the window library (on Windows `system`: Windows's own calls); that library's video driver |
-| `HALO2_PORT_WINDOW_THREAD` | on Windows, `0`: the window has no thread of its own, so the game stands still while its title bar is held |
-| `HALO2_PORT_WINDOW_COUNTS`, `HALO2_PORT_WINDOW_STATE_FILE`, `HALO2_PORT_WINDOW_KEY_SCRIPT`, `HALO2_PORT_WINDOW_KEY_SCRIPT_FOLLOW` | for tests: counts every so many frames; a file that says whether the window opened; keys and mouse from a file, and that file read on as it grows |
-| **Gamepads (`runtime/`)** | |
-| `HALO2_PORT_GAMEPADS` | `0`: no gamepad of the PC is looked for |
-| `HALO2_PORT_GAMEPAD_MAP`, `HALO2_PORT_GAMEPAD_MAP_FILE` | lines for a pad of another layout, in the form of SDL's list of game controllers |
-| `HALO2_PORT_GAMEPAD_SWAP_XY` | `1`: X and Y the other way round; `0`: never; unset: so for PlayStation and Nintendo pads |
-| `HALO2_PORT_INPUT_DIR`, `HALO2_PORT_GAMEPAD_LIBRARY` | where Linux's devices are looked for; another library in the place of Windows's |
-| `HALO2_PORT_GAMEPAD_SCRIPT`, `HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW` | a file of timed presses; `1`: lines added to it while the game runs count too |
-| `HALO2_PORT_LINK_PAD` | `port/link.py --press`'s own presses, where the program has no such script |
-| **The console's own settings (`runtime/`)** | |
-| `HALO2_PORT_LANGUAGE` | 1 English, 2 Japanese, 3 German, 4 French, 5 Spanish, 6 Italian, 7 Korean, 8 Chinese, 9 Portuguese; unset: the PC's own |
-| `HALO2_PORT_VIDEO_STANDARD`, `HALO2_PORT_VIDEO_FLAGS`, `HALO2_PORT_GAME_REGION`, `HALO2_PORT_LAUNCH_DATA`, `HALO2_PORT_AUTO_LOGON` | what the console's menus would have set |
-| **The log and the program (`runtime/`)** | |
-| `HALO2_PORT_LOG` | `0`: no log on Linux, and no message windows on either system |
-| `HALO2_PORT_LOG_MB` | how long the log may get, 1 to 2000 MB (unset 8; `0`: no limit); past it the middle is left out |
-| `HALO2_PORT_RECIPROCAL` | `table`: the approximate `1 / sqrt(x)` and `1 / x` from the port's tables and not from the processor's instructions, the same on every PC ("Host differences") |
-| `HALO2_PORT_SSE_FIXUP`, `HALO2_PORT_FAULT_STACK` | `0`: no mending of the game's misaligned moves ("Linking"); `0`: no stack of its own for a stack overflow's report (Linux) |
-| `HALO2_PORT_WINDOWS_SECONDS` | Windows: the program ends itself after so long, with status 5 |
-| `HALO2_PORT_WINDOWS_STACK_WORDS`, `HALO2_PORT_WINDOWS_PLACES_FILE`, `HALO2_PORT_WINDOWS_NEW_THREADS` | Windows, for finding faults: how much of each thread's stack a report shows; a file that, when it appears, has every thread's place written; `1`: a line for each thread as it starts and ends |
-| `HALO2_PORT_START_AGAIN` | not to be set: the program's own note to itself when it starts again |
-| **Which way it draws (`graphics/`)** | |
-| `HALO2_PORT_GRAPHICS` | `vulkan`: the graphics card; unset: the processor |
-| `HALO2_PORT_VULKAN_DEVICE` | the card, by a part of its name |
-| `HALO2_PORT_RASTER_THREADS` | the processor's drawing threads, up to 32 (unset: by its number of processors; 1: none beside the game's) |
-| `HALO2_PORT_RASTER_HALF` | where the processor draws, `1`: every second row of the scene is worked out and given to two (29% less work); `2`: every second column too (40% less). Menus, text and the display over the scene stay whole |
-| `HALO2_PORT_SHAPES`, `HALO2_PORT_SHAPES_WAIT` | the file of what was drawn before, so that it is ready; `0`: none (unset: `shapes.bin` with the saves); `1`: the first draw waits for all of it |
-| `HALO2_PORT_LEVEL_SHAPES`, `HALO2_PORT_LEVEL_SHAPES_MOST` | what a level draws is made ready behind its loading screen: the seconds that may take (unset 4; `0`: it is not done, and only the other two kinds are made ready); how many shapes at most |
-| `HALO2_PORT_OWN_SHAPES` | the shapes of the game's own passes (the menus' pictures, the glow, the fog, the sun, the scopes), made ready at the start: `0` none, `1` the usual ones, `2` all (unset: `2` on a graphics card, else `1`) |
-| `HALO2_PORT_VULKAN_WAIT` | the seconds a wait for the card may take before it counts as lost (unset 20, 120 where the processor draws; `0`: no limit) |
-| `HALO2_PORT_VULKAN_AGAIN` | `0`: a card that was lost is not opened again; the processor draws from there on |
-| `HALO2_PORT_VULKAN_OPEN_SHAPES` | `1`: one pipeline for each material; `0`: one for each state it is drawn in (unset: `1` where the processor draws) |
-| `HALO2_PORT_VULKAN_PIPELINES` | how many pipelines are kept, and after a comma for how many seconds an unused one is (unset 1,024 and 20, fewer where the processor draws; `0`: all are) |
-| `HALO2_PORT_VULKAN_TEXTURE_ROOM` | how many textures are kept on the card, 8 to 1,024, and after a comma how many megabytes of them (unset 1,024 and 768) |
-| `HALO2_PORT_VULKAN_CARD_WRITES` | `0`: the triangles' corners stay in the PC's memory, also where the card has room the processor can write to |
-| **Long runs and pictures (`graphics/`)** | |
-| `HALO2_PORT_DRAW_FRAMES` | `N`: one frame in N is drawn; `10s`: one every ten seconds. The game itself runs on, so a run nobody watches gets further |
-| `HALO2_PORT_VISIBILITY_WAIT` | whether a visibility test's answer is waited for: `0` never, `1` always; unset: only where every frame is drawn |
-| `HALO2_PORT_FRAME_FILE`, `HALO2_PORT_FRAME_NUMBER`, `HALO2_PORT_FRAME_FILE_SECONDS` | a picture file of the frames, with notes beside it; that frame alone; the time between two (unset 1) |
-| `HALO2_PORT_FRAME_NOTES`, `HALO2_PORT_FRAME_FILE_THREAD`, `HALO2_PORT_FRAME_FILE_QUEUE`, `HALO2_PORT_WINDOW_FRAME_FILE` | the notes alone; `0`: written while the frame waits; `0`: copied after a wait for the queued draws (`check`); the frame as the window got it |
-| `HALO2_PORT_GRAPHICS_TIMES`, `HALO2_PORT_RASTER_CENSUS`, `HALO2_PORT_VISIBILITY_LOG`, `HALO2_PORT_PUSH_RECORD` | files of measurements: each frame's time by parts; the processor's draws by shape; the visibility tests; the words the game writes to the graphics unit itself |
-| `HALO2_PORT_GRAPHICS_CHECK` | with Vulkan, `1`: both ways draw everything and each frame is compared |
-| **Finding a fault: the vertices, both ways (`graphics/`). All on; none changes a pixel** | |
-| `HALO2_PORT_VERTEX_PLAN`, `HALO2_PORT_VERTEX_CODE`, `HALO2_PORT_VERTEX_INDEXED` | a vertex program decoded once (`check`), run as machine code (`check`), its indexed constants in that code |
-| `HALO2_PORT_VERTEX_FOUR`, `HALO2_PORT_VERTEX_WIDE`, `HALO2_PORT_VERTEX_ROWS`, `HALO2_PORT_VERTEX_BLOCK`, `HALO2_PORT_VERTEX_REUSE` | four vertices at once; their single steps too; blocks in rows; a block's size, a multiple of 4 up to 16; an index's vertex run once a draw |
-| `HALO2_PORT_STREAM_PLAN`, `HALO2_PORT_STREAM_ROWS` | the vertex streams' layout worked out once a draw; read four vertices at a time (`check` for both) |
-| `HALO2_PORT_OUTSIDE`, `HALO2_PORT_PLACES`, `HALO2_PORT_RESOURCE_WAITS`, `HALO2_PORT_SWIZZLED_QUEUE` | triangles outside the picture left out; uncut draws handed on as vertices and places (`check`); a lock waits only for the draws on its own memory (`check`); copies of swizzled targets queued (`check`; `open`: the copy back is not) |
-| **Finding a fault: the processor's drawing (`graphics/`, `speed/`). All on; none changes a pixel** | |
-| `HALO2_PORT_RASTER_QUEUE`, `HALO2_PORT_RASTER_PIPE`, `HALO2_PORT_RASTER_AHEAD`, `HALO2_PORT_RASTER_CLEAR` | draws queued behind the game (`notes`: with counts; `check`); drawn in bands, several at once (`check`); set up by any free thread; clears and copies queued too |
-| `HALO2_PORT_RASTER_ROWS`, `HALO2_PORT_RASTER_TESTED`, `HALO2_PORT_RASTER_PASSES`, `HALO2_PORT_RASTER_VISIBILITY` | fewer waits between draws: on one memory in the same rows; on a depth buffer only tested; for a pass that reads the draw before it (`w` or a number above 16: more of them); for a visibility test (`check`) |
-| `HALO2_PORT_RASTER_KEEP`, `HALO2_PORT_RASTER_STREAM`, `HALO2_PORT_RASTER_JOIN` | only the state a draw reads is copied (`check`); copies past the cache; like draws after one another joined |
-| `HALO2_PORT_RASTER_CULL`, `HALO2_PORT_RASTER_LATE`, `HALO2_PORT_RASTER_SETUP`, `HALO2_PORT_RASTER_BAND` | triangles that face away left out early (`check`); a triangle set up only when a pixel of it is seen; the cheaper set-up (`check`); the cheaper walk through a band (`check`) |
-| `HALO2_PORT_RASTER_COARSE` | hidden blocks of eight by eight pixels passed over: unset, where nobody reads the counts of hidden pixels; `1` always; `check` |
-| `HALO2_PORT_RASTER_STILL` | a triangle of one colour worked out once |
-| `HALO2_PORT_RASTER_COUNTS` | the counts of hidden triangles: unset, with a frame file; `1` always; `0` never |
-| `HALO2_PORT_RASTER_FOLLOW`, `HALO2_PORT_RASTER_FLIGHT`, `HALO2_PORT_RASTER_SHARED`, `HALO2_PORT_RASTER_BANDS` | the number of threads follows how busy the PC is (`shake`: a test); draws under way at once, 8 to 128 (unset 64); the pixels from which a draw is shared (unset 16,384); its bands, up to 64 |
-| `HALO2_PORT_RASTER_PIPE_TAKE`, `HALO2_PORT_RASTER_PIPE_SPIN`, `HALO2_PORT_RASTER_DELAY` | for measuring: the draws a thread takes from a band; how long it looks before it sleeps (unset 4,000 times); each band made late by so many microseconds |
-| `HALO2_PORT_PIXEL_PLAN`, `HALO2_PORT_PIXEL_CODE`, `HALO2_PORT_PIXEL_SPAN`, `HALO2_PORT_PIXEL_WIDE` | a pixel program compiled once (`check`); its combiners as machine code (`check`); four pixels at once; eight at once where the processor can (`4`: four; `check`, `check4`; not together with `HALO2_PORT_RASTER_BAND=check`) |
-| `HALO2_PORT_PIXEL_SPREAD` | a texture seen at a slant read several times along the slant; `0`: once (this one changes the picture) |
-| `HALO2_PORT_PIXEL_SPAN_LODS`, `HALO2_PORT_PIXEL_LEVELS`, `HALO2_PORT_PIXEL_LEVEL_SLOTS`, `HALO2_PORT_PIXEL_KEPT` | levels of detail four pixels at once; a texture's levels worked out once (`check`); two levels' blocks kept apart; levels kept unpacked, up to 128 MB (`check`) |
-| `HALO2_PORT_PIXEL_FLAT`, `HALO2_PORT_PIXEL_WRAP`, `HALO2_PORT_PIXEL_EVEN`, `HALO2_PORT_PIXEL_ALIKE`, `HALO2_PORT_PIXEL_BYTES`, `HALO2_PORT_PIXEL_DECODE` | shorter ways for flat textures, wrapped ones, passes that step a texel a pixel, textures of one colour, 32-bit texels, compressed blocks |
-| **Finding a fault: the Vulkan drawing (`graphics/`). On unless said; none changes a pixel** | |
-| `HALO2_PORT_VULKAN_TEXTURE_COMPARE`, `HALO2_PORT_VULKAN_TEXTURE_EPOCH`, `HALO2_PORT_VULKAN_TEXTURE_HINT`, `HALO2_PORT_VULKAN_BUSY_OWN`, `HALO2_PORT_VULKAN_PRESENT_EPOCH` | how a changed texture is found: by a kept copy; only after a wait that may have changed it (`check`); by its place first (`check`); a busy test marks its own memory alone (`2`: a first page too); `1`: also after each present (off) |
-| `HALO2_PORT_VULKAN_TEXTURE_FOURS`, `HALO2_PORT_VULKAN_FIXED_STATE`, `HALO2_PORT_VULKAN_TEXTURE_BYTES` | a texel kept with its three neighbours; a draw's texture states written into its shader; `1`: textures kept as bytes (off) |
-| `HALO2_PORT_VULKAN_MERGE`, `HALO2_PORT_VULKAN_SETS_KEPT`, `HALO2_PORT_VULKAN_STATE_KEPT`, `HALO2_PORT_VULKAN_RECORD_PLANES`, `HALO2_PORT_VULKAN_RECORD_WIDE` | like draws made one; descriptor sets and states kept from draw to draw; a triangle's record in fewer steps (`check` for the last two) |
-| `HALO2_PORT_VULKAN_WHOLE_BITS`, `HALO2_PORT_VULKAN_FLAT_LODS`, `HALO2_PORT_VULKAN_FIRST_LANE`, `HALO2_PORT_VULKAN_WIDE_INTEGERS` | the shaders' steps: whole numbers from a float's bits; `1`: levels only where they are needed (off; `check`); a triangle's numbers read once for a group of pixels; 64-bit integers |
-| `HALO2_PORT_VULKAN_DEPTH_COLOUR`, `HALO2_PORT_VULKAN_DEPTH_CARRY`, `HALO2_PORT_VULKAN_DEPTH_READ`, `HALO2_PORT_VULKAN_SHADOW_RAW`, `HALO2_PORT_VULKAN_CLEAR_SOME` | work done on the card and not through the memory: a depth buffer read as colour, or carried under another target; the early depth test; a shadow map's depths; a clear of some channels |
-| `HALO2_PORT_VULKAN_HOST_BLEND`, `HALO2_PORT_VULKAN_HOST_WEIGHING` | set to anything: the card blends, or weighs colours and coordinates, by its own rules (the picture may differ) |
-| `HALO2_PORT_VULKAN_IMAGE_COPIES`, `HALO2_PORT_VULKAN_PRESENT_WAIT`, `HALO2_PORT_VULKAN_RING_PARTS`, `HALO2_PORT_VULKAN_RING_ROOM` | the tests' own: plainer copies and presents; the parts and the size of the rings |
-| **The sound (`sound/`)** | |
-| `HALO2_PORT_SOUND_OUTPUT` | `auto`, `pulse` or `alsa` (Linux), `windows`; unset: silent |
-| `HALO2_PORT_SOUND_CHANNELS` | `6`: six speakers; `2`: two; unset: as many as the PC says it has when the game starts. A change while it plays counts from the next start on |
-| `HALO2_PORT_SOUND_QUEUE_MS` | how much sound waits ahead, in milliseconds; more keeps it whole on a busy PC, and later |
-| `HALO2_PORT_SOUND_ALSA_DEVICE` | the device for `alsa` |
-| `HALO2_PORT_SOUND_WAV` | a wave file that gets the sound, in the speakers' place |
-| `HALO2_PORT_SOUND_TICK_MS`, `HALO2_PORT_SOUND_FOLLOW` | how often the sound is worked out, 1 to 1,000 ms (unset 10; `0`: only as the game asks); `0`: the PC's sound clock is not followed |
-| `HALO2_PORT_SOUND_MUSIC_LIBRARY`, `HALO2_PORT_SOUND_PULSE_LIBRARY`, `HALO2_PORT_SOUND_ALSA_LIBRARY`, `HALO2_PORT_SOUND_WINDOWS_LIBRARY`, `HALO2_PORT_SOUND_WINDOWS_SPEAKERS_LIBRARY` | another file for the music's decoder, or for the system's sound library |
-| **The network, in a build with `--online-native` (`online/`)** | |
-| `PORT_ONLINE_ADDRESS` | which of the PC's addresses is used; `off`: none; unset: the first network that is up |
-| `PORT_ONLINE_PORT_BASE`, `PORT_ONLINE_LINK_BASES`, `PORT_ONLINE_BROADCAST` | added to the game's ports (unset 30000; two copies on one PC need two); the other copies' bases; where a search goes |
-| `PORT_ONLINE_HEADSET`, `PORT_ONLINE_HEADSET_MICROPHONE`, `PORT_ONLINE_HEADSET_EARPIECE` | the gamepads that have a headset, `0` to `3`; its two ends, `host` for the PC's own sound, or a file |
-| `PORT_ONLINE_HEADSET_LIBRARY`, `PORT_ONLINE_HEADSET_TALK`, `PORT_ONLINE_ACCOUNTS`, `PORT_ONLINE_LAG`, `PORT_ONLINE_TRACE`, `PORT_ONLINE_TRACE_PACKETS`, `PORT_ONLINE_MENU_PAD` | for tests |
-| **Building and checking the port** | |
-| `HALO2_PORT_TYPE_CHECKS` | for `probe.py` and `link.py`: `1`, or a list of `bool`, `call`, `float`, `stack` ("The type checks") |
-| `HALO2_PORT_ASSUME_STOP` | `1`: the game stops at the first place its source says is never reached ("`__assume(0)`") |
-| `HALO2_PORT_WINPLAY_PREFIX` | for `winplay/`: the folder of its own Wine prefix |
-| `PORT_PC_CHECK_GRAPHICS`, `PORT_PC_CHECK_NETWORK`, `PORT_PC_CHECK_SECONDS`, `PORT_PC_CHECK_REGISTRY`, `PORT_PC_CHECK_PC`, `PORT_PC_CHECK_CARD`, `PORT_PC_CHECK_MARK`, `PORT_PC_CHECK_SITS`, `PORT_PC_CHECK_ROOT` | for the tests of the two PC checks: stand-ins for parts of the PC. The text such a check leaves says so |
+| Setting | Values, and what they do | By itself |
+| --- | --- | --- |
+| **Your files (`runtime/`, `library/`, `link/`)** | | |
+| `HALO2_PORT_DRIVE_D` | the folder that holds your copy's `maps` folder, and beside that `bink`, the films' folder; it is only read. Or the image of your disc, whose files are copied once. The start files find it themselves: they ask you and remember it |  |
+| `HALO2_PORT_XBE` | your copy's executable, where it is not `default.xbe` in that folder |  |
+| `HALO2_PORT_ROOT` | the folder for saves and the copies of the maps. In the settings file it moves those and not the file itself |  |
+| `HALO2_PORT_DRIVE_U`, `HALO2_PORT_DRIVE_Z` | one of the console's drives in a folder of its own: `U` has the profiles and saved games, `Z` the copies of the maps; any other letter goes too |  |
+| **The window and the graphics card (`window/`, `graphics/`)** | | |
+| `HALO2_PORT_WINDOW_FULLSCREEN` | `1`: full screen from the start; `0`: a window. In the game F11 or Alt+Enter switches | `0` |
+| `HALO2_PORT_GRAPHICS` | what draws, `vulkan`: the graphics card, which the start files ask for; `software`: the processor, many times slower | `software` |
+| `HALO2_PORT_VULKAN_DEVICE` | which graphics card, by a part of its name, where the PC has more than one |  |
+| **The sound device and the headset (`sound/`, `online/`)** | | |
+| `HALO2_PORT_SOUND_OUTPUT` | which of the system's ways to the speakers: `auto`, `pulse` or `alsa` (Linux), `auto` or `windows` (Windows); unset: silent. The start files take `auto` |  |
+| `HALO2_PORT_SOUND_ALSA_DEVICE` | which device, for `alsa` |  |
+| `PORT_ONLINE_HEADSET`, `PORT_ONLINE_HEADSET_MICROPHONE`, `PORT_ONLINE_HEADSET_EARPIECE` | the gamepads that have a headset, `0` to `3` with commas between them; its two ends, `host` for the PC's own sound, or a file |  |
+| **The network (`online/`)** | | |
+| `PORT_ONLINE_ADDRESS` | the one address of this PC that system link uses, such as `192.0.2.7`: for a PC on several networks at once (a VPN, two network cards, a virtual machine) that does not find the others, the one it has on their network; `off`: none; unset: all of its networks |  |
+| `PORT_ONLINE_BROADCAST` | the other PCs' addresses, such as `203.0.113.11`, with commas between them, where the router keeps back what is sent to everybody: only these are asked then; unset: everybody on the network |  |
+| **The keys and the gamepads (`window/`, `runtime/`)** | | |
+| `HALO2_PORT_WINDOW_FULLSCREEN_KEY` | the key for full screen, beside Alt+Enter (`none`: no key) | `f11` |
+| `HALO2_PORT_WINDOW_MAP`, `HALO2_PORT_WINDOW_MAP_FILE` | your own keys, as a line (`window/README.md` has its form) or as a file of such lines |  |
+| `HALO2_PORT_WINDOW_PLAYER` | `first`: the keyboard and the first gamepad are one player's; unset: the keyboard is player one and the first gamepad player two |  |
+| `HALO2_PORT_GAMEPADS` | `0`: no gamepad of the PC is looked for | `1` |
+| `HALO2_PORT_GAMEPAD_SWAP_XY` | `1`: X and Y the other way round; `0`: never; unset: as each kind of pad needs it |  |
+| `HALO2_PORT_GAMEPAD_MAP`, `HALO2_PORT_GAMEPAD_MAP_FILE` | lines for a pad of another layout, in the form of SDL's list of game controllers; the same in a file |  |
+| **The log (`runtime/`)** | | |
+| `HALO2_PORT_LOG` | `0`: no log on Linux, and no message windows on either system | `1` |
+| `HALO2_PORT_LOG_MB` | how long the log may get, 1 to 2000 MB (`0`: no limit); past it the middle is left out | `8` |
 
-Names that begin with `HALO2_PORT_TEST_` or `PORT_TEST_` belong to single test
-programs and are explained there.
+- The game never writes over what you put there. A newer version adds its new settings at the end.
+  To have a new file, delete the old one.
+- Names of folders and files are written as they are, with spaces and letters of any language,
+  with or without quotation marks around them. One that is no whole path is looked for beside the
+  file, and `~/` is the home folder on Linux.
+- The last line of a name counts. Only a whole line can be a remark: a `#` behind a value is a
+  part of the value. The file may be saved as UTF-8 or UTF-16, with the line ends of any system.
+- A line that cannot be read, a name that is none of these and a value out of range give one line
+  each in the log, and the game's own value counts.
+- Your file goes before what `play.sh` chooses. `demo.py` and `play.cmd` go before the file with what
+  draws and with the sound; in `play.cmd` the file counts once the line for it, one that begins with
+  `if not defined`, is taken out.
+- An environment variable of the same name goes before the file, for one start:
+  `HALO2_PORT_WINDOW_FULLSCREEN=1 sh play.sh`, or on Windows `set HALO2_PORT_WINDOW_FULLSCREEN=1`
+  in a command prompt before `play.cmd`.
 
 ## First steps for work
 
-With the tools of "Getting it and starting it", from the checkout's root. Only the
-last line needs a copy of the game. The times are a PC's with 32 threads that had
-other work too:
+With the tools of "Getting it and starting it", from the checkout's root. Only the last line needs
+a copy of the game. The times are a PC's with 32 threads that had other work too:
 
     python3 port/probe.py --compiler clang --target msvc-elf --files src/FILE.cpp   # does the port read this file: 4 s
     python3 port/link.py --compiler clang --tag work --game-opt 2 --port-opt 3 --reuse  # the whole program: 2 min, then 45 s
     python3 port/library/test.py                      # the tests of the folder you changed ("The tests"): 20 s to 5 min
     python3 port/window/demo.py --data /path/to/your/copy --sound                   # build what changed, and play
 
-`--reuse` keeps every object whose source and headers did not change. `link.py`
-writes what it finds into `build/port/work/`: `summary.txt` first. The program
-is `image-run.elf` there. Each folder's README, below, begins with what the
-folder does and how it is tested; the rules that hold everywhere are at
-[the end](#rules).
+`--reuse` keeps every object whose source and headers did not change. `link.py` writes what it
+finds into `build/port/work/`: `summary.txt` first. The program is `image-run.elf` there. Each
+folder's README, below, begins with what the folder does and how it is tested; the rules that hold
+everywhere are at [the end](#rules).
 
 ## The folders
 
-Everything the port adds is in `port/`. `src/` and `include/` hold the game and
-are read, never changed.
+Everything the port adds is in `port/`. `src/` and `include/` hold the game and are read, never
+changed.
 
 | Folder | What it is | Its README |
 | --- | --- | --- |
@@ -412,16 +363,14 @@ are read, never changed.
 | `longrun/` | what wears out in days of play | [longrun/README.md](longrun/README.md) |
 | `checks/` | the game built and played under the compiler's address checker and its undefined-behaviour checker, and two builds of it compared tick by tick | [checks/README.md](checks/README.md) |
 
-`link.py` takes every C and C++ file that lies directly in one of these folders
-into the program, but for the tests (`*_test.*` and their helpers). What must
-stay out lies one folder further down.
+`link.py` takes every C and C++ file that lies directly in one of these folders into the program,
+but for the tests (`*_test.*` and their helpers). What must stay out lies one folder further down.
 
 ## The compiler
 
-The port is built by **clang with Microsoft's object layout**:
-`i686-pc-windows-msvc` for Windows, `i686-pc-windows-msvc-elf` (the same layout
-in ELF objects) for Linux. `probe.py` holds the command, and `link.py` takes it
-from there.
+The port is built by **clang with Microsoft's object layout**: `i686-pc-windows-msvc` for Windows,
+`i686-pc-windows-msvc-elf` (the same layout in ELF objects) for Linux. `probe.py` holds the
+command, and `link.py` takes it from there.
 
 | Flag | Why |
 | --- | --- |
@@ -432,56 +381,49 @@ from there.
 | `-std=gnu++11` | clang reads a `__stdcall` destructor defined outside its class (`saved_game_progress.cpp`) from C++11 on |
 | `-fno-exceptions -fno-rtti` | the game uses neither |
 | `-fcheck-new` | a new object is made only if there was memory for it, as in the console's code |
+| `-fno-builtin-exp2` | clang writes `pow(2.0, x)` as a call of `exp2` where it takes the target's C library to have one: for the Linux objects it does, for the Windows objects it does not. With the flag both programs call `pow`, and nothing else in an object changes |
 | `-fno-strict-aliasing -fwrapv -fno-delete-null-pointer-checks -fno-strict-return -fno-finite-loops` | things clang takes for impossible and the game does: a value read as another type, a sum that wraps, a test of `this` for null, a function that ends with no value |
 | `-fmax-type-align=4` | a vector read through a pointer may lie anywhere. The game builds some in stack buffers that only the console's frames happened to align |
-| `-fno-builtin-exp2` | clang writes `pow(2.0, x)` as a call of `exp2` where it takes the target's C library to have one: for the Linux objects it does, for the Windows objects it does not. With the flag both programs call `pow`, and nothing else in an object changes |
 | `-Wno-error=address-of-temporary`, `-Wno-c++11-narrowing` | two forms Microsoft's compiler takes |
 | `-no-pie` at the link | code for Microsoft's targets has fixed addresses |
 | `-DGAME_BUILD=1` | the whole game, as `tools/game_build.py` builds it, and not the checker's single functions |
 
-The port's own C files are code of the host, built for `i686-linux-gnu` or
-`i686-pc-windows-msvc` with `-msse2 -mfpmath=sse`. On Linux they also need
-`-mstackrealign`: the game keeps its stack aligned to 4 bytes, the host's code
-expects 16.
+The port's own C files are code of the host, built for `i686-linux-gnu` or `i686-pc-windows-msvc`
+with `-msse2 -mfpmath=sse`. On Linux they also need `-mstackrealign`: the game keeps its stack
+aligned to 4 bytes, the host's code expects 16.
 
-**GCC cannot be the port's compiler.** It does not read `__asm` blocks (about 150
-source files and 10 headers have them), has no fastcall default, and takes 8
-bytes for a pointer to a member function. It is kept as a second reader: what it
-and clang both take is plain C++.
+**GCC cannot be the port's compiler.** It does not read `__asm` blocks (about 150 source files and
+10 headers have them), has no fastcall default, and takes 8 bytes for a pointer to a member
+function. It stays as a second reader: what both take is plain C++.
 
 ## The C library
 
-The game calls some 70 functions of the C library. `compat/` has its own small
-headers for them, each with only the names the game uses and every function
-`__cdecl`: with the fastcall default, the host's headers would have the game pass
-its arguments in the wrong places. The functions themselves are the host's, but
-for those in `compat/msvc_runtime.c`:
+The game calls some 70 functions of the C library. `compat/` has its own small headers for them,
+each with only the names the game uses and every function `__cdecl`: with the fastcall default,
+the host's headers would have the game pass its arguments in the wrong places. The functions
+themselves are the host's, but for those in `compat/msvc_runtime.c`:
 
-- **Microsoft's names**: the prints with a limit, the compares that ignore case,
-  the control word of the floating-point unit. `%e`, `%f` and `%g` print as the
-  console's library did: 17 digits first, then rounded half up, `1.#INF` for
-  infinity, three digits in the exponent.
-- **16-bit text.** A Linux C library's wide text has 32 bits a letter, so the
-  wide calls go to the port's own there, under `port_` names.
-- **`new` and `delete`.** `new` gives null when there is no memory. `delete`
-  refuses an address that `new` did not give and stops the program with a line
-  that names it: such an object lives in one of the game's own pools and would
-  damage the heap.
+- **Microsoft's names**: the prints with a limit, the compares that ignore case, the control word
+  of the floating-point unit. `%e`, `%f` and `%g` print as the console's library did: 17 digits
+  first, then rounded half up, `1.#INF` for infinity, three digits in the exponent.
+- **16-bit text.** A Linux C library's wide text has 32 bits a letter, so the wide calls go to the
+  port's own there, under `port_` names.
+- **`new` and `delete`.** `new` gives null when there is no memory. `delete` refuses an address
+  that `new` did not give and stops the program with a line that names it: such an object lives in
+  one of the game's own pools and would damage the heap.
 - **What clang calls by itself**, next.
 
 ### The 64-bit helpers
 
-clang divides a 64-bit number on a 32-bit processor by a call to Microsoft's
-helper: `_alldiv`, `_aulldiv`, `_allrem`, `_aullrem`. The runtime has all four on
-Linux; Windows brings its own. Each reads its arguments one at a time, as the
-game's stack may leave them off a 16-byte boundary, where one read of both would
-fault. No other helper of Microsoft's is ever called.
+clang divides a 64-bit number on a 32-bit processor by a call to Microsoft's helper: `_alldiv`,
+`_aulldiv`, `_allrem`, `_aullrem`, and no other. The runtime has all four on Linux; Windows brings
+its own. Each reads its arguments one at a time, as the game's stack may leave them off a 16-byte
+boundary, where one read of both would fault.
 
 ### The host's C library
 
-Four calls do something else on the host than the game relies on. The game gets
-the port's own for them, by a name given in the header; the port's own code keeps
-the host's.
+Four calls do something else on the host than the game relies on. The game gets the port's own for
+them, by a name given in the header; the port's own code keeps the host's.
 
 | Call | What the game relies on | The host |
 | --- | --- | --- |
@@ -490,107 +432,97 @@ the host's.
 | `fopen` | the console's paths, `d:\...` | cannot open them, on either system |
 | `qsort` | nothing it may rely on, but a player sees the order of equal entries | each library has its own |
 
-The other calls were each held against what Microsoft publishes, for the uses the
-game makes of them, and are the same.
+The other calls were each held against what Microsoft publishes, for the uses the game makes of
+them.
 
 ### The sort
 
-The game sorts in 11 files, and some of the lists have equal entries: the players
-of one team in the lobby, messages of one rank. C leaves their order to the
-library, so a Linux and a Windows build would show a team in two orders. The port
-has one sort for both (`port_qsort`), a stable one: equal entries stay as they
-were. It is safe with the game's compare functions that contradict themselves.
-**The console's own order for equal entries is not known**, and may be another.
+The game sorts in 11 files, and some lists have equal entries: the players of one team in the lobby,
+messages of one rank. C leaves their order to the library, so a Linux and a Windows build would show
+a team in two orders. The port has one sort for both (`port_qsort`), a stable one, which is safe
+with the game's compare functions that contradict themselves. **The console's own order for equal
+entries is not known**, and may be another.
 
 ### Host differences
 
-Three differences are left; `probe.py --host-differences` measures the first two. A
-fourth is larger and is answered place by place: what the console keeps on its
-float unit.
+Three differences are left; `probe.py --host-differences` measures the first two.
 
-- **The last bits of the mathematical functions.** For some arguments a library's
-  `sin`, `exp` or `pow` gives the neighbouring double. Rounded to the floats the
-  game keeps, none of 2,400,000 results differed. The float forms the game calls
-  (`sinf`, `powf` and others) are made of the double ones in `compat/math.h`, so
-  that Linux and Windows agree. The two programs also ask the same function for a
-  source line: the one place found where clang chose another on Linux, a power of
-  two, is closed by a flag ("The compiler").
-- **The precision of the floating-point unit.** The game sets it to 53 bits, and
-  Linux's `exp` and `pow` then lose some bits of a double, again none of a float.
-- **The processor's approximate reciprocals.** The game takes `1 / sqrt(x)` and
-  `1 / x` from two instructions that give 12 bits, and not the same 12 on every
-  maker's processor. With `HALO2_PORT_RECIPROCAL=table` they come from tables
-  instead (`compat/reciprocal.h`): one Intel processor's results, equal to that
-  processor's for each of the 2^32 arguments. The setting reaches the 25 lines that
-  use the intrinsic, and the instruction where the game wrote it in an assembly
-  block. There the game source, under `GAME_BUILD`, calls a routine of
-  `compat/msvc_runtime.c` in the instruction's place (11 places in the source, 65
-  functions): it runs the instruction, or with the setting gives the table's word,
-  and leaves every other register and flag as the instruction would. One block
-  still asks the processor (`src/view_projection_and_weather.cpp`), and what a console gives is
-  not known.
+- **The last bits of the mathematical functions.** For some arguments a library's `sin`, `exp` or
+  `pow` gives the neighbouring double. Rounded to the floats the game keeps, none of 2,400,000
+  results differed. The two programs also ask the same function for a source line: the one place
+  found where clang chose another on Linux, a power of two, is closed by a flag ("The compiler").
+- **The precision of the floating-point unit.** The game sets it to 53 bits, and Linux's `exp` and
+  `pow` then lose some bits of a double, again none of a float.
+- **The processor's approximate reciprocals.** The game takes `1 / sqrt(x)` and `1 / x` from two
+  instructions that give 12 bits, and not the same 12 on every maker's processor. With
+  `HALO2_PORT_RECIPROCAL=table` they come from tables instead (`compat/reciprocal.h`): one Intel
+  processor's results, the same for each of the 2^32 arguments. The setting reaches the 25 lines
+  that use the intrinsic, and the instruction where the game wrote it in an assembly block: there
+  the source, under `GAME_BUILD`, calls a routine of `compat/msvc_runtime.c` in its place, which
+  leaves every other register and flag as the instruction would. One block still asks the processor
+  (`src/view_projection_and_weather.cpp`), and what a console gives is not known.
 
-They could matter in a network game between two PCs: the first two between a Linux
-and a Windows PC, the third between processors of two makers. Games between a Linux
-and a Windows copy on one PC, the second under Wine, showed no sign of the first two;
-one PC cannot show the third.
+They could matter in a network game: the first two between a Linux and a Windows PC, the third
+between processors of two makers. Games between a Linux and a Windows copy on one PC showed no sign
+of the first two.
 
-**What the console keeps on its float unit.** The console's compiler does plain float
-arithmetic with SSE, one rounding a step, as the port's does. Around a root, a sine or a
-cosine it uses the x87 unit instead, which rounds a value only when it is stored: in
-`(float)(cos(yaw) * cos(pitch))` only the product is rounded, where a float form that
-returns a float rounds three times. The last bit of a result can then differ, and such a
-difference grows where the result feeds the next tick's or is compared with a limit.
-`compat/math.h` therefore returns doubles from the float forms, and with clang its `sqrt`
-takes its argument in double, the sums of `length_sq3f` and `dot3f` inside it too.
+**What the console keeps on its float unit** is a fourth and larger one, answered place by place.
+The console's compiler does plain float arithmetic with SSE, one rounding a step, as the port's
+does. Around a root, a sine or a cosine it uses the x87 unit, which rounds a value only when it is
+stored: in `(float)(cos(yaw) * cos(pitch))` only the product is rounded, where a float form would
+round three times. The last bit can then differ, and that grows where a result feeds the next tick
+or is held against a limit. `compat/math.h` therefore makes the float forms (`sinf`, `powf` and
+others) of the double ones and returns doubles; with clang its `sqrt` takes its argument in double,
+the sums of `length_sq3f` and `dot3f` inside it too. Six cases no header can reach are answered in
+the game source, under `GAME_BUILD`, where they were found: a result kept in a named `real` that the
+console never stores; a product or a sum on the x87 unit with no math function near it; a function's
+`real` result, which comes back unrounded; a sum of three products added in another order than the
+source line's; two divisions by one number, done as one division and two products; a root held
+against a limit before it is rounded.
 
-A header cannot reach six cases. The game source answers them under `GAME_BUILD` where
-they were found:
+One more is of another kind: the word a script function's result is stored in. A result of one or
+two bytes sets only those, and the console leaves the rest of the word as its stack had it. The
+game build stores the word by its type's size, in the one place that stores every function's
+result (`src/hs_evaluation.cpp`), so that two builds of the port give one word.
 
-- a result kept in a named `real` that the console never stores;
-- a product or a sum the console computes on the x87 unit with no math function near it;
-- the result of a function that returns a `real`, which comes back unrounded there;
-- a sum of three products that the console adds in another order than the source line;
-- two divisions by one number, which the console does as one division and two products;
-- a root held against a limit, which the console compares before it rounds the root.
+Two records on the stack are read with fields that nobody ever sets. What is in them is
+then what an earlier call left there, another thing with each compiler and each build, so
+the game build sets them:
 
-One case is of another kind: the word a script function's result is stored in. A
-function whose result has one byte or two sets only those, and the console leaves the
-rest of the word as its stack had it. The game build stores the word by its type's size,
-in the one place that stores every function's result (`src/hs_evaluation.cpp`), so that
-two builds of the port give one word.
+- a view of a model in the menus says whether it has fog of its own. On the console
+  that field was on wherever it was looked at, so the figure is drawn clear; with 0 it
+  keeps the fog of the view drawn before it (`src/render_single_views.cpp`);
+- a sound that is tied to an object shares the voice of one already playing when the
+  two marks of their place are the same, byte for byte, unset bytes and all
+  (`src/sound_play_requests.cpp`).
 
 ## Linking
 
-`link.py` puts the game's objects first, then the port's, and the libraries last.
-The order matters. A Linux linker takes a library's member only for a name still
-missing, and never for a weak one. On Windows the C library has names the port
-defines too (the prints, `new`), and a linker that has met the port's first keeps
-those. So the port's code goes in as objects, never as a library.
+`link.py` puts the game's objects first, then the port's, and the libraries last. The order matters.
+A Linux linker takes a library's member only for a name still missing, and never for a weak one. On
+Windows the C library has names the port defines too (the prints, `new`), and a linker that has met
+the port's first keeps those. So the port's code goes in as objects, never as a library.
 
-Some names have a body on both sides. The game's is kept, except where it would come
-to a function nobody has written: so it is with the writer of a packed block, whose
-body in the game's source calls two functions of the console's compression library
-([link/README.md](link/README.md), "A name the port and the game both have").
-`compat/msvc.h` declares that one weak besides, for a link by other means.
+Some names have a body on both sides. The game's is kept, except where it would come to a function
+nobody has written: so it is with the writer of a packed block, whose body in the game's source calls
+two functions of the console's compression library ([link/README.md](link/README.md), "A name the
+port and the game both have"). `compat/msvc.h` declares that one weak besides, for a link by other
+means.
 
 Three things are arranged at run time:
 
-- **The end.** The console never ran the destructors of the game's globals: it
-  restarted. Run at a program's end some of them fault. So the port ends the
-  process itself, after its own functions for the end have run and before the
-  game's would.
-- **Misaligned moves.** The game reads some vectors with an instruction that
-  needs a 16-byte boundary, in buffers the port's compiler places elsewhere. The
-  runtime catches the fault, makes the move and goes on, with one line in the log
-  for each place (`runtime/README.md`, "Aligned SSE moves at addresses that are not
-  aligned").
-- **Memory with a new user.** When the game lends memory from one part to
-  another it tells the console; the runtime passes that on, so that the graphics
-  card's copies of the old contents are dropped.
+- **The end.** The console never ran the destructors of the game's globals: it restarted. Run at a
+  program's end some of them fault. So the port ends the process itself, after its own functions
+  for the end have run and before the game's would.
+- **Misaligned vectors.** The game reads some vectors with an instruction that needs a 16-byte
+  boundary, in buffers the port's compiler places elsewhere. The runtime catches the fault, does the
+  instruction itself and goes on, with one line in the log for each place (`runtime/README.md`, "SSE
+  instructions at addresses that are not aligned").
+- **Memory with a new user.** When the game lends memory from one part to another it tells the
+  console; the runtime passes that on, so that the graphics card's copies of the old contents are
+  dropped.
 
-What `link.py` ends with; where two of these meet, the first in the order 130, 3,
-4, 6 counts:
+What `link.py` ends with; where two of these meet, the first in the order 130, 3, 4, 6 counts:
 
 | Status | Meaning | What lets it go on |
 | --- | --- | --- |
@@ -598,32 +530,28 @@ What `link.py` ends with; where two of these meet, the first in the order 130, 3
 | 1, 2 | a tool is missing or the options do not go together; nothing was built | |
 | 130 | Ctrl+C | |
 | 3 | a file of the port does not compile | `--allow-left-out` |
-| 4 | the program lacks a function or variable the game can come to, or one of the port's files uses | `--allow-missing` |
+| 4 | the program lacks a function or variable that the game can come to, or that one of the port's files uses; the last line names each | `--allow-missing` |
 | 6 | a name that lies inside another file's record cannot be placed there | `--allow-apart` |
 
 ### What a Windows build of the port needs
 
 It is made on Linux with LLVM's tools; `link.py --windows` does all of it.
 
-- The game's files compiled for `i686-pc-windows-msvc`, with `link.py`'s own units
-  for the inline functions other files call.
-- The port's C files with `-Iport/runtime/windows` first: small headers there
-  stand for the C and POSIX ones and lead to `runtime/host_windows.c`, so the
-  sound, graphics and library files compile unchanged.
-- The program's start, `runtime/windows/start.c`, with `start_msvcrt.c` or
-  `start_ucrtbase.c` for one of Windows's two C libraries. It stands for the
-  static part of Microsoft's library: the arguments, the constructors, Ctrl+C,
-  thread-local variables, the report of a crash.
-- Import libraries made from the lists of names in 32-bit Windows libraries: Wine's
-  or a PC's own. Only those lists are read. Each system call is named with the size
-  of its arguments.
-- `lld-link` with `probe.py`'s `WINDOWS_LINK_FLAGS`, the port's objects first. One
-  method table is defined twice, by the library folder and by the game, and the
-  first is kept.
+- The game's files compiled for `i686-pc-windows-msvc`, with `link.py`'s own units for the inline
+  functions other files call.
+- The port's C files with `-Iport/runtime/windows` first: small headers there stand for the C and
+  POSIX ones and lead to `runtime/host_windows.c`, so the sound, graphics and library files
+  compile unchanged.
+- The program's start, `runtime/windows/start.c`, with `start_msvcrt.c` or `start_ucrtbase.c` for
+  one of Windows's two C libraries. It stands for the static part of Microsoft's library: the
+  arguments, the constructors, Ctrl+C, thread-local variables, the report of a crash.
+- Import libraries made from the lists of names in 32-bit Windows libraries: Wine's or a PC's own.
+  Only those lists are read. Each system call is named with the size of its arguments.
+- `lld-link` with `probe.py`'s `WINDOWS_LINK_FLAGS`, the port's objects first. One method table is
+  defined twice, by the library folder and by the game, and the first is kept.
 
-The program needs only what every Windows has: one C library, `kernel32`, `ntdll`
-and `winmm`. The graphics driver, the sockets, the sound and the gamepads are
-looked for as it runs.
+The program needs only what every Windows has: one C library, `kernel32`, `ntdll` and `winmm`. It
+looks for the graphics driver, the sockets, the sound and the gamepads as it runs.
 
 ## Running the probe
 
@@ -634,12 +562,11 @@ looked for as it runs.
     python3 port/probe.py --compiler clang --target linux   # the host's own layout
     python3 port/probe.py --compiler clang --target msvc-elf --objects
 
-It needs GCC and clang and nothing else, builds no program and takes under a
-minute on a free PC. For each file there is a log in `build/port/TAG/`, with
-`summary.txt` and `results.json`. It prints how many files compile, and the others
-by the kind of their first error: the platform layer, the C library, vectors,
-keywords, inline assembly, a jump past an initialisation, a rule of Microsoft's,
-the layout, other.
+It needs GCC and clang and nothing else, builds no program and takes under a minute on a free PC.
+For each file there is a log in `build/port/TAG/`, with `summary.txt` and `results.json`. It
+prints how many files compile, and the others by the kind of their first error: the platform
+layer, the C library, vectors, keywords, inline assembly, a jump past an initialisation, a rule of
+Microsoft's, the layout, other.
 
 | Option | What it does |
 | --- | --- |
@@ -672,8 +599,7 @@ Of 1,833 game files (2026-12-24):
 
 ## What each compiler does with Microsoft's rules
 
-The game's source relies on these. clang with Microsoft's layout and the flags
-above has them all.
+The game's source relies on these. clang with Microsoft's layout and the flags above has them all.
 
 | Rule | GCC 13 | clang 18, the host's layout |
 | --- | --- | --- |
@@ -687,42 +613,48 @@ above has them all.
 | a parameter that carries more than its type | see below | see below; clang with Microsoft's layout has this one too |
 | `p->T::T()`; the `ui64` ending; `new (place) T[n]` | an error; an error before C++11; `compat/new` gives it | taken |
 
-A build on the host's layout would need changes in the game's source for the
-member pointers and the session states. The port does not make them.
-
 ## `__assume(0)`: places the game says it never reaches
 
-The source has `__assume(0)` in about a hundred files, mostly as a switch's
-`default`. It tells Microsoft's compiler that no value gets there, and on the
-console such a value runs one of the cases. The game does reach some of these
-places. `compat/msvc.h` therefore gives `__assume(0)` one meaning in the port: the
-runtime reports the place once, with its file and line, and the program goes on
-with the next statement. `HALO2_PORT_ASSUME_STOP=1` stops it there instead.
+The source has `__assume(0)` in about a hundred files, mostly as a switch's `default`. It tells
+Microsoft's compiler that no value gets there, and on the console such a value runs one of the
+cases. The game does reach some of these places, so `compat/msvc.h` has the runtime report each
+once, with its file and line, and the program goes on with the next statement.
+`HALO2_PORT_ASSUME_STOP=1` stops it there instead. An `__assume` of anything else is looked at only in
+a game that `port/checks` builds: there a broken one is a finding.
 
-Which case the console runs is a question for the game's source, answered from
-retail's code. Where runs reach such a place the source answers it under
-`GAME_BUILD`: a light's kind, which is 0 as a level gives way to the next
-(`src/contrail_rendering.cpp`, `src/light_shadow_constants.cpp`), and where every kind but the
-first runs the second's case. In about 70 of the 176 places the port would go on
-with a number nobody set, so a new line of this kind in a log is worth a look.
+Which case the console runs is a question for the game's source, answered from retail's code. Where
+runs reach such a place the source answers it under `GAME_BUILD`: a light's kind, which is 0 as a
+level gives way to the next (`src/contrail_rendering.cpp`, `src/light_shadow_constants.cpp`), and
+where every kind but the first runs the second's case. In about 70 of the 176 places the port would
+go on with a number nobody set, so a new line of this kind in a log is worth a look.
+
+## The processor's clock counter
+
+The game reads the processor's own counter (`rdtsc`, in assembly blocks) and turns it
+into seconds with the console's rate as a number, 733,333,333 a second. A PC's counter
+goes several times as fast. The game waits by it, for up to a tenth of a second or a
+second, when the pictures still hold the memory it wants: for a campaign's save, a
+film, packed files, the physics. With a PC's counter of 3 GHz these waits would be given
+up after a quarter of that. `compat/msvc.h` therefore puts a call in the instruction's
+place: the runtime's clock at the console's rate (`port_time_stamp`,
+`runtime/clock_threads.c`).
 
 ## Parameters that carry more than their type
 
-On the console a parameter has 4 bytes on the stack whatever its type, and the
-game uses that: some functions take a `bool` and read a pointer through its
-address. The port's compiler keeps a copy of the one byte, so a write through that
-pointer goes astray. No option changes it. The answer is a 4-byte type in the game
-build, which the source has for the actors' slot handlers and the command script's
-call (`src/actor_behavior_x87.cpp`).
-
-`probe.py --narrow-params` lists the places in the text that read more or less
-than a parameter's type, and, with clang, the casts between function types that
+On the console a parameter has 4 bytes on the stack whatever its type, and the game uses that:
+some functions take a `bool` and read a pointer through its address. The port's compiler keeps a
+copy of the one byte, so a write through that pointer goes astray. No option changes it. The
+answer is a 4-byte type in the game build, which the source has for the actors' slot handlers and the
+command script's call (`src/actor_behavior_x87.cpp`). One call still shortens such an address, the joint
+behaviour's (`joint_choose_behavior`, `src/ai_joint_behaviors.cpp`), and does no harm: the behaviours
+below it take a plain true or false. `probe.py --narrow-params` lists the places in the text that
+read more or less than a parameter's type, and, with clang, the casts between function types that
 differ in a width. The type checks, next, find the rest in a running game.
 
 ## The type checks
 
-`HALO2_PORT_TYPE_CHECKS=1 python3 port/link.py --compiler clang ...` builds a game
-that reports, once for each place, what the two compilers do differently:
+`HALO2_PORT_TYPE_CHECKS=1 python3 port/link.py --compiler clang ...` builds a game that reports,
+once for each place, what the two compilers do differently:
 
 | Check | What it reports |
 | --- | --- |
@@ -731,37 +663,153 @@ that reports, once for each place, what the two compilers do differently:
 | `float` | a float too large for a whole number, where the two turn it into different ones |
 | `stack` | a write past a function's variables. What was overwritten is not known, so the program stops |
 
-With the checks on, the optimised game (`--game-opt 2`) went through every level of
-the campaign, each ended after a minute or two, and every multiplayer map, with no
-stop. A byte that holds a number and is called a bool in the console's build is a
-byte in the game build: the kind of a damage (`src/damage.cpp`) and of a melee hit
-(`include/unit_hit.h`), a unit's aiming mode (`src/bipeds.cpp`), a sound's count of
-pitch ranges (`src/sound_playback.cpp`).
+With the checks on, the optimised game (`--game-opt 2`) went through every level of the campaign,
+each ended after a minute or two, and every multiplayer map, with no stop. A byte that holds a
+number and is called a bool in the console's build is a byte in the game build: the kind of a damage
+and of a melee hit, a unit's aiming mode, a sound's count of pitch ranges.
 
 ## Waits on plain memory
 
-A loop that waits for another thread by reading a variable that is not `volatile`
-hangs once the compiler reads it only once. The game has one,
-`cache_copy_buffer_reclaim`; `compat/msvc.h` keeps clang from optimising that
-function. `probe.py --waits` looks for more in the source and fails for one that
-`msvc.h` does not list. `link.py --loops` looks for the same in what a compiler
-made of it.
+A loop that waits for another thread by reading a variable that is not `volatile` hangs once the
+compiler reads it only once. The game has one, `cache_copy_buffer_reclaim`; `compat/msvc.h` keeps
+clang from optimising that function. `probe.py --waits` looks for more in the source and fails for
+one that `msvc.h` does not list; `link.py --loops` looks in what a compiler made of it.
+
+## Measuring and finding faults
+
+The tests, and whoever looks for a fault, can turn parts of the port off, let two ways of doing one
+thing run side by side, or have times and pictures written. These switches are variables of the
+environment alone: a player's `settings.txt` does not take them, and none is needed to play. Some
+change what is seen or heard, such as the language; the port as players get it leaves them alone.
+
+"On" means unset or `1`, and `0` turns it off. `check`, where it is given, runs the faster and the
+plain way side by side, compares them and tells a difference on the standard error; nothing else
+changes. The log names each one that is set. The folder in brackets has a README with more words.
+
+### Variables for work on the port
+
+| Variable | Values, and what they do | By itself |
+| --- | --- | --- |
+| **The window and the picture in it (`window/`, `graphics/`)** | | |
+| `HALO2_PORT_WINDOW_SCALE` | the window's size in frames, 1 to 16; `auto`: the largest that fits, which the start files take | `1` |
+| `HALO2_PORT_WINDOW_FIT`, `HALO2_PORT_WINDOW_ASPECT` | `whole`: only whole multiples of the frame, `any`: as large as the window holds; the picture's shape, such as `16:9` | `any`, - |
+| `HALO2_PORT_WINDOW_FILTER` | the picture where it is no whole multiple: `nearest`, `linear` (soft) or `sharp` | `nearest` |
+| `HALO2_PORT_WINDOW_VSYNC` | `1`: each frame waits for the display's refresh, against tearing | `0` |
+| `HALO2_PORT_WINDOW_TITLE_RATE` | `1`: the frames a second in the window's title. The start files turn it on | `0` |
+| `HALO2_PORT_RASTER_THREADS` | the processor's drawing threads, up to 32 (unset: by its number of processors; `1`: none beside the game's) |  |
+| `HALO2_PORT_RASTER_HALF` | where the processor draws, `1`: every second row of the scene is worked out and given to two (29% less work); `2`: every second column too (40% less). Menus, text and the display over the scene stay whole | `0` |
+| `HALO2_PORT_PIXEL_SPREAD` | a texture seen at a slant is read several times along the slant; `0`: once | `1` |
+| `HALO2_PORT_SHAPES`, `HALO2_PORT_SHAPES_WAIT` | the file of what was drawn before, so that it is ready at the next start, or `0` for none (unset: `shapes.bin` with the saves); `1`: the first draw waits for all of it | -, `0` |
+| `HALO2_PORT_LEVEL_SHAPES`, `HALO2_PORT_LEVEL_SHAPES_MOST` | what a level draws is made ready behind its loading screen: the seconds that may take (`0`: it is not done, and only the other two kinds are made ready); how many shapes at most | `4`, - |
+| `HALO2_PORT_OWN_SHAPES` | the shapes of the game's own passes (the menus' pictures, the glow, the fog, the sun, the scopes), made ready at the start: `0` none, `1` the usual ones, `2` all (unset: `2` on a graphics card, else `1`) |  |
+| `HALO2_PORT_DRIVER_CODE` | `0`: the graphics driver's finished code is not kept. Unset: a file, `driver-code.bin`, and a folder, `driver-code`, with the saves keep it, 288 MB at most, so that a start has less to make; both may be deleted at any time | `1` |
+| **The sound (`sound/`)** | | |
+| `HALO2_PORT_SOUND_CHANNELS` | `6`: six speakers; `2`: two; `auto`: as many as the PC says it has when the game starts. A change while it plays counts from the next start on | `auto` |
+| `HALO2_PORT_SOUND_QUEUE_MS` | how much sound waits ahead, 40 to 10,000 milliseconds; more keeps it whole on a busy PC, and later | `200` |
+| **The mouse and the walk key (`window/`)** | | |
+| `HALO2_PORT_WINDOW_MOUSE` | the mouse's speed, 0 to 100; the look sensitivity in the game's own menu counts on top | `1` |
+| `HALO2_PORT_WINDOW_CAPTURE` | `0`: the pointer is never held by the window | `1` |
+| `HALO2_PORT_WINDOW_WALK` | the walk key's part of the stick's way, above 0 and up to 1 | `0.5` |
+| **The network, but for a build with --no-online-native (`online/`)** | | |
+| `PORT_ONLINE_PORT_BASE` | added to the game's ports; two copies on one PC need two | `30000` |
+| **What the console's own menus would have set (`runtime/`)** | | |
+| `HALO2_PORT_LANGUAGE` | the game's language: 1 English, 2 Japanese, 3 German, 4 French, 5 Spanish, 6 Italian, 7 Korean, 8 Chinese, 9 Portuguese; unset: the PC's own |  |
+| `HALO2_PORT_VIDEO_STANDARD`, `HALO2_PORT_VIDEO_FLAGS`, `HALO2_PORT_GAME_REGION`, `HALO2_PORT_LAUNCH_DATA`, `HALO2_PORT_AUTO_LOGON` | the television standard (3: 50 Hz), the video flags as bits (1 wide, 8 progressive, 0x40 60 Hz on the 50 Hz standard), the region, the text a title is launched with, `1` to sign in at the start | `1`, `0`, `1`, -, `0` |
+| **The window and the program (`window/`, `runtime/`)** | | |
+| `HALO2_PORT_WINDOW_CLOSE` | `now`: the closed window ends the game at once. Unset: a campaign level, or a game with other PCs, is left first, so that the level is saved at its last checkpoint and the others are told; closed once more, it ends at once |  |
+| `HALO2_PORT_WINDOW` | `1`: a window, which the start files ask for; without it nothing is shown and only a gamepad plays | `0` |
+| `HALO2_PORT_WINDOW_NEEDED` | `1`: with no window to open the game says why and ends (status 4); `0`: it goes on; unset: `1` where nobody reads its lines |  |
+| `HALO2_PORT_WINDOW_ROOM` | the game has 4 GB of addresses, as every 32-bit program, and leaves the level in good order before they run out: the MB that must still fit in one piece, and after a comma the MB held back for the way out (`0`: no such watch) | `48,48` |
+| `HALO2_PORT_WINDOW_RENDERER`, `HALO2_PORT_WINDOW_LIBRARY`, `HALO2_PORT_WINDOW_DRIVER` | how the window draws; another file for the window library (on Windows `system`: Windows's own calls); that library's video driver | `auto`, -, - |
+| `HALO2_PORT_WINDOW_THREAD` | on Windows, `0`: the window has no thread of its own, so the game stands still while its title bar is held | `1` |
+| `HALO2_PORT_WINDOW_COUNTS`, `HALO2_PORT_WINDOW_STATE_FILE`, `HALO2_PORT_WINDOW_KEY_SCRIPT`, `HALO2_PORT_WINDOW_KEY_SCRIPT_FOLLOW` | for tests: counts every so many frames; a file that says whether the window opened; keys and mouse from a file, and that file read on as it grows | `0`, -, -, `0` |
+| `HALO2_PORT_KEEP_COPIES` | `1`: the copy of the menu's map stays from start to start, for test runs that start the game many times; the menu then opens behind the film and not after it | `0` |
+| `HALO2_PORT_SSE_FIXUP`, `HALO2_PORT_FAULT_STACK` | `0`: no mending of the game's misaligned moves; `0`: no stack of its own for a stack overflow's report (Linux) | `1` |
+| `HALO2_PORT_RECIPROCAL` | `table`: the approximate `1 / sqrt(x)` and `1 / x` from the port's tables and not from the processor's instructions, the same on every PC ("Host differences") |  |
+| `HALO2_PORT_WINDOWS_SECONDS` | Windows: the program ends itself after so many seconds, with status 5 | `0` |
+| `HALO2_PORT_WINDOWS_STACK_WORDS`, `HALO2_PORT_WINDOWS_PLACES_FILE`, `HALO2_PORT_WINDOWS_NEW_THREADS` | Windows, for finding faults: how much of each thread's stack a report shows; a file that, when it appears, has every thread's place written; `1`: a line for each thread as it starts and ends | `256`, -, `0` |
+| `HALO2_PORT_ASSUME_STOP` | `1`: the game stops at the first place its source says is never reached | `0` |
+| **Gamepads, sound and network in tests (`runtime/`, `sound/`, `online/`)** | | |
+| `HALO2_PORT_INPUT_DIR`, `HALO2_PORT_GAMEPAD_LIBRARY` | where Linux's devices are looked for; another library in the place of Windows's | `/dev/input`, - |
+| `HALO2_PORT_GAMEPAD_SCRIPT`, `HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW` | a file of timed presses; `1`: lines added to it while the game runs count too | -, `0` |
+| `HALO2_PORT_LINK_PAD` | the presses of `port/link.py --press`, where the program has no such script |  |
+| `HALO2_PORT_SOUND_WAV` | a wave file that gets the sound, in the speakers' place |  |
+| `HALO2_PORT_SOUND_TICK_MS`, `HALO2_PORT_SOUND_FOLLOW` | how often the sound is worked out, 1 to 1,000 ms (`0`: only as the game asks); `0`: the PC's sound clock is not followed | `10`, `1` |
+| `HALO2_PORT_SOUND_MUSIC_LIBRARY`, `HALO2_PORT_SOUND_PULSE_LIBRARY`, `HALO2_PORT_SOUND_ALSA_LIBRARY`, `HALO2_PORT_SOUND_WINDOWS_LIBRARY`, `HALO2_PORT_SOUND_WINDOWS_SPEAKERS_LIBRARY` | another file for the music's decoder, or for the system's sound library |  |
+| `PORT_ONLINE_LINK_BASES` | the other copies' ports, for copies on one PC |  |
+| `PORT_ONLINE_HEADSET_LIBRARY`, `PORT_ONLINE_HEADSET_TALK`, `PORT_ONLINE_ACCOUNTS`, `PORT_ONLINE_LAG`, `PORT_ONLINE_TRACE`, `PORT_ONLINE_TRACE_PACKETS`, `PORT_ONLINE_MENU_PAD` | for tests | -, -, -, -, `0`, `0`, - |
+| **Long runs and pictures (`graphics/`)** | | |
+| `HALO2_PORT_DRAW_FRAMES` | `N`: one frame in N is drawn; `10s`: one every ten seconds. The game itself runs on, so a run nobody watches gets further |  |
+| `HALO2_PORT_VISIBILITY_WAIT` | whether a visibility test's answer is waited for: `0` never, `1` always; unset: only where every frame is drawn |  |
+| `HALO2_PORT_FRAME_FILE`, `HALO2_PORT_FRAME_NUMBER`, `HALO2_PORT_FRAME_FILE_SECONDS` | a picture file of the frames, with notes beside it; that frame alone; the seconds between two | -, `0`, `1` |
+| `HALO2_PORT_FRAME_NOTES`, `HALO2_PORT_FRAME_FILE_THREAD`, `HALO2_PORT_FRAME_FILE_QUEUE`, `HALO2_PORT_WINDOW_FRAME_FILE` | the notes alone; `0`: written while the frame waits; `0`: copied after a wait for the queued draws (`check`); the frame as the window got it | `0`, `1`, `1`, - |
+| `HALO2_PORT_GRAPHICS_TIMES`, `HALO2_PORT_RASTER_CENSUS`, `HALO2_PORT_VISIBILITY_LOG`, `HALO2_PORT_PUSH_RECORD` | files of measurements: each frame's time by parts; the processor's draws by shape; the visibility tests; the words the game writes to the graphics unit itself |  |
+| `HALO2_PORT_PASSED_OVER`, `HALO2_PORT_PASSED_OVER_EVERY` | what the game set and the device did not carry out, with the draws made under it: a file, or `1` for the standard error, written at the end of a run; and to a file anew every so many draws (`0`: at the end alone) | -, `1000000` |
+| `HALO2_PORT_GRAPHICS_CHECK` | with Vulkan, `1`: both ways draw everything and each frame is compared | `0` |
+| **The graphics card's memory (`graphics/`)** | | |
+| `HALO2_PORT_VULKAN_WAIT` | the seconds a wait for the card may take before it counts as lost (unset 20, 120 where the processor draws; `0`: no limit) |  |
+| `HALO2_PORT_VULKAN_AGAIN` | `0`: a card that was lost is not opened again; the processor draws from there on | `1` |
+| `HALO2_PORT_VULKAN_OPEN_SHAPES` | `1`: one pipeline for each material; `0`: one for each state it is drawn in (unset: `1` where the processor draws) |  |
+| `HALO2_PORT_VULKAN_PIPELINES` | how many pipelines are kept, and after a comma for how many seconds an unused one is (unset 1,024 and 20, fewer where the processor draws; `0`: all are) |  |
+| `HALO2_PORT_VULKAN_TEXTURE_ROOM` | how many textures are kept on the card, 8 to 1,024, and after a comma how many megabytes of them (unset 1,024 and 768) |  |
+| `HALO2_PORT_VULKAN_CARD_WRITES` | `0`: the triangles' corners stay in the PC's memory, also where the card has room the processor can write to | `1` |
+| **Finding a fault: the vertices, both ways. All on; none changes a pixel (`graphics/`)** | | |
+| `HALO2_PORT_VERTEX_PLAN`, `HALO2_PORT_VERTEX_CODE`, `HALO2_PORT_VERTEX_INDEXED` | a vertex program decoded once (`check`), run as machine code (`check`), its indexed constants in that code | `1` |
+| `HALO2_PORT_VERTEX_FOUR`, `HALO2_PORT_VERTEX_WIDE`, `HALO2_PORT_VERTEX_ROWS`, `HALO2_PORT_VERTEX_BLOCK`, `HALO2_PORT_VERTEX_REUSE` | four vertices at once; their single steps too; blocks in rows; a block's size, a multiple of 4 up to 16; an index's vertex run once a draw | `1`, `1`, `1`, `16`, `1` |
+| `HALO2_PORT_STREAM_PLAN`, `HALO2_PORT_STREAM_ROWS` | the vertex streams' layout worked out once a draw; read four vertices at a time (`check` for both) | `1` |
+| `HALO2_PORT_OUTSIDE`, `HALO2_PORT_PLACES`, `HALO2_PORT_RESOURCE_WAITS`, `HALO2_PORT_SWIZZLED_QUEUE` | triangles outside the picture left out; uncut draws handed on as vertices and places (`check`); a lock waits only for the draws on its own memory (`check`); copies of swizzled targets queued (`check`; `open`: the copy back is not) | `1` |
+| **Finding a fault: the processor's drawing. All on; none changes a pixel (`graphics/`, `speed/`)** | | |
+| `HALO2_PORT_RASTER_QUEUE`, `HALO2_PORT_RASTER_PIPE`, `HALO2_PORT_RASTER_PIPE_LOOKERS`, `HALO2_PORT_RASTER_LIST`, `HALO2_PORT_RASTER_AHEAD`, `HALO2_PORT_RASTER_CLEAR` | draws queued behind the game (`notes`: with counts; `check`); drawn in bands, several at once (`check`); set up by any free thread; clears and copies queued too | `1` |
+| `HALO2_PORT_RASTER_ROWS`, `HALO2_PORT_RASTER_TESTED`, `HALO2_PORT_RASTER_PASSES`, `HALO2_PORT_RASTER_VISIBILITY` | fewer waits between draws: on one memory in the same rows; on a depth buffer only tested; for a pass that reads the draw before it (`w` or a number above 16: more of them); for a visibility test (`check`) | `1` |
+| `HALO2_PORT_RASTER_KEEP`, `HALO2_PORT_RASTER_STREAM`, `HALO2_PORT_RASTER_JOIN` | only the state a draw reads is copied (`check`); copies past the cache; like draws after one another joined | `1` |
+| `HALO2_PORT_RASTER_CULL`, `HALO2_PORT_RASTER_LATE`, `HALO2_PORT_RASTER_SETUP`, `HALO2_PORT_RASTER_BAND` | triangles that face away left out early (`check`); a triangle set up only when a pixel of it is seen; the cheaper set-up (`check`); the cheaper walk through a band (`check`) | `1` |
+| `HALO2_PORT_RASTER_COARSE` | hidden blocks of eight by eight pixels passed over: unset, where nobody reads the counts of hidden pixels; `1` always; `check` |  |
+| `HALO2_PORT_RASTER_STILL` | a triangle of one colour worked out once | `1` |
+| `HALO2_PORT_RASTER_COUNTS` | the counts of hidden triangles: unset, with a frame file; `1` always; `0` never |  |
+| `HALO2_PORT_RASTER_FOLLOW`, `HALO2_PORT_RASTER_FLIGHT`, `HALO2_PORT_RASTER_SHARED`, `HALO2_PORT_RASTER_BANDS` | the number of threads follows how busy the PC is (`shake`: a test); draws under way at once, 8 to 128; the pixels from which a draw is shared; its bands, up to 64 | `1`, `64`, `16384`, - |
+| `HALO2_PORT_RASTER_PIPE_TAKE`, `HALO2_PORT_RASTER_PIPE_SPIN`, `HALO2_PORT_RASTER_DELAY` | for measuring: the draws a thread takes from a band; how many times it looks before it sleeps; each band made late by so many microseconds | `0`, `4000`, `0` |
+| `HALO2_PORT_PIXEL_PLAN`, `HALO2_PORT_PIXEL_CODE`, `HALO2_PORT_PIXEL_SPAN`, `HALO2_PORT_PIXEL_WIDE` | a pixel program compiled once (`check`); its combiners as machine code (`check`); four pixels at once; eight at once where the processor can (`4`: four; `check`, `check4`; not together with `HALO2_PORT_RASTER_BAND` at `check`) | `1` |
+| `HALO2_PORT_PIXEL_SPAN_LODS`, `HALO2_PORT_PIXEL_LEVELS`, `HALO2_PORT_PIXEL_LEVEL_SLOTS`, `HALO2_PORT_PIXEL_KEPT` | levels of detail four pixels at once; a texture's levels worked out once (`check`); two levels' blocks kept apart; levels kept unpacked, up to 128 MB (`check`) | `1` |
+| `HALO2_PORT_PIXEL_FLAT`, `HALO2_PORT_PIXEL_WRAP`, `HALO2_PORT_PIXEL_EVEN`, `HALO2_PORT_PIXEL_ALIKE`, `HALO2_PORT_PIXEL_BYTES`, `HALO2_PORT_PIXEL_DECODE` | shorter ways for flat textures, wrapped ones, passes that step a texel a pixel, textures of one colour, 32-bit texels, compressed blocks | `1` |
+| **Finding a fault: the Vulkan drawing. On unless said; none changes a pixel (`graphics/`)** | | |
+| `HALO2_PORT_VULKAN_TEXTURE_COMPARE`, `HALO2_PORT_VULKAN_TEXTURE_EPOCH`, `HALO2_PORT_VULKAN_TEXTURE_HINT`, `HALO2_PORT_VULKAN_BUSY_OWN`, `HALO2_PORT_VULKAN_PRESENT_EPOCH` | how a changed texture is found: by a kept copy; only after a wait that may have changed it (`check`); by its place first (`check`); a busy test marks its own memory alone (`2`: a first page too); `1`: also after each present (off) | `1`, `1`, `1`, `1`, `0` |
+| `HALO2_PORT_VULKAN_TEXTURE_FOURS`, `HALO2_PORT_VULKAN_FIXED_STATE`, `HALO2_PORT_VULKAN_TEXTURE_BYTES` | a texel kept with its three neighbours; a draw's texture states written into its shader; `1`: textures kept as bytes (off) | `1`, `1`, `0` |
+| `HALO2_PORT_VULKAN_MERGE`, `HALO2_PORT_VULKAN_SETS_KEPT`, `HALO2_PORT_VULKAN_STATE_KEPT`, `HALO2_PORT_VULKAN_RECORD_PLANES`, `HALO2_PORT_VULKAN_RECORD_WIDE` | like draws made one; descriptor sets and states kept from draw to draw; a triangle's record in fewer steps (`check` for the last two) | `1` |
+| `HALO2_PORT_VULKAN_WHOLE_BITS`, `HALO2_PORT_VULKAN_FLAT_LODS`, `HALO2_PORT_VULKAN_FIRST_LANE`, `HALO2_PORT_VULKAN_WIDE_INTEGERS` | the shaders' steps: whole numbers from a float's bits; `1`: levels only where they are needed (off; `check`); a triangle's numbers read once for a group of pixels; 64-bit integers | `1`, `0`, `1`, `1` |
+| `HALO2_PORT_VULKAN_DEPTH_COLOUR`, `HALO2_PORT_VULKAN_DEPTH_CARRY`, `HALO2_PORT_VULKAN_DEPTH_READ`, `HALO2_PORT_VULKAN_SHADOW_RAW`, `HALO2_PORT_VULKAN_CLEAR_SOME` | work done on the card and not through the memory: a depth buffer read as colour, or carried under another target; the early depth test; a shadow map's depths; a clear of some channels | `1` |
+| `HALO2_PORT_VULKAN_HOST_BLEND`, `HALO2_PORT_VULKAN_HOST_WEIGHING` | `1`: the card blends, or weighs colours and coordinates, by its own rules (the picture may differ) |  |
+| `HALO2_PORT_VULKAN_IMAGE_COPIES`, `HALO2_PORT_VULKAN_PRESENT_WAIT`, `HALO2_PORT_VULKAN_RING_PARTS`, `HALO2_PORT_VULKAN_RING_ROOM` | the tests' own: plainer copies and presents; the parts and the size of the rings | `1`, `0`, `0`, - |
+| **The program's own notes, and the tools (`runtime/`, `compat/`, `winplay/`)** | | |
+| `HALO2_PORT_SETTINGS_FILE` | another settings file; `0`: none is read or written |  |
+| `HALO2_PORT_FILE_FIRST` | the start files' own: the names of settings that they chose, and not the player, so that the settings file goes before them |  |
+| `HALO2_PORT_DATA_CHECK` | set to anything: the program looks at your files, says what is wrong with them and ends before the game, with status 1 when something was |  |
+| `HALO2_PORT_START_AGAIN` | not to be set: the program's own note to itself when it starts again |  |
+| `HALO2_PORT_TYPE_CHECKS` | for `probe.py` and `link.py`: `1`, or a list of `bool`, `call`, `float`, `stack` ("The type checks") |  |
+| `HALO2_PORT_WINPLAY_PREFIX` | for `winplay/`: the folder of its own Wine prefix |  |
+| `PORT_PC_CHECK_GRAPHICS`, `PORT_PC_CHECK_NETWORK`, `PORT_PC_CHECK_SECONDS`, `PORT_PC_CHECK_REGISTRY`, `PORT_PC_CHECK_PC`, `PORT_PC_CHECK_CARD`, `PORT_PC_CHECK_MARK`, `PORT_PC_CHECK_SITS`, `PORT_PC_CHECK_ROOT`, `PORT_PC_CHECK_NAME` | for the tests of the two PC checks: stand-ins for parts of the PC. The text such a check leaves says so |  |
+
+Names that begin with `HALO2_PORT_TEST_` or `PORT_TEST_` belong to single test programs and are
+explained there.
 
 ## The tests
 
-Each folder has its own. None opens a window on the display, and none needs the
-game's files. They can run side by side, but for the window's with `--wine` and
-the PC check's, which want no other Wine program beside them.
+Each folder has its own. None opens a window on the display, and none needs the game's files. They
+can run side by side, but for the window's with `--wine` and the PC check's, which want no other
+Wine program beside them. No test makes a Wine folder, brings one up to date or stops a Wine process.
 
 | Command, from the checkout's root | What it tests |
 | --- | --- |
 | `python3 port/probe.py` | which game files each compiler reads |
-| `python3 port/runtime/settings_test.py` | that each setting the code reads is in a README, and each one in "Settings" is read |
+| `python3 port/runtime/settings_test.py` | that each setting the code reads is in a README and each one in this page's two tables is read, that the player's file has no other than a PC needs, and that the scripts and the Python programs read it alike |
+| `python3 port/compat/game_build_blocks_test.py` | fifteen places where a newer compiler or a PC would do something else with the game's source, against what the console's code does |
+| `python3 port/compat/console_data_test.py` | the places where the source once named another piece of the console's data than the console's code does, or left one out: where a sound goes on after a pause, the physics library's eight services. From the game's own files, at `-O0` and at the player's `-O2`, in a few seconds |
+| `python3 port/compat/start_order_test.py --tag TAG` | whether the order of the files' start-up code can matter: a linked Linux program is started with its own order, the other way round and mixed, stopped where `main` begins, and its variables are compared. A few seconds |
 | `python3 port/runtime/test.py` | the runtime on Linux, and the settings; with `--windows --wine` as Windows programs, and `--windows-library ucrtbase` with Windows's other C library |
-| `python3 port/runtime/linux/test.py` | `check-pc.sh` and `play.sh` on made-up PCs |
-| `python3 port/runtime/pc_check.py --test` | `check-pc.exe`, under Wine, with faults put in |
+| `python3 port/runtime/linux/test.py` | `check-pc.sh`, `play.sh` and `make-report.sh` on made-up PCs |
+| `python3 port/runtime/pc_check.py --test` | `check-pc.exe` and `make-report.cmd`, under Wine, with faults put in |
 | `python3 port/compat/console_results_test.py` | 34 places in the source that could give another result here than on the console; part numbers after it run those alone |
-| `python3 port/compat/game_build_blocks_test.py` | eleven places where the game's source has a part of its own for the port, against what the console's code does |
+| `python3 port/compat/same_code.py COMMIT` | no test, a comparison for a clean-up of the game's source: whether every function still makes the same code for the port as COMMIT's source does |
+| `python3 port/compat/evaluation_order_test.py` | that no result of the game's source depends on which part of an expression is worked out first, which C++ leaves to the compiler |
 | `python3 port/compat/reciprocal_test.py`, `port/compat/replaced_names_test.py` | the tables of approximate reciprocals, against the processor's own, and the routines the game's assembly blocks call; that the port's function is kept where the game has a body of the same name. `reciprocal_test.py --windows` runs the routines as Windows programs under Wine |
 | `python3 port/platform/test.py` | the sizes of the platform layer's records |
 | `python3 port/graphics/test.py` | the graphics device, both ways |
@@ -769,35 +817,35 @@ the PC check's, which want no other Wine program beside them.
 | `python3 port/library/test.py`, `port/link/library_windows_test.py` | the other library calls, on Linux and as Windows programs |
 | `python3 port/online/build_test.py` | the network and the headset; `--native`, `--windows --wine` |
 | `python3 port/window/test.py` | the window; with `--wine` Windows's too |
-| `python3 port/link/link_test.py` | the link |
-| `python3 port/link/two_programs_test.py` | that the Linux and the Windows program ask the same functions for each source line, after a link of both |
+| `python3 port/link/link_test.py`, `whole_test.py`, `two_programs_test.py` there | the link; that no function the game comes to is missing; after a link of both, that the Linux and the Windows program ask the same functions for each source line |
+| `python3 port/link/first_start_test.py`, `port/link/player_folder_test.py` | the question for your copy of the game; the folder a player gets, on both systems |
 | `port/play/test.py`, `port/winplay/test.py`, `port/menus/test.py`, `port/speed/test.py` | the programs that play |
 | `port/longrun/test.py`, `port/longrun/evening_test.py` | counters that come round; the program that plays an evening |
 | `python3 port/checks/test.py` | the checkers' marks on the game's pools, page caches, heaps and level data, their reports, the table of values at odd addresses and the list of known places, the comparison of two builds, and each fault mended |
 
-`port/menus/run.py` is no test of this kind: it plays the menus on your own copy of
-the game. Its status 1 means that a way did not go as its script is written.
+The port runs the files' start-up code in the order of their names, not in the console's order, so
+no file's start-up code may need a value that another file's has made.
 
-Tests that need Wine use only a Wine folder that is there and up to date, and stop
-no Wine process.
+`port/menus/run.py` is no test of this kind: it plays the menus on your own copy of the game. Its
+status 1 means that a way did not go as its script is written.
 
 ## What only a Windows PC can show
 
-The Windows program has run only under Wine. Part of what a real PC could do
+The port's own tests run the Windows program under Wine alone. Part of what a real PC could do
 differently a program can look at; the rest is a list for a person.
 
     python3 port/runtime/pc_check.py FOLDER
 
-puts both into a folder; `player_folder.py --windows` does it by itself:
-`check-pc.exe`, and the list as `by-hand.txt`. The check leaves `pc-check.txt`,
-the one file to send. It holds no name, no address, no folder and nothing out of
-the game's files. Started again after a game, it also says how that game went.
+puts both into a folder; `player_folder.py --windows` does it by itself: `check-pc.exe`, and the list
+as `by-hand.txt`; with them `make-report.cmd` and `version.txt`. The check leaves its words in
+`pc-check.txt`, with no name, address or folder in it; started again after a game, it also says how
+that game went.
 
 ### What the check looks at by itself
 
 | Item | What it looks at |
 | --- | --- |
-| 1. The game's fixed memory, and its start | whether Windows has 64 bits; ten starts in which the game's fixed places are asked for, and what sits there; whether the PC lets the game's program start, and whether it is whole |
+| 1. The game's fixed memory, and its start | whether Windows has 64 bits; ten starts in which the game's fixed places are asked for, and what sits there; whether the PC lets the game's program start, whether it is whole, and whether `play.cmd` is of the same build |
 | The last game | by its log: a fault, a full disk, no window, no sound device, what drew it |
 | 2. A folder with other letters | a folder named in three languages, made and read |
 | 3. A protected folder | whether the folder for the saves can be written to, and what stands in the way |
@@ -805,7 +853,7 @@ the game's files. Started again after a game, it also says how that game went.
 | 5. Virus scanners | 200 small files made, renamed and deleted; whether the check runs from inside a ZIP file |
 | 6. Keeping time | 200 waits of a millisecond, also behind a hidden window; the battery and its saver |
 | 8. Ctrl+C | whether it ends a program that puts its things away first |
-| 9. A gamepad | how many there are, whether each takes a request to its motors, a low battery; one that Windows has and its gamepad library does not know |
+| 9. A gamepad | how many there are, whether each takes a request to its motors, a low battery; one that Windows has and its gamepad library does not know, and whether the game knows it |
 | 10. A synced folder | your copy of the game's files: whether each is there and opens, or is still on the net; the `maps` folder in its place; `default.xbe` beside it |
 | 11, 12. The sound device | whether one opens and plays silence at the right pace |
 | 13. The microphone | whether Windows lets programs use one. It is not opened |
@@ -817,8 +865,8 @@ the game's files. Started again after a game, it also says how that game went.
 
 ### What a person looks at
 
-The numbers are the same. Each line says what to do, then what should happen. The
-last line of `pc-check.txt` names the items that have nothing to show on that PC.
+The numbers are the same. Each line says what to do, then what should happen. The last line of
+`pc-check.txt` names the items that have nothing to show on that PC.
 
 - **1. The game itself.** Start the game twice with play.cmd. Its window opens with a picture each time.
 - **2. A folder with other letters.** Put the game's folder under one with a space and letters outside English in its name, play, save and start again. The profile and the save are there.
@@ -826,13 +874,13 @@ last line of `pc-check.txt` names the items that have nothing to show on that PC
 - **5. The download check.** Start play.cmd after bringing the folder to the PC by a download. If Windows asks, "More info" and "Run anyway" start the game, and nothing asks at the next start.
 - **6. The window covered.** Cover the game's window with another one for a minute while it plays (Windows 11 above all). The sound goes on evenly, and the game has not slowed down.
 - **7. A click in the text window.** Click into the text window behind the game, so that words there are selected. The game goes on, and what it says there comes once a key is pressed in that window.
-- **9. A real gamepad.** Play with it, let it rumble, and end the game while it does, once by closing the window and once with Ctrl+C; also pull it out and put it back. Every button does what it should, the motors stop each time, and the pad works again.
+- **9. A real gamepad.** Play with it, let it rumble, and end the game while it does, once by closing the window and once with Ctrl+C; also pull it out and put it back. Every button does what it should, the motors stop each time, and the pad works again. A PlayStation or Nintendo pad does not rumble; check each of its buttons, both sticks and both triggers, and say which kind it is.
 - **10. A synced folder.** Give the game its files from a synced folder. It plays, with waits the first time a file is needed and none the second time.
 - **11. The headset pulled out.** While the game plays, pull the headset out and put it back, switch a wireless one off and on, change the default device in Windows's sound settings, and once start the game with no device at all. The sound comes back within about two seconds on the new device, without a restart. The music plays from the title screen on, and after the PC slept in the middle of a spoken line the line goes on where it was.
 - **12. A device another program has.** Play music with a program that takes the sound device for itself, then start the game and end the music. The game is silent at first and then sounds.
 - **13. The microphone switched off.** Switch the microphone off for programs in Windows's privacy settings during a network game, then on again. The game goes on, and the others hear you again.
 - **14. The firewall and a copy that goes.** At the first system link game allow it on private networks; then end one of three copies in the middle of a game, once by its window and once by its network cable. The others see each other's games, their game goes on, and they can join a new one without a restart.
-- **16. A virtual machine or a tunnel.** If the check says that the PC is on more than one network, start a system link game. A console or a PC on your own network finds it.
+- **16. A virtual machine or a tunnel.** If the check says that the PC is on more than one network, start a system link game. A PC with the port on your own network finds it. If it does not, write this PC's address on that network into settings.txt, in the line PORT_ONLINE_ADDRESS, without the # in front (ipconfig in a command prompt shows it as IPv4 Address), and start the game again.
 - **17. Two displays.** With two, drag the window from one to the other, then unplug the second while the game is in full screen there, and leave full screen. The window keeps its size to the eye and stays sharp, and it is on the display that is left.
 - **18. The title bar held.** Hold the title bar with the mouse, drag a border, and leave the window's menu open, half a minute each, in a level, while one loads and in a system link game. The picture, the sound and the other players go on, and no key or button stays held. (If not, HALO2_PORT_WINDOW_THREAD=0 brings back the old way, in which the game stops until the button is up.)
 - **19. The screen locked, the PC asleep.** Lock and unlock the screen, then put the PC to sleep and wake it. The picture and the sound go on, the pointer is the window's again, and no key or button stays held.
@@ -847,39 +895,36 @@ last line of `pc-check.txt` names the items that have nothing to show on that PC
 - **28. The end in the middle of a save.** Let the game save, and close its window at that moment; then the same with the text window's own close button. At the next start the save is there each time, and the game had gone within a few seconds.
 - **29. The game's language.** If Windows speaks French, German, Spanish, Italian, Japanese, Korean, Chinese or Portuguese to you, start the game. It speaks the same one, as far as your copy has it.
 - **30. The speakers.** Stand beside something that sounds steadily, a machine or a fire, and turn round once. With six speakers the sound goes once round you with no gap and no jump, people talk from the middle, and the low-frequency speaker is silent unless the PC gives it the low tones of the others. With two, or a headset, left and right are right and what is behind you is a little quieter. In a fight the talk can be understood over the music and nothing crackles. Then change the PC's speaker setting while the game plays: the sound goes on with no jump, and the new speakers play from the next start on.
+- **31. The virus scanner.** If Windows says that it found a threat, or halo2-port.exe is gone from the folder, leave the scanner on and take nothing back yet. In a command prompt type certutil -hashfile "%USERPROFILE%\Downloads\NAME.zip" SHA256, with the ZIP file's own name and place, and compare the checksum with the one on the release page. If they differ, delete the ZIP file and the folder. If they are the same, the ZIP file is the one that was put there; that is no promise that it is safe, and the choice is yours. The file is in Windows Security under Protection history, with Restore among its actions. A threat's name that ends in !ml is a guess: send that name with your report.
 
 ## What is not done
 
 - **The online service** answers as if there were no way to it. Nothing replaces it.
-- **Films**: nobody has watched one. Programs compared the pictures and the
-  sound, on Linux and under Wine. The folder for a Windows PC has the films'
-  decoder only when you put it there, and the check of the PC does not look for
-  it.
-- **System link with a real console** is not possible, and between two PCs it is
-  untried.
-- **A real PC**: no run on a graphics card, with a gamepad of any make, by ear, on
-  Windows, or after a PC slept is on record.
-- **Saves of an older version** ("Where the saves are"): none from before
-  2026-12-19 was tried, none from late in a level, and no two players' campaign.
-- **Without a graphics card** the picture is slow in a level on most PCs: it takes a
-  processor with many cores for 25 frames a second.
-- **A system with no 32-bit programs**, and a processor that is not x86, cannot run
-  it: the game's code and data are made for 32 bits.
+- **Films**: nobody has told of watching one; programs compared the pictures and the sound. The check
+  of a Windows PC does not look for their decoder.
+- **Much of a real PC**: nobody has told yet how it does with most kinds of gamepads, with a
+  headset, after the PC slept, or on a Linux PC with a graphics card.
+- **Saves of an older version** ("Where the saves are"): none from before 2026-12-19 was tried, and from
+  late in a level only four levels of 2026-12-23.
+- **Without a graphics card** a level is slow, but for a processor with many cores.
+- **A system with no 32-bit programs**, and a processor that is not x86, cannot run it: the game's
+  code and data are made for 32 bits.
 
 ## Rules
 
-- **The game's source never changes for the port.** `src/` and `include/` stay
-  byte-matched to retail. Where only the source can answer, the question goes to
-  its owner.
-- **The platform layer declares only what the game uses.** Each name, field and
-  number comes from the game's own calls or from retail's bytes.
-- **Nothing comes from the console SDK's headers or documents**, copied,
-  paraphrased or remembered.
-- **Libraries are replaced, not decompiled.** The console's C library is not read.
-  Where the port's own differs, this page says so.
-- **Your copy of the game is only read.** No file of it, and nothing out of one, is
-  put into the repository, a log or a report. Map files go by letters in what is
-  written here.
-- Platform headers name 16-bit text `wchar_t` and give every function its calling
-  convention, as the convention is part of a name for Microsoft's targets.
-- A README says what is true now. What changed and when is in git.
+- **The game's source never changes for the port.** `src/` and `include/` stay byte-matched to
+  retail. Where only the source can answer, the question goes to its owner.
+- **The platform layer declares only what the game uses.** Each name, field and number comes from
+  the game's own calls or from retail's bytes.
+- **Nothing comes from the console SDK's headers or documents**, copied, paraphrased or remembered.
+- **Libraries are replaced, not decompiled.** Where the port's own differs, this page says so.
+- **The port shows and plays what the console did.** What makes the picture finer, the frame rate
+  higher or the game another one does not go in. A setting for the player is for what a PC needs
+  and the console did not have. A switch that only a test needs is a variable.
+- **A setting is one line of `runtime/settings_table.h`.** The player's file, the check of its values
+  and the two tables of this page come from there (`settings_test.py --write` puts them here). C code
+  reads it with `port_setting` (`runtime/host_settings.h`), Python with `runtime/settings.py`.
+- **Your copy of the game is only read.** No file of it, and nothing out of one, is put into the
+  repository, a log or a report. Map files go by letters in what is written here.
+- Platform headers name 16-bit text `wchar_t` and give every function its calling convention, as
+  the convention is part of a name for Microsoft's targets.
