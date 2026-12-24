@@ -115,6 +115,19 @@ void __attribute__((stdcall)) port_checks_test_new_owner(void *address, unsigned
 	(void)protection;
 }
 
+/* the copy the compiler layer gives the game's files, and the time, which
+   the heap's code writes only into headers no heap here has */
+void *port_memcpy(void *to, const void *from, size_t size)
+{
+	return memcpy(to, from, size);
+}
+
+unsigned long __attribute__((stdcall)) port_checks_test_ticks(void) __asm__("_GetTickCount@0");
+unsigned long __attribute__((stdcall)) port_checks_test_ticks(void)
+{
+	return 0;
+}
+
 /* The stack probe the compiler calls at the start of a game function whose
    frame is over 4 KB (the page manager's allocation has one): the frame's
    size comes in EAX, every page of the new frame is touched from the top

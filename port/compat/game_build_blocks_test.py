@@ -25,7 +25,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 TESTS = ((1, "the Live player's name"), (2, "the clock's block"), (3, "the empty array's block"),
          (4, "the pair filter's block"), (5, "the slot a script's behaviour hands on"),
-         (6, "the network's shutdown"))
+         (6, "the network's shutdown"),
+         (7, "a damage report's kind"), (8, "a melee hit's kind"), (9, "a melee hit's kind, for other machines"),
+         (10, "a unit's aiming mode"))
 
 
 def load(name, path):

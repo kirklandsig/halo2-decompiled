@@ -201,7 +201,13 @@ struct s_type_1e6529
 	c_type_47f957 unknown7c; /* the material; constructed NONE, the store retail has ahead of each 0xd6660 call */
 	short unknown7e;
 	byte unknown80[4];
+#if GAME_BUILD
+	/* the kind of damage in the low 6 bits, two flags above them: the console copies this byte whole, where another
+	   compiler may copy a bool's lowest bit alone */
+	byte unknown84;
+#else
 	bool unknown84;
+#endif
 	byte unknown85[3];
 };
 

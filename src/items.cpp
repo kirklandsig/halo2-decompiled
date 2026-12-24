@@ -1280,7 +1280,11 @@ struct s_type_1e6529
 	c_type_47f957 unknown7c;
 	short unknown7e;
 	byte unknown80[4];
+#if GAME_BUILD
+	byte unknown84; /* a kind of damage and two flags: see damage.cpp */
+#else
 	bool unknown84;
+#endif
 	byte unknown85[3];
 };
 

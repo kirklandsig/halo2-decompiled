@@ -10,7 +10,11 @@ struct s_unit_melee_hit
 	short material_index;
 	byte unknown12[2];
 	real unknown14;
+#if GAME_BUILD
+	byte unknown18; /* a kind of damage, which goes to the damage data's byte at +0x84 (src/damage.cpp) */
+#else
 	bool unknown18;
+#endif
 };
 
 typedef char assert_unit_hit_size[(sizeof(s_unit_melee_hit) == 0x1c) ? 1 : -1];
