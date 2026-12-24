@@ -6,8 +6,8 @@ repository's source. There are two kinds of ARM program:
 
 - **32-bit ARM Linux** has the whole game: it links, starts and plays in an emulator.
   That is most of this page.
-- **64-bit ARM code whose addresses have 4 bytes** is for phones: those since about 2022
-  run 64-bit programs only. The game and the port link together on Linux. In
+- **64-bit ARM code whose addresses have 4 bytes** is for phones, including
+  those that run 64-bit programs only. The game and the port link together on Linux. In
   `qemu-aarch64` the program presents a frame and asks for the maps on an empty
   drive. [Its section](#64-bit-arm-with-addresses-of-4-bytes) gives the commands,
   the calling conventions and what a phone still needs.
@@ -235,7 +235,7 @@ optimiser.
 | --- | --- |
 | whole numbers, 64-bit numbers, floats, `bool`, `short` | as between two C functions: eight registers for numbers, eight for floats, then the stack. The side that receives a narrow one widens it itself |
 | an address | as a number with zeros above. It has to lie below 4 GB: there is no check, and a higher one loses its upper half when the game stores it |
-| a function's address, either way | the same; both sides' code lies in the program, which is linked below 4 GB (`-no-pie`) |
+| a function's address, either way | the same; both sides' code lies in the low image, placed there by Linux or by `loader.c` |
 | a record of up to four floats, by value or returned | as between two C functions |
 | another record by value | its words, 4 bytes each, one after another: the C side has to take them so |
 | another returned record | the game's side writes it where a first, ordinary argument points. (C's own rule has a register for that address, and up to 16 bytes come back in two) |
@@ -316,6 +316,41 @@ no sound settings, the software drawing loops and no window.
         HALO2_PORT_GRAPHICS=software SDL_VIDEODRIVER=dummy \
         timeout -k 3 60 qemu-aarch64 -L /usr/aarch64-linux-gnu build/port/arm64/game-arm.elf
 
+### A position-independent start on 64-bit Linux
+
+After the plain link above, use the same TAG and the same game objects.
+
+    python3 port/compat/not_x86/link_arm.py --arm64 --loader --pc TAG --keep-game arm64
+    python3 port/compat/not_x86/family_test.py --loader
+
+The second form is one file, `build/port/arm64-loader/game-pie.elf`. Use it
+in place of `build/port/arm64/game-arm.elf` in the command above. Without
+`--keep-game arm64` the link builds its own game objects. The plain program
+and its tests stay in their own folder.
+
+Linux places the small program and its libraries anywhere. In its read-only
+data is another ELF, the link of the game and the port, with its relocations.
+`loader.c` tries to reserve its whole range at 0x200000, then a megabyte
+higher each time, stopping before the runtime's allocations at 0x10000000.
+It never replaces a mapping. Both links allow 16 KB pages.
+
+The loader copies the segments into zeroed memory, moves the four- and
+eight-byte addresses and the local address table, and looks up imports in
+the running program and its libraries. A page is never writable and runnable
+at once. It flushes the instruction cache, sets the protections, runs the
+host constructors and calls the low entry. The heap belongs to the outer
+program from the start. The inner one uses thread keys for thread variables
+and starts the game on its low stack as before. For a crash, subtract the
+logged `slide` from the instruction address and use `arm64-loader/image.elf`
+with the symbolizer.
+
+The test starts twice on empty drives. The second time it holds the first
+page (`HALO2_PORT_TEST_OCCUPY=1`) and asks the emulator for 16 KB host pages
+(`-p 16384`). See `link-start` and `link-moved` in `build/port/arm64-loader/tests`.
+This exercises the alignment of the two graphics views too. On a 16 KB kernel
+the last 4 KB of the game's range share a page with the picture and cannot
+be protected separately. A real kernel of that kind remains to be tried.
+
 ### How far the 64-bit program comes
 
 All 1,833 files of the game and 97 port files including the two checks compile.
@@ -325,13 +360,19 @@ unused compression stream calls have stand-ins that stop the program if called.
 
 The small mixed program passes at both optimisation levels. The runtime and
 C library pass 1,683 checks together. The room and close hooks, library, software
-drawing, sound and offline fixtures pass. The native online test passes 372 of
-378 checks. The empty-drive start asks for its first maps and shows the disc
-error message.
+drawing, sound and offline fixtures pass, and the native online
+test its 378 checks. Both starts show the same disc
+error picture on an empty drive, also when the low image has to move.
 
-With a player's own copy of the game the program goes through the menus by the
+`family_test.py qos` takes the native probe checks through the host's packet
+code without sockets. It tries both a host that allows port 1002 and one
+that refuses it. A new base needs the last transport closed first.
+`arm_test.py --arm64 gamepad` uses unreadable files and the host's 64-bit
+key lists for the pad and keyboard.
+
+With a player's own copy of the game both programs go through the menus by the
 script `port/play/scripts/campaign.txt`: title, a new profile, main menu, the
-campaign's options, level and difficulty. It then plays the opening scene of the
+campaign's options, level and difficulty. They then play the opening scene of the
 first level, frame 810 after nine minutes in the emulator, with the software
 picture and no sound. The scene looks as on a PC; no frame was compared yet.
 
@@ -339,15 +380,15 @@ picture and no sound. The scene looks as on a PC; no frame was compared yet.
 
 1. Compare frames and tick sums with a PC run. The headless fixtures cover only
    part of the PC suites. They omit generated x86 instructions and real device
-   output. Two faults are known: the data a host sends with its answers to the
-   probes of a connection's quality does not arrive (six checks of the native
-   online test), and a gamepad the user may not read is not named in the log.
+   output. On 32-bit ARM two checks of `arm_test.py memory` fail, since the emulator
+   gives memory just freed to somebody else.
 2. Give back stacks after thread exit, keep future heap and stack growth clear
    of other mappings, and check callbacks from threads started inside libraries.
    The test allocator has fixed limits. A high pointer stored without checking
    would lose its upper half.
 3. Exercise a window, audio, graphics hardware and the memory ordering on a real
    processor. Only the software loops have been exercised for the picture.
-4. On Android, find room below 4 GB and load the game's code and data there.
-   This Linux executable uses a fixed address. A phone starts a position-independent
-   program and can put it high. Its C library and thread starts need checking too.
+4. Build the outer part as an Android app library and the host files against
+   Bionic. Supply low copies and handles without replacing the app's allocator.
+   Check thread starts, signals and executable mappings on phones with both
+   page sizes. Bring in the app's folders, window, input, sound and lifetime.

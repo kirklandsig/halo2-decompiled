@@ -2,6 +2,7 @@
 """Headless checks of an AArch64 link's own objects, without any game data.
 
     python3 port/compat/not_x86/family_test.py [--tag arm64] [FAMILY ...]
+    python3 port/compat/not_x86/family_test.py --loader
 
 Each C++ fixture is a game object. Use the objects of link_arm.py --arm64
 for the port. No graphics driver, window system or sound output is needed.
@@ -20,6 +21,7 @@ from link_arm import GAME_COPY, HERE, ROOT, load, tool
 
 FAMILIES = {
     "window": ["room"],
+    "qos": ["qos"],
     "online": ["online_offline", "online_native"],
     "library": ["compression", "pages", "movie"],
     "graphics": ["device", "game_graphics", "frame", "draw", "pixel", "depth", "stipple", "water"],
@@ -30,9 +32,15 @@ FAMILIES = {
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--tag", default="arm64")
+    ap.add_argument("--tag")
+    ap.add_argument("--loader", action="store_true", help="start the PIE at both addresses")
     ap.add_argument("families", nargs="*", metavar="FAMILY")
     args = ap.parse_args()
+    if args.loader:
+        if args.families and args.families != ["link"]:
+            ap.error("--loader checks the full link alone")
+        args.families = ["link"]
+    args.tag = args.tag or ("arm64-loader" if args.loader else "arm64")
     os.chdir(ROOT)
     base = ROOT / "build/port" / args.tag
     out = base / "tests"
@@ -101,7 +109,7 @@ def main():
                         sound.startup_constants([], None)]
         return objects
 
-    def start_game():
+    def start_game(test):
         # A fresh drive makes this check independent of the player's files.
         # The game keeps drawing the error screen until stopped.
         with tempfile.TemporaryDirectory(dir=out) as folder:
@@ -111,7 +119,15 @@ def main():
             frame = root / "frame.bmp"
             settings = dict(env, HOME=folder, HALO2_PORT_ROOT=folder, HALO2_PORT_DRIVE_D=str(root / "d"),
                             HALO2_PORT_INPUT_DIR=str(root / "input"), HALO2_PORT_FRAME_FILE=str(frame))
-            cmd = ["timeout", "-k", "3", "60"] + start + [base / "game-arm.elf"]
+            command = start.copy()
+            if args.loader:
+                # Keep both runs on the same small set of drawing threads.
+                settings.update(HALO2_PORT_RASTER_THREADS="4", PORT_ONLINE_ADDRESS="off", PORT_ONLINE_PORT_BASE="30000")
+            if test == "moved":
+                settings["HALO2_PORT_TEST_OCCUPY"] = "1"
+                command += ["-p", "16384"]
+            program = "game-pie.elf" if args.loader else "game-arm.elf"
+            cmd = ["timeout", "-k", "3", "60"] + command + [base / program]
             done = subprocess.run(cmd, cwd=root, env=settings, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                   text=True, errors="replace")
             text = done.stdout + "status %d\n" % done.returncode
@@ -123,13 +139,19 @@ def main():
             notes = root / "frame.bmp.txt"
             if not notes.is_file() or "backend\theadless" not in notes.read_text():
                 raise RuntimeError(text + "missing headless frame notes")
-            frame.replace(out / "link-start.bmp")
-            notes.replace(out / "link-start.bmp.txt")
+            if args.loader:
+                slide = re.search(r"port loader: .* slide (0x[0-9a-f]+|0),", text)
+                if not slide or (test == "moved" and int(slide[1], 0) == 0):
+                    raise RuntimeError(text + "missing loader handoff or relocation")
+            frame.replace(out / ("link-" + test + ".bmp"))
+            notes.replace(out / ("link-" + test + ".bmp.txt"))
             return text + "PASS empty drive, headless frame and three map requests\n"
 
     def check(folder, test):
+        if folder == "qos":
+            folder = "online"
         if folder == "link":
-            return start_game()
+            return start_game(test)
         binary = out / (folder + "-" + test)
         runner = start.copy()
         wraps = []
@@ -140,7 +162,13 @@ def main():
             cases = [(case, "") for case in ("ticks", "close-others", "close-lobby", "close-alone", "close-deaf")]
         else:
             defines = ["-DPORT_ONLINE_NATIVE"] if folder == "online" else []
-            objects = [build("port/%s/%s_test.cpp" % (folder, test), defines)]
+            if test == "qos":
+                objects = [build(HERE + "/qos_test.cpp", defines), build(HERE + "/qos_test_host.c", defines)]
+                wraps += ["sendmsg", "recvmsg"] + ["port_net_" + name for name in
+                          ("socket", "close", "set_nonblocking", "set_option", "bind", "place", "random", "milliseconds")]
+                runner.extend(["-E", "PORT_ONLINE_ADDRESS=127.0.0.1", "-E", "PORT_ONLINE_PORT_BASE=30000"])
+            else:
+                objects = [build("port/%s/%s_test.cpp" % (folder, test), defines)]
             objects += own("low_memory") + own("port__link__thread_start")
             objects += own("port__compat__msvc_runtime") + own("port__runtime__*")
             wraps.append("pthread_create")
@@ -196,14 +224,14 @@ def main():
             graphics.OUT = out
             if not graphics.write_game_program():
                 sys.exit("the game's vertex program was not found")
-        for test in FAMILIES[folder]:
+        for test in (["start", "moved"] if args.loader else FAMILIES[folder]):
             name = folder + "-" + test
             try:
                 text = check(folder, test)
                 end = {"window": "done 0", "library": "DONE", "sound": "DONE", "graphics": "done 0 failures"}
                 passed = re.search(r"(\d+) of (\d+) checks pass", text)
                 count = len(re.findall(r"^PASS ", text, re.M))
-                if folder == "online" and passed and passed[1] == passed[2]:
+                if folder in ("online", "qos") and passed and passed[1] == passed[2]:
                     count = int(passed[1])
                 if not count or "FAIL" in text or (folder in end and end[folder] not in text.splitlines()):
                     raise RuntimeError(text or "no test output")
