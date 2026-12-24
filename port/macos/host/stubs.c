@@ -42,3 +42,10 @@ static pthread_mutex_t pages = PTHREAD_MUTEX_INITIALIZER;
 void port_pages_lock(void) { pthread_mutex_lock(&pages); }
 void port_pages_unlock(void) { pthread_mutex_unlock(&pages); }
 unsigned port_net_milliseconds(void) { return (unsigned)(clock_gettime_nsec_np(CLOCK_MONOTONIC) / 1000000); }
+
+/* The game's compressor is not written yet (src/stubs/compression.cpp): the same answer as there, an error, which its
+   callers take (a co-op player joining, an upload). Without these a call stops the run. */
+long port_no_deflate_initialize(void) __asm__("?zlib_deflate_stream_initialize@@YAJPAUs_deflate_stream@@JJJJJPBDJ@Z");
+long port_no_deflate_initialize(void) { return -2; }
+long port_no_deflate_compress(void) __asm__("?zlib_deflate_stream_compress@@YAJPAUs_deflate_stream@@J@Z");
+long port_no_deflate_compress(void) { return -2; }

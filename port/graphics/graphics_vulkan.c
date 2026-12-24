@@ -446,7 +446,15 @@ static int port_vk_drawing;             /* 0 not tried yet, 1 ready, -1 failed *
    recording). The shaders read the corners back as a storage buffer of
    this range (every Vulkan device takes 128 MB), at a float's index (32
    MB is 8 million floats, each index exact in a float's 24 bits) */
+#ifdef __APPLE__
+/* With 32 MB the first level filled the buffer every few frames, and each time the drawing thread waited for all of the
+   host device's work (HALO2_PORT_VULKAN_RING_PARTS=1 drew wrong there). Past the 2^24 floats named above, the shaders'
+   one index held in a float stays exact: a triangle's first float is a multiple of 4, turned into an integer before
+   anything is added. Each of the PORT_VULKAN_SUBMITS parts has this size */
+#define PORT_VULKAN_VERTEX_BYTES (256u << 20)
+#else
 #define PORT_VULKAN_VERTEX_BYTES (32u << 20)
+#endif
 /* the bytes of a part that draws may use (port_vk_vertex_room) */
 static size_t port_vk_vertex_limit(void)
 {
