@@ -72,7 +72,7 @@ struct short_rect_pair
 struct s_display_setup
 {
     byte flag;
-    short_rect_pair rects;
+    short_rect_pair screen_rectangles;
 };
 extern s_display_setup g_render_display_setup;
 extern byte g_immediate_draw_interrupted;
@@ -96,7 +96,7 @@ void __stdcall immediate_draw_begin_world(long a);
 // @retail 0x156960
 void bink_render_movie_quad(void)
 {
-	short_rect screen = g_render_display_setup.rects.a;
+	short_rect screen = g_render_display_setup.screen_rectangles.a;
 	s_bink_vertex vertices[4];
 
 	if (!(g_movie_player_state.flags & 0x10))

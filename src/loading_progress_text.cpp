@@ -22,7 +22,7 @@ extern s_default_color_view *g_color_argb_black;
 struct s_display_setup
 {
     byte flag;
-    short_rect_pair rects;
+    short_rect_pair screen_rectangles;
 };
 extern s_display_setup g_render_display_setup;
 
@@ -61,7 +61,7 @@ void __stdcall loading_progress_on_frame_draw(real const *arg_0)
 	wcsncpy((wchar_t *)local_6, local_7, 62);
 	local_2[62] = 0;
 	ustrnzcatf((wchar_t *)local_6, L" %d%%", local_4);
-	local_3 = g_render_display_setup.rects.b;
+	local_3 = g_render_display_setup.screen_rectangles.b;
 	local_3.v0 += 200;
 	text_draw_string(
 		(short_rectangle2d const *)&local_3, (word const *)local_6, 0, 0, 0, 1.0f, 0, 0);

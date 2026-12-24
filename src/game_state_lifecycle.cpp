@@ -51,7 +51,7 @@ void game_state_map_begin(void)
 	ARENA->map_identifier = cache_file_globals.header.current_map.map_identifier;
 	/* the session options at +8 of the game options */
 	memcpy(ARENA->session_options, (byte *)g_current_game_options + 8, sizeof(ARENA->session_options));
-	game_state_globals.arena_flag = false;
+	game_state_globals.was_loaded_from_profile = false;
 }
 
 /* keeps g_scenario_loaded_structure in the game state header for the new structure bsp */

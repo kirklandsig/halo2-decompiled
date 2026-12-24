@@ -39,7 +39,7 @@ void simulation_event_send_game_engine(s_event *event)
 			copy.cause_player_index &= 0xffff;
 		if (copy.effect_player_index != NONE)
 			copy.effect_player_index &= 0xffff;
-		simulation_event_send_excluding_player(NONE, 7, 0, 0, sizeof(copy), &copy, g_network_configuration.simulation_event_settings[7].send_timeout);
+		simulation_event_send_excluding_player(NONE, _simulation_event_game_engine, 0, 0, sizeof(copy), &copy, g_network_configuration.simulation_event_settings[_simulation_event_game_engine].send_timeout);
 	}
 }
 
@@ -90,7 +90,7 @@ void simulation_event_request_vehicle_flip(long first, long second)
     {
         objects[0] = second;
         objects[1] = first;
-        simulation_event_send_excluding_player(NONE, 0x13, 2, (long)objects, 0, 0, g_network_configuration.simulation_event_settings[19].send_timeout);
+        simulation_event_send_excluding_player(NONE, _simulation_event_vehicle_flip, 2, (long)objects, 0, 0, g_network_configuration.simulation_event_settings[_simulation_event_vehicle_flip].send_timeout);
     }
 }
 
@@ -103,7 +103,7 @@ void simulation_event_request_device_touch(long first, long second)
     {
         objects[0] = second;
         objects[1] = first;
-        simulation_event_send_excluding_player(NONE, 0x15, 2, (long)objects, 0, 0, g_network_configuration.simulation_event_settings[21].send_timeout);
+        simulation_event_send_excluding_player(NONE, _simulation_event_device_touch, 2, (long)objects, 0, 0, g_network_configuration.simulation_event_settings[_simulation_event_device_touch].send_timeout);
     }
 }
 
@@ -121,7 +121,7 @@ void simulation_event_request_player_boot(long first, long second)
     s_player_pair_event_data data;
     data.first = first & 0xffff;
     data.second = second & 0xffff;
-    simulation_event_send_excluding_player(NONE, 0x19, 0, 0, sizeof(data), &data, g_network_configuration.simulation_event_settings[25].send_timeout);
+    simulation_event_send_excluding_player(NONE, _simulation_event_player_boot, 0, 0, sizeof(data), &data, g_network_configuration.simulation_event_settings[_simulation_event_player_boot].send_timeout);
 }
 
 // Asks the host to let the unit of a local player enter a seat of a vehicle.
@@ -135,7 +135,7 @@ void simulation_event_request_vehicle_entry(long first, long second, short seat)
         objects[0] = first;
         objects[1] = second;
         data = seat;
-        simulation_event_send_excluding_player(NONE, 0x18, 2, (long)objects, sizeof(data), &data, g_network_configuration.simulation_event_settings[24].send_timeout);
+        simulation_event_send_excluding_player(NONE, _simulation_event_vehicle_entry, 2, (long)objects, sizeof(data), &data, g_network_configuration.simulation_event_settings[_simulation_event_vehicle_entry].send_timeout);
     }
 }
 
@@ -162,7 +162,7 @@ void __stdcall simulation_event_send_vehicle_trick(long index, long trick)
     if (send)
     {
         long data = trick;
-        simulation_event_send_excluding_player(player, 0x14, 1, (long)&index, sizeof(data), &data, g_network_configuration.simulation_event_settings[20].send_timeout);
+        simulation_event_send_excluding_player(player, _simulation_event_vehicle_trick, 1, (long)&index, sizeof(data), &data, g_network_configuration.simulation_event_settings[_simulation_event_vehicle_trick].send_timeout);
     }
 }
 
@@ -179,7 +179,7 @@ void simulation_event_request_vehicle_exit(long index)
         seat = *(short *)(object + 0x1fc);
         objects[0] = index;
         objects[1] = parent;
-        simulation_event_send_excluding_player(NONE, 0xb, 2, (long)objects, sizeof(seat), &seat, g_network_configuration.simulation_event_settings[11].send_timeout);
+        simulation_event_send_excluding_player(NONE, _simulation_event_vehicle_exit, 2, (long)objects, sizeof(seat), &seat, g_network_configuration.simulation_event_settings[_simulation_event_vehicle_exit].send_timeout);
     }
 }
 
@@ -206,7 +206,7 @@ void simulation_event_send_teleporter_blocked(long index)
             s_player_event_data data;
             data.definition = NONE;
             data.type = 4;
-            simulation_event_send_to_player(player, 9, 1, (long)&object, sizeof(data), &data, g_network_configuration.simulation_event_settings[9].send_timeout);
+            simulation_event_send_to_player(player, _simulation_event_pickup, 1, (long)&object, sizeof(data), &data, g_network_configuration.simulation_event_settings[_simulation_event_pickup].send_timeout);
         }
     }
 }
@@ -224,7 +224,7 @@ void simulation_event_send_pickup_weapon(long index, long definition)
             s_player_event_data data;
             data.type = 0;
             data.definition = definition;
-            simulation_event_send_to_player(player, 9, 1, (long)&object, sizeof(data), &data, g_network_configuration.simulation_event_settings[9].send_timeout);
+            simulation_event_send_to_player(player, _simulation_event_pickup, 1, (long)&object, sizeof(data), &data, g_network_configuration.simulation_event_settings[_simulation_event_pickup].send_timeout);
         }
     }
 }
@@ -242,7 +242,7 @@ void simulation_event_send_pickup_grenade(long index, long definition)
             s_player_event_data data;
             data.type = 2;
             data.definition = definition;
-            simulation_event_send_to_player(player, 9, 1, (long)&object, sizeof(data), &data, g_network_configuration.simulation_event_settings[9].send_timeout);
+            simulation_event_send_to_player(player, _simulation_event_pickup, 1, (long)&object, sizeof(data), &data, g_network_configuration.simulation_event_settings[_simulation_event_pickup].send_timeout);
         }
     }
 }
@@ -260,7 +260,7 @@ void simulation_event_send_pickup_powerup(long index, long definition)
             s_player_event_data data;
             data.type = 3;
             data.definition = definition;
-            simulation_event_send_to_player(player, 9, 1, (long)&object, sizeof(data), &data, g_network_configuration.simulation_event_settings[9].send_timeout);
+            simulation_event_send_to_player(player, _simulation_event_pickup, 1, (long)&object, sizeof(data), &data, g_network_configuration.simulation_event_settings[_simulation_event_pickup].send_timeout);
         }
     }
 }
@@ -287,7 +287,7 @@ void simulation_event_request_weapon_pickup(long index, long target, short value
     if (simulation_unit_is_local_on_client(index, 1))
     {
         s_pair_message message(index, target, value);
-        simulation_event_send_excluding_player(NONE, 0x10, 2, (long)message.objects, sizeof(message.data), message.data, g_network_configuration.simulation_event_settings[16].send_timeout);
+        simulation_event_send_excluding_player(NONE, _simulation_event_weapon_pickup, 2, (long)message.objects, sizeof(message.data), message.data, g_network_configuration.simulation_event_settings[_simulation_event_weapon_pickup].send_timeout);
     }
 }
 
@@ -311,7 +311,7 @@ void simulation_event_send_section_damage(long index, long region, long permutat
         data.region = region;
         data.permutation = permutation;
         data.active = active;
-        simulation_event_send_excluding_player(NONE, 1, 1, (long)&object, sizeof(data), &data, g_network_configuration.simulation_event_settings[1].send_timeout);
+        simulation_event_send_excluding_player(NONE, _simulation_event_section_damage, 1, (long)&object, sizeof(data), &data, g_network_configuration.simulation_event_settings[_simulation_event_section_damage].send_timeout);
     }
 }
 
@@ -331,7 +331,7 @@ void simulation_event_send_vehicle_exit(long index)
             objects[0] = index;
             objects[1] = parent;
             seat = *(short *)(object + 0x1fc);
-            simulation_event_send_excluding_player(NONE, 11, 2, (long)objects, sizeof(seat), &seat, g_network_configuration.simulation_event_settings[11].send_timeout);
+            simulation_event_send_excluding_player(NONE, _simulation_event_vehicle_exit, 2, (long)objects, sizeof(seat), &seat, g_network_configuration.simulation_event_settings[_simulation_event_vehicle_exit].send_timeout);
         }
     }
 }
@@ -352,7 +352,7 @@ void __stdcall simulation_event_send_vehicle_board(long index)
             objects[0] = index;
             objects[1] = parent;
             seat = *(short *)(object + 0x1fc);
-            simulation_event_send_excluding_player(NONE, 8, 2, (long)objects, sizeof(seat), &seat, g_network_configuration.simulation_event_settings[8].send_timeout);
+            simulation_event_send_excluding_player(NONE, _simulation_event_vehicle_board, 2, (long)objects, sizeof(seat), &seat, g_network_configuration.simulation_event_settings[_simulation_event_vehicle_board].send_timeout);
         }
     }
 }
@@ -379,7 +379,7 @@ void simulation_event_request_grenade_release(long index, short value, point3f c
             data.value = value;
             data.origin = *origin;
             data.direction = *direction;
-            simulation_event_send_excluding_player(NONE, 0x16, 1, (long)&index, sizeof(data), &data, g_network_configuration.simulation_event_settings[22].send_timeout);
+            simulation_event_send_excluding_player(NONE, _simulation_event_grenade_release, 1, (long)&index, sizeof(data), &data, g_network_configuration.simulation_event_settings[_simulation_event_grenade_release].send_timeout);
         }
     }
 }
@@ -409,7 +409,7 @@ void simulation_event_request_weapon_put_away(long index, short slot)
                 data.selected = *(signed char *)(unit + slot + 0x212);
                 data.definition = *(long *)EVENT_OBJECT(item);
                 data.slot = slot;
-                simulation_event_send_excluding_player(NONE, 17, 1, (long)&index, sizeof(data), &data, g_network_configuration.simulation_event_settings[17].send_timeout);
+                simulation_event_send_excluding_player(NONE, _simulation_event_weapon_put_away, 1, (long)&index, sizeof(data), &data, g_network_configuration.simulation_event_settings[_simulation_event_weapon_put_away].send_timeout);
             }
         }
     }
@@ -433,7 +433,7 @@ void simulation_event_request_weapon_drop(long index, short slot)
                 data.selected = *(signed char *)(unit + slot + 0x212);
                 data.definition = *(long *)EVENT_OBJECT(item);
                 data.slot = slot;
-                simulation_event_send_excluding_player(NONE, 18, 1, (long)&index, sizeof(data), &data, g_network_configuration.simulation_event_settings[18].send_timeout);
+                simulation_event_send_excluding_player(NONE, _simulation_event_weapon_drop, 1, (long)&index, sizeof(data), &data, g_network_configuration.simulation_event_settings[_simulation_event_weapon_drop].send_timeout);
             }
         }
     }
@@ -458,7 +458,7 @@ void simulation_event_send_weapon_effect(long index, long value, point3f const *
         s_position_event_data data;
         data.position = *position;
         data.value = value;
-        simulation_event_send_excluding_player(NONE, 0xa, 1, (long)&object, sizeof(data), &data, g_network_configuration.simulation_event_settings[10].send_timeout);
+        simulation_event_send_excluding_player(NONE, _simulation_event_weapon_effect, 1, (long)&object, sizeof(data), &data, g_network_configuration.simulation_event_settings[_simulation_event_weapon_effect].send_timeout);
     }
 }
 
@@ -477,7 +477,7 @@ void simulation_event_send_pickup_ammunition(long index, long first_definition, 
             data.definition = (type_mask & 4) ? first_definition : second_definition;
             data.count = count;
             data.type = 1;
-            simulation_event_send_to_player(player, 9, 1, (long)&object, sizeof(data), &data, g_network_configuration.simulation_event_settings[9].send_timeout);
+            simulation_event_send_to_player(player, _simulation_event_pickup, 1, (long)&object, sizeof(data), &data, g_network_configuration.simulation_event_settings[_simulation_event_pickup].send_timeout);
         }
     }
 }
@@ -517,7 +517,7 @@ void simulation_event_send_weapon_reload(long index)
         }
         if (send)
         {
-            simulation_event_send_excluding_player(player, 0xd, 1, (long)&index, 0, 0, g_network_configuration.simulation_event_settings[13].send_timeout);
+            simulation_event_send_excluding_player(player, _simulation_event_weapon_reload, 1, (long)&index, 0, 0, g_network_configuration.simulation_event_settings[_simulation_event_weapon_reload].send_timeout);
         }
     }
 }
@@ -550,7 +550,7 @@ void __stdcall simulation_event_send_melee_start(long index, long target, long v
             objects[1] = target;
             data.value = (short)value;
             objects[0] = index;
-            simulation_event_send_excluding_player(player, 0xf, 2, (long)objects, sizeof(data), &data, g_network_configuration.simulation_event_settings[15].send_timeout);
+            simulation_event_send_excluding_player(player, _simulation_event_melee_start, 2, (long)objects, sizeof(data), &data, g_network_configuration.simulation_event_settings[_simulation_event_melee_start].send_timeout);
         }
     }
 }
@@ -579,7 +579,7 @@ void __stdcall simulation_event_send_grenade_start(long index)
             {
                 s_short_event_data data;
                 data.value = *(signed char *)(object + 0x23c);
-                simulation_event_send_excluding_player(player, 0xe, 1, (long)&index, sizeof(data), &data, g_network_configuration.simulation_event_settings[14].send_timeout);
+                simulation_event_send_excluding_player(player, _simulation_event_grenade_start, 1, (long)&index, sizeof(data), &data, g_network_configuration.simulation_event_settings[_simulation_event_grenade_start].send_timeout);
             }
         }
     }
@@ -620,7 +620,7 @@ void __stdcall simulation_event_send_projectile_effect(long index, short *materi
                 data.material = *material;
                 data.vector = *vector;
             }
-            simulation_event_send_excluding_player(NONE, 4, 0, 0, sizeof(data), &data, g_network_configuration.simulation_event_settings[4].send_timeout);
+            simulation_event_send_excluding_player(NONE, _simulation_event_projectile_effect, 0, 0, sizeof(data), &data, g_network_configuration.simulation_event_settings[_simulation_event_projectile_effect].send_timeout);
         }
     }
 }
@@ -664,7 +664,7 @@ void simulation_event_send_projectile_attached(long index, long parent, point3f 
                 data.region = NONE;
                 data.material = g_scenario_loaded_structure;
             }
-            simulation_event_send_excluding_player(NONE, 3, 2, (long)objects, sizeof(data), &data, g_network_configuration.simulation_event_settings[3].send_timeout);
+            simulation_event_send_excluding_player(NONE, _simulation_event_projectile_attached, 2, (long)objects, sizeof(data), &data, g_network_configuration.simulation_event_settings[_simulation_event_projectile_attached].send_timeout);
         }
     }
 }
@@ -706,7 +706,7 @@ void simulation_event_send_surface_damage(long first, long second, long third, b
         data.position = *(point3f const *)(input + 0x30);
         data.leaf_index = *(long *)(input + 0x1c);
         data.cluster_and_bsp = *(long *)(input + 0x20);
-        simulation_event_send_excluding_player(NONE, 2, 0, 0, sizeof(data), &data, g_network_configuration.simulation_event_settings[2].send_timeout);
+        simulation_event_send_excluding_player(NONE, _simulation_event_surface_damage, 0, 0, sizeof(data), &data, g_network_configuration.simulation_event_settings[_simulation_event_surface_damage].send_timeout);
     }
 }
 
@@ -814,7 +814,7 @@ void simulation_event_send_damage_aftermath(long index, s_damage_report const *r
                 data.reaction_animation_index = *(short const *)(input + 0x3c);
                 data.hit_node_index = *(short const *)(input + 0x40);
                 data.damage_kind = input[0];
-                simulation_event_send_excluding_player(NONE, 0, 2, (long)objects, sizeof(data), &data, g_network_configuration.simulation_event_settings[0].send_timeout);
+                simulation_event_send_excluding_player(NONE, _simulation_event_damage_aftermath, 2, (long)objects, sizeof(data), &data, g_network_configuration.simulation_event_settings[_simulation_event_damage_aftermath].send_timeout);
             }
         }
     }

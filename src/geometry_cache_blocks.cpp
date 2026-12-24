@@ -232,7 +232,7 @@ bool geometry_block_touch_or_request(s_geometry_block_info *block)
 				block->runtime_linked = false;
 			}
 		}
-		else if (g_geometry_cache_wait_frame_count > 0 && g_allocator_storage.state.arena_flag)
+		else if (g_geometry_cache_wait_frame_count > 0 && g_allocator_storage.state.was_loaded_from_profile)
 		{
 			geometry_cache_block_acquire(block, 3);
 		}

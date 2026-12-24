@@ -41,7 +41,7 @@ void sorted_records_draw_begin(void)
         __asm wbinvd
         (*(bool *)((byte *)&g_render_memory_arena + 0x27038)) = false;
     }
-    g_render_state_cache[83] = 1;
+    g_render_state_cache[_render_state_stipple_enabled] = 1;
     D3DDevice_SetRenderState(D3DRS_STIPPLEENABLE, 1);
 }
 
@@ -54,18 +54,18 @@ dword const g_render_blend_source_factor_table[12] = {770,774,774,1,1,1,1,1,3276
 void render_state_set_blend_mode(short mode)
 {
     dword enabled = mode != 10;
-    g_render_state_cache[59] = enabled;
+    g_render_state_cache[_render_state_alpha_blend_enabled] = enabled;
     D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, enabled);
     if (mode != 10)
     {
         dword source = g_render_blend_source_factor_table[mode];
-        g_render_state_cache[62] = source;
+        g_render_state_cache[_render_state_source_blend] = source;
         D3DDevice_SetRenderState(D3DRS_SRCBLEND, source);
         dword destination = g_render_blend_destination_factor_table[mode];
-        g_render_state_cache[63] = destination;
+        g_render_state_cache[_render_state_destination_blend] = destination;
         D3DDevice_SetRenderState(D3DRS_DESTBLEND, destination);
         dword operation = g_render_blend_operation_table[mode];
-        g_render_state_cache[74] = operation;
+        g_render_state_cache[_render_state_blend_operation] = operation;
         D3DDevice_SetRenderState(D3DRS_BLENDOP, operation);
     }
 }
@@ -135,18 +135,18 @@ void shadow_map_fit_window(real const *window, real const *bounds)
 void shadow_map_states_begin(void)
 {
 	dword value = test_bit(g_render_view_storage.flags, 4) ? 16 : 1;
-	g_render_state_cache[82] = value;
+	g_render_state_cache[_render_state_depth_clip_control] = value;
 	D3DDevice_SetRenderState(D3DRS_DEPTHCLIPCONTROL, value);
 	value = g_render_shadow_multisample_enabled ? 2 : 0;
 	g_render_state_cache[D3DRS_MULTISAMPLEMODE] = value;
 	D3DDevice_SetRenderState(D3DRS_MULTISAMPLEMODE, value);
-	g_render_state_cache[81] = 1;
+	g_render_state_cache[_render_state_solid_offset_enabled] = 1;
 	D3DDevice_SetRenderState(D3DRS_SOLIDOFFSETENABLE, 1);
 	real z_offset = 550.0f;
-	g_render_state_cache[78] = *(dword *)&z_offset;
+	g_render_state_cache[_render_state_polygon_offset] = *(dword *)&z_offset;
 	D3DDevice_SetRenderState(D3DRS_POLYGONOFFSETZOFFSET, *(dword *)&z_offset);
 	real z_slope = 2.0f;
-	g_render_state_cache[77] = *(dword *)&z_slope;
+	g_render_state_cache[_render_state_polygon_offset_slope] = *(dword *)&z_slope;
 	D3DDevice_SetRenderState(D3DRS_POLYGONOFFSETZSLOPESCALE, *(dword *)&z_slope);
 }
 
@@ -154,13 +154,13 @@ void shadow_map_states_begin(void)
 // @retail 0x496a0
 void shadow_map_states_end(void)
 {
-	g_render_state_cache[82] = 0;
+	g_render_state_cache[_render_state_depth_clip_control] = 0;
 	D3DDevice_SetRenderState(D3DRS_DEPTHCLIPCONTROL, 0);
-	g_render_state_cache[81] = 0;
+	g_render_state_cache[_render_state_solid_offset_enabled] = 0;
 	D3DDevice_SetRenderState(D3DRS_SOLIDOFFSETENABLE, 0);
 	g_render_state_cache[D3DRS_MULTISAMPLEMODE] = 0;
 	D3DDevice_SetRenderState(D3DRS_MULTISAMPLEMODE, 0);
-	g_render_state_cache[149] = 0;
+	g_render_state_cache[_render_state_depth_bias] = 0;
 	D3DDevice_SetRenderState(D3DRS_ZBIAS, 0);
 }
 
@@ -170,9 +170,9 @@ void shadow_compare_states_begin(void)
 {
 	g_render_state_cache[D3DRS_SHADOWFUNC] = 0x204;
 	D3DDevice_SetRenderState(D3DRS_SHADOWFUNC, 0x204);
-	g_render_state_cache[82] = 0x10;
+	g_render_state_cache[_render_state_depth_clip_control] = 0x10;
 	D3DDevice_SetRenderState(D3DRS_DEPTHCLIPCONTROL, 0x10);
-	g_render_state_cache[147] = g_render_cull_mode;
+	g_render_state_cache[_render_state_cull_mode] = g_render_cull_mode;
 	D3DDevice_SetRenderState(D3DRS_CULLMODE, g_render_cull_mode);
 }
 
@@ -182,9 +182,9 @@ void shadow_compare_states_end(void)
 {
 	g_render_state_cache[D3DRS_SHADOWFUNC] = 0x200;
 	D3DDevice_SetRenderState(D3DRS_SHADOWFUNC, 0x200);
-	g_render_state_cache[82] = 0;
+	g_render_state_cache[_render_state_depth_clip_control] = 0;
 	D3DDevice_SetRenderState(D3DRS_DEPTHCLIPCONTROL, 0);
-	g_render_state_cache[67] = 0x1010101;
+	g_render_state_cache[_render_state_color_write_mask] = 0x1010101;
 	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1010101);
 }
 

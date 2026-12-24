@@ -207,13 +207,13 @@ void __stdcall particle_render_model_pass(s_interface_definition *arg_0, long ar
 	if (geometry_cache_block_acquire((s_geometry_block_info *)(local_2 + 0xa0), 3))
 	{
 		lookup.program = *(long const *)(lookup.record + 0x100);
-		vertex_shader_load((s_shader_cache *)g_shader_storage.data, lookup.program, 1);
+		vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, lookup.program, 1);
 		byte const *local_12 = *(byte const *const *)(local_2 + 0x9c);
 		lookup.vertex_type = local_12[0];
 		lookup.vertex_offset = *(long const *)(local_12 + 8);
-		vertex_stream_add((s_shader_cache *)g_shader_storage.data, *(long const *)(local_12 + 0x10),
+		vertex_stream_add((s_shader_cache *)g_shader_storage.binding_cache, *(long const *)(local_12 + 0x10),
 			local_12[1], lookup.vertex_offset, g_vertex_stream_descriptor_table[lookup.vertex_type]);
-		vertex_shader_apply(g_shader_storage.data);
+		vertex_shader_apply(g_shader_storage.binding_cache);
 		vertex_compression_set_constants(0, 0);
 		render_context_initialize(&g_particle_model_shader_context);
 		g_particle_model_shader_context.get_shader_input = particle_system_get_shader_input;

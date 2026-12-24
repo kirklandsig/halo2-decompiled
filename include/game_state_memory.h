@@ -30,13 +30,17 @@ struct s_game_state_globals
 	s_arena_header saved_headers[2];
 	dword time;
 	short counter;
+	/* Points to the start of the memory block that holds everything a saved game keeps */
 	byte *base_address;
+	/* Holds how many bytes of the game state have been handed out so far */
 	long cpu_allocation_size;
 	long video_bytes_allocated;
+	/* Holds a checksum of all game state allocation sizes, which tells if a save fits this layout */
 	dword allocation_size_checksum;
 	long game_time;
 	s_arena_header *arena;
-	bool arena_flag;
+	/* Is set after a saved game is loaded, so that geometry in view is requested in the first frames */
+	bool was_loaded_from_profile;
 	long unknown253c;
 };
 

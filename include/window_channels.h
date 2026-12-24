@@ -243,6 +243,7 @@ public:
 	byte unknown11[0x14 - 0x11];
 	color3f depth_range;
 	long m20;
+	/* Records the UI time of the last controller event or initial screen opening for attract mode */
 	dword last_input_time;
 	long opening_fade_start_time;
 	c_menu_background_channel default_window;
@@ -263,9 +264,11 @@ public:
 	s_window_manager_df6 team_member_details;
 	byte clan_invite_sender[0xe94 - 0xe88];
 	s_window_manager_e94 online_menu_user;
+	/* Identifies the saved variant file being edited, copied or deleted */
 	long edited_variant_file_index;
 	union
 	{
+		/* Holds the working copy of the game variant while its settings or name are edited */
 		s_game_variant edited_variant;
 		byte variant_edit_buffer[0x130];
 	};
@@ -275,9 +278,13 @@ public:
 	   At 0x2c4ea0 the order of stores reflects possible aliasing. */
 	bool has_selected_variant;
 	byte unknown1221[3];
+	/* Stores the selected game variant index used to set the lobby playlist */
 	long selected_variant_index;
+	/* Identifies the campaign used with the map ID to look up the selected scenario */
 	long campaign_id;
+	/* Stores the map ID used to display and start the selected campaign level */
 	long campaign_map_id;
+	/* Stores the difficulty selected for the next campaign map */
 	long selected_challenge_level;
 	/* campaign resume requested */
 	bool is_campaign_resume_requested;
@@ -285,7 +292,7 @@ public:
 	byte message_local_time[0x10];
 	byte unknown1246[0x1248 - 0x1246];
 	s_window_manager_1248 main_menu_music;
-	byte music_and_content_status[0x1264 - 0x125c];
+	byte music_and_content_status[0x1264 - 0x125c];  /* [4]: the main menu is to warn that content or the map patches failed to load */
 	/* window manager time when the main menu was last focused */
 	dword last_menu_focus_time;
 };

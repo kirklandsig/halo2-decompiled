@@ -194,7 +194,7 @@ void __stdcall effect_beam_draw_pass(byte *definition, point3f const *position, 
 	effect_beam_clamp_color_component(&color.green);
 	effect_beam_clamp_color_component(&color.blue);
 	real attributes[8] = {0.0f, 0.0f, 1.0f, 1.0f, 0.0f, width * -0.5f, length, width};
-	g_render_state_cache[83] = 0;
+	g_render_state_cache[_render_state_stipple_enabled] = 0;
 	D3DDevice_SetRenderState(D3DRS_STIPPLEENABLE, 0);
 	real matrix[12] = {1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f};
 	D3DDevice_SetVertexShaderConstant(0x4e, matrix, 3);
@@ -202,12 +202,12 @@ void __stdcall effect_beam_draw_pass(byte *definition, point3f const *position, 
 	shader_inputs_set_context(&g_function_context_storage.entry);
 	shader_pass_set(*(long *)(definition + 4), row, column, element, 0, 10000.0f);
 	texture_stages_apply();
-	vertex_shader_load((s_shader_cache *)g_shader_storage.data, *(long *)(material + 0x100), 8);
-	vertex_streams_reset(g_shader_storage.data);
-	*(byte const **)(g_shader_storage.data + 0x8c) = g_vertex_stream_descriptor_table[43];
-	if (*(byte const **)(g_shader_storage.data + 0xcc) != g_vertex_stream_descriptor_table[43])
-		g_shader_storage.data[0x20c] = 1;
-	vertex_shader_apply(g_shader_storage.data);
+	vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, *(long *)(material + 0x100), 8);
+	vertex_streams_reset(g_shader_storage.binding_cache);
+	*(byte const **)(g_shader_storage.binding_cache + 0x8c) = g_vertex_stream_descriptor_table[43];
+	if (*(byte const **)(g_shader_storage.binding_cache + 0xcc) != g_vertex_stream_descriptor_table[43])
+		g_shader_storage.binding_cache[0x20c] = 1;
+	vertex_shader_apply(g_shader_storage.binding_cache);
 	effect_sprite_upload_shader_constants();
 	effect_sprite_set_attribute_slots();
 	effect_sprite_draw_quad((point3f *)position, (point3f *)forward, 1.0f, 0.0f, pack_color4f(&color), 0.0f,

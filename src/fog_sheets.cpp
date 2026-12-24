@@ -38,6 +38,6 @@ void fog_sheets_draw(bool first, bool second)
         else if (second)
             screen_quad_draw((t_34770_begin)fog_sheets_composite_begin, NULL, fog_sheets_composite_vertex, NULL, 0);
     }
-    g_render_state_cache[82] = 0;
+    g_render_state_cache[_render_state_depth_clip_control] = 0;
     D3DDevice_SetRenderState(D3DRS_DEPTHCLIPCONTROL, 0);
 }

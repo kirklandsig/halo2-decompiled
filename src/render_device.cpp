@@ -122,14 +122,14 @@ void __stdcall lens_flare_capture_mask(short target, real const *bounds)
     sampler_state_write(1, D3DTSS_MAXMIPLEVEL, 0);
     sampler_state_write(1, D3DTSS_COLORSIGN, 0);
     sampler_state_write(1, D3DTSS_ALPHAKILL, 0);
-    g_render_state_cache[147] = 0; D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
-    g_render_state_cache[67] = 0x1010101; D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1010101);
-    g_render_state_cache[59] = 0; D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
-    g_render_state_cache[60] = 0; D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
-    g_render_state_cache[143] = 0; D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
-    g_render_state_cache[149] = 0; D3DDevice_SetRenderState(D3DRS_ZBIAS, 0);
+    g_render_state_cache[_render_state_cull_mode] = 0; D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
+    g_render_state_cache[_render_state_color_write_mask] = 0x1010101; D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1010101);
+    g_render_state_cache[_render_state_alpha_blend_enabled] = 0; D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
+    g_render_state_cache[_render_state_alpha_test_enabled] = 0; D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
+    g_render_state_cache[_render_state_depth_mode] = 0; D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
+    g_render_state_cache[_render_state_depth_bias] = 0; D3DDevice_SetRenderState(D3DRS_ZBIAS, 0);
     select_shader_slot_default(1);
-    vertex_shader_apply(g_shader_storage.data);
+    vertex_shader_apply(g_shader_storage.binding_cache);
     real constants[32] = {
         bounds[1] - bounds[0], 0.0f, 0.0f, bounds[0],
         0.0f, bounds[3] - bounds[2], 0.0f, bounds[2],
@@ -1408,7 +1408,7 @@ dword vertex_shader_select_variant(long mode, dword index, long tag)
 {
 	long const *mode_reference = &mode;
 	long selected = vertex_shader_get_variant(*mode_reference, index, tag);
-	vertex_shader_load((s_shader_cache *)g_shader_storage.data, tag, selected);
+	vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, tag, selected);
 	return vertex_shader_get_input_mask(tag, selected);
 }
 
@@ -1418,7 +1418,7 @@ inline dword vertex_shader_select_global_variant(long mode, dword index, long sl
 {
 	s_shader_slot *slot = &(*(s_shader_slot **)(g_render_globals_definition + 0x5c))[slot_index];
 	long selected = vertex_shader_get_variant(mode, index, slot->tag);
-	vertex_shader_load((s_shader_cache *)g_shader_storage.data, slot->tag, selected);
+	vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, slot->tag, selected);
 	return vertex_shader_get_input_mask(slot->tag, selected);
 }
 
@@ -1427,14 +1427,14 @@ inline dword vertex_shader_select_global_variant(long mode, dword index, long sl
 dword vertex_shader_select_global(long index)
 {
 	s_shader_slot *slot = &(*(s_shader_slot **)(g_render_globals_definition + 0x5c))[index];
-	vertex_shader_load((s_shader_cache *)g_shader_storage.data, slot->tag, 0);
+	vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, slot->tag, 0);
 	return vertex_shader_get_input_mask(slot->tag, 0);
 }
 
 PRIVATE inline dword select_shader_slot_default(long index)
 {
 	s_shader_slot *slot = &(*(s_shader_slot **)(g_render_globals_definition + 0x5c))[index];
-	vertex_shader_load((s_shader_cache *)g_shader_storage.data, slot->tag, 0);
+	vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, slot->tag, 0);
 	return vertex_shader_get_input_mask(slot->tag, 0);
 }
 
@@ -1444,7 +1444,7 @@ void __stdcall vertex_shader_cache_release_block(long index)
 {
 	/* The binding index occupies a stack slot in retail. */
 	long const *reference = &index;
-	s_shader_binding *binding = &((s_shader_cache *)g_shader_storage.data)->bindings[*reference & 0xffff];
+	s_shader_binding *binding = &((s_shader_cache *)g_shader_storage.binding_cache)->bindings[*reference & 0xffff];
 	binding->field_0c = NONE;
 	binding->tag = NONE;
 	binding->index = NONE;
@@ -1812,7 +1812,7 @@ struct s_stream_description
 // @retail 0x1cda0
 void vertex_stream_add_buffer(s_stream_description const *stream)
 {
-    vertex_stream_add((s_shader_cache *)g_shader_storage.data, stream->buffer, stream->stride,
+    vertex_stream_add((s_shader_cache *)g_shader_storage.binding_cache, stream->buffer, stream->stride,
         stream->offset, g_vertex_stream_descriptor_table[stream->format]);
 }
 
@@ -2031,7 +2031,7 @@ byte g_light_pass_active;
 void light_pass_end(void)
 {
     g_light_pass_active = false;
-    g_render_state_cache[144] = 0;
+    g_render_state_cache[_render_state_stencil_enabled] = 0;
     D3DDevice_SetRenderState(D3DRS_STENCILENABLE, 0);
     D3DDevice_SetScissors(0, FALSE, 0);
     render_depth_planes_apply(0.0f, 0.0f);
@@ -2619,7 +2619,7 @@ void fog_set_vertex_constants(bool enabled)
 // @retail 0x1cd90
 void vertex_shader_apply_current(void)
 {
-	vertex_shader_apply(g_shader_storage.data);
+	vertex_shader_apply(g_shader_storage.binding_cache);
 }
 
 // Sets the vertex format for vertices that are sent one by one, and applies it.
@@ -2633,7 +2633,7 @@ void vertex_format_select_immediate(long format)
 // @retail 0x1cc60
 void vertex_shader_select_built_in(long index)
 {
-	vertex_shader_load((s_shader_cache *)g_shader_storage.data, NONE, index);
+	vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, NONE, index);
 	select_immediate_descriptor(g_render_builtin_vertex_shader_table[index].immediate_vertex_format);
 }
 
@@ -2669,7 +2669,7 @@ void __stdcall transparent_item_draw_geometry(void *payload)
 	if (request->begin)
 		request->begin(request->data);
 	select_immediate_descriptor(request->format);
-	vertex_shader_apply(g_shader_storage.data);
+	vertex_shader_apply(g_shader_storage.binding_cache);
 	texture_stages_apply();
 	push_buffer_draw_vertices(request->count, 0, request->primitive, request->stride, request->fill, request->data);
 	if (request->end)
@@ -2886,30 +2886,30 @@ bool vertex_streams_set_for_geometry(byte const *definition, dword mask,
       {
         s_stream_description const *stream = (s_stream_description const *)(*(byte *const *)(definition + 0x3c) + i * 32);
         mask &= ~stream_register_mask(g_vertex_stream_descriptor_table[stream->format]);
-        vertex_stream_add((s_shader_cache *)g_shader_storage.data, stream->buffer, stream->stride, stream->offset, g_vertex_stream_descriptor_table[stream->format]);
+        vertex_stream_add((s_shader_cache *)g_shader_storage.binding_cache, stream->buffer, stream->stride, stream->offset, g_vertex_stream_descriptor_table[stream->format]);
         ++count;
       }
     }
     if (first)
     {
-        vertex_stream_add((s_shader_cache *)g_shader_storage.data, first->buffer, first->stride, first->offset, g_vertex_stream_descriptor_table[first->format]);
+        vertex_stream_add((s_shader_cache *)g_shader_storage.binding_cache, first->buffer, first->stride, first->offset, g_vertex_stream_descriptor_table[first->format]);
         mask &= ~stream_register_mask(g_vertex_stream_descriptor_table[first->format]);
         ++count;
     }
     if (second)
     {
-        vertex_stream_add((s_shader_cache *)g_shader_storage.data, second->buffer, second->stride, second->offset, g_vertex_stream_descriptor_table[48]);
+        vertex_stream_add((s_shader_cache *)g_shader_storage.binding_cache, second->buffer, second->stride, second->offset, g_vertex_stream_descriptor_table[48]);
         mask &= ~stream_register_mask(g_vertex_stream_descriptor_table[48]);
         ++count;
     }
     if (third)
     {
-        vertex_stream_add((s_shader_cache *)g_shader_storage.data, third->buffer, third->stride, third->offset, g_vertex_stream_descriptor_table[third->format]);
+        vertex_stream_add((s_shader_cache *)g_shader_storage.binding_cache, third->buffer, third->stride, third->offset, g_vertex_stream_descriptor_table[third->format]);
         mask &= ~stream_register_mask(g_vertex_stream_descriptor_table[third->format]);
         ++count;
     }
     if (count > 0)
-        vertex_shader_apply(g_shader_storage.data);
+        vertex_shader_apply(g_shader_storage.binding_cache);
     return mask == 0;
 }
 
@@ -2938,7 +2938,7 @@ bool geometry_part_set_vertex_shader(long tag, byte const *selection, word const
     }
     signed char index = primary ? (signed char)selection[0x10] : (signed char)selection[0x11];
     long shader = vertex_shader_get_variant(mode, index, tag);
-    vertex_shader_load((s_shader_cache *)g_shader_storage.data, tag, shader);
+    vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, tag, shader);
     dword mask = vertex_shader_get_input_mask(tag, shader);
     return vertex_streams_set_for_geometry(definition, mask, third, second, first);
 }
@@ -3056,7 +3056,7 @@ struct short_rect_pair
 struct s_display_setup
 {
     byte flag;
-    short_rect_pair rects;
+    short_rect_pair screen_rectangles;
 };
 extern s_display_setup g_render_display_setup;
 
@@ -3077,8 +3077,8 @@ bool render_device_configure(s_render_device_settings const *settings)
     parameters.Flags = D3DPRESENTFLAG_LOCKABLE_BACKBUFFER;
     parameters.EnableAutoDepthStencil = true;
     parameters.BackBufferFormat = D3DFMT_A8R8G8B8;
-    parameters.BackBufferWidth = g_render_display_setup.rects.a.v3 - g_render_display_setup.rects.a.v1;
-    parameters.BackBufferHeight = g_render_display_setup.rects.a.v2 - g_render_display_setup.rects.a.v0;
+    parameters.BackBufferWidth = g_render_display_setup.screen_rectangles.a.v3 - g_render_display_setup.screen_rectangles.a.v1;
+    parameters.BackBufferHeight = g_render_display_setup.screen_rectangles.a.v2 - g_render_display_setup.screen_rectangles.a.v0;
     switch (g_runtime_device_configuration.interval)
     {
     case 0:
@@ -3262,7 +3262,7 @@ void __stdcall immediate_draw_begin_world(long opaque)
         g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0x1400;
     }
     select_shader_slot_default(2);
-    vertex_shader_apply(g_shader_storage.data);
+    vertex_shader_apply(g_shader_storage.binding_cache);
     combiner_program_set(&g_render_pixel_shader_definition);
     surface_select_with_viewport((short)g_render_main_target_index, 0, true);
     texture_stages_apply();
@@ -3388,7 +3388,7 @@ void immediate_draw_begin_screen()
     device_state_write_cached(D3DRS_ZENABLE, 0);
     device_state_write_cached(D3DRS_ZBIAS, 0);
     select_shader_slot_default(13);
-    vertex_shader_apply(g_shader_storage.data);
+    vertex_shader_apply(g_shader_storage.binding_cache);
     short width = g_frame_storage.right - g_frame_storage.left;
     short height = g_frame_storage.bottom - g_frame_storage.top;
     real constants[20] = {
@@ -3506,7 +3506,7 @@ short __stdcall lens_flare_blur_mask(short first, short second, short count)
         device_state_write_cached(D3DRS_ZENABLE, 0);
         device_state_write_cached(D3DRS_ZBIAS, 0);
         select_shader_slot_default(1);
-        vertex_shader_apply(g_shader_storage.data);
+        vertex_shader_apply(g_shader_storage.binding_cache);
         real constants[32] = {
             1.0f,0.0f,0.0f,-0.0078125f, 0.0f,1.0f,0.0f,-0.0078125f,
             1.0f,0.0f,0.0f,0.0078125f, 0.0f,1.0f,0.0f,0.0078125f,
@@ -3716,7 +3716,7 @@ void lens_flares_test_visibility()
     g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0;
     apply_pixel_shader_program(&g_render_pixel_shader_definition);
     select_shader_slot_default(10);
-    vertex_shader_apply(g_shader_storage.data);
+    vertex_shader_apply(g_shader_storage.binding_cache);
     if (g_frame_parameters.mode < 4 || g_frame_parameters.mode > 7)
         visibility_slots_draw(g_render_view_storage.view_context.player_index, 0x1f, NULL, 0, true, (visibility_draw_callback)lens_flare_draw_test_quad);
 }
@@ -3731,7 +3731,7 @@ void back_buffer_swap(long bitmap_value, long front_value)
     byte *bitmap = (byte *)bitmap_value;
     if (bitmap && *(void **)(bitmap + 0x54))
     {
-        short_rectangle2d bounds = *(short_rectangle2d const *)&g_render_display_setup.rects.a;
+        short_rectangle2d bounds = *(short_rectangle2d const *)&g_render_display_setup.screen_rectangles.a;
         bounds.right = bounds.right > bounds.left + *(short *)(bitmap + 4) ?
             bounds.left + *(short *)(bitmap + 4) : bounds.right;
         bounds.bottom = bounds.bottom > bounds.top + *(short *)(bitmap + 6) ?
@@ -3984,23 +3984,23 @@ __declspec(noinline) dword __cdecl pack_color4f(color4f const *color);
 // @retail 0x40890
 void screen_flash_draw(void)
 {
-	if (!g_frame_storage.blend_mode) return;
+	if (!g_frame_storage.flash_blend_mode) return;
 	color4f color, inverse;
-	color.alpha = g_frame_storage.weight * g_frame_storage.tint.alpha;
-	color.red = g_frame_storage.weight * g_frame_storage.tint.red;
-	color.green = g_frame_storage.weight * g_frame_storage.tint.green;
-	color.blue = g_frame_storage.weight * g_frame_storage.tint.blue;
+	color.alpha = g_frame_storage.flash_amount * g_frame_storage.flash_color.alpha;
+	color.red = g_frame_storage.flash_amount * g_frame_storage.flash_color.red;
+	color.green = g_frame_storage.flash_amount * g_frame_storage.flash_color.green;
+	color.blue = g_frame_storage.flash_amount * g_frame_storage.flash_color.blue;
 	inverse.alpha = color.alpha;
-	inverse.red = (1.0f - g_frame_storage.tint.red) * g_frame_storage.weight;
-	inverse.green = (1.0f - g_frame_storage.tint.green) * g_frame_storage.weight;
-	inverse.blue = (1.0f - g_frame_storage.tint.blue) * g_frame_storage.weight;
+	inverse.red = (1.0f - g_frame_storage.flash_color.red) * g_frame_storage.flash_amount;
+	inverse.green = (1.0f - g_frame_storage.flash_color.green) * g_frame_storage.flash_amount;
+	inverse.blue = (1.0f - g_frame_storage.flash_color.blue) * g_frame_storage.flash_amount;
 	dword packed = pack_color4f(&color);
 	dword constant = pack_color4f(&inverse);
 	device_state_write_cached(D3DRS_CULLMODE, 0x901);
 	device_state_write_cached(D3DRS_COLORWRITEENABLE, 0x10101);
 	device_state_write_cached(D3DRS_ALPHABLENDENABLE, 1);
 	dword flash_alpha_sources, rgb_inputs;
-	switch (g_frame_storage.blend_mode)
+	switch (g_frame_storage.flash_blend_mode)
 	{
 	case 1:
 		device_state_write_cached(D3DRS_SRCBLEND, 1);
@@ -4060,7 +4060,7 @@ void screen_flash_draw(void)
 	device_state_write_cached(D3DRS_ZENABLE, 0);
 	device_state_write_cached(D3DRS_ZBIAS, 0);
 	vertex_shader_select_global(13);
-	vertex_shader_apply(g_shader_storage.data);
+	vertex_shader_apply(g_shader_storage.binding_cache);
 	short width = g_frame_storage.right - g_frame_storage.left;
 	short height = g_frame_storage.bottom - g_frame_storage.top;
 	real constants[20] = {
@@ -4283,7 +4283,7 @@ void sprite_set_render_states(word flags, long format, long mode)
     default:
         __assume(0);
     }
-    vertex_shader_apply(g_shader_storage.data);
+    vertex_shader_apply(g_shader_storage.binding_cache);
     switch (mode)
     {
     case 0:
@@ -4386,7 +4386,7 @@ void sprite_set_default_states(void)
     if (g_sprite_render_state_dirty)
     {
         sprite_set_render_states(2, 0, 6);
-        g_render_state_cache[60] = 0;
+        g_render_state_cache[_render_state_alpha_test_enabled] = 0;
         /* alpha test off and stage 0's colour sign cleared, written out: the
            barrier keeps the stage's two dirty-flag updates apart */
         D3DDevice_SetRenderState_Simple(D3DSIMPLERENDERSTATEENCODE[D3DRS_ALPHATESTENABLE], 0);
@@ -4395,13 +4395,13 @@ void sprite_set_default_states(void)
         D3D__RenderState[D3DRS_ALPHATESTENABLE] = 0;
         D3D__TextureState[0][D3DTSS_COLORSIGN] = 0;
         D3DDevice_SetTextureStageState(0, D3DTSS_ALPHAKILL, 0);
-        g_render_state_cache[59] = 1;
+        g_render_state_cache[_render_state_alpha_blend_enabled] = 1;
         D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 1);
-        g_render_state_cache[62] = D3DBLEND_ONE;
+        g_render_state_cache[_render_state_source_blend] = D3DBLEND_ONE;
         D3DDevice_SetRenderState(D3DRS_SRCBLEND, D3DBLEND_ONE);
-        g_render_state_cache[63] = D3DBLEND_INVSRCALPHA;
+        g_render_state_cache[_render_state_destination_blend] = D3DBLEND_INVSRCALPHA;
         D3DDevice_SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
-        g_render_state_cache[74] = D3DBLENDOP_ADD;
+        g_render_state_cache[_render_state_blend_operation] = D3DBLENDOP_ADD;
         D3DDevice_SetRenderState(D3DRS_BLENDOP, D3DBLENDOP_ADD);
         memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
         g_render_pixel_shader_definition.PSTextureModes = 1;
@@ -4758,10 +4758,10 @@ bool __stdcall shader_draw_to_target(long tag, long stage, long wanted_pass, lon
                             shader_state_reset((s_render_reset_state *)g_reset_storage.data);
                             shader_pass_set(tag, 0, stage, lookup.pass, variant, 0.0f);
                             lookup.program = *(long *)(lookup.record + 0x100);
-                            vertex_shader_load((s_shader_cache *)g_shader_storage.data, lookup.program, 0);
-                            vertex_shader_apply(g_shader_storage.data);
+                            vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, lookup.program, 0);
+                            vertex_shader_apply(g_shader_storage.binding_cache);
                             texture_stages_apply();
-                            g_render_state_cache[147] = 0;
+                            g_render_state_cache[_render_state_cull_mode] = 0;
                             D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
                             if (copy) render_target_fill_levels(target);
                             else surface_select_with_viewport((short)target, 0, false);
@@ -4832,13 +4832,13 @@ void visible_part_apply_shader(byte const *source, long tag, byte value, short i
     real scale = value * *(real const *)(source + 0x2c) * g_render_detail_scale * 4.0f;
     if (tag == 10)
     {
-        g_render_state_cache[81] = 1;
+        g_render_state_cache[_render_state_solid_offset_enabled] = 1;
         D3DDevice_SetRenderState(D3DRS_SOLIDOFFSETENABLE, 1);
         real offset = 550.0f;
-        g_render_state_cache[78] = *(dword *)&offset;
+        g_render_state_cache[_render_state_polygon_offset] = *(dword *)&offset;
         D3DDevice_SetRenderState(D3DRS_POLYGONOFFSETZOFFSET, *(dword *)&offset);
         real slope = 2.0f;
-        g_render_state_cache[77] = *(dword *)&slope;
+        g_render_state_cache[_render_state_polygon_offset_slope] = *(dword *)&slope;
         D3DDevice_SetRenderState(D3DRS_POLYGONOFFSETZSLOPESCALE, *(dword *)&slope);
     }
     shader_inputs_set_context(*(void **)entry->draw_context);
@@ -5102,7 +5102,7 @@ void material_pass_select(long tag, long first, long third, long second, long fo
     lookup.record = *(byte **)(lookup.records + 4) + third * 0x132;
     lookup.program = *(long *)(lookup.record + 0x100);
     shader_pass_set(selected, first, second, fourth, third, 640.0f);
-    vertex_shader_load((s_shader_cache *)g_shader_storage.data, lookup.program, 0);
+    vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, lookup.program, 0);
 }
 
 #include "geometry_cache.h"
@@ -5299,11 +5299,11 @@ void __stdcall placement_draw_models(long tag, long context, long first, long se
         center.y = node->center.y - 4.0f;
         center.z = node->center.z - 4.0f;
         s_sorted_draw_record_view const *binding = (s_sorted_draw_record_view const *)material;
-        vertex_shader_load((s_shader_cache *)g_shader_storage.data, binding->pass->program, 1);
+        vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, binding->pass->program, 1);
         s_stream_description const *stream = model.definition->streams;
-        vertex_stream_add((s_shader_cache *)g_shader_storage.data, stream->buffer,
+        vertex_stream_add((s_shader_cache *)g_shader_storage.binding_cache, stream->buffer,
             stream->stride, stream->offset, g_vertex_stream_descriptor_table[stream->format]);
-        vertex_shader_apply(g_shader_storage.data);
+        vertex_shader_apply(g_shader_storage.binding_cache);
         vertex_compression_set_constants(0, 0);
         shader_pass_set(tag, first, second, third, binding->variant, 10000.0f);
         for (long part = 0; part < record->count; ++part)
@@ -5404,11 +5404,11 @@ void __stdcall placement_draw_quads(long tag, long context, long first, long sec
             constants[3] = 1.0f;
             // Retail calls the one-vector Fast setter at 0x3f7230 here.
             D3DDevice_SetVertexShaderConstantFast(-43, constants, 1);
-            vertex_shader_load((s_shader_cache *)g_shader_storage.data,
+            vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache,
                 *(long *)(*(byte **)(material + 0x10) + 0x100), *(word *)(material + 8));
-            vertex_stream_add((s_shader_cache *)g_shader_storage.data, *(long *)(geometry + 0x10),
+            vertex_stream_add((s_shader_cache *)g_shader_storage.binding_cache, *(long *)(geometry + 0x10),
                 geometry[1], *(long *)(geometry + 8), g_vertex_stream_descriptor_table[geometry[0]]);
-            vertex_shader_apply(g_shader_storage.data);
+            vertex_shader_apply(g_shader_storage.binding_cache);
             shader_pass_set(tag, first, second, third, material[4], 10000.0f);
             texture_stages_apply();
             D3DDevice_SetRenderState(D3DRS_ZBIAS, 1);
@@ -5476,11 +5476,11 @@ void __stdcall placement_draw_flat_shapes(long tag, long context, long first, lo
             // Retail calls the one-vector Fast setter at 0x3f7230 here.
             D3DDevice_SetVertexShaderConstantFast(-43, constants, 1);
             vertex_compression_set_constants(0, 0);
-            vertex_shader_load((s_shader_cache *)g_shader_storage.data,
+            vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache,
                 *(long *)(*(byte **)(material + 0x10) + 0x100), 0);
-            vertex_stream_add((s_shader_cache *)g_shader_storage.data, *(long *)(geometry + 0x28),
+            vertex_stream_add((s_shader_cache *)g_shader_storage.binding_cache, *(long *)(geometry + 0x28),
                 geometry[0x19], *(long *)(geometry + 0x20), g_vertex_stream_descriptor_table[geometry[0x18]]);
-            vertex_shader_apply(g_shader_storage.data);
+            vertex_shader_apply(g_shader_storage.binding_cache);
             shader_pass_set(tag, first, second, third, material[4], 10000.0f);
             texture_stages_apply();
             D3DDevice_SetRenderState(D3DRS_ZBIAS, 1);
@@ -5939,7 +5939,7 @@ void frame_apply_parameters(s_render_frame_parameters const *parameters)
         frame_buffers_create();
         g_frame_buffers_need_rebuild = false;
     }
-    g_render_state_cache[159] = 0;
+    g_render_state_cache[_render_state_dxt1_noise_enabled] = 0;
     D3DDevice_SetRenderState(D3DRS_DXT1NOISEENABLE, 0);
     real gamma = g_timed_effect_globals->screen_gamma;
     if (g_fog_gamma_weight > 0.0f && g_frame_storage.left == 0 && g_frame_storage.top == 0 &&
@@ -6001,7 +6001,7 @@ void lens_flare_draw_glow(long tag, point3f const *position)
     if (!((real)(short)g_frame_storage.right > filter_bounds[0] && (real)(short)g_frame_storage.bottom > filter_bounds[2] &&
         filter_bounds[1] > (real)(short)g_frame_storage.left && filter_bounds[3] > (real)(short)g_frame_storage.top)) return;
     vertex_shader_select_global(10);
-    vertex_shader_apply(g_shader_storage.data);
+    vertex_shader_apply(g_shader_storage.binding_cache);
     device_state_write_cached(D3DRS_CULLMODE, 0x901);
     device_state_write_cached(D3DRS_COLORWRITEENABLE, 0x1000000);
     device_state_write_cached(D3DRS_ALPHABLENDENABLE, 0);
@@ -6022,7 +6022,7 @@ void lens_flare_draw_glow(long tag, point3f const *position)
     D3DDevice::End();
     surface_select_with_viewport((short)g_render_main_target_index, 0, true);
     vertex_shader_select_global(10);
-    vertex_shader_apply(g_shader_storage.data);
+    vertex_shader_apply(g_shader_storage.binding_cache);
     texture_stage_bind_tag_bitmap(*(long *)(g_render_globals_definition + 0x34), 0, 0, 0.0f);
     sampler_state_write(0, D3DTSS_ADDRESSU, 3);
     sampler_state_write(0, D3DTSS_ADDRESSV, 3);
@@ -6210,17 +6210,17 @@ void lens_flares_render_additive()
     surface_select_with_viewport(g_frame_storage.mode, 0, true);
     render_state_set_stencil_mode(0);
     apply_stipple_opacity(1.0f);
-    g_render_state_cache[147] = 0; D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
-    g_render_state_cache[67] = 0x10101; D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x10101);
-    g_render_state_cache[59] = 1; D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 1);
-    g_render_state_cache[62] = 0x302; D3DDevice_SetRenderState(D3DRS_SRCBLEND, 0x302);
-    g_render_state_cache[63] = 1; D3DDevice_SetRenderState(D3DRS_DESTBLEND, 1);
-    g_render_state_cache[74] = 0x8006; D3DDevice_SetRenderState(D3DRS_BLENDOP, 0x8006);
-    g_render_state_cache[60] = 0; D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
+    g_render_state_cache[_render_state_cull_mode] = 0; D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
+    g_render_state_cache[_render_state_color_write_mask] = 0x10101; D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x10101);
+    g_render_state_cache[_render_state_alpha_blend_enabled] = 1; D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 1);
+    g_render_state_cache[_render_state_source_blend] = 0x302; D3DDevice_SetRenderState(D3DRS_SRCBLEND, 0x302);
+    g_render_state_cache[_render_state_destination_blend] = 1; D3DDevice_SetRenderState(D3DRS_DESTBLEND, 1);
+    g_render_state_cache[_render_state_blend_operation] = 0x8006; D3DDevice_SetRenderState(D3DRS_BLENDOP, 0x8006);
+    g_render_state_cache[_render_state_alpha_test_enabled] = 0; D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
     g_render_state_cache[D3DRS_ZENABLE] = 0; D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
     g_render_state_depth_function = 0x203; D3DDevice_SetRenderState(D3DRS_ZFUNC, 0x203);
     g_render_state_depth_write_enabled = 0; D3DDevice_SetRenderState(D3DRS_ZWRITEENABLE, 0);
-    g_render_state_cache[149] = 0; D3DDevice_SetRenderState(D3DRS_ZBIAS, 0);
+    g_render_state_cache[_render_state_depth_bias] = 0; D3DDevice_SetRenderState(D3DRS_ZBIAS, 0);
     device_state_write_cached(D3DRS_SAMPLEALPHA, 0);
     g_texture_stage_storage.textures[1][0] = NULL;
     g_texture_stage_storage.textures[1][1] = NULL;
@@ -6239,7 +6239,7 @@ void lens_flares_render_additive()
     fields[0x24 / 4] = 0xc0d1400;
     pixel_shader_apply(&g_render_pixel_shader_definition);
     select_shader_slot_default(10);
-    vertex_shader_apply(g_shader_storage.data);
+    vertex_shader_apply(g_shader_storage.binding_cache);
     g_lens_flare_depth_test_enabled = false;
     g_lens_flare_glow_list.count = 0;
     visibility_slots_draw(g_render_view_storage.view_context.player_index, 0xf, NULL, 0, false, (visibility_draw_callback)lens_flare_render);
@@ -6342,8 +6342,8 @@ bool __stdcall sprite_strip_draw(long tag, s_sprite_strip_point const *points, l
                         real scale = (adjusted_depth / depth) * 0.0f + 1.0f;
                         real shift = 0.0f - (depth - adjusted_depth) * points[i].half_height;
                         point_offset_along_vector(&points[i].position, &delta, shift, &position);
-                        vertex_shader_load((s_shader_cache *)g_shader_storage.data, *(long *)(*(byte **)(g_render_globals_definition + 0x5c) + 0x84), 0);
-                        vertex_shader_apply(g_shader_storage.data);
+                        vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, *(long *)(*(byte **)(g_render_globals_definition + 0x5c) + 0x84), 0);
+                        vertex_shader_apply(g_shader_storage.binding_cache);
                         texture_stages_apply();
                         s_texture_stage_transform transforms[4];
                         transforms[0].rows[0].x = 1.0f;
@@ -6528,7 +6528,7 @@ bool __stdcall weather_layer_draw(void *context)
         }
         texture_stages_apply_all();
         vertex_shader_select_global_variant(0, 0, 0x15);
-        vertex_shader_apply(g_shader_storage.data);
+        vertex_shader_apply(g_shader_storage.binding_cache);
         D3DDevice_Begin((D3DPRIMITIVETYPE)9);
         D3DDevice_SetVertexData2f(1, vertices[0].x, vertices[0].y);
         D3DDevice_SetVertexData2f(2, vertices[0].coordinates[0].x, vertices[0].coordinates[0].y);
@@ -6900,7 +6900,7 @@ void __stdcall interface_quad_draw(void const *request, void const *vertices)
     vertex_shader_select_global_variant(0, 0, 14);
     // Retail expands descriptor selection here, but calls 1ccb0 at the draw tail.
     select_immediate_descriptor(36);
-    vertex_shader_apply(g_shader_storage.data);
+    vertex_shader_apply(g_shader_storage.binding_cache);
     byte const *record = *(byte const *const *)source;
     if (record)
     {
@@ -7078,10 +7078,10 @@ void __stdcall interface_quad_draw(void const *request, void const *vertices)
     }
     D3DDevice::SetPixelShaderProgram(&g_render_pixel_shader_definition);
     device_state_write_cached(D3DRS_CULLMODE, 0x901);
-    vertex_shader_load((s_shader_cache *)g_shader_storage.data,
+    vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache,
         *(long *)(*(byte **)(g_render_globals_definition + 0x5c) + 0x74), 0);
     vertex_format_select_immediate(36);
-    vertex_shader_apply(g_shader_storage.data);
+    vertex_shader_apply(g_shader_storage.binding_cache);
     texture_stages_apply();
     push_buffer_draw_vertices(20, 0, 3, 4, (t_4b220_fill)screen_quad_fill_vertices, (void *)vertices);
     D3DDevice_SetTextureStageState(0, D3DTSS_ALPHAKILL, 0);
@@ -7126,7 +7126,7 @@ void contrail_set_shader(long bitmap_index, byte *shader, long tag, dword flags)
         D3DDevice_SetStipple(opacity_mask_for_value(1.0f));
         g_stipple_opacity = 1.0f;
     }
-    vertex_shader_load((s_shader_cache *)g_shader_storage.data,
+    vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache,
         *(long *)(*(byte **)(g_render_globals_definition + 0x5c) + 0x24), 0);
     real transform[12] = {1.0f, 0.0f, 0.0f, 0.0f,
         0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f};

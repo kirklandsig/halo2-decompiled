@@ -7,6 +7,8 @@
 #include "globals.h"
 
 /* whether each message has been shown (hs_game_evaluators.cpp) */
+/* Entry 8 stops player shields from recharging by themselves: hits of one damage type refill them.
+   Entry 10 triples the impulse that damage gives to objects in the campaign. */
 extern bool g_campaign_modifiers_active[16];
 
 /* whether the message has been shown; outside game state 1 none has */

@@ -8,6 +8,7 @@
 struct s_view_context_storage
 {
     long player_index;
+    /* Holds the local player whose view is being drawn, or -1 */
     long local_user;
     long object_index;
     long leaf;

@@ -456,7 +456,7 @@ static void port_test(void)
 	source[0x28 / 4] = 0.25f; source[0x2c / 4] = 0.5f; source[0x30 / 4] = -0.75f;
 	shape[0x04 / 4] = 2.0f; shape[0x08 / 4] = 1.0f; shape[0x0c / 4] = 1.0f; shape[0x28 / 4] = 3.0f; shape[0x64 / 4] = 8.0f;
 	definition[0x10 / 4] = 1.0f;
-	g_reset_storage.texture_scale = 1.0f;
+	g_reset_storage.shadow_resolution_scale = 1.0f;
 	for (int i = 0; i < (int)(sizeof(kinds) / sizeof(kinds[0])); i++)
 	{
 		int differ = 0;

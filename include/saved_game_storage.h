@@ -143,7 +143,9 @@ struct s_saved_game_storage_globals
 	bool is_idle;
 	/* g_saved_game_storage_globals.is_initialized: set while the subsystem is initialized */
 	bool is_initialized;
+	/* Is true between the setup and the release of the saved game memory; nothing reads it */
 	byte is_memory_active;
+	/* Is true while the locations of signed-in profiles are kept because the file cache was released */
 	byte has_retained_locations;
 	/* g_saved_game_storage_globals.refresh_flags, bit 0: the hard disk's files need listing again */
 	long refresh_flags;

@@ -11,11 +11,11 @@
 #include "shader_cache.h"
 
 // Retail's start-up (0x4612b0, by 0x3762f0) constructs the shader cache in place, and nothing later does.
-typedef char assert_shader_cache_storage[sizeof(s_shader_cache) == sizeof(g_shader_storage.data) ? 1 : -1];
+typedef char assert_shader_cache_storage[sizeof(s_shader_cache) == sizeof(g_shader_storage.binding_cache) ? 1 : -1];
 
 struct c_shader_cache_initializer
 {
-    c_shader_cache_initializer() { ::new (g_shader_storage.data) s_shader_cache; }
+    c_shader_cache_initializer() { ::new (g_shader_storage.binding_cache) s_shader_cache; }
 };
 
 static c_shader_cache_initializer g_shader_cache_initializer;
@@ -188,6 +188,6 @@ void __stdcall decal_layer_set_render_state(long mode)
         device_state_write_cached(D3DRS_SOLIDOFFSETENABLE, 0);
     }
     vertex_shader_select_global(3);
-    vertex_stream_add((s_shader_cache *)g_shader_storage.data, (long)g_decal_vertex_buffer, 16, 0, g_vertex_stream_descriptor_table[45]);
-    vertex_shader_apply(g_shader_storage.data);
+    vertex_stream_add((s_shader_cache *)g_shader_storage.binding_cache, (long)g_decal_vertex_buffer, 16, 0, g_vertex_stream_descriptor_table[45]);
+    vertex_shader_apply(g_shader_storage.binding_cache);
 }

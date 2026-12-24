@@ -446,13 +446,13 @@ void hill_ring_draw(long tag, long group, long variant, long pass, void *context
         D3DDevice_GetRenderState(D3DRS_CULLMODE, &old_cull);
         {
             byte const *descriptor = g_vertex_stream_descriptor_table[59];
-            vertex_streams_reset(g_shader_storage.data);
-            *(byte const **)((byte *)g_shader_storage.data + 0x8c) = descriptor;
-            if (*(byte const **)((byte *)g_shader_storage.data + 0xcc) != descriptor)
-                *(bool *)((byte *)g_shader_storage.data + 0x20c) = true;
-            vertex_shader_apply(g_shader_storage.data);
+            vertex_streams_reset(g_shader_storage.binding_cache);
+            *(byte const **)((byte *)g_shader_storage.binding_cache + 0x8c) = descriptor;
+            if (*(byte const **)((byte *)g_shader_storage.binding_cache + 0xcc) != descriptor)
+                *(bool *)((byte *)g_shader_storage.binding_cache + 0x20c) = true;
+            vertex_shader_apply(g_shader_storage.binding_cache);
         }
-        vertex_shader_apply(g_shader_storage.data);
+        vertex_shader_apply(g_shader_storage.binding_cache);
         texture_stages_apply();
         D3DDevice_Begin(D3DPT_TRIANGLESTRIP);
         real repetitions = perimeter / (height * 1.2f);

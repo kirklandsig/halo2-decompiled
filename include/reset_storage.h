@@ -10,7 +10,9 @@
    moved texture_stage_set_engine_source the same way for all three. */
 struct s_light_color_pair
 {
+    /* Holds the first color of the light being drawn, scaled by its fade over distance */
     vector3f first;
+    /* Holds the second color of the light being drawn; black leaves out the passes that need it */
     vector3f second;
 };
 
@@ -22,26 +24,39 @@ struct s_reset_storage
     byte *shader;
     short light_kind;
     byte unknown_4858ca[0x4858cc - 0x4858ca];
+    /* Holds the object the light being drawn is attached to by a marker, or -1 */
     long attached_object_index;
+    /* Is true when the light being drawn is a game light, whose center and radius are stored beside it */
     bool has_bounding_sphere;
     byte unknown_4858d1[0x485934 - 0x4858d1];
-    point3f unknown_485934;
-    real unknown_485940;
-    s_light_color_pair directions;
+    /* Holds the center of the sphere around the light being drawn */
+    point3f bounding_center;
+    /* Holds the radius of the sphere around the light being drawn */
+    real light_radius;
+    s_light_color_pair colors;
+    /* Holds the factor both colors of the light being drawn are multiplied by for the shaders */
     real intensity;
     real unknown_485960;
-    real bounds[6];
-    real view[36];
+    /* Holds the part of the screen the light being drawn can reach: left, right, top, bottom and depths */
+    real light_screen_bounds[6];
+    real projection_constants[36];
     /* the light block that light_begin_rendering fills: the previous and current vectors passed to 0x497a0, its
        mode, and the light's scales; address-taken, so every other store and load may alias it */
-    real vectors[8];
-    long mode;
-    real alpha;
-    real texture_scale;
-    real first_scale;
-    real second_scale;
+    real unshifted_projection_rows[8];
+    /* Holds how often the light's colors were halved to fit 0 to 1: none, once or twice */
+    long color_halvings;
+    /* Holds how dark the shadow of the light being drawn is, from its fade over distance */
+    real shadow_opacity;
+    /* Scales the size of the shadow map with the light's distance, down to 128 pixels */
+    real shadow_resolution_scale;
+    /* Holds the fade over distance that the light's first color is multiplied by */
+    real primary_color_fade;
+    /* Holds the fade over distance that the light's second color is multiplied by, never above the first */
+    real secondary_color_fade;
+    /* Is above zero while the light is near enough for the better shadow pass with a wider border */
     real shadow_filter_fade;
-    byte enabled;
+    /* Is true when the light being drawn also draws a shadow map */
+    byte casts_shadow;
     byte unknown_485a45[2];
     byte projection_mode;  /* light_shadow_set_constants stores this at 0x4914b */
     byte unknown184[0x485a60 - 0x485a48];
@@ -68,10 +83,10 @@ extern s_reset_storage g_reset_storage;
 
 typedef char assert_reset_size[(sizeof(s_reset_storage) == 0x1fc0 + 0x284) ? 1 : -1];
 
-typedef char assert_reset_light_block[(offsetof(s_reset_storage, vectors) == 0x485a0c - 0x4858c4 &&
-    offsetof(s_reset_storage, enabled) == 0x485a44 - 0x4858c4 &&
+typedef char assert_reset_light_block[(offsetof(s_reset_storage, unshifted_projection_rows) == 0x485a0c - 0x4858c4 &&
+    offsetof(s_reset_storage, casts_shadow) == 0x485a44 - 0x4858c4 &&
     offsetof(s_reset_storage, attached_object_index) == 0x4858cc - 0x4858c4 &&
-    offsetof(s_reset_storage, view) == 0x48597c - 0x4858c4) ? 1 : -1];
+    offsetof(s_reset_storage, projection_constants) == 0x48597c - 0x4858c4) ? 1 : -1];
 typedef char assert_reset_input_masks[(offsetof(s_reset_storage, input_masks) == 0x284 + 0x30) ? 1 : -1];
 typedef char assert_reset_texture_masks[(offsetof(s_reset_storage, texture_masks) == 0x284 + 0x1740) ? 1 : -1];
 #endif

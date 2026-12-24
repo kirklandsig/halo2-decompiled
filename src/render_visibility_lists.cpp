@@ -504,8 +504,8 @@ long shader_external_index_get(long mode, dword flags)
 {
     switch (mode)
     {
-    case 0: return g_reset_storage.mode;
-    case 1: return g_reset_storage.mode;
+    case 0: return g_reset_storage.color_halvings;
+    case 1: return g_reset_storage.color_halvings;
     case 2: return *(short *)(g_reset_storage.shader + 0x8a);
     case 3: return *(short *)(g_reset_storage.shader + 0x80);
     case 4: return g_reset_storage.secondary_color_mode;
@@ -1478,7 +1478,7 @@ void decals_draw_layer(long mode)
 {
     decal_layer_set_render_state(mode);
     masked_list_iterate(g_visibility_camera_query.legacy_lists.visible, 0xffff, decals_draw_cluster);
-    g_render_state_cache[81] = 0;
+    g_render_state_cache[_render_state_solid_offset_enabled] = 0;
     D3DDevice_SetRenderState(D3DRS_SOLIDOFFSETENABLE, 0);
 }
 

@@ -877,7 +877,7 @@ bool particle_sprite_bind_shader_pass(long tag, transform4x3f const *matrix, lon
 	long shader_tag = *(long *)(*(byte **)(groups + 0x14) + (second + pass) * 10 + 4);
 	byte *shader = *(byte **)(*(byte **)(g_tag_instances[shader_tag & 0xffff].bytes + 0x20) + 4);
 	g_particle_sprite_pass_active = 1;
-	g_render_state_cache[83] = 0;
+	g_render_state_cache[_render_state_stipple_enabled] = 0;
 	D3DDevice_SetRenderState(D3DRS_STIPPLEENABLE, 0);
 	real constants[12];
 	constants[0] = matrix->forward.i;
@@ -903,18 +903,18 @@ bool particle_sprite_bind_shader_pass(long tag, transform4x3f const *matrix, lon
 	if (result)
 	{
 		{
-			vertex_shader_load((s_shader_cache *)g_shader_storage.data, binding_tag, entry);
+			vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, binding_tag, entry);
 			if (g_effect_sprite_draw_enabled && g_effect_sprite_immediate_format_enabled)
 				vertex_format_select_immediate(43);
 			else
 			{
-				vertex_streams_reset(g_shader_storage.data);
-				*(byte const **)(g_shader_storage.data + 0x8c) = g_vertex_stream_descriptor_table[42];
-				if (*(byte const **)(g_shader_storage.data + 0xcc) != g_vertex_stream_descriptor_table[42])
-					g_shader_storage.data[0x20c] = 1;
-				vertex_shader_apply(g_shader_storage.data);
+				vertex_streams_reset(g_shader_storage.binding_cache);
+				*(byte const **)(g_shader_storage.binding_cache + 0x8c) = g_vertex_stream_descriptor_table[42];
+				if (*(byte const **)(g_shader_storage.binding_cache + 0xcc) != g_vertex_stream_descriptor_table[42])
+					g_shader_storage.binding_cache[0x20c] = 1;
+				vertex_shader_apply(g_shader_storage.binding_cache);
 			}
-			vertex_shader_apply(g_shader_storage.data);
+			vertex_shader_apply(g_shader_storage.binding_cache);
 			effect_sprite_upload_shader_constants();
 			effect_sprite_set_attribute_slots();
 		}

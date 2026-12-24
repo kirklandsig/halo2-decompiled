@@ -549,7 +549,7 @@ void __stdcall cloth_draw_pass(long tag_index, long unused, long group, long var
 	DWORD old_cull;
 	D3DDevice_GetRenderState(D3DRS_CULLMODE, &old_cull);
 	select_immediate_descriptor(59);
-	vertex_shader_apply(g_shader_storage.data);
+	vertex_shader_apply(g_shader_storage.binding_cache);
 	texture_stages_apply();
 	for (long side = 0; side < 2; ++side)
 	{

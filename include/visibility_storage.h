@@ -25,8 +25,8 @@ struct s_bit_vector_pool
 		c_entry_list *lists[4];
 		struct
 		{
-			s_masked_list *visible;
-			s_masked_list *filtered;
+			s_masked_list *visible;   /* the clusters in the camera view, for the weather and the decals */
+			s_masked_list *filtered;  /* the lights in the camera view, for the choice of lights and the lens flares */
 		} legacy_lists;
 	};
 	long indices[0x80];

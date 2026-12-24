@@ -90,9 +90,11 @@ struct s_frame_storage
             real layers_fraction, first_layer_priority;
 
             byte unknown26c[4];
-            long blend_mode;
-            real weight;
-            color4f tint;
+            /* Says how the screen flash is blended with the view; 0 draws none */
+            long flash_blend_mode;
+            /* Holds the strength of the screen flash, from 0 to 1 */
+            real flash_amount;
+            color4f flash_color;
             byte unknown288[8];
             s_exposure_state *state;
             byte unknown294[4];
@@ -112,7 +114,7 @@ typedef char assert_frame_size[(
     offsetof(s_frame_storage, fog_mode) == 0x14c &&
     offsetof(s_frame_storage, tag_index) == 0x1b8 &&
     offsetof(s_frame_storage, bounds) == 0x1dc &&
-    offsetof(s_frame_storage, tint) == 0x278 &&
+    offsetof(s_frame_storage, flash_color) == 0x278 &&
     offsetof(s_frame_storage, state) == 0x290 &&
     sizeof(s_frame_storage) == 0x298) ? 1 : -1];
 

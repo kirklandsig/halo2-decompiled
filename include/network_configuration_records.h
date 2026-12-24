@@ -33,6 +33,38 @@ struct s_network_configuration_entry_d20
 };
 
 /* The handler passes the 32 bits at +8 as an integer argument. */
+/* the events that the host and its clients send each other */
+enum e_simulation_event
+{
+	_simulation_event_damage_aftermath,  /* an object took damage */
+	_simulation_event_section_damage,  /* a damage region was destroyed */
+	_simulation_event_surface_damage,  /* a breakable surface was damaged */
+	_simulation_event_projectile_attached,  /* a projectile sticks to something */
+	_simulation_event_projectile_effect,  /* a projectile shows an effect */
+	_simulation_event_projectile_impact,  /* a projectile hit the world */
+	_simulation_event_projectile_object_impact,  /* a projectile hit an object */
+	_simulation_event_game_engine,  /* an event of the game rules */
+	_simulation_event_vehicle_board,  /* a unit boards a vehicle */
+	_simulation_event_pickup,  /* a pickup, or a blocked teleporter */
+	_simulation_event_weapon_effect,  /* a weapon shows an effect */
+	_simulation_event_vehicle_exit,  /* a unit leaves its seat */
+	_simulation_event_weapon_fire,  /* a weapon was fired */
+	_simulation_event_weapon_reload,  /* a weapon is reloaded */
+	_simulation_event_grenade_start,  /* a grenade throw begins */
+	_simulation_event_melee_start,  /* a melee attack begins */
+	_simulation_event_weapon_pickup,  /* a client asks to pick up a weapon */
+	_simulation_event_weapon_put_away,  /* a client asks to put away a weapon */
+	_simulation_event_weapon_drop,  /* a client asks to drop a weapon */
+	_simulation_event_vehicle_flip,  /* a client asks to turn a vehicle over */
+	_simulation_event_vehicle_trick,  /* a vehicle does a trick */
+	_simulation_event_device_touch,  /* a client asks to use a device */
+	_simulation_event_grenade_release,  /* the player of a client lets go of a grenade */
+	_simulation_event_melee_damage,  /* the player of a client hit something with a melee attack */
+	_simulation_event_vehicle_entry,  /* a client asks to enter a vehicle seat */
+	_simulation_event_player_boot,  /* a player is to be removed from the game */
+	number_of_simulation_events,
+};
+
 struct s_simulation_event_configuration
 {
 	real fixed_priority;
@@ -163,6 +195,7 @@ struct s_network_configuration
 	long match_listing_update_time;
 	long probe_reply_update_time;
 	long match_reply_bandwidth;
+	/* Gives the seconds for which the last control state received for a player or actor stays in use */
 	long party_reply_bandwidth;
 	long gameplay_reply_bandwidth;
 	real first_zoom_facing_cosine;
@@ -173,13 +206,16 @@ struct s_network_configuration
 	real realcbc;
 	real slow_update_relevance;
 	long minimum_control_update_time;
+	/* Gives the fixed priority, timeout, maximum distance and priority range of each simulation event type */
 	long maximum_control_update_time;
 	real realccc;
 	real full_relevance_cosine;
 	real minimum_facing_cosine;
 	real nearby_relevance_radius;
+	/* Gives the creation priority, maximum distance and update priorities of each entity type */
 	long quality_level_count;
 	union
+	/* Gives the milliseconds after which a waiting event without priority or timeout is made to expire */
 	{
 		struct
 		{
@@ -204,8 +240,8 @@ struct s_network_configuration
 	long client_recovery_time;
 	union
 	{
-		s_network_configuration_entry_d20 simulation_event_settings[26];
-		s_simulation_event_configuration event_definitions[26];
+		s_network_configuration_entry_d20 simulation_event_settings[number_of_simulation_events];
+		s_simulation_event_configuration event_definitions[number_of_simulation_events];
 	};
 	union
 	{

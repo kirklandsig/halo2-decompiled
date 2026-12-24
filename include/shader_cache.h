@@ -48,11 +48,11 @@ void __stdcall vertex_shader_apply(void *memory);
 PRIVATE __forceinline void select_immediate_descriptor(long format)
 {
 	byte const *descriptor = g_vertex_stream_descriptor_table[format];
-	vertex_streams_reset(g_shader_storage.data);
-	s_shader_cache *state = (s_shader_cache *)g_shader_storage.data;
+	vertex_streams_reset(g_shader_storage.binding_cache);
+	s_shader_cache *state = (s_shader_cache *)g_shader_storage.binding_cache;
 	state->wanted[0] = descriptor;
 	if (state->current[0] != descriptor)
 		state->descriptors_changed = true;
-	vertex_shader_apply(g_shader_storage.data);
+	vertex_shader_apply(g_shader_storage.binding_cache);
 }
 #endif

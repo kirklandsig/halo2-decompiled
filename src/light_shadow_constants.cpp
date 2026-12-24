@@ -74,7 +74,7 @@ void light_shadow_set_constants(byte const *matrix, byte const *state, byte cons
     long max_height = (bool)((g_render_view_storage.flags >> 4) & 1) && !(bool)((g_render_view_storage.flags >> 5) & 1) ? 128 : 512;
     real maximum = (real)max_width;
     real size = ((real)sqrt(extent * extent * *(real const *)(state + 8)) * 0.33333334f + *(real const *)(tag + 0x10) * 0.125f) *
-        (maximum - 128.0f) * g_reset_storage.texture_scale + 128.0f;
+        (maximum - 128.0f) * g_reset_storage.shadow_resolution_scale + 128.0f;
     real clamped = size < 128.0f ? 128.0f : size > maximum ? maximum : size;
     long width = (real_ceiled_to_long(clamped / aspect) + 63) & ~63;
     long height = (real_ceiled_to_long(clamped * aspect) + 63) & ~63;
@@ -140,7 +140,7 @@ void light_shadow_set_constants(byte const *matrix, byte const *state, byte cons
     plane->j *= scale;
     plane->k *= scale;
     plane->d = 0.0f - plane->d * scale;
-    ((vector4f *)&g_shadow_map_vertex_constants[24])[0] = ((vector4f const *)g_reset_storage.vectors)[0];
-    ((vector4f *)&g_shadow_map_vertex_constants[24])[1] = ((vector4f const *)g_reset_storage.vectors)[1];
+    ((vector4f *)&g_shadow_map_vertex_constants[24])[0] = ((vector4f const *)g_reset_storage.unshifted_projection_rows)[0];
+    ((vector4f *)&g_shadow_map_vertex_constants[24])[1] = ((vector4f const *)g_reset_storage.unshifted_projection_rows)[1];
     D3DDevice_SetVertexShaderConstantFast(-56, g_shadow_map_vertex_constants, 9);
 }

@@ -434,6 +434,7 @@ struct s_bink_globals
 	byte finished;
 	byte unknown05[3];
 	dword flags;
+	/* Points to the open movie, or is null when none is playing */
 	void *movie;
 	short width;
 	short height;
@@ -646,7 +647,9 @@ struct s_slot_table_globals
 	long active_slot_count;
 	byte entry_slots[0x100];
 	byte owner_entry_slots[0x400][8];
+	/* Holds the simulation entity of each of the eight groups of breakable surfaces, or -1 */
 	long slot_identifiers[8];
+	/* Holds the instance and surface that each of the 256 network slots stands for */
 	s_slot_pair slot_pairs[0x100];
 };
 
@@ -808,9 +811,9 @@ struct s_input_counters
 		s_input_counter all[0x2020];
 		struct
 		{
-			s_input_counter groups[16][0x1b5];
-			s_input_counter pairs[16][16][2];
-			s_input_counter counters[16][0x2d];
+			s_input_counter groups[16][0x1b5];   /* for each player; the medals from 0x2d on, the kinds of damage from 0x4e on, eight for each */
+			s_input_counter pairs[16][16][2];    /* for each pair of players, such as kills of one by the other */
+			s_input_counter counters[16][0x2d];  /* for each team */
 		};
 	};
 };
@@ -827,6 +830,7 @@ typedef char assert_input_device_globals_size[(sizeof(s_input_device_globals) ==
 
 /* input_gamepad_state_initialize clears all 0x1bc bytes, records the four controller connection
    flags at 0x51ebcc and enables input at 0x51ebd0. */
+/* +0x1b4: whether each of the four gamepads is connected; +0x1b8: set once the state of the gamepads is ready */
 extern byte g_input_gamepad_globals[0x1bc];
 #if GAME_BUILD
 /* the time of the last input: input_gamepad_state_initialize clears it with the record, so it must be a part of
@@ -946,8 +950,8 @@ struct s_player_slots_storage
 {
 	s_player_slot slots[4];
 	s_controller_event events[4];   /* 0x551aa0 */
-	bool reconnect[4];              /* 0x551ae0 */
-	bool menu_input_blocked;               /* 0x551ae4 */
+	bool reconnect[4];              /* 0x551ae0: whether the player of each controller must be asked to plug it in again */
+	bool menu_input_blocked;        /* 0x551ae4: keeps the controllers from sending menu input */
 };
 typedef char player_slots_storage_size[sizeof(s_player_slots_storage) == 0x3208 ? 1 : -1];
 
@@ -1346,6 +1350,7 @@ struct s_peer_list_globals
 	short presence_minutes;
 	short unknown16;
 	dword presence_start_time;
+	/* Is set when the player chose to leave the game, so that no lost session dialog is shown */
 	bool leave_was_chosen;
 	bool session_booted; /* set when a session the states drop had been booted (session_states.cpp) */
 	byte unknown1e[0x20 - 0x1e];

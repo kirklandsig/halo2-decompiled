@@ -22,14 +22,14 @@
 struct s_game_results
 {
 	byte enabled;                         /* +0       g_game_results.enabled */
-	byte locked;                          /* +1       g_game_results.locked */
+	byte locked;                          /* +1       Set between rounds, when nothing may be added to the results */
 	byte is_receiving_from_host;                       /* +2       received from host */
 	byte unknown03;                       /* +3 */
 	dword sample_index;                   /* +4       event index, the next slot of samples */
 	dword event_time;                     /* +8       last holder event time, the last type 2 event (game_results_record_objective_holder) */
 	byte unknown0c[0x10 - 0xc];
-	byte valid;                           /* +0x10    g_game_results.valid, set last by game_results_start */
-	byte final;                           /* +0x11    g_game_results.final */
+	byte valid;                           /* +0x10    Set once the results have been cleared and filled in for a game, set last by game_results_start */
+	byte final;                           /* +0x11    Set when the game is over and the results no longer change */
 	byte is_incomplete;                       /* +0x12    incomplete */
 	byte unknown13;
 	long variant_index;                   /* +0x14    g_game_results_hopper_index */
@@ -37,10 +37,10 @@ struct s_game_results
 	bool is_party_limited;                         /* +0x138   matchmaking_hopper_is_party_limited of the variant */
 	bool hopper_has_teams;                         /* +0x139   matchmaking_hopper_has_teams of the variant */
 	bool uses_team_parties;                         /* +0x13a   the variant is of type 5 */
-	byte team_mode;                       /* +0x13b   g_game_results.team_mode */
+	byte team_mode;                       /* +0x13b   Set when the results are those of a team game */
 	byte unknown013c[0x140 - 0x13c];
-	long id_a;                            /* +0x140   low word of the round ID */
-	long id_b;                            /* +0x144   high word of the round ID */
+	long round_id_low;                            /* +0x140   low word of the round ID */
+	long round_id_high;                            /* +0x144   high word of the round ID */
 	union
 	{
 		struct
@@ -61,8 +61,8 @@ struct s_game_results
 			s_input_device_view players[16]; /* +0x394 */
 		};
 	};
-	s_input_entry teams[16];              /* +0xdd4   g_game_results.teams */
-	s_input_counters counters;            /* +0xf54   g_game_results.counters */
+	s_input_entry teams[16];              /* +0xdd4   Holds for each team whether it took part, its standing and its score */
+	s_input_counters counters;            /* +0xf54   Holds every counted statistic of the game: per player, per pair of players and per team */
 	byte samples[0xdc34 - 0x4f94];        /* +0x4f94  g_game_results_events: 1000 samples of 0x24 bytes */
 	s_input_address addresses[16];        /* +0xdc34  g_game_results.addresses */
 	byte unknowndce4[0xdce8 - 0xdce4];
@@ -73,8 +73,8 @@ typedef char assert_game_results_valid[(offsetof(s_game_results, valid) == 0x10)
 typedef char assert_game_results_final[(offsetof(s_game_results, final) == 0x11) ? 1 : -1];
 typedef char assert_game_results_unknown12[(offsetof(s_game_results, is_incomplete) == 0x12) ? 1 : -1];
 typedef char assert_game_results_team_mode[(offsetof(s_game_results, team_mode) == 0x13b) ? 1 : -1];
-typedef char assert_game_results_id_a[(offsetof(s_game_results, id_a) == 0x140) ? 1 : -1];
-typedef char assert_game_results_id_b[(offsetof(s_game_results, id_b) == 0x144) ? 1 : -1];
+typedef char assert_game_results_id_a[(offsetof(s_game_results, round_id_low) == 0x140) ? 1 : -1];
+typedef char assert_game_results_id_b[(offsetof(s_game_results, round_id_high) == 0x144) ? 1 : -1];
 typedef char assert_game_results_game_type[(offsetof(s_game_results, game_type) == 0x18c) ? 1 : -1];
 typedef char assert_game_results_unknown0190[(offsetof(s_game_results, variant_flags) == 0x190) ? 1 : -1];
 typedef char assert_game_results_input[(offsetof(s_game_results, input) == 0x360) ? 1 : -1];

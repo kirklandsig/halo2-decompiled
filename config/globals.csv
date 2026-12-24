@@ -1053,7 +1053,6 @@ address,name,description
 004670c0,g_text_draw_call_count,Counter initialized to 12 and incremented on each text draw call.
 004670c8,g_render_viewport_scale,Viewport resolution scale factor clamped between 1/16 and 1 for scaled render targets.
 004670cc,g_filter_storage,
-004670cd,g_screen_transition_active,Flag indicating whether a full-screen render transition effect is currently active.
 004670e4,g_render_detail_scale,Split-screen detail scale factor multiplying part priority for shader and material LOD selection.
 004670ec,g_render_builtin_vertex_shader_table,Table of built-in vertex shader program descriptors and their immediate vertex formats.
 004670fc,g_weather_fade_current,Current weather intensity scale between 0 and 1 updated during weather fade transitions.
@@ -1792,16 +1791,6 @@ address,name,description
 004850c4,g_render_current_depth_layer,"Holds the depth layer of the view being drawn: its number, mode and dividing distance."
 004850d0,g_saved_frames_storage,
 00485600,g_frame_storage,
-00485648,g_render_frame_top,"Holds the top edge of the view's rectangle on the screen, in pixels."
-0048564a,g_render_frame_left,"Holds the left edge of the view's rectangle on the screen, in pixels."
-0048564c,g_render_frame_bottom,"Holds the bottom edge of the view's rectangle on the screen, in pixels."
-0048564e,g_render_frame_right,"Holds the right edge of the view's rectangle on the screen, in pixels."
-00485870,g_screen_flash_blend_mode,Says how the screen flash is blended with the view; 0 draws none.
-00485874,g_screen_flash_amount,"Holds the strength of the screen flash, from 0 to 1."
-00485878,g_screen_flash_alpha,Holds the alpha of the screen flash color.
-0048587c,g_screen_flash_red,Holds the red part of the screen flash color.
-00485880,g_screen_flash_green,Holds the green part of the screen flash color.
-00485884,g_screen_flash_blue,Holds the blue part of the screen flash color.
 00485898,g_frame_parameters,
 004858b0,g_render_queue_drawn_mode,"Holds the render mode whose queue is being drawn, or -1."
 004858b4,g_render_mode_target,"Holds the render target of the render mode in progress, or -1 between modes."
@@ -1809,23 +1798,7 @@ address,name,description
 004858bc,g_light_pass_active,"Is true from when a light is made current until its passes, or its shadow, are finished."
 004858c4,g_reset_storage,
 004858c8,g_light_shape_type,Holds the shape kind of the light being drawn; 0 is the kind without a projected bitmap or cone.
-004858cc,g_light_attached_object_index,"Holds the object the light being drawn is attached to by a marker, or -1."
-004858d0,g_light_has_bounding_sphere,"Is true when the light being drawn is a game light, whose center and radius are stored beside it."
-00485934,g_light_bounding_center,Holds the center of the sphere around the light being drawn.
-00485940,g_light_bounding_radius,Holds the radius of the sphere around the light being drawn.
-00485944,g_light_primary_color,"Holds the first color of the light being drawn, scaled by its fade over distance."
-00485950,g_light_secondary_color,Holds the second color of the light being drawn; black leaves out the passes that need it.
-0048595c,g_light_intensity,Holds the factor both colors of the light being drawn are multiplied by for the shaders.
-00485964,g_light_screen_bounds,"Holds the part of the screen the light being drawn can reach: left, right, top, bottom and depths."
 0048597c,g_light_projection_constants,"Holds the light's origin, texture projection, falloff and colors as nine vertex shader constants."
-00485a0c,g_light_unshifted_projection_rows,"Holds the two rows of the light's texture projection before its offset, for the shadow map constants."
-00485a2c,g_light_color_halvings,"Holds how often the light's colors were halved to fit 0 to 1: none, once or twice."
-00485a30,g_light_shadow_opacity,"Holds how dark the shadow of the light being drawn is, from its fade over distance."
-00485a34,g_light_shadow_resolution_scale,"Scales the size of the shadow map with the light's distance, down to 128 pixels."
-00485a38,g_light_primary_color_fade,Holds the fade over distance that the light's first color is multiplied by.
-00485a3c,g_light_secondary_color_fade,"Holds the fade over distance that the light's second color is multiplied by, never above the first."
-00485a40,g_light_shadow_filter_fade,Is above zero while the light is near enough for the better shadow pass with a wider border.
-00485a44,g_light_casts_shadow,Is true when the light being drawn also draws a shadow map.
 00485a46,g_object_shadows_rendering,Is true while the shadows of the objects in the view are drawn.
 00485a58,g_shader_input_context,"Points to the function values and lighting of the object whose shader inputs are read, or null."
 00485a5c,g_render_model_transform_table,"Points to the node transforms of the model being drawn, with the range each section uses."
@@ -1836,7 +1809,6 @@ address,name,description
 00485a78,g_screen_effect_filter_targets,"Holds the render target that each of the two filters of a screen effect left its result in, or -1."
 00485a80,g_render_globals_definition,"Points to the map's global rendering tag block: default bitmaps, vertex shaders and settings."
 00485a88,g_render_display_setup,
-00485a8a,g_render_screen_bounds,Holds the rectangle of the whole screen and the safe one inside its margins.
 00485aa0,g_render_frame_count,"Counts the frames shown, from 1; its lowest bit tells which of the two back buffers is in use."
 00485ab0,g_counters_storage,
 00485ac0,g_video_refresh_rate,"Holds how many pictures a second the display shows, 50 or 60."
@@ -1867,25 +1839,7 @@ address,name,description
 004b72c0,g_first_person_fallback_unit_index,"Holds the unit whose first person models are drawn when the camera script names none, or -1."
 004b81fc,g_render_state_cache,"Holds the value last set for each of the device's render states, by the state's number."
 004b82e0,g_render_state_depth_function,Holds the last set comparison of the depth test.
-004b82e8,g_render_state_alpha_blend_enabled,Tells whether alpha blending was last set on.
-004b82ec,g_render_state_alpha_test_enabled,Tells whether the alpha test was last set on.
-004b82f4,g_render_state_source_blend,Holds the last set blend factor of the color being drawn.
-004b82f8,g_render_state_destination_blend,Holds the last set blend factor of the color already in the target.
 004b82fc,g_render_state_depth_write_enabled,Tells whether drawing was last set to write depth.
-004b8308,g_render_state_color_write_mask,Holds which color channels were last set to be written.
-004b8324,g_render_state_blend_operation,Holds the operation last set to join source and target when blending.
-004b8330,g_render_state_polygon_offset_slope,Holds the last set factor by which a surface's slope pushes its depth back.
-004b8334,g_render_state_polygon_offset,Holds the last set fixed amount by which a surface's depth is pushed back.
-004b8340,g_render_state_solid_offset_enabled,Tells whether the depth offset of filled polygons was last set on.
-004b8344,g_render_state_depth_clip_control,Holds the last set way of treating pixels outside the depth range: cut off or clamped.
-004b8348,g_render_state_stipple_enabled,Tells whether drawing through the stipple pattern was last set on.
-004b8424,g_render_state_fog_color,Holds the last set fog color.
-004b8430,g_render_state_two_sided_lighting,Tells whether back faces were last set to have lighting of their own.
-004b8438,g_render_state_depth_mode,"Holds the last set depth test: 0 off, 2 by distance from the view."
-004b843c,g_render_state_stencil_enabled,Tells whether the stencil test was last set on.
-004b8448,g_render_state_cull_mode,Holds which side of a polygon was last set not to be drawn; 0 draws both.
-004b8450,g_render_state_depth_bias,Holds the last set depth bias.
-004b8478,g_render_state_dxt1_noise_enabled,Tells whether noise on compressed textures was last set on.
 004b8494,g_stipple_opacity,"Holds the opacity whose stipple pattern the device has now, from 0 to 1."
 004b8940,g_light_coefficients_storage,
 004b89b0,g_light_transfer_objects,Holds the up to 24 objects lit with transferred light this frame and where their results lie.
@@ -1897,7 +1851,6 @@ address,name,description
 004b9a04,g_layered_fog_view_states,Holds for each of five views the movement and wind of the layered fog.
 004b9c74,g_filter_kernel_storage,
 004b9da0,g_render_view_storage,
-004b9ed8,g_render_local_player_index,"Holds the local player whose view is being drawn, or -1."
 004ba01c,g_render_object_detail_level_limit,Holds the highest detail level objects are drawn with; lower when players share the screen.
 004ba020,g_render_shadows_enabled,Allows lights and objects to throw shadows; off when players share the screen.
 004ba021,g_render_split_screen_active,Is set when more than one player view shares the screen.
@@ -1920,7 +1873,6 @@ address,name,description
 004ba074,g_flags_storage,
 004ba134,g_object_shadow_marker_count,"Counts the object markers in the list of finer shadows, at most 16."
 004ba138,g_material_records_storage,
-004c0b78,g_visible_geometry_globals,"Holds the ends of the visible geometry list, its pass, and the weight and material of each entry."
 004c19b0,g_screen_effect_primary_weight,"Holds the first weight of the screen effect being drawn, which its shaders read."
 004c19b4,g_screen_effect_secondary_weight,"Holds the second weight of the screen effect being drawn, which its shaders read."
 004c19b8,g_screen_effect_third_weight,Holds the third weight of the screen effect being drawn.
@@ -1941,7 +1893,6 @@ address,name,description
 004c5700,g_placement_visible_cells,Lists up to 256 octree cells in view whose placed models are drawn.
 004c62f8,g_first_person_light_cache,"Holds the first-person geometry that each of eight lights falls on, then the entries of the view."
 004c6700,g_first_person_light_entries,Is the list of first-person geometry on which the first remembered light falls.
-004c6b00,g_first_person_light_records,Holds the index of each light on the first-person geometry and how many pieces it falls on.
 004c8780,g_decal_color_pending,Is set when the vertex color must be sent again before the next decal is drawn.
 004c8784,g_decal_current_color,"Holds the vertex color last sent for decals, to skip sending it again."
 004c8788,g_decal_current_bitmap_index,Holds which image of the bitmap was last bound for decals.
@@ -1954,35 +1905,6 @@ address,name,description
 004c99c0,g_online_mutelist_globals,"Holds the mute list of each controller, with the tasks that read them and the user counts."
 004cd868,g_network_session_interface_globals,Holds the machine and session names and the local users that are offered to the network session.
 004ce040,g_network_configuration,"Holds the tuning values of the network session, the simulation and the bandwidth estimate."
-004ced44,g_simulation_control_timeout,Gives the seconds for which the last control state received for a player or actor stays in use.
-004ced60,g_simulation_event_configuration_table,"Gives the fixed priority, timeout, maximum distance and priority range of each simulation event type."
-004ced64,g_simulation_event_damage_aftermath_timeout,Gives the milliseconds after which an unsent event for damage an object took is dropped.
-004ced78,g_simulation_event_section_damage_timeout,Gives the milliseconds after which an unsent event for a destroyed damage region is dropped.
-004ced8c,g_simulation_event_surface_damage_timeout,Gives the milliseconds after which an unsent event for damage to a breakable surface is dropped.
-004ceda0,g_simulation_event_projectile_attached_timeout,Gives the timeout of the event for a projectile that sticks to something; -1 keeps it until sent.
-004cedb4,g_simulation_event_projectile_effect_timeout,Gives the milliseconds after which an unsent projectile effect event is dropped.
-004cedc8,g_simulation_event_projectile_impact_timeout,Gives the milliseconds after which an unsent event for a projectile hitting the world is dropped.
-004ceddc,g_simulation_event_projectile_object_impact_timeout,Gives the milliseconds after which an unsent event for a projectile hitting an object is dropped.
-004cedf0,g_simulation_event_game_engine_timeout,Gives the milliseconds after which an unsent game engine event is dropped.
-004cee04,g_simulation_event_vehicle_board_timeout,Gives the milliseconds after which an unsent event for a unit boarding a vehicle is dropped.
-004cee18,g_simulation_event_pickup_timeout,Gives the milliseconds after which an unsent notice of a pickup or a blocked teleporter is dropped.
-004cee2c,g_simulation_event_weapon_effect_timeout,"Gives the milliseconds after which an unsent weapon effect event, as shown by a flag, is dropped."
-004cee40,g_simulation_event_vehicle_exit_timeout,Gives the milliseconds after which an unsent event for a unit leaving its seat is dropped.
-004cee54,g_simulation_event_weapon_fire_timeout,Gives the milliseconds after which an unsent weapon fire event is dropped.
-004cee68,g_simulation_event_weapon_reload_timeout,Gives the milliseconds after which an unsent weapon reload event is dropped.
-004cee7c,g_simulation_event_grenade_start_timeout,Gives the milliseconds after which an unsent event for the start of a grenade throw is dropped.
-004cee90,g_simulation_event_melee_start_timeout,Gives the milliseconds after which an unsent event for the start of a melee attack is dropped.
-004ceea4,g_simulation_event_weapon_pickup_timeout,Gives the timeout with which a client's request to pick up a weapon is sent.
-004ceeb8,g_simulation_event_weapon_put_away_timeout,Gives the timeout of a client's request to put away a weapon; -1 keeps it until sent.
-004ceecc,g_simulation_event_weapon_drop_timeout,Gives the timeout of a client's request to drop a weapon; -1 keeps it until sent.
-004ceee0,g_simulation_event_vehicle_flip_timeout,Gives the timeout with which a client's request to turn a vehicle over is sent.
-004ceef4,g_simulation_event_vehicle_trick_timeout,Gives the timeout with which the event for a vehicle trick is sent.
-004cef08,g_simulation_event_device_touch_timeout,Gives the timeout with which a client's request to use a device is sent.
-004cef1c,g_simulation_event_grenade_release_timeout,Gives the timeout with which a client reports the grenade its player lets go of.
-004cef44,g_simulation_event_vehicle_entry_timeout,Gives the timeout with which a client's request to enter a vehicle seat is sent.
-004cef58,g_simulation_event_player_boot_timeout,Gives the timeout with which a request to remove a player from the game is sent.
-004cef68,g_simulation_entity_priority_table,"Gives the creation priority, maximum distance and update priorities of each entity type."
-004cf474,g_replication_event_irrelevant_timeout,Gives the milliseconds after which a waiting event without priority or timeout is made to expire.
 004cf770,g_simulation_initialized,"Tells whether the pointers to the world, the watcher and the definitions are set up."
 004cf771,g_simulation_halt_requested,"Tells that an update could not be queued or applied, so that the next frame halts the simulation."
 004cf772,g_simulation_halted,Tells whether the simulation has been halted and its world disconnected.
@@ -1997,31 +1919,8 @@ address,name,description
 004cf78c,g_online_tasks,Holds the pool of the 24 online tasks.
 004cf790,g_transport_and_bandwidth_globals,"Holds the title address, the key registry, the QoS attempts and the bandwidth estimate."
 004cf791,g_transport_title_address_resolved,Tells that the query for the title address has finished and need not be repeated.
-004cf792,g_transport_has_own_address,Tells whether the title has a network address.
-004cf793,g_transport_title_xnet_address,Holds the full network address of this console as other consoles need it.
-004cf7b8,g_transport_title_ip_address,"Holds the IP address of this console, or zeros when it has none."
 004cf7cc,g_transport_hardware_address,Holds the six bytes of the Ethernet address that identify this machine.
-004cf7d4,g_transport_key_registry,Holds the eight slots for registered session keys and their identifiers.
-004cf8d4,g_qos_attempts_available,Tells whether the pool of QoS attempts may be used.
-004cf8d8,g_qos_attempts,"Holds the pool of the QoS attempts, up to 32 at a time."
-004cf8e0,g_bandwidth_estimate_initialized,Tells whether the bandwidth estimate has been set up.
-004cf8e4,g_bandwidth_estimate_observer,Points to the network observer whose traffic is measured and which receives the estimate.
-004cf8e8,g_bandwidth_estimate_configuration,"Points to the settings of the estimate, which begin with the share of samples trimmed at each end."
-004cf8ec,g_bandwidth_estimate_samples_loaded,Tells whether the saved samples have been copied from the preferences.
-004cf8f0,g_bandwidth_estimate_samples,"Holds the last eight probe rates and the last eight measured pairs of rates, with their counts."
-004cf95c,g_bandwidth_estimate_enabled,"Tells whether the bandwidth is estimated, which is from online logon to logoff."
-004cf95d,g_bandwidth_estimate_measuring,Tells whether a measurement of the hosted game traffic is running.
-004cf960,g_bandwidth_estimate_measurement_start_time,Holds the time in milliseconds at which the running measurement began.
-004cf964,g_bandwidth_estimate_measured,Tells whether the estimate comes from measured game traffic and not from probes alone.
-004cf968,g_bandwidth_estimate_rate,"Holds the estimated bandwidth of this machine, or -1 when there is none."
-004cf96c,g_bandwidth_estimate_player_limit,"Holds how many players the estimated bandwidth can serve, from 0 to 16."
 004cf970,g_recent_players_file,Holds the cache of recently met players exactly as it is stored in its file.
-004cf974,g_player_configuration_cache_checksum,Holds the checksum of the cache from its entry count on.
-004cf978,g_player_configuration_cache_count,"Holds the number of players in the cache, 350 at most."
-004cf97c,g_player_configuration_cache_newest_used,"Holds the index of the entry used last, the head of the use order, or -1."
-004cf980,g_player_configuration_cache_oldest_used,"Holds the index of the entry unused for longest, which a full cache drops first, or -1."
-004cf984,g_player_configuration_cache_newest_met,"Holds the index of the player met last, where lists of recent players start, or -1."
-004cf988,g_player_configuration_cache_oldest_met,"Holds the index of the entry at the end of the order of last meeting, or -1."
 004cf98c,g_player_configuration_cache_entries,"Holds the 350 entries of the cache, sorted by player identifier."
 004d87c4,g_network_memory_size,Holds the total bytes of the memory blocks allocated for the network.
 004d87c8,g_network_memory_start,Holds the lowest address of the memory blocks allocated for the network.
@@ -2087,18 +1986,8 @@ address,name,description
 004e3b58,g_animation_cache_memory_size,
 004e3b5c,g_animation_cache_page_count,
 004e3b60,g_allocator_storage,
-004e6080,g_game_state_base_address,Points to the start of the memory block that holds everything a saved game keeps.
-004e6084,g_game_state_allocation_size,Holds how many bytes of the game state have been handed out so far.
-004e608c,g_game_state_allocation_checksum,"Holds a checksum of all game state allocation sizes, which tells if a save fits this layout."
-004e6098,g_game_state_loaded_from_profile,"Is set after a saved game is loaded, so that geometry in view is requested in the first frames."
 004e60a0,g_input_gamepad_feedback,Holds the vibration request last sent to each gamepad.
 004e61b8,g_input_globals,"Holds the gamepads, their states and vibration, and the memory units that are present."
-004e61b9,g_input_suppressed,Is set while input is ignored and an empty gamepad state is used for every player.
-004e61c0,g_saved_game_drive_mask,Holds one bit for each mounted save drive; the first is the built-in drive.
-004e61cc,g_input_gamepad_handles,"Holds the open device of each gamepad, or null for a port without one."
-004e61dc,g_input_gamepad_states,Holds the buttons and sticks last read from each gamepad.
-004e630c,g_input_suppressed_gamepad_state,Holds the empty gamepad state that is used while input is suppressed.
-004e6364,g_input_memory_unit_change_time,"Holds the time a memory unit was last put in or taken out, in milliseconds."
 004e636d,g_looping_sound_range_debug_enabled,Turns on the debug pass that reads the distances of each audible looping sound; it is never set.
 004e6374,g_sound_system_reference_count,"Counts the users of the sound system, which starts with the first and stops with the last."
 004e6378,g_sound_voices,"Holds the voices, each with the sound it plays and the driver channel it plays on."
@@ -2114,8 +2003,6 @@ address,name,description
 004e63b0,g_main_time_wait_end_vblank_count,"Holds the vertical blank count, plus one, from just after the wait for the next frame."
 004e63b8,g_frame_timing,
 004e6420,g_physical_memory_stages,
-004e642c,g_physical_memory_stage_bottoms,Gives the lowest free address of each stage of physical memory.
-004e6440,g_physical_memory_stage_tops,Gives the address each stage of physical memory allocates down from.
 004e6454,g_texture_cache_entries,"Holds one entry for each block of the texture cache, with its bitmap level and texture."
 004e6458,g_texture_cache_requests,Holds the bitmaps that are expected to be needed and wait to be loaded.
 004e645c,g_texture_cache_first_lock,Points to the first block of texture cache memory that is lent out for another use.
@@ -2161,7 +2048,6 @@ address,name,description
 004e8c38,g_camera_modes,
 004e9148,g_bink_allocations,Lists the memory blocks the movie decoder has taken and not yet freed.
 004e9188,g_movie_player_state,"Holds the movie being played, its size, flags and texture, and the memory for its decoder."
-004e9194,g_bink_movie,"Points to the open movie, or is null when none is playing."
 004e9268,g_function_context_storage,
 004e92e0,g_effect_beam_queue_count,Counts the beams queued for drawing in the current view.
 004e92e8,g_effect_beam_queue,"Lists up to 64 beams to draw, with their definition, position, direction and progress."
@@ -2184,8 +2070,6 @@ address,name,description
 004ea94c,g_decal_globals,"Points to the first decal of each layer and cluster, the decal counts and recent placements."
 004ea950,g_decals,Points to the pool of decals.
 004ea958,g_breakable_surface_slot_tables,Holds the tables that map breakable surfaces to the slots of their network groups and back.
-004eca60,g_breakable_surface_entity_ids,"Holds the simulation entity of each of the eight groups of breakable surfaces, or -1."
-004eca80,g_breakable_surface_slot_sources,Holds the instance and surface that each of the 256 network slots stands for.
 004ed280,g_breakable_surface_state,"Points to the flag that enables breaking, followed by one intact bit for each surface."
 004ed284,g_player_control_globals,Points to the control flags and view angles of the four local users.
 004ed288,g_object_looping_sound_globals,"Points to the background sounds of the listeners, the sound scales and the impulse sound slots."
@@ -2200,7 +2084,6 @@ address,name,description
 004ed3a8,g_main_pending_game_options,Holds the options of the game that the pending map change will start.
 004ee4c0,g_hud_tutorial_messages_disabled,Keeps tutorial messages from being enabled when a new map starts.
 004ee4c4,g_session_lobby_state,"Holds the open session search, the last session seen, the published presence and leave flags."
-004ee4e0,g_session_lobby_leave_was_chosen,"Is set when the player chose to leave the game, so that no lost session dialog is shown."
 004ee4e4,g_level_multiplayer_handles,Points to the pool that lists the multiplayer levels.
 004ee4e8,g_level_campaign_handles,Points to the pool that lists the campaign levels.
 004ee4ec,g_actor_behavior_state_mask,"Holds the state bits of the deciding actor, all of which a behavior must allow to run."
@@ -2216,8 +2099,6 @@ address,name,description
 004f55d4,g_object_list_references,Points to the pool of links that hold the objects of the script object lists.
 004f55d8,g_object_list_headers,"Points to the pool of script object lists, each with its first link and count."
 004f55dc,g_campaign_modifiers_active,Tells which campaign modifiers are on; each is set when its one-time message is shown.
-004f55e4,g_campaign_shield_recharged_by_hits,Stops player shields from recharging by themselves; hits of one damage type refill them.
-004f55e6,g_campaign_damage_impulse_tripled,Triples the impulse that damage gives to objects in the campaign.
 004f55ec,g_game_allegiance_globals,"Points to the alliances between teams, with the bits of teams at peace and of allies."
 004f55f0,g_actors,Points to the pool of actors.
 004f55f8,g_loading_progress_state,Holds the text of the current loading stage and the callbacks told when it begins and ends.
@@ -2369,8 +2250,6 @@ address,name,description
 00510574,g_network_game_sessions,Points to the three network sessions of this machine.
 00510578,g_network_session_list,Points to the list that holds the pointers to the three network sessions.
 00510580,g_online_result_cache,
-00510584,g_online_upload_server_list_task,"Holds the online task that queries the upload servers, or -1."
-00510588,g_online_upload_server_list,Lists the upload servers found and the one whose key and address are registered.
 005107e8,g_light_globals,Points to the game state block with the scripted light switch and the flag that enables lights.
 005107ec,g_biped_ragdoll_freeze_disabled,Keeps settled ragdolls simulated instead of freezing them; nothing here sets it.
 005107ed,g_biped_ragdoll_disabled,Keeps dead bipeds from turning into ragdolls; nothing here sets it.
@@ -2382,10 +2261,6 @@ address,name,description
 0051080c,g_text_drawing_disabled,Stops all text from being drawn; nothing here sets it.
 00510810,g_async_current_task,Points to the task that the async thread took from the work list last.
 00510818,global_preferences_globals,Holds the current and saved console preferences and tracks the pending write.
-00510819,g_global_preferences_dirty,Set when the console preferences have changed and must be written to disk.
-00510a08,g_global_preferences_map_cache_version,Holds the version of the maps copied to the hard disk; cleared so that they are copied anew after a failure.
-00510a14,g_main_menu_last_item,
-00510a18,g_xbox_live_menu_last_item,"Holds the item chosen last in the Xbox Live menu, which is selected when the screen opens."
 00510c20,g_animation_cache_initialized,Set while the arrays of the animation cache exist.
 00510c21,g_animation_cache_active,Set while the animation cache has its memory and streams animations for a map.
 00510c2c,g_game_state_allocator,Points to the allocator that places data arrays inside the game state.
@@ -2411,28 +2286,10 @@ address,name,description
 00510c98,g_hud_visibility_flags,Points to three flags that say which parts of the HUD are shown.
 00510c9c,g_juggernaut_globals,Points to the mask of players who are the juggernaut and the mask of their teams.
 00510ca0,g_game_results,
-00510ca1,g_game_results_locked,"Set between rounds, when nothing may be added to the results."
-00510ca2,g_game_results_received_from_host,Set while this machine is sent the running results by the host.
-00510ca4,g_game_results_event_index,Holds the next slot in the ring of 1000 recorded events.
-00510ca8,g_game_results_last_holder_event_time,"Holds the time when an objective holder was last recorded, to limit how often it is done."
-00510cb0,g_game_results_valid,Set once the results have been cleared and filled in for a game.
-00510cb1,g_game_results_final,Set when the game is over and the results no longer change.
-00510cb2,g_game_results_incomplete,Set when the results were closed because the map was left before the game ended.
 00510cb4,g_game_results_hopper_index,"Holds the matchmaking hopper the game was started from, or -1."
-00510ddb,g_game_results_has_teams,Set when the results are those of a team game.
-00510de0,g_game_results_round_id_low,Holds the first half of the online round id that the results are reported under.
-00510de4,g_game_results_round_id_high,Holds the second half of the online round id that the results are reported under.
-00510e2c,g_game_results_game_type,Holds the game type of the recorded game.
-00510e30,g_game_results_variant_flags,Holds the flags of the recorded game variant; bit 0 marks a team game.
 00511000,g_game_results_player_records,Holds the start and end times and the records of the 16 players in the results.
 00511020,g_game_results_began_at,"Holds the time the game started, with a flag that says whether it is set."
 00511028,g_game_results_ended_at,"Holds the time the game ended, with a flag that says whether it is set."
-00511a74,g_game_results_teams,"Holds for each team whether it took part, its standing and its score."
-00511bf4,g_game_results_counters,"Holds every counted statistic of the game: per player, per pair of players and per team."
-00511c4e,g_game_results_medal_counters,"Counts the medals of each player, within the statistics of the first player."
-00511c90,g_game_results_category_counters,"Counts the statistics of each player by kind of damage, eight for each kind."
-00515294,g_game_results_versus_counters,"Counts two statistics for each pair of players, such as kills of one by the other."
-00515694,g_game_results_team_counters,Counts 45 statistics for each of the 16 teams.
 00515c34,g_game_results_events,"Holds the last 1000 events of the game: kills, objective holders and flag scores."
 0051e8d4,g_game_results_machines,Holds the address of each machine in the game and marks which one is the host.
 0051e98c,g_motion_sensor_pulse_scale,Holds the scale of the pulse that spreads over the motion sensor every 2.1 seconds.
@@ -2466,8 +2323,6 @@ address,name,description
 0051ea14,g_saved_game_storage_cache,"Points to the cached list of saved game files and their locations, or null."
 0051ea18,g_input_gamepad_globals,Holds the preferences and the mapped buttons and sticks of the four gamepads.
 0051ebc8,g_input_gamepad_change_grace_start_time,Holds the time from which gamepad changes are ignored for two seconds while a movie plays.
-0051ebcc,g_input_gamepad_connected,Says for each of the four gamepads whether it is connected.
-0051ebd0,g_input_gamepad_initialized,Set once the gamepad state has been initialized.
 0051ebd4,g_sound_globals_definition,"Points to the sound globals tag of the map: classes, pitch ranges, permutations and chunks."
 0051ebd8,g_looping_sound_controllers,Points to the pool of up to 64 controllers that keep looping sounds in step.
 0051ebdc,g_sound_playback_fallback_controller,Points to the controller that is used when a looping sound has none of its own.
@@ -2550,8 +2405,6 @@ address,name,description
 00547f14,g_sound_delay_per_unit,Converts the distance to the listener into a playback delay in milliseconds.
 00547f80,g_fog_default_blend_distance,Sets the distance over which fog fades when a cluster or sky supplies no positive blend distance.
 00547f88,g_visibility_camera_query,"Holds the camera frusta, visible cluster bits and lists of geometry, objects and lights in view."
-00547f94,g_visibility_cluster_list,Lists the clusters in the camera view for weather updates and decal drawing.
-00547f98,g_visibility_light_list,Lists the lights in the camera view for light selection and lens flare drawing.
 0054aa68,g_visibility_light_query,Stores visibility results for light and shadow passes separately from the camera view.
 0054d570,g_font_glyph_lookup_table,Maps a font index and character code to a cached character record.
 0054d574,g_font_glyph_records,"Stores cached character headers, load state, pixel indices and last use times."
@@ -2561,27 +2414,14 @@ address,name,description
 0054d584,g_font_cache_pixel_buffer,Holds character pixels read from font files at offsets assigned by the block allocator.
 0054d588,g_font_cache_frame_count,Counts cache updates to measure how recently each character was used.
 0054d598,g_window_manager,"Manages screen channels, controller focus, menu selections and profile and variant edits."
-0054d5a0,g_window_manager_requires_online_play,"Blocks campaign, split screen, system link and offline sign-in choices in the menus."
 0054d5a8,g_window_manager_shell_mode,Selects the menu or in-game interface using the type of the loaded scenario.
 0054d5ac,g_window_manager_near_depth,Sets the near limit for drawing widgets relative to the reference depth.
 0054d5b0,g_window_manager_reference_depth,Sets the reference depth for widget projection and both drawing limits.
 0054d5b4,g_window_manager_far_depth,Sets the far limit for drawing widgets relative to the reference depth.
 0054d5b8,g_window_manager_time_ms,"Tracks elapsed interface time in milliseconds for animations, deadlines and idle checks."
-0054d5bc,g_window_manager_last_input_time,Records the UI time of the last controller event or initial screen opening for attract mode.
 0054e420,g_clan_invite_sender,"Holds the sender identity used to accept, decline or block the selected clan invitation."
-0054e49c,g_game_variant_edit_file_index,"Identifies the saved variant file being edited, copied or deleted."
-0054e4a0,g_game_variant_edit_buffer,Holds the working copy of the game variant while its settings or name are edited.
 0054e5d0,g_profile_edit_state,"Keeps the player, profile index and working settings until the edit is saved or canceled."
-0054e7b8,g_window_manager_has_variant,Indicates whether the window manager has stored a variant selection for the lobby.
-0054e7bc,g_window_manager_variant_index,Stores the selected game variant index used to set the lobby playlist.
-0054e7c0,g_window_manager_campaign_id,Identifies the campaign used with the map ID to look up the selected scenario.
-0054e7c4,g_window_manager_campaign_map_id,Stores the map ID used to display and start the selected campaign level.
-0054e7c8,g_window_manager_campaign_difficulty,Stores the difficulty selected for the next campaign map.
-0054e7cc,g_campaign_resume_requested,Requests a saved game restore from the solo profile when the campaign map starts.
-0054e7cd,g_main_menu_campaign_chosen,
 0054e7ce,g_online_message_local_time,Holds the local send date and time shown for the selected message.
-0054e7f8,g_main_menu_content_error_pending,Requests a main menu warning when content enumeration or map patch loading fails.
-0054e7fc,g_main_menu_last_focus_time,Records the last time the main menu had focus to measure how long the player has been away.
 0054e854,g_camera_default_fov,Supplies the default 70-degree field of view in radians for camera setup and projection.
 0054e858,g_camera_minimum_fov,Sets the lower field of view limit to one degree in radians.
 0054e85c,g_camera_maximum_fov,Sets the upper field of view limit to 110 degrees in radians.
@@ -2591,9 +2431,6 @@ address,name,description
 0054e898,g_havok_default_material_index,Holds the surface material used where a contact or surface names none of its own.
 0054e8a0,g_sound_audible_clusters,Marks with one bit each the clusters within earshot of a listener.
 0054e8e0,g_player_slots,"Holds the four player slots: sign-in, profile, settings and online tasks of each controller."
-00551aa0,g_player_slots_pending_events,"Holds up to four menu events that wait to be sent, one for each update."
-00551ae0,g_controller_unplugged_flags,Tells for each controller whether the player must be asked to plug it in again.
-00551ae4,g_player_slots_menu_input_blocked,Keeps the controllers from sending menu input while set; nothing here sets it.
 00551ae8,g_matchmaking_hoppers,"Holds the 16 matchmaking hoppers read from the hopper file: names, limits and start delays."
 00557c40,g_actor_behavior_allowed_types,Marks with one bit each the behavior types that the deciding actor may use.
 00557c6c,g_firing_position_owners,Points to the hash table that gives the actor owning each claimed firing position.
@@ -2602,17 +2439,8 @@ address,name,description
 00557c90,g_cache_file_table,"Holds the open map cache files, which of them is current, and the maps copied to the utility drive."
 0055b4f0,g_cache_copy_globals,"Holds the state of the copy of a map to the cache: its header, files, progress and requests."
 0055c030,g_saved_game_storage_globals,"Holds the state of the saved game storage, cleared as a whole when it is initialized."
-0055c14c,g_saved_game_storage_idle,Is waited on before saved games are touched or storage is closed; it is true from the start.
-0055c14d,g_saved_game_storage_initialized,Is true while the saved game storage is initialized.
-0055c14e,g_saved_game_memory_active,Is true between the setup and the release of the saved game memory; nothing reads it.
-0055c14f,g_saved_game_profile_locations_retained,Is true while the locations of signed-in profiles are kept because the file cache was released.
-0055c150,g_saved_game_storage_refresh_flags,Has bit 0 set when the saved games on the hard disk must be listed again.
-0055c154,g_saved_game_storage_last_error,"Holds the error of the last failed saved game operation, which the dialogs then report, or 0."
-0055c158,g_saved_game_type_name_strings,"Holds the string list tag with the names of the saved game types, or -1."
-0055c15c,g_saved_game_cache_next_generation,"Holds the generation the next file cache gets, 0 to 511, which marks old file indices as stale."
 0055c160,g_saved_game_retained_profile_count,Counts the profile files that players are signed in with.
 0055c164,g_saved_game_retained_profiles,Holds the file index and the location of each profile file that a player is signed in with.
-0055c280,g_saved_game_name_language,Holds the language in which the type prefix of new saved game names is written.
 0055c2d0,g_impact_matching_normal_cosine,Holds the cosine above which two contact normals up to 4 units apart count as the same impact.
 0055c2e0,g_parse_last_hopper_index,"Keeps the last matchmaking hopper, for its name and description when the session has none."
 0055c2e4,g_parse_last_map_name,"Keeps the last map name written into a text, shown again when no map is known."

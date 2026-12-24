@@ -1133,7 +1133,7 @@ void game_results_finish(void)
 		{
 			local = game_results_find_machine((s_address_table *)&g_game_results.valid, g_transport_and_bandwidth_globals.hardware_address) == index;
 		}
-		if (online_round_get_status(g_game_results.id_a, g_game_results.id_b) == 2)
+		if (online_round_get_status(g_game_results.round_id_low, g_game_results.round_id_high) == 2)
 		{
 			online_round_report_results(&g_game_results.valid);
 		}
@@ -1546,8 +1546,8 @@ void game_results_start(void)
 	{
 		s_game_options_view const *options = g_current_game_options;
 
-		g_game_results.id_a = options->id_a;
-		g_game_results.id_b = options->id_b;
+		g_game_results.round_id_low = options->id_a;
+		g_game_results.round_id_high = options->id_b;
 		g_game_results.variant_index = options->variant_index;
 		if (g_game_results.variant_index != NONE)
 		{
@@ -1565,8 +1565,8 @@ void game_results_start(void)
 					utf8_string_to_utf16_string(names[i], g_game_results.names[i], 0x10);
 			}
 		}
-		g_game_results.id_a = options->id_a;
-		g_game_results.id_b = options->id_b;
+		g_game_results.round_id_low = options->id_a;
+		g_game_results.round_id_high = options->id_b;
 		memcpy(g_game_results.options, options->variant_header, sizeof(g_game_results.options));
 		g_game_results.position_b = options->position_b;
 		memcpy(g_game_results.name, options->name, sizeof(g_game_results.name));

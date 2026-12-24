@@ -992,7 +992,7 @@ long __stdcall water_draw_visibility_quad(s_slot *slot, byte *data)
     g_render_shader_state_dirty = true;
     shader_state_reset((s_render_reset_state *)g_reset_storage.data);
     vertex_shader_select_global_variant(0, 0, 2);
-    vertex_shader_apply(g_shader_storage.data);
+    vertex_shader_apply(g_shader_storage.binding_cache);
     surface_select_with_viewport((short)g_render_main_target_index, 0, true);
     D3DPIXELSHADERDEF program;
     memset(&program, 0, sizeof(program));
@@ -1470,7 +1470,7 @@ bool __stdcall water_render(bool render, bool clear)
                 vertex_shader_select_variant(1, 1, shader_index);
                 vertex_constants_set_transform((real const *)g_material_constants_storage.matrix);
                 vertex_stream_add_buffer(*(s_stream_description const **)(geometry + 0x3c));
-                vertex_shader_apply(g_shader_storage.data);
+                vertex_shader_apply(g_shader_storage.binding_cache);
                 memset(g_material_shader_storage.data, 0, 0x78);
                 shader_inputs_set_context(g_material_shader_storage.data);
                 vertex_compression_set_constants(0, 0);

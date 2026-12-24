@@ -78,10 +78,10 @@ void shader_external_vector_get(long selector, vector3f *out)
 		break;
 	}
 	case 5:
-		copy_vector(out, &(*(vector3f *)&g_reset_storage.view[24]));
+		copy_vector(out, &(*(vector3f *)&g_reset_storage.projection_constants[24]));
 		break;
 	case 6:
-		copy_vector(out, &(*(vector3f *)&g_reset_storage.view[28]));
+		copy_vector(out, &(*(vector3f *)&g_reset_storage.projection_constants[28]));
 		break;
 	case 14:
 	{

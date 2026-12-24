@@ -30,10 +30,12 @@ struct s_global_preferences
 			long session_bandwidth_samples[18];
 		};
 	};
+	/* Holds the version of the maps copied to the hard disk; cleared so that they are copied anew after a failure */
 	long map_cache_version;
 	real decaying_level;
 	long decaying_count;
 	long last_main_menu_item;
+	/* Holds the item chosen last in the Xbox Live menu, which is selected when the screen opens */
 	long last_xbox_live_menu_item;
 };
 
@@ -46,6 +48,7 @@ typedef char assert_preferences_size[(sizeof(s_global_preferences) == 0x1fc) ? 1
 struct s_global_preferences_globals
 {
 	bool initialized;
+	/* Set when the console preferences have changed and must be written to disk */
 	bool dirty;
 	s_file_handle file;
 	s_global_preferences current;

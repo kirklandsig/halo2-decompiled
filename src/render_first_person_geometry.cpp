@@ -242,14 +242,14 @@ bool first_person_geometry_draw_lights(long mode)
             (s_view_flags *)definition, 1024.0f, false, 1.0f);
         g_render_view_storage.is_rendering_light = true;
         dword flags = (short)shape.kind == 0 ? 1 : 0;
-        bit_vector_set(&flags, 1, g_reset_storage.directions.second.i > 0.0f || g_reset_storage.directions.second.j > 0.0f || g_reset_storage.directions.second.k > 0.0f);
+        bit_vector_set(&flags, 1, g_reset_storage.colors.second.i > 0.0f || g_reset_storage.colors.second.j > 0.0f || g_reset_storage.colors.second.k > 0.0f);
         g_render_view_storage.flags = flags & ~0x3cUL;
         draw_render_mode(11);
         draw_render_mode(14);
         draw_render_mode(12);
         if ((g_render_view_storage.flags & 1) && (bool)((g_render_view_storage.flags >> 1) & 1))
             draw_render_mode(13);
-        g_light_pass_active = false; g_render_state_cache[144] = 0;
+        g_light_pass_active = false; g_render_state_cache[_render_state_stencil_enabled] = 0;
         D3DDevice_SetRenderState(D3DRS_STENCILENABLE, 0);
         D3DDevice_SetScissors(0, FALSE, 0);
         D3DDevice_SetDepthClipPlanes(g_render_near_depth, g_render_far_depth, D3DSDCP_SET_VERTEXPROGRAM_PLANES);

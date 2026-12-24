@@ -44,6 +44,7 @@ struct s_visible_geometry_globals
 struct s_material_records_storage
 {
     s_visible_geometry_entry visible_geometry_entries[850];
+    /* Holds the ends of the visible geometry list, its pass, and the weight and material of each entry */
     s_visible_geometry_globals positions;
 };
 
