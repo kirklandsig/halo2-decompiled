@@ -26,7 +26,7 @@ final class Sound extends BroadcastReceiver {
     void start() {
         listening = true;
         if (blocked)
-            activity.sound(false, true);
+            activity.sound(false, R.string.paused);
         else
             request();
     }
@@ -35,7 +35,13 @@ final class Sound extends BroadcastReceiver {
         if (!listening)
             return;
         blocked = manager.requestAudioFocus(request) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
-        activity.sound(!blocked, blocked);
+        activity.sound(!blocked, blocked ? R.string.paused : 0);
+    }
+
+    // Only the player's Resume brings the sound back after this.
+    void block() {
+        blocked = true;
+        manager.abandonAudioFocusRequest(request);
     }
 
     void close() {
@@ -52,16 +58,15 @@ final class Sound extends BroadcastReceiver {
     private void focus(int change) {
         if (listening && !blocked) {
             blocked = change == AudioManager.AUDIOFOCUS_LOSS;
-            activity.sound(change == AudioManager.AUDIOFOCUS_GAIN, blocked);
+            activity.sound(change == AudioManager.AUDIOFOCUS_GAIN, blocked ? R.string.paused : 0);
         }
     }
 
     public void onReceive(Context context, Intent intent) {
         if (AudioManager.ACTION_AUDIO_BECOMING_NOISY.equals(intent.getAction())) {
-            blocked = true;
-            manager.abandonAudioFocusRequest(request);
+            block();
             if (listening)
-                activity.sound(false, true);
+                activity.sound(false, R.string.paused);
         }
     }
 }

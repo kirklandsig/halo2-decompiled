@@ -1,7 +1,7 @@
 # Android on 64-bit ARM
 
-**Halo 2 (native port)** needs Android 11 or later, Vulkan for the screen,
-a gamepad and your own copy of the game. The package contains the program
+**Halo 2 (native port)** needs Android 11 or later, Vulkan for the screen
+and your own copy of the game. The package contains the program
 and no game data. It has been built and checked on Linux. Play on a phone
 still needs testing.
 
@@ -28,10 +28,29 @@ still needs testing.
   Deleting the copy leaves private saves alone. Uninstalling the app
   removes its files, including saves.
 
-Connect up to four gamepads and tap **Play**. Turn the phone either way
-in landscape. Home pauses, returning resumes, and the phone's Back action
-ends play. After losing sound to another app for good or unplugging
-headphones, check the volume and tap **Resume**.
+## Play
+
+Tap **Play** and hold the phone either way in landscape. A gamepad takes
+over from touch for player one. Unplug it to bring the buttons back.
+Up to four gamepads can play.
+
+* Press **Start** at the title or to pause in a level. Use the arrows in
+  menus, **A** to choose and **B** to go back. For a profile name, use
+  the arrows and **A** on the game's keyboard. **X** erases, **Light**
+  inserts a space and **Start** finishes.
+* Drag on the left to move. Lift and start anywhere free to centre the
+  stick there. Drag on the right to look. You can also drag while holding
+  **Fire** or **Grenade** with the same finger. **Next grenade** changes
+  the type. With two weapons, **Grenade** fires the left one.
+* **A** jumps, **B** strikes and **Y** switches weapons. Tap **X** to reload
+  or hold it to use something or get in a vehicle. Hold **Crouch** or tap
+  **Zoom**. Labels assume the game's default controls.
+
+Home pauses and returning resumes. The phone's Back action pauses too
+and asks before it ends the game.
+The **Back** button on the picture belongs to the gamepad. After losing
+sound to another app for good or unplugging headphones, check the volume
+and tap **Resume**.
 
 The only manifest permission is vibration for gamepads. There is no
 runtime permission prompt. The picker gives read access to the selected
@@ -41,7 +60,7 @@ sheet with the build, phone model, Android version, page size, Vulkan
 details and filtered recent diagnostics. A memory placement failure can
 include low address ranges without file names. Nothing is sent automatically.
 
-There are no touch controls, keyboard controls, network play, disc image
+There are no keyboard controls, network play, disc image
 import or bundled decoders for music and films. Sound effects use AAudio.
 The app can pause a live game. If Android kills its process, play starts
 again from the game's own saves.
@@ -100,6 +119,13 @@ intermediates stay in a temporary build folder.
 [app.h](../compat/not_x86/app.h) is the C interface. There is one game
 per process. [Play](app/java/Play.java) owns the surface and serializes
 control calls. [Main](app/java/Main.java) owns file selection and reports.
+
+[Overlay](app/java/Overlay.java) draws over the surface inside the safe
+edges. [Touch](app/java/Touch.java) keeps each finger on its first control.
+It adds up travel between samples about 33 ms apart. At 80 mm/s the look
+stick reaches its limit. Faster swipes saturate and the game applies its
+own sensitivity, acceleration and zoom. [Pads](app/java/Pads.java) keeps
+slot zero connected through a change of source, starting each with nothing held.
 
 Link the bridge to the library or open it with `RTLD_NOW | RTLD_LOCAL`.
 Use ordinary absolute UTF-8 file names. Give the game a readable directory
@@ -164,8 +190,8 @@ port_last(tail, sizeof tail);
   vertical axes. Apply the controller's dead zones in the app. State
   is sampled, so a tap entirely between reads can be missed. Poll
   both motor strengths, scale them to the available vibrator and
-  cancel vibration on disconnect, pause or stop. There is no keyboard
-  or touch event interface.
+  cancel vibration on disconnect, pause or stop. Touch uses the same
+  snapshots.
 * Read `port_last` at any time. The same diagnostics go to logcat
   under `halo2-port`. A fixed address in use ends the start with result
   2. A loader failure gives 125 and a permanent presentation failure
@@ -232,6 +258,7 @@ folders. Logs and pictures are in `build/port/arm64-android/tests`.
 Use `--devices` to run the stand-ins alone.
 
 The tests cover surface ownership and fitting, sound loss and reopening,
-four pad slots and rumble. A phone is still needed for the system linker,
+touch layout, simultaneous fingers, drags at 30 and 60 reads per second,
+four pad slots and rumble. A phone is still needed for touch feel, the system linker,
 runtime address layout, page permissions, graphics driver and display,
 sound routing, real controllers, backgrounding and sustained level play.

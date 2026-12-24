@@ -13,71 +13,91 @@ import static android.view.MotionEvent.*;
 
 final class Pads implements InputManager.InputDeviceListener {
     private final InputManager manager;
-    private final Slots slots = new Slots();
+    private final Slots slots;
     private final Pad[] pads = new Pad[4];
     private final InputDevice[] devices = new InputDevice[4];
-    private final Runnable changed;
+    private final Overlay overlay;
     private boolean playing;
 
-    Pads(InputManager manager, Runnable changed) {
+    Pads(InputManager manager, Overlay overlay) {
         this.manager = manager;
-        this.changed = changed;
+        this.overlay = overlay;
+        slots = new Slots(() -> overlay.enable(false));
     }
 
+    // A stick tells a real pad from a fingerprint reader or a row of
+    // buttons that some phones also list as a gamepad.
     private static boolean controller(InputDevice device) {
         return device != null && !device.isVirtual() &&
-                (device.supportsSource(InputDevice.SOURCE_GAMEPAD) || device.supportsSource(InputDevice.SOURCE_JOYSTICK));
+                device.supportsSource(InputDevice.SOURCE_JOYSTICK) && device.getMotionRange(AXIS_X) != null;
     }
 
-    boolean connected() {
-        for (int id : manager.getInputDeviceIds())
-            if (controller(manager.getInputDevice(id)))
-                return true;
-        return false;
-    }
-
-    void listen(boolean game) {
-        playing = game;
+    void listen() {
+        playing = true;
         manager.registerInputDeviceListener(this, null);
         refresh();
     }
 
     void close() {
+        if (!playing)
+            return;
+        playing = false;
         manager.unregisterInputDeviceListener(this);
+        overlay.enable(false);
         for (int i = 0; i < 4; i++)
             disconnect(i);
-        playing = false;
+        Bridge.pad(0, null);
     }
 
+    // Slot zero stays connected across a change of hands. Either
+    // source starts with a neutral snapshot.
     private void disconnect(int i) {
         if (devices[i] != null) {
             devices[i].getVibrator().cancel();
             slots.remove(devices[i].getId());
             devices[i] = null;
             pads[i] = null;
-            Bridge.pad(i, null);
+            if (i != 0)
+                Bridge.pad(i, null);
         }
+    }
+
+    private void connect(int i, InputDevice device) {
+        if (devices[i] != null)
+            devices[i].getVibrator().cancel();
+        devices[i] = device;
+        pads[i] = new Pad();
+        Bridge.pad(i, pads[i].snapshot());
     }
 
     private void refresh() {
-        if (playing) {
-            for (int id : manager.getInputDeviceIds()) {
-                InputDevice device = manager.getInputDevice(id);
-                if (!controller(device))
-                    continue;
-                int i = slots.connect(id, device.getDescriptor());
-                if (i >= 0 && pads[i] == null) {
-                    devices[i] = device;
-                    pads[i] = new Pad();
-                    Bridge.pad(i, pads[i].snapshot());
-                }
-            }
+        if (!playing)
+            return;
+        for (int id : manager.getInputDeviceIds()) {
+            InputDevice device = manager.getInputDevice(id);
+            if (!controller(device))
+                continue;
+            int i = slots.connect(id, device.getDescriptor());
+            if (i >= 0 && pads[i] == null)
+                connect(i, device);
         }
-        changed.run();
+        if (slots.touch())
+            overlay.enable(true);
     }
 
     public void onInputDeviceAdded(int id) { refresh(); }
-    public void onInputDeviceChanged(int id) { onInputDeviceRemoved(id); }
+
+    // A change of axes or buttons must not move player two into
+    // player one's place while the touch controls are in use.
+    public void onInputDeviceChanged(int id) {
+        int i = slots.find(id);
+        InputDevice device = manager.getInputDevice(id);
+        if (i >= 0 && controller(device))
+            connect(i, device);
+        else
+            onInputDeviceRemoved(id);
+    }
+
     public void onInputDeviceRemoved(int id) {
         int i = slots.find(id);
         if (i >= 0)

@@ -27,6 +27,21 @@ final class Pad {
         axes[index] = Math.round(scaled * (value < 0 ? -32768 : 32767));
     }
 
+    void look(float x, float y) {
+        axes[2] = lookAxis(x);
+        axes[3] = lookAxis(-y);
+    }
+
+    // input_gamepads.cpp removes 9000 counts on each axis. Touch has
+    // no hardware drift, so even a slow drag starts past that threshold.
+    private static int lookAxis(float value) {
+        if (value == 0)
+            return 0;
+        int limit = value < 0 ? 32768 : 32767;
+        int magnitude = 9000 + Math.round(Math.min(1, Math.abs(value)) * (limit - 9000));
+        return value < 0 ? -magnitude : magnitude;
+    }
+
     void trigger(int index, float value) {
         axes[4 + index] = Math.round(255 * Math.max(0, Math.min(1, value)));
     }

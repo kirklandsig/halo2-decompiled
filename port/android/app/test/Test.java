@@ -119,7 +119,7 @@ public class Test {
     }
 
     private static void pads() {
-        Slots slots = new Slots();
+        Slots slots = new Slots(() -> {});
         for (int i = 0; i < 4; i++)
             assert slots.connect(i + 10, "pad" + i) == i;
         assert slots.connect(80, "extra") == -1;
@@ -171,6 +171,7 @@ public class Test {
         } catch (InterruptedIOException stopped) {}
         resume(parent);
         Files.delete(parent.toPath());
+        TouchTest.run();
         pads();
     }
 }

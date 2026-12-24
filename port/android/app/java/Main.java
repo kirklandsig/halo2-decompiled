@@ -2,7 +2,6 @@ package io.github.kirklandsig.halo2port;
 
 import android.app.*;
 import android.content.*;
-import android.hardware.input.InputManager;
 import android.net.Uri;
 import android.os.*;
 import android.text.format.Formatter;
@@ -20,7 +19,6 @@ public final class Main extends Activity {
     private TextView status;
     private Button choose;
     private ProgressBar progress;
-    private Pads pads;
     private File parent;
     private Copy copy;
     private boolean installed, busy;
@@ -34,7 +32,6 @@ public final class Main extends Activity {
         parent = getExternalFilesDir(null);
         status = findViewById(R.id.status);
         progress = findViewById(R.id.progress);
-        pads = new Pads(getSystemService(InputManager.class), this::buttons);
         choose = findViewById(R.id.choose);
         choose.setOnClickListener(v -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
                 .addFlags(READ | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION), PICK));
@@ -49,14 +46,8 @@ public final class Main extends Activity {
 
     protected void onResume() {
         super.onResume();
-        pads.listen(false);
         if (!busy)
             check();
-    }
-
-    protected void onPause() {
-        pads.close();
-        super.onPause();
     }
 
     protected void onStop() {
@@ -70,11 +61,8 @@ public final class Main extends Activity {
     }
 
     private void buttons() {
-        boolean pad = pads.connected();
         boolean partial = preferences.contains("tree");
-        show(R.id.pad, !pad);
         show(R.id.play, !busy && installed);
-        findViewById(R.id.play).setEnabled(pad);
         show(R.id.choose, !busy && parent != null);
         choose.setText(installed ? R.string.replace : R.string.choose);
         show(R.id.resume, !busy && partial && parent != null);
