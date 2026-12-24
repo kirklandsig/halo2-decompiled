@@ -2,7 +2,7 @@
 #define STACK_ARRAY_30D740_H
 // Havok (third-party physics library): arrays whose storage comes from the
 // allocator's stack area, for elements of 4, 8 and 16 bytes (their
-// constructors and destructors are in unknown_30d740.cpp).
+// constructors and destructors are in havok_stack_arrays.cpp).
 #include "reference_counted_2d88a0.h"
 #include <xmmintrin.h>
 
@@ -10,7 +10,7 @@
 // the area is too small
 inline void *stack_allocate_30d740(long size)
 {
-	memory_2d88a0 *memory = g_memory_2d88a0;
+	c_havok_memory_allocator *memory = g_memory_2d88a0;
 	long free = memory->stack_free;
 	if (size > free)
 	{
@@ -47,20 +47,20 @@ inline void *stack_allocate_30d740(long size)
 		~name(); \
 	};
 
-struct pair_30d870
+struct s_havok_stack_pair_entry
 {
 	long first;
 	long second;
 };
 
 ARRAY_30D740(array_longs_30d740, long)
-STACK_ARRAY_30D740(longs_30d740, array_longs_30d740, long)
+STACK_ARRAY_30D740(s_havok_stack_word_array, array_longs_30d740, long)
 
 
-ARRAY_30D740(array_pairs_30d870, pair_30d870)
-STACK_ARRAY_30D740(pairs_30d870, array_pairs_30d870, pair_30d870)
+ARRAY_30D740(array_pairs_30d870, s_havok_stack_pair_entry)
+STACK_ARRAY_30D740(s_havok_stack_pair_array, array_pairs_30d870, s_havok_stack_pair_entry)
 
 ARRAY_30D740(array_vectors_30d9a0, __m128)
-STACK_ARRAY_30D740(vectors_30d9a0, array_vectors_30d9a0, __m128)
+STACK_ARRAY_30D740(s_havok_stack_vector_buffer, array_vectors_30d9a0, __m128)
 
 #endif

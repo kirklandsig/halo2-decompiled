@@ -6,17 +6,17 @@
    size and the message on the stack.
 
    The families, in retail order, one source file per region:
-     0xac490-0xacb10  discovery and connection    src/unknown_0ac490.cpp
-     0xacc20-0xadab0  session protocol            src/unknown_0acc20.cpp
+     0xac490-0xacb10  discovery and connection    src/network_messages_connection.cpp
+     0xacc20-0xadab0  session protocol            src/join_and_election_messages.cpp
      0xadef0-0xaf680  session membership          src/network_messages_membership.cpp
-     0xaf890-0xb23d0  session parameters          src/unknown_0af890.cpp
+     0xaf890-0xb23d0  session parameters          src/network_messages_parameters.cpp
      0xb2440-0xb2de0  view establishment, synchronous, results and test
                                                   src/simulation_message_codecs.cpp */
 
 #ifndef NETWORK_MESSAGE_TYPES_H
 #define NETWORK_MESSAGE_TYPES_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "bitstream.h"
 
 /* the message types, in table order (the names are the registered ones) */
@@ -88,10 +88,10 @@ struct s_message_type
 	t_message_compare compare; /* the synchronous messages' comparison, or time-synchronize's reset */
 };
 
-class c_type_659ceb
+class c_network_message_type_table
 {
 public:
-	void function_x5c51c9(e_network_message_type type, char const *name, long flags, long minimum_size, long maximum_size,
+	void network_message_set_definition(e_network_message_type type, char const *name, long flags, long minimum_size, long maximum_size,
 		t_message_encode encode, t_message_decode decode, t_message_compare compare)
 	{
 		s_message_type *definition = &m_types[type];
@@ -110,18 +110,18 @@ public:
 
 /* registers a message type of a fixed size with no third callback */
 #define REGISTER_MESSAGE_TYPE(collection, type, name, size, encode, decode) \
-	(collection)->function_x5c51c9(type, name, 0, size, size, (t_message_encode)(encode), (t_message_decode)(decode), NULL)
+	(collection)->network_message_set_definition(type, name, 0, size, size, (t_message_encode)(encode), (t_message_decode)(decode), NULL)
 
 /* the registration functions, one per family */
-void network_message_types_register_discovery(c_type_659ceb *collection);          /* 0xac800 */
-void network_message_types_register_connection(c_type_659ceb *collection);         /* 0xacb10 */
-void function_adab0(c_type_659ceb *collection);   /* 0xadab0 */
-void network_message_types_register_session_membership(c_type_659ceb *collection); /* 0xaf680 */
-void network_message_types_register_session_parameters(c_type_659ceb *collection); /* 0xb2220 */
-void network_message_types_register_view_establishment(c_type_659ceb *collection); /* 0xb2680 */
-void network_message_types_register_synchronous(c_type_659ceb *collection);        /* 0xb2b30 */
-void network_message_types_register_game_results(c_type_659ceb *collection);       /* 0xb2cc0 */
-void network_message_types_register_test(c_type_659ceb *collection);               /* 0xb2de0 */
+void network_message_types_register_discovery(c_network_message_type_table *collection);          /* 0xac800 */
+void network_message_types_register_connection(c_network_message_type_table *collection);         /* 0xacb10 */
+void network_message_join_and_host_messages(c_network_message_type_table *collection);   /* 0xadab0 */
+void network_message_types_register_session_membership(c_network_message_type_table *collection); /* 0xaf680 */
+void network_message_types_register_session_parameters(c_network_message_type_table *collection); /* 0xb2220 */
+void network_message_types_register_view_establishment(c_network_message_type_table *collection); /* 0xb2680 */
+void network_message_types_register_synchronous(c_network_message_type_table *collection);        /* 0xb2b30 */
+void network_message_types_register_game_results(c_network_message_type_table *collection);       /* 0xb2cc0 */
+void network_message_types_register_test(c_network_message_type_table *collection);               /* 0xb2de0 */
 
 /* the part of the parameters messages at 0x558 (parameters-request) and
    0x1488 (parameters-update), written by 0xb2330 and read by 0xb23d0 */
@@ -134,8 +134,8 @@ struct s_parameters_part
 	long unknown40;
 };
 
-void function_b2330(s_parameters_part *part, s_bitstream *stream);
-bool function_b23d0(s_bitstream *stream, s_parameters_part *part);
+void session_destination_encode(s_parameters_part *part, s_bitstream *stream);
+bool session_destination_decode(s_bitstream *stream, s_parameters_part *part);
 
 /* callees of the codecs that are not decompiled yet (src/stubs/network.cpp).
    Apart from 0x63690 and 0x7cc50 (stdcall) and 0x87830 (fastcall), retail
@@ -148,22 +148,22 @@ struct s_player_action
 };
 
 struct s_session_id;
-long network_session_time_since_start(const s_session_id *session_id); /* the time synchronize clock (unknown_075870.cpp) */
+long network_session_time_since_start(const s_session_id *session_id); /* the time synchronize clock (session_channel_observer.cpp) */
 void __stdcall session_description_encode(s_bitstream *stream, void *session);    /* writes a session description */
 bool __stdcall session_description_decode(s_bitstream *stream, void *session);    /* reads a session description */
-void function_07c5a0(s_bitstream *stream, void const *source);         /* writes a 0x90 byte sub-structure */
-byte function_07ca70(s_bitstream *stream, void *destination);          /* reads it, true when it is valid */
-void __stdcall function_063690(void *part, s_bitstream *stream);       /* writes the parameters' sub-structure at 0x3c / 0x8c */
-byte function_063980(s_bitstream *stream, void *part);                 /* reads it */
-void __stdcall function_07cc50(s_bitstream *stream, void *part);       /* writes the parameters' sub-structure at 0x3dc / 0x444 */
-bool function_07d520(s_bitstream *stream, void *part);                 /* reads it */
-void function_86f90(s_bitstream *stream, s_player_action *action);     /* the synchronous message helpers */
-byte function_874c0(s_bitstream *stream, s_player_action *action);
-bool function_87830(s_player_action *a, s_player_action *b);
-void function_87d00(s_bitstream *stream, void *message);
-bool function_87e90(s_bitstream *stream, void *message);
-bool function_88060(void *a, void *b);
-void function_197680(s_bitstream *stream, void *results);              /* the game results codecs */
-byte function_197d80(s_bitstream *stream, void *results);
+void player_properties_encode(s_bitstream *stream, void const *source);         /* writes a 0x90 byte sub-structure */
+byte player_properties_decode(s_bitstream *stream, void *destination);          /* reads it, true when it is valid */
+void __stdcall session_summary_encode(void *part, s_bitstream *stream);       /* writes the parameters' sub-structure at 0x3c / 0x8c */
+byte session_summary_decode(s_bitstream *stream, void *part);                 /* reads it */
+void __stdcall game_variant_encode(s_bitstream *stream, void *part);       /* writes the parameters' sub-structure at 0x3dc / 0x444 */
+bool game_variant_decode(s_bitstream *stream, void *part);                 /* reads it */
+void player_action_encode(s_bitstream *stream, s_player_action *action);     /* the synchronous message helpers */
+byte player_action_decode(s_bitstream *stream, s_player_action *action);
+bool player_action_copy_if_close(s_player_action *a, s_player_action *b);
+void simulation_update_encode(s_bitstream *stream, void *message);
+bool simulation_update_decode(s_bitstream *stream, void *message);
+bool simulation_update_actions_are_close(void *a, void *b);
+void game_results_update_encode(s_bitstream *stream, void *results);              /* the game results codecs */
+byte game_results_update_decode(s_bitstream *stream, void *results);
 
 #endif

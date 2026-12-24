@@ -1,0 +1,112 @@
+// @flags /O2 /GL- /GX
+// Reference-object names are owned by the registry, keyed by object address.
+#include "reference_name_registry.h"
+#include "string_helpers_2d8c90.h"
+#include "havok_memory_pools.h"
+
+char *__cdecl havok_string_allocate_copy(char const *string);
+
+c_reference_name_registry *g_48011c;
+
+// @retail 0x2d7270
+c_reference_name_registry::c_reference_name_registry()
+{
+}
+
+// Creates the registry that keeps the names of objects.
+// @retail 0x2d73a0
+c_reference_name_registry *__cdecl havok_object_name_registry_create()
+{
+	return new c_reference_name_registry;
+}
+
+// Gives the block of a shared service back to the allocator, with the size the object keeps.
+// @retail 0x2d7100
+void __cdecl havok_service_free(void *object)
+{
+	g_memory_2d88a0->release_block(object,
+		((c_reference_name_registry *)object)->memory_size, 0x13);
+}
+
+// @retail 0x2d70f0 destructor lane_a_name_table
+
+// @retail 0x2d72c0 deleting c_reference_name_registry
+
+// @retail 0x2d72f0
+c_reference_name_registry::~c_reference_name_registry()
+{
+	int index = names.first();
+	for (;;)
+	{
+		s_havok_hash_index_validity valid = names.is_valid(index);
+		if (!valid.value)
+		{
+			break;
+		}
+		void *name = (void *)names.word_at(index);
+		((c_havok_abstract_allocator *)g_480118)->deallocate(name);
+		index = names.next(index);
+	}
+}
+
+// @retail 0x2d7120
+unsigned int c_reference_name_registry::copy_name(c_a const *object, char *buffer, unsigned int size)
+{
+	unsigned long index = names.find((unsigned long)object);
+	s_havok_hash_index_validity valid = names.is_valid(index);
+	if (valid.value)
+	{
+		char const *name = (char const *)names.word_at(index);
+		havok_string_copy_bounded(buffer, name, size);
+		return havok_string_get_length(name);
+	}
+	return 0;
+}
+
+// @retail 0x2d7180
+void c_reference_name_registry::set_name(c_a const *object, char const *name)
+{
+	unsigned long index = names.find((unsigned long)object);
+	s_havok_hash_index_validity valid = names.is_valid(index);
+	if (valid.value)
+	{
+		void *old_name = (void *)names.word_at(index);
+		((c_havok_abstract_allocator *)g_480118)->deallocate(old_name);
+		if (name)
+		{
+			names.store_word_at(index, (unsigned long)havok_string_allocate_copy(name));
+		}
+		else
+		{
+			names.havok_hash_table_remove_slot(index);
+		}
+	}
+	else if (name)
+	{
+		names.havok_hash_table_insert((unsigned long)object, (unsigned long)havok_string_allocate_copy(name));
+	}
+}
+
+// @retail 0x2d7210
+unsigned int c_a::v1(char *buffer, unsigned int size)
+{
+	if (flags & 0x8000)
+	{
+		return g_48011c->copy_name(this, buffer, size);
+	}
+	return 0;
+}
+
+// @retail 0x2d7240
+void c_a::v2(char const *name)
+{
+	g_48011c->set_name(this, name);
+	if (name)
+	{
+		flags |= 0x8000;
+	}
+	else
+	{
+		flags &= 0x7fff;
+	}
+}

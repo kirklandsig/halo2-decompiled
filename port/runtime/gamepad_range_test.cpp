@@ -2,7 +2,7 @@
    for the kinds of gamepad a Linux PC has, from the device's own number to
    what the game makes of it, beside what the console's pad gives for the
    same place. test.py links it with the game's own input code
-   (unknown_1248b0.cpp: the dead zone; unknown_217c40.cpp: the push that
+   (input_gamepads.cpp: the dead zone; input_gamepad_mapping.cpp: the push that
    moves and turns the player) and the runtime with its event-device
    backend.
 
@@ -20,22 +20,22 @@
 #include "test_root.h"
 #include "host_input.h"
 #include "globals.h"
-#include "unknown_1248b0.h"
+#include "input_gamepads.h"
 
 extern "C" int __cdecl socketpair(int domain, int type, int protocol, int fds[2]);
 extern "C" int __cdecl write(int fd, const void *data, unsigned int size);
 extern "C" int __cdecl close(int fd);
 
 /* the game's functions this file calls */
-bool function_1248b0(void);
-void function_124950(void);
-void function_217c40(void);
+bool input_open_devices(void);
+void input_update_all(void);
+void input_apply_layouts(void);
 
 /* what the two files need from the rest of the game */
-void function_2184a0(dword)
+void input_on_gamepad_change(dword)
 {
 }
-bool function_218510(long)
+bool input_is_using_flight_controls(long)
 {
 	return false;
 }
@@ -45,7 +45,7 @@ s_game_time_globals *g_510c54;
 s_player_slots_storage g_54e8e0;
 byte g_51ea18[0x1bc];
 
-/* what function_217c40 leaves for each player (0x50 bytes, from 0x70 on):
+/* what input_apply_layouts leaves for each player (0x50 bytes, from 0x70 on):
    the step to the front and to the left, the turn to the left and up */
 static float pushed(int offset)
 {
@@ -193,8 +193,8 @@ static double absolute(double value)
 }
 
 /* what the console's game makes of a stick's place, -1 to 1, on one axis
-   with the other at rest: the pad's number, then function_124c00's dead
-   zone, then function_217c40's step to 1 */
+   with the other at rest: the pad's number, then input_read_gamepads's dead
+   zone, then input_apply_layouts's step to 1 */
 static double console_push(double place)
 {
 	long number = (long)(place * 32767.5 + 32768.0) - 32768;
@@ -209,7 +209,7 @@ static double console_push(double place)
 }
 
 /* one axis from end to end. sign: 1 when the device's highest number is the
-   game's positive end; offset: where function_217c40 leaves the push, and
+   game's positive end; offset: where input_apply_layouts leaves the push, and
    its own sign */
 struct sweep
 {
@@ -233,8 +233,8 @@ static sweep sweep_axis(int code, int stick, int sign, int offset, int push_sign
 		if (value > k->maximum)
 			break;
 		result.came = give(EV_ABS, code, value, &state);
-		function_124950();
-		function_217c40();
+		input_update_all();
+		input_apply_layouts();
 		const short number = (&state.Gamepad.sThumbLX)[stick];
 		const double place = sign * ((value - k->minimum) * step - 1.0), push = push_sign * pushed(offset);
 		/* the console's pad at this place, its number cut as the device's */
@@ -276,18 +276,18 @@ static void check_kind(int which)
 	g_other = fds[1];
 	g_device = fds[0];
 	TEST_CHECK("port_evdev_attach", "the pad gets the first port", port_evdev_attach(fds[0]) == 0);
-	for (long i = 0; i < 400 && !function_1249a0(0); i++)
+	for (long i = 0; i < 400 && !input_current_buttons_and_sticks(0); i++)
 	{
-		function_124950();
+		input_update_all();
 		Sleep(1);
 	}
 	g_reader = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL);
 	g_counter = 0;
 	XInputGetState(g_reader, &state);
 	g_counter = state.port_unknown00;
-	function_124950();
-	function_217c40();
-	TEST_CHECK("port_evdev_attach", "nothing is pushed or pressed before its first event", function_1249a0(0) &&
+	input_update_all();
+	input_apply_layouts();
+	TEST_CHECK("port_evdev_attach", "nothing is pushed or pressed before its first event", input_current_buttons_and_sticks(0) &&
 		pushed(STEP_FRONT) == 0 && pushed(STEP_LEFT) == 0 && pushed(TURN_LEFT) == 0 && pushed(TURN_UP) == 0 &&
 		pushed(LEFT_TRIGGER) == 0 && pushed(RIGHT_TRIGGER) == 0);
 
@@ -314,12 +314,12 @@ static void check_kind(int which)
 			number_off = all[i]->number_off;
 	}
 	TEST_CHECK("port_evdev_attach", "every number sent reaches the game", came);
-	TEST_CHECK("function_217c40", "a stick at an end is a full push, all four ways of both sticks", ends);
-	TEST_CHECK("function_217c40", "a stick at rest is none", rest);
-	TEST_CHECK("function_217c40", "a stick pushed further is never a smaller push", even);
+	TEST_CHECK("input_apply_layouts", "a stick at an end is a full push, all four ways of both sticks", ends);
+	TEST_CHECK("input_apply_layouts", "a stick at rest is none", rest);
+	TEST_CHECK("input_apply_layouts", "a stick pushed further is never a smaller push", even);
 	TEST_CHECK("XInputGetState", "at every place the number is the console's pad's, to one count", same_number);
-	TEST_CHECK("function_217c40", "and so is the push the player moves and turns by", near_console);
-	TEST_CHECK("function_217c40", "both sticks begin to push at the same place, right and up", absolute(right.first - front.first) <= step &&
+	TEST_CHECK("input_apply_layouts", "and so is the push the player moves and turns by", near_console);
+	TEST_CHECK("input_apply_layouts", "both sticks begin to push at the same place, right and up", absolute(right.first - front.first) <= step &&
 		absolute(turn.first - up.first) <= step && absolute(right.first - turn.first) <= step);
 	printf("NOTE  sticks: the number at most %ld off, the push at most %.6f; it begins at %.4f of the way to the right, %.4f up; "
 		"one step of the pad is %.4f of it\n", number_off, worst, right.first, front.first, step);
@@ -333,8 +333,8 @@ static void check_kind(int which)
 			came = give(EV_ABS, k->left_trigger, value, &state) && came;
 			const int left = state.Gamepad.bAnalogButtons[6];
 			came = give(EV_ABS, k->right_trigger, k->trigger - value, &state) && came;
-			function_124950();
-			function_217c40();
+			input_update_all();
+			input_apply_layouts();
 			same = same && left == trigger_place(value * 256 / (k->trigger + 1)) &&
 				state.Gamepad.bAnalogButtons[7] == trigger_place((k->trigger - value) * 256 / (k->trigger + 1));
 			half = half && absolute(pushed(LEFT_TRIGGER) - left / 255.0) < 1e-6;
@@ -361,10 +361,10 @@ static void check_kind(int which)
 
 	XInputClose(g_reader);
 	close(fds[1]);
-	for (long i = 0; i < 400 && function_1249a0(0); i++)
+	for (long i = 0; i < 400 && input_current_buttons_and_sticks(0); i++)
 	{
 		Sleep(1);
-		function_124950();
+		input_update_all();
 	}
 	g_device = -1;
 }
@@ -372,7 +372,7 @@ static void check_kind(int which)
 int main()
 {
 	test_own_root();
-	TEST_CHECK("unknown_1248b0.cpp", "function_1248b0 starts the input layer", function_1248b0());
+	TEST_CHECK("input_gamepads.cpp", "input_open_devices starts the input layer", input_open_devices());
 #ifdef HOST_IOCTL
 	for (int i = 0; i < KINDS; i++)
 		check_kind(i);

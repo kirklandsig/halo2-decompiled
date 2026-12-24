@@ -4,14 +4,14 @@
 #include "reference_counted_2d88a0.h"
 
 // the shape, a key (-1 when built) and two words
-struct body_30b3a0
+struct s_havok_collidable_body
 {
-	referenced_2d88a0 *shape;
+	c_havok_referenced_object *shape;
 	long key;
 	long field_8;
 	long field_c;
 
-	body_30b3a0(referenced_2d88a0 *shape_) : shape(shape_), field_8(0)
+	s_havok_collidable_body(c_havok_referenced_object *shape_) : shape(shape_), field_8(0)
 	{
 		field_c = 0;
 		key = -1;

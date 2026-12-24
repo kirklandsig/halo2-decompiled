@@ -2,7 +2,7 @@
 /* BITSET.CPP: integer base-2 logarithms and bit vectors (arrays of
    dwords holding bit_count bits, the lowest bit first) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 /* the index of value's highest set bit (0 for 0) */
 // @retail 0x13e3a0

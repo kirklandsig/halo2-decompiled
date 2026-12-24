@@ -1168,7 +1168,7 @@ WATCH_KINDS = {"u8": ("<B", 1), "u16": ("<H", 2), "u32": ("<I", 4), "i32": ("<i"
 # 16 bits the object's index; -1 none), and the watch reads that object's
 # centre (+0x30 of the object, three floats) through the object headers
 # (g_4e0300's data: 12 bytes an object, the object's address at +8), as
-# src/unknown_11c380.cpp's function_11c5b0 tests a unit against a trigger
+# src/trigger_volumes.cpp's trigger_volume_contains_object tests a unit against a trigger
 # volume. With it "player" (below) follows the first player's unit, which
 # is another object in each level (object 166 in the second
 # campaign level, not the next)
@@ -1179,7 +1179,7 @@ UNIT_HEADER_SIZE, UNIT_HEADER_OBJECT, UNIT_CENTRE = 12, 8, 0x30
 # +0xe8, the body and shield vitality at +0xec and +0xf0 (four floats from
 # +0xe4), and a unit's team (a short) at +0x138; the object headers' type
 # byte is 0 for a biped and 1 for a vehicle (src/unit_object_type.cpp's
-# biped test, src/unknown_1bf990.cpp's vehicle test)
+# biped test, src/actor_behavior_vehicle_board.cpp's vehicle test)
 OBJECT_VITALITY, OBJECT_TEAM = 0xe4, 0x138
 OBJECT_UNIT_TYPES = (0, 1)
 OBJECT_MOST = 4096
@@ -2725,8 +2725,8 @@ ANSWER_FRAME_EVERY = 60.0       # a frame kept this often when none is asked for
 # counts, the default with --pad follow). The tests are four (port/play's
 # reading of the level's script: up, down, up, down), each
 # passing on the unit's pitch at or past the threshold g_54e880 (15
-# degrees since main's start-up values; function_2a9400 and
-# function_2a9430, src/unknown_29f5b0.cpp); the level's global 17 counts
+# degrees since main's start-up values; hs_player_is_looking_up and
+# hs_player_is_looking_down, src/hs_game_evaluators.cpp); the level's global 17 counts
 # the answers that fit the normal look and global 18 the inverted ones
 # (one set back to 0 as the other counts), and after the fourth, global 17
 # at 2 or more is the normal path. A push still held as its test passes
@@ -3451,16 +3451,16 @@ class ViewAnswer:
 # value to read 1.0 (port/play's README: group 6, set by the
 # level's only control, object 79, an object header of type 8; flag 1 is
 # 0.49 from it, in front of it). The game takes a control as the action
-# button's target (function_1516c0, src/unknown_1502e0.cpp) when a segment
+# button's target (player_interaction_consider_control, src/player_interaction.cpp) when a segment
 # one unit long from the player's eyes along its aim meets the control's
-# bounding sphere (function_11e5e0: its centre at +0x30 of the object, its
-# radius at +0x3c), from the control's front (function_1078f0,
+# bounding sphere (segment_intersects_sphere: its centre at +0x30 of the object, its
+# radius at +0x3c), from the control's front (control_is_usable_from_direction,
 # src/devices.cpp). So the harness stops the spiral once the camera is near
 # flag 1, walks to a point in front of the control (along its forward
 # vector, +0x70 of the object, laid flat), turns the view onto the
 # control's centre, and presses the action button, until the group reads
 # 1.0. The control can be used only while its position group reads 1.0
-# (function_107870): until then the player waits in front of it, facing
+# (device_can_be_operated): until then the player waits in front of it, facing
 # it. Each push is timed
 # in the game's reads ("+3r": three reads after the line before, port/
 # runtime's gamepad_script.c), so it lasts the same number of frames at any
@@ -3469,7 +3469,7 @@ class ViewAnswer:
 DEVICE_OBJECT = 79              # the control's object index (port/play's README)
 DEVICE_GROUP = 6                # the device group it sets, which the tutorial waits for
 DEVICE_FLAG = 1                 # the cutscene flag the place test measures from
-DEVICE_TYPE = 8                 # an object header's type for a control (function_badc0's mask 0x100)
+DEVICE_TYPE = 8                 # an object header's type for a control (object_try_get's mask 0x100)
 DEVICE_NEAR = 6.0               # the spiral stops once the camera is this near the flag (flat; the test: 2.5).
                                 # The flag is about 5.4 from the player's start, so the device answer takes over
                                 # as the walk begins: 5 runs of 5 set the group (with 2.0 the
@@ -3605,12 +3605,12 @@ class DeviceAnswer:
         self.problem = None
         self.rows = []
         self.watcher = None         # the run's Watcher: the position group's value is read through it by the
-                                    # handle the control holds (function_107870: the control can be used only
+                                    # handle the control holds (device_can_be_operated: the control can be used only
                                     # while that value is 1.0)
         self.position_specs = None
         self.position = None        # the position group's value and flags, newest
         self.position_changes = []  # [(run second, value)] as it changed
-        self.usable_at = None       # run second the control was first usable (function_107870's tests)
+        self.usable_at = None       # run second the control was first usable (device_can_be_operated's tests)
         self.waiting, self.waited = None, 0.0   # waiting in front of it until it is usable: since, and in all
         self.last_second = 0.0
 
@@ -3661,7 +3661,7 @@ class DeviceAnswer:
         return bool(r) and flat(r["point"], r["flag"]) <= self.near_flag
 
     def usable(self, r):
-        """function_1078f0's and function_107870's tests that the reads
+        """control_is_usable_from_direction's and device_can_be_operated's tests that the reads
         give: the position group's value 1.0, the power group not both
         flags 1 and 2, the device not flag 2."""
         if not self.position or self.position[0] is None:
@@ -3688,7 +3688,7 @@ class DeviceAnswer:
             if r.get("forward") and r.get("direction"):
                 # the view against the control's forward vector: the game
                 # takes a control only when its marker's forward and the
-                # view point apart (function_1078f0)
+                # view point apart (control_is_usable_from_direction)
                 row["view on forward"] = round(sum(a * b for a, b in zip(r["forward"], r["direction"])), 2)
         row.update(extra)
         self.rows.append(row)
@@ -4200,13 +4200,13 @@ class FollowAnswer(DeviceAnswer):
 # inside, then waits for the players in volume 0, with a reminder script
 # (runs saw that wait's hint countdown, script global 43, begin 160 to
 # 405 s after group 6, and its count, global 27, grow to the limit). A
-# trigger volume (src/unknown_11c380.cpp's s_trigger_volume: 0x44 bytes
+# trigger volume (src/trigger_volumes.cpp's s_trigger_volume: 0x44 bytes
 # each, at +0x10c of the scenario, their count at +0x108) is a box from its
-# position along its forward, left (up x forward, function_1420f0) and up
+# position along its forward, left (up x forward, matrix4x3_from_position_and_axes) and up
 # vectors to its three extents. A point is inside when each of its three
 # coordinates in the box's frame is above 0 and below the extent
-# (function_11c470); the game tests the unit's centre (+0x30 of the object,
-# function_11c5b0). A box placed on an object's node (its object name not
+# (trigger_volume_contains_point); the game tests the unit's centre (+0x30 of the object,
+# trigger_volume_contains_object). A box placed on an object's node (its object name not
 # NONE) moves with the object and is not answered. The harness waits until
 # the hint countdown begins (the global changes from its value when the
 # device test was answered; at most VOLUME_WAIT_MOST), then walks the player
@@ -4266,28 +4266,28 @@ def cross(a, b):
 
 
 def volume_local(point, position, forward, up):
-    """A point in a trigger volume's frame (function_11c470): its distance
+    """A point in a trigger volume's frame (trigger_volume_contains_point): its distance
     from the volume's position along forward, left and up."""
     d = [point[i] - position[i] for i in range(3)]
     return [sum(a * b for a, b in zip(d, axis)) for axis in (forward, cross(up, forward), up)]
 
 
 def volume_inside(point, position, forward, up, extents):
-    """Whether the point is inside the volume, as function_11c470 tests it,
+    """Whether the point is inside the volume, as trigger_volume_contains_point tests it,
     and its place in the volume's frame."""
     local = volume_local(point, position, forward, up)
     return all(0.0 < l < e for l, e in zip(local, extents)), local
 
 
 def volume_centre(position, forward, up, extents):
-    """The middle of a volume's box (function_11c5f0's centre)."""
+    """The middle of a volume's box (trigger_volume_list_objects's centre)."""
     left = cross(up, forward)
     return [position[i] + 0.5 * (extents[0] * forward[i] + extents[1] * left[i] + extents[2] * up[i])
             for i in range(3)]
 
 
-# A box placed on an object (function_11c380): the object by its
-# name's index (function_bb760), the node by its name among those of the
+# A box placed on an object (trigger_volume_get_matrix): the object by its
+# name's index (object_from_scenario_name), the node by its name among those of the
 # object's model (function_16da90: its count at +0x78, its table at +0x7c, 0x5c
 # bytes an entry), the node's matrix at the offset the object keeps at +0x116
 # (0x34 bytes each: the scale, forward, left, up, the position). The box's own
@@ -4756,7 +4756,7 @@ class VolumeAnswer(DeviceAnswer):
 # argument, under a sleep until (LEVEL_SLEEP_UNTIL): a test of objects (the
 # players) in that trigger volume, as the
 # second level's waits are (port/play: its script function 34
-# on the player list: function_2a0f20). The answer waits
+# on the player list: hs_volume_has_all). The answer waits
 # for the player's own view (the camera within LEVEL_VIEW_NEAR, flat, of
 # the first player's unit; an opening scene's camera is elsewhere), takes
 # the waited volume whose box's middle is nearest the unit, reads its box
@@ -4768,11 +4768,11 @@ class VolumeAnswer(DeviceAnswer):
 # Then the next such wait. Every wait read is listed in the report, the
 # ones it does not answer too.
 # the script functions that test objects in a trigger volume, each with the
-# volume as its first argument (src/unknown_29f5b0.cpp): 32 one object, 33
-# any object of a list, 34 every object of a list (function_29f6c0)
+# volume as its first argument (src/hs_game_evaluators.cpp): 32 one object, 33
+# any object of a list, 34 every object of a list (trigger_volume_has_listed_objects)
 LEVEL_VOLUME_TESTS = (32, 33, 34)
 # a thread waits on a condition while one of its frames is the script's
-# sleep until (function 21, src/unknown_209520.cpp's function_2089b0: it
+# sleep until (function 21, src/hs_script_execution.cpp's hs_evaluate_wait_for_condition: it
 # evaluates its condition in a frame of its own above it, then sleeps);
 # the innermost frame's expression is then the condition or a part of it.
 # A thread in a plain sleep stops in its block (function 0), whose
@@ -4790,8 +4790,8 @@ LEVEL_WAITS_KEPT = 60           # the waits the report keeps
 # 337, past volume 28, calls script 334, which makes a machine far off and
 # waits for its position (+0x140) to come down to 0.1; the game updates a
 # machine only while its cluster is among the active ones (the clusters the
-# players see: game_loop.cpp's game_clusters_update, src/unknown_0b68c0.cpp's
-# function_b6d60), and in earlier runs the machine stopped
+# players see: game_loop.cpp's game_clusters_update, src/object_lifecycle.cpp's
+# object_is_in_clusters), and in earlier runs the machine stopped
 # within a second of the answer's first walk toward another script's
 # volume (4 runs of 4), its position at 0.82 to 0.95 to the limit
 LEVEL_STAND_MOST = 600.0        # seconds stood for one script at most; then the other scripts' waits
@@ -4810,7 +4810,7 @@ LEVEL_SLEEP_FINISHED = -1       # a script thread's sleep once it has run to its
 # standing where the wait passed
 LEVEL_EQUAL = 13            # the script function that compares two values for being the same
 LEVEL_GO_ON = (510,)        # script functions no stand changes: 510 gives the index of the level's current structure
-                            # (src/unknown_29f5b0.cpp, function_2a95c0), which changes where the player goes
+                            # (src/hs_game_evaluators.cpp, hs_evaluate_current_bsp), which changes where the player goes
 LEVEL_BACK_SETTLE = 30.0    # so long after a set back a unit found out of the box was moved by it, not carried
 LEVEL_RATE_WALKS = 5        # walks before a walk's size is checked against the largest so far
 LEVEL_RATE_KEPT = 12        # the walks its size is taken from
@@ -4925,9 +4925,9 @@ LEVEL_FINE_AGAIN = 0
 # structure changes (their count at +0x130, the rows at +0x134, 14 bytes a
 # row: a trigger volume's index at +0, the structure the row is for at +2,
 # the structure it changes to at +4), and the players' update
-# (src/unknown_14b560.cpp) tests each player's unit against the volume of
-# every row whose structure is the current one (function_11c5b0) and asks
-# for the row's other structure (function_12b850). So for a wait on the
+# (src/player_lifecycle.cpp) tests each player's unit against the volume of
+# every row whose structure is the current one (trigger_volume_contains_object) and asks
+# for the row's other structure (main_ask_to_change_bsp). So for a wait on the
 # structure index the level answer reads that table, takes the rows of the
 # current structure (those that lead toward the index the wait compares
 # with first), and walks to a row's volume as to a waited one; the change
@@ -5057,7 +5057,7 @@ PLAYER_UNIT_HANDLE = "g_4e8c24->0x44->0x2c:i32"
 # 17, where some units went through at once and others stood to their death,
 # looked like doors; these reads showed that one is none and
 # the other opens by a script alone. How the game's machines open
-# (src/unknown_0b9fc0.cpp, the machine's update): a machine of type door opens by itself while a living biped or vehicle is
+# (src/machine_object_type.cpp, the machine's update): a machine of type door opens by itself while a living biped or vehicle is
 # within its activation radius, looked at every fourth tick, unless its
 # flag DOOR_NOT_ITSELF is set; and while it is shut, one with DOOR_ONE_SIDE
 # opens for nobody who stands on its front side, one with
@@ -5115,7 +5115,7 @@ LEVEL_HITS_KEPT = 400
 LEVEL_RECENT = 6                # reads kept for a death's record
 # Who struck the unit. The game keeps the last four that hurt a unit
 # in the unit (0x2f0: the game time, how much in all, the object, the player:
-# src/unit_object_type.cpp, function_ca700). Read once more after the player has no
+# src/unit_object_type.cpp, unit_remember_attacker). Read once more after the player has no
 # unit any longer, for STRIKE_AFTER seconds, by the handle it had: some lives ended
 # from a whole body between two reads, and no read said what by.
 UNIT_STRIKES, UNIT_STRIKE_SIZE, STRIKE_AFTER = 0x2f0, 16, 6.0
@@ -5237,7 +5237,7 @@ LEVEL_TRACK_GAP = 6.0
 # (as port/play's driver does) the answer turns the view at
 # the nearest enemy and holds the trigger: an enemy is a biped with a body
 # whose team is not at peace with the unit's by the game's own table
-# (TEAMS_AT_PEACE: 16 bits a team, src/unknown_1c9830.cpp's function_1df560; by it
+# (TEAMS_AT_PEACE: 16 bits a team, src/game_allegiances.cpp's game_is_team_hostile; by it
 # the allied squads are none).
 # It begins with an enemy within LEVEL_FIGHT_NEAR, or within
 # LEVEL_FIGHT_RANGE when the unit was hit in the last LEVEL_FIGHT_HIT
@@ -5290,7 +5290,7 @@ LEVEL_FIGHT_REST = 8.0
 LEVEL_FIGHTS_KEPT = 200
 # A stand on a count of the living. After the structure change
 # script 341 waits until none of a squad is left (script function 326,
-# function_2a5940 in src/unknown_29f5b0.cpp): in 3 runs of
+# hs_evaluate_ai_population in src/hs_game_evaluators.cpp): in 3 runs of
 # one batch of runs the allied squads saw to it within 20 seconds, in one
 # they did not and the answer stood for the rest of the run. So from
 # LEVEL_HUNT_AFTER seconds of such a stand on the unit walks to the nearest
@@ -5299,7 +5299,7 @@ LEVEL_FIGHTS_KEPT = 200
 # push that moved it less than LEVEL_HUNT_MOVED is followed by one with a
 # jump, then by one to the side, and after LEVEL_HUNT_BLOCKED such pushes in
 # a row that enemy is let be for LEVEL_HUNT_LET seconds. (A
-# group's vitality, function 328, function_2a5a10 there, is such a wait too:
+# group's vitality, function 328, hs_evaluate_ai_vitality there, is such a wait too:
 # script 373 waits past volume 29 until a group is down to 0.35 of it, and
 # one run stood there.)
 LEVEL_LIVING = (326, 328)
@@ -5332,7 +5332,7 @@ DOOR_HUNT_STILL = 6.0           # seconds with nobody to walk to after which suc
 # less as a run went on (72 of them on nobody in the last 800 s, an
 # enemy in plain view 3 away): the weapon was empty. So with the unit's
 # vitality the answer reads its weapon slot in hand, its four weapons
-# (include/unknown_1e1f20.h) and each one's rounds, loaded and not
+# (include/unit_weapon_views.h) and each one's rounds, loaded and not
 # (src/weapons.cpp's first magazine). A weapon that has had rounds and has
 # none is empty; one that never had any (it needs none) is taken for empty
 # once LEVEL_ARMS_DRY bursts of it in a row told on nobody. With an empty
@@ -5350,11 +5350,11 @@ WEAPON_ROUNDS = 0x22a           # two shorts: the rounds not loaded, the rounds 
 # up like any other: a unit walked through half of the fifth level with nothing
 # to fire while such weapons lay all about.
 # Of a kind the unit holds the game gives none beside it (src/unit_object_type.cpp,
-# function_cd7b0): the one that lies is changed for the held one of its kind,
+# unit_get_weapon_pickup_options): the one that lies is changed for the held one of its kind,
 # only with that one in hand, and only when more of the held one's charge is used. A
 # definition can name another at WEAPON_DEFINITION_LIKE that counts as its kind.
 # One whose definition has WEAPON_BARRED among its flags is never a player's
-# (function_cd6a0 there), however many rounds it has.
+# (unit_can_ready_weapon there), however many rounds it has.
 WEAPON_USED = 0x184
 WEAPON_DEFINITION_MAGAZINES = 0x2c0
 WEAPON_DEFINITION_LIKE = 0x304
@@ -5371,7 +5371,7 @@ OBJECT_WEAPON_TYPES = (2,)
 # An item in a unit's keeping that is not in its hand has no such
 # object either: it is kept hidden, its place the unit's own. The game marks it by the
 # first of its item flags (set as it is taken, src/items.cpp; the pick-up leaves
-# such an item out, src/unknown_1502e0.cpp). Till then the answer took each second
+# such an item out, src/player_interaction.cpp). Till then the answer took each second
 # weapon of another unit for one that lies free, went after it and pressed over it for nothing.
 ITEM_FLAGS, ITEM_KEPT = 0x12c, 1
 # A weapon with a charge heats as it fires. At its definition's most the
@@ -5381,7 +5381,7 @@ ITEM_FLAGS, ITEM_KEPT = 0x12c, 1
 # HEAT_STOP of the most and held again at HEAT_GO.
 WEAPON_HEAT, WEAPON_STATE, WEAPON_SHUT, DEFINITION_HEAT = 0x180, 0x16c, 2, 0x154
 HEAT_STOP, HEAT_GO = 0.6, 0.25
-ITEM_HOLDERS = (7, 11)          # a machine and a crate (function_150e30, src/unknown_1502e0.cpp)
+ITEM_HOLDERS = (7, 11)          # a machine and a crate (player_touch_item, src/player_interaction.cpp)
 LEVEL_ARMS_DRY = 10
 LEVEL_ARMS_FEW = 40             # this many rounds in all or fewer: the unit looks for a weapon (with 8 a unit went
 #                                 from fight to fight with one magazine)
@@ -5414,7 +5414,7 @@ FLY_ASK = 6.0                   # seconds in a seat with nothing asked for until
 # takes anything from them. A is the object the scripts ask the health of and B the one that marks where it is struck,
 # both by their number among the names the level's scripts use; a "blade" line says where the level keeps blades. The
 # unit takes one of those, holds it in hand, goes to each by a planned way and strikes at it until its health is nothing.
-NAMED_OBJECTS, NAMED_MOST = "g_4de2d0", 0x280   # a handle for each name (src/unknown_0b68c0.cpp)
+NAMED_OBJECTS, NAMED_MOST = "g_4de2d0", 0x280   # a handle for each name (src/object_lifecycle.cpp)
 CUT_FAR, CUT_HIGH = 30.0, 9.0       # one further away than this, flat or in height, is not gone for yet
 CUT_AT, CUT_SHORT = 1.0, 3.5        # struck from this near, flat; a planned way may end this far from the place
 CUT_LYING = 1.0                     # and this far from a blade, which lies on the floor
@@ -6142,7 +6142,7 @@ def world_to_frame(frame, point):
 
 
 # how the game turns the view (port/play, from src/
-# unknown_1248b0.cpp, unknown_217c40.cpp and function_185be0): each axis of the
+# input_gamepads.cpp, input_gamepad_mapping.cpp and player_control_read_gamepad): each axis of the
 # look stick loses a dead zone; the two together are stretched from the
 # stick's round to a square; what is left goes through a curve (the settings'
 # values at +0x78, as many as +0x74 says, evenly spaced) to a share of the
@@ -6156,7 +6156,7 @@ LOOK_COUNT, LOOK_SIDE, LOOK_UP = LOOK_SETTINGS + "0x74:i16", LOOK_SETTINGS + "0x
 LOOK_POINT = LOOK_SETTINGS + "0x78->0x%x:f32"
 LOOK_HELP, LOOK_SPEED, LOOK_AT_NOW = LOOK_SETTINGS + "0x0:f32x2", "g_51ea18:f32x2", "g_4ed284->0x8c:f32x2"
 # where the player looks (the turn angle and the up-down angle, in radians), of
-# the first player's control record (src/unknown_185b00.cpp's facing): the
+# the first player's control record (src/player_control_view.cpp's facing): the
 # stick moves it at each of the game's steps, the camera's direction (above)
 # only follows with a frame that is drawn, and a run may draw one in several; it
 # also looks 5.0 degrees higher than this (earlier runs)
@@ -6176,7 +6176,7 @@ LOOK_VIEW_BACK = 3.0
 CALM_FAR, CALM_OLD, CALM_WHOLE = 14.0, 3.0, 1.0
 LOOK_VIEW_NEAR = 0.6
 LOOK_POINTS = 32
-LOOK_DEAD = 9000.0 / 32767.0    # the dead zone (src/unknown_1248b0.cpp)
+LOOK_DEAD = 9000.0 / 32767.0    # the dead zone (src/input_gamepads.cpp)
 
 
 def weapon_charge(watcher, obj):
@@ -6324,8 +6324,8 @@ class LookRule:
     @staticmethod
     def stick(x, y):
         """Where the stick goes for two deflections (signs kept): a push on
-        both axes is stretched twice on the way in, by function_217c40 and,
-        over a tenth on each, by function_185be0."""
+        both axes is stretched twice on the way in, by input_apply_layouts and,
+        over a tenth on each, by player_control_read_gamepad."""
         big, small = max(abs(x), abs(y)), min(abs(x), abs(y))
         if big <= 0.0:
             return 0.0, 0.0
@@ -13732,7 +13732,7 @@ def answer_text(a):
                       "; the control's position and power groups %s and %s" % tuple(d["group indices"])
                       if d.get("group indices") else "", "; " + d["problem"] if d.get("problem") else "")]
         if d.get("group indices"):
-            lines += ["", "The control's position group (function_107870 lets the control be used only while its "
+            lines += ["", "The control's position group (device_can_be_operated lets the control be used only while its "
                       "value is 1.0): value %s, flags %s at the end; its values as they changed: %s; %s" % (
                           d.get("position group value"), d.get("position group flags"),
                           ", ".join("%g from %.0f s" % (v, t) for t, v in d.get("position group changes") or [])

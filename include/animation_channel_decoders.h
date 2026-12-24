@@ -8,7 +8,7 @@
 #define ANIMATION_CHANNEL_DECODERS_H
 
 #include <stddef.h>
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 /* a rotation quantized to four signed words (8 bytes); the decoders widen
    and normalize it */

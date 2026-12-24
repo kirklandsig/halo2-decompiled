@@ -1,0 +1,20 @@
+// @flags /O2 /GL-
+// Havok (third-party physics library): a query between the two sides of a
+// pair run with the sides the other way round.
+#include "pair_agents_2eab70.h"
+
+extern __declspec(align(16)) const unsigned long g_4124a0[4];
+
+// with the two sides the other way round, the normals of the hits it adds
+// flipped back
+// @retail 0x2f94a0
+void c_havok_multiray_update_view::havok_convex_multiray_agent_update(void const *a, void const *b, void const *input, s_havok_swapped_contact_collector *collector)
+{
+	int i = collector->hits->size;
+	havok_multiray_convex_agent_update(b, a, input, collector);
+	for (; i < collector->hits->size; i++)
+	{
+		__m128 *normal = &collector->hits->data[i].normal;
+		*normal = _mm_xor_ps(*normal, *(const __m128 *)g_4124a0);
+	}
+}

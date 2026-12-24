@@ -4,7 +4,7 @@
 #ifndef SOUND_EMITTER_H
 #define SOUND_EMITTER_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
 

@@ -5,14 +5,14 @@
 # title screen is up), a second gamepad plugged into port 2, the split screen
 # entry and A on the sign-in with one player: the lobby. There the A of a
 # controller that is not signed in opens its own profile choice while the
-# session is before its game (c_session_lobby_screen's v10: function_199fd6,
-# function_19a902, function_19a279 is 3). With a session there the choice has
-# no new-profile entry (function_24a190 adds it only while
+# session is before its game (c_session_lobby_screen's v10: session_party_free_slots,
+# session_lobby_is_starting, session_lobby_get_menu_state is 3). With a session there the choice has
+# no new-profile entry (profile_list_rebuild adds it only while
 # network_session_manager_session_ unready is false), so the second pad's A on
 # the entry the list opens on signs it in with a profile no player is using (a
-# built-in one). Its B then signs it out (two signed in: function_2511b6,
-# function_251242). That it is the second player who goes hangs on the
-# controller the list's handler (function_24a30e) writes into the slot's
+# built-in one). Its B then signs it out (two signed in: session_lobby_back_pressed,
+# session_lobby_remove_controller). That it is the second player who goes hangs on the
+# controller the list's handler (profile_list_on_selection) writes into the slot's
 # profile object (+0x208 of g_54e8e0's slots), so the lobby's A comes again
 # after that B: the second pad, signed out, opens its profile choice again, its
 # A signs it in again and its B out again. Then the first player's B leaves the

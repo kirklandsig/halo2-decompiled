@@ -2,9 +2,9 @@
 /* ONLINE_FEEDBACK.CPP: player feedback (online task type 22) and the new
    content check (type 13) (lane D) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #if GAME_BUILD // for the window manager, of which the whole game has g_54e7f8 as a field
-#include "unknown_234c64.h"
+#include "window_channels.h"
 #endif
 #include <xtl.h>
 #include <xonline.h>
@@ -32,7 +32,7 @@ void online_feedback_send(const XUID *xuid, DWORD controller_index, long kind)
 		(XONLINE_FEEDBACK_TYPE)10,
 	};
 	long task_index = online_task_new_if_logged_on();
-	s_type_9df9da *task = online_task_try_get(task_index);
+	s_online_operation_record *task = online_task_try_get(task_index);
 
 	if (task)
 	{
@@ -46,7 +46,7 @@ void online_feedback_send(const XUID *xuid, DWORD controller_index, long kind)
 		}
 		else
 		{
-			function_6b640(task_index);
+			online_task_close(task_index);
 		}
 	}
 }
@@ -58,7 +58,7 @@ long online_offering_check_new_content(void)
 
 	if (task_index != NONE)
 	{
-		s_type_9df9da *task = online_task_try_get(task_index);
+		s_online_operation_record *task = online_task_try_get(task_index);
 		if (task)
 		{
 			g_51055d = false;
@@ -70,7 +70,7 @@ long online_offering_check_new_content(void)
 			}
 			else
 			{
-				function_6b640(task_index);
+				online_task_close(task_index);
 				task_index = NONE;
 			}
 		}

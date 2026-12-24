@@ -2,7 +2,7 @@
 /* ONLINE_MATCHMAKING.CPP: the Live matchmaking tasks: searches (task type
    6), session create, update and info (types 7 and 10) (lane D) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xtl.h>
 #include <xonline.h>
 #include <string.h>
@@ -57,10 +57,11 @@ struct s_online_match_result
 	s_long7 properties;
 };
 
+// Copies the sessions that a finished search found: ids, address, open slots and properties.
 // @retail 0x8fb30
-void function_8fb30(long task_index, s_online_match_result *output, word *capacity)
+void online_match_search_get_results(long task_index, s_online_match_result *output, word *capacity)
 {
-	s_type_9df9da *task = online_task_try_get(task_index);
+	s_online_operation_record *task = online_task_try_get(task_index);
 	if (task && online_logon_connected())
 	{
 		PXONLINE_MATCH_SEARCHRESULT *results;
@@ -107,7 +108,7 @@ long online_match_search(const s_range_input *input)
 		return NONE;
 
 	long task_index = online_task_new_if_logged_on();
-	s_type_9df9da *task = function_6b910(task_index);
+	s_online_operation_record *task = online_task_from_index(task_index);
 	if (task)
 	{
 		s_entry_pair attributes[12];
@@ -121,7 +122,7 @@ long online_match_search(const s_range_input *input)
 		}
 		else
 		{
-			function_6b640(task_index);
+			online_task_close(task_index);
 			return NONE;
 		}
 	}
@@ -137,7 +138,7 @@ long online_match_session_create(const s_online_match_session *session)
 	{
 		long task_index = online_task_new_if_logged_on();
 		local_0 = task_index;
-		s_type_9df9da *task = function_6b910(task_index);
+		s_online_operation_record *task = online_task_from_index(task_index);
 		if (task)
 		{
 			s_property_entry attributes[15];
@@ -153,7 +154,7 @@ long online_match_session_create(const s_online_match_session *session)
 			}
 			else
 			{
-				function_6b640(task_index);
+				online_task_close(task_index);
 				local_0 = NONE;
 			}
 		}
@@ -165,7 +166,7 @@ local_1:
 // @retail 0x8fd90
 bool online_match_session_get_info(long task_index, s_online_match_session_info *info)
 {
-	s_type_9df9da *task = online_task_try_get(task_index);
+	s_online_operation_record *task = online_task_try_get(task_index);
 
 	if (task)
 	{
@@ -199,7 +200,7 @@ long online_match_session_update(const s_online_match_session *session)
 	{
 		long task_index = online_task_new_if_logged_on();
 		local_3 = task_index;
-		s_type_9df9da *task = function_6b910(task_index);
+		s_online_operation_record *task = online_task_from_index(task_index);
 		if (task)
 		{
 			s_property_entry attributes[15];
@@ -215,7 +216,7 @@ long online_match_session_update(const s_online_match_session *session)
 			}
 			else
 			{
-				function_6b640(task_index);
+				online_task_close(task_index);
 				local_3 = NONE;
 			}
 		}
@@ -228,7 +229,7 @@ local_4:
 // @retail 0x8ff20
 bool online_task_get_finished(long task_index, bool *succeeded)
 {
-	s_type_9df9da *task = online_task_try_get(task_index);
+	s_online_operation_record *task = online_task_try_get(task_index);
 	bool success = false;
 
 	bool result;
@@ -252,13 +253,13 @@ bool online_task_get_finished(long task_index, bool *succeeded)
 	return result;
 }
 
-HRESULT online_task_continue(s_type_9df9da *task);
+HRESULT online_task_continue(s_online_operation_record *task);
 
 // @retail 0x8ffc0
 bool online_task_continue_failed(long task_index)
 {
 	bool result = false;
-	s_type_9df9da *task = online_task_try_get(task_index);
+	s_online_operation_record *task = online_task_try_get(task_index);
 	HRESULT hr = online_task_continue(task);
 
 	if (FAILED(hr) && hr != 0x80155100)

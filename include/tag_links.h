@@ -4,7 +4,7 @@
 #ifndef TAG_LINKS_H
 #define TAG_LINKS_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 /* a tag reference of a tag block */
 struct s_tag_reference

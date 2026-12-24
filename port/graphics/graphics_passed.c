@@ -112,7 +112,7 @@ struct port_passed_rule
 /* the render states. The names are the game's (port/platform); a state
    with no row is one its source does not name. */
 static struct port_passed_rule const port_passed_render_rules[] = {
-	/* the pixel program's two constants a stage (function_18ee0 sets them
+	/* the pixel program's two constants a stage (shader_submit_changed_pixel_constants sets them
 	   so after a program) and the final combiner's */
 	{ 10, HOW_PROGRAM, 0, "the pixel program's first constant, stage 0" },
 	{ 11, HOW_PROGRAM, 0, "the pixel program's first constant, stage 1" },
@@ -169,7 +169,7 @@ static struct port_passed_rule const port_passed_render_rules[] = {
 	   off the console draws a point at its fixed size word whatever the
 	   program writes, which the device does not: a draw of points made so
 	   is counted. The game turns the switch on before both of its draws of
-	   points (unknown_02b400.cpp) */
+	   points (view_projection_and_weather.cpp) */
 	{ D3DRS_POINTSCALEENABLE, HOW_FIXED, 1, "D3DRS_POINTSCALEENABLE" },
 	{ D3DRS_POINTSCALE_A, HOW_UNUSED, 0, "D3DRS_POINTSCALE_A" },
 	{ D3DRS_POINTSCALE_B, HOW_UNUSED, 0, "D3DRS_POINTSCALE_B" },
@@ -184,8 +184,8 @@ static struct port_passed_rule const port_passed_render_rules[] = {
 	{ D3DRS_CULLMODE, HOW_CULL, 0, "D3DRS_CULLMODE" },
 	{ D3DRS_ZBIAS, HOW_ANY, 0, "D3DRS_ZBIAS" },
 	{ D3DRS_LOGICOP, HOW_FIXED, 0, "D3DRS_LOGICOP" },
-	/* function_0495e0 sets 2 for the pass that draws a light's depth map
-	   (four samples a pixel) and function_0496a0 0 after it. The game's
+	/* shadow_map_states_begin sets 2 for the pass that draws a light's depth map
+	   (four samples a pixel) and shadow_map_states_end 0 after it. The game's
 	   vertex programs write window places in the target's own texels, so
 	   the mode cannot change the map's size; where in a texel each depth is
 	   taken under it is not settled here, and the device draws the pass as
@@ -193,7 +193,7 @@ static struct port_passed_rule const port_passed_render_rules[] = {
 	{ D3DRS_MULTISAMPLEMODE, HOW_FIXED, 0, "D3DRS_MULTISAMPLEMODE" },
 	{ D3DRS_SHADOWFUNC, HOW_COMPARE, 0, "D3DRS_SHADOWFUNC" },
 	{ D3DRS_LINEWIDTH, HOW_ANY, 0, "D3DRS_LINEWIDTH" },
-	/* 0x110, the alpha as a pixel's share of samples: function_15680's
+	/* 0x110, the alpha as a pixel's share of samples: render_state_set_stipple_mode's
 	   third way, which nothing in the game asks for, and one material of
 	   every level (the bits an effect throws off), beside an alpha test
 	   that leaves out what has none. It is for a target of several samples

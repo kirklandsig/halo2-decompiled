@@ -1,21 +1,22 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* ASYNC.CPP: the asynchronous task queue: 150 task nodes on a free list and
    a work list sorted by priority, each list guarded by a mutex, and a worker
-   thread that runs the tasks' callbacks. Moved here from unknown_11fc80.cpp
+   thread that runs the tasks' callbacks. Moved here from polygon_clip_and_projection.cpp
    (0x1208b0, 0x120a30, 0x120a90, 0x120bf0) and unknown_120ce0.cpp (0x120ce0). */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "async.h"
 #include <xtl.h>
 #include <string.h>
 
-void function_125d60(void);
+void sound_system_update_while_waiting(void);
 
 s_async_globals async_globals;
 s_job_node *g_510810;
 
+// Takes a task node from the free list, waiting until there is one.
 // @retail 0x1208b0
-s_job_node *function_1208b0(void)
+s_job_node *async_task_node_allocate(void)
 {
 	s_job_node *node = NULL;
 
@@ -39,7 +40,7 @@ s_job_node *function_1208b0(void)
 /* inserts a task into the work list: before the first task it should run
    ahead of, at the head when its priority is higher than the head's */
 // @retail 0x120900
-void function_120900(s_job_node *node)
+void async_work_list_insert(s_job_node *node)
 {
 	long priority;
 	s_async_insert_state state;
@@ -80,7 +81,7 @@ long async_task_queue(s_job_node *node)
 	long task_id;
 
 	WaitForSingleObject(async_globals.work_list_mutex, INFINITE);
-	function_120900(node);
+	async_work_list_insert(node);
 	node->state = node - async_globals.nodes;
 	node->state = (async_globals.task_id_counter << 8) | node->state;
 	async_globals.task_id_counter++;
@@ -93,8 +94,9 @@ long async_task_queue(s_job_node *node)
 	return task_id;
 }
 
+// Takes a task out of the work list and marks its node as unused.
 // @retail 0x120a30
-void function_120a30(s_job_node *node)
+void async_task_unlink(s_job_node *node)
 {
 	WaitForSingleObject(async_globals.work_list_mutex, INFINITE);
 	if (async_globals.work_list == node)
@@ -113,8 +115,9 @@ void function_120a30(s_job_node *node)
 	ReleaseMutex(async_globals.work_list_mutex);
 }
 
+// Sets up the task lists, mutexes and semaphore and starts the worker thread.
 // @retail 0x120a90
-void function_120a90(void)
+void async_queue_start(void)
 {
 	memset(async_globals.nodes, 0, sizeof(async_globals.nodes));
 	for (long i = 0; i < 150; i++)
@@ -135,8 +138,9 @@ void function_120a90(void)
 	SetThreadPriority(async_globals.thread, 1);
 }
 
+// Tells whether a task of the category is still in the work list.
 // @retail 0x120b50
-bool function_120b50(long category)
+bool async_category_has_tasks(long category)
 {
 	bool result = false;
 	s_job_node *node;
@@ -154,14 +158,15 @@ bool function_120b50(long category)
 	return result;
 }
 
+// Queues a task with its callback, priority and category and returns its number; clears the done flag.
 // @retail 0x120ba0
-inline long function_120ba0(long priority, s_async_task *task, long category, async_work_callback callback, bool volatile *done)
+inline long async_task_submit(long priority, s_async_task *task, long category, async_work_callback callback, bool volatile *done)
 {
 	s_job_node *node;
 
 	async_globals.tasks_added++;
 	*done = false;
-	node = function_1208b0();
+	node = async_task_node_allocate();
 	node->task = *task;
 	node->done = done;
 	node->priority = priority;
@@ -170,8 +175,9 @@ inline long function_120ba0(long priority, s_async_task *task, long category, as
 	return async_task_queue(node);
 }
 
+// Counts the tasks in the work list.
 // @retail 0x120bf0
-inline long function_120bf0(void)
+inline long async_count_pending_tasks(void)
 {
 	long count = 0;
 
@@ -202,7 +208,7 @@ void async_work_loop(void)
 		{
 			if (result == 1 && node->done)
 				*node->done = true;
-			function_120a30(node);
+			async_task_unlink(node);
 			WaitForSingleObject(async_globals.free_list_mutex, INFINITE);
 			node->next = async_globals.free_list;
 			async_globals.free_list = node;
@@ -223,8 +229,9 @@ unsigned long __stdcall async_thread_proc(void *parameter)
 	return 0;
 }
 
+// Changes the priority of a queued task and moves it to its new place; false if it is gone.
 // @retail 0x120ce0
-bool function_120ce0(long job, long priority)
+bool async_task_set_priority(long job, long priority)
 {
 	bool result = false;
 	s_job_node *node;
@@ -245,28 +252,29 @@ bool function_120ce0(long job, long priority)
 			previous->next = node->next;
 		}
 		node->priority = priority;
-		function_120900(node);
+		async_work_list_insert(node);
 		result = true;
 	}
 	ReleaseMutex(async_globals.work_list_mutex);
 	return result;
 }
 
-static __forceinline bool function_120d51(bool volatile *arg_0)
+static __forceinline bool async_done_flag_read(bool volatile *arg_0)
 {
 	return *arg_0;
 }
 
+// Waits until a task's done flag is set, keeping the sound running meanwhile if asked.
 // @retail 0x120d50
-inline void function_120d50(bool volatile *done, bool idle)
+inline void async_wait_until_done(bool volatile *done, bool idle)
 {
-	if (!function_120d51(done))
+	if (!async_done_flag_read(done))
 	{
 		while (!*done)
 		{
 			SwitchToThread();
 			if (idle)
-				function_125d60();
+				sound_system_update_while_waiting();
 		}
 	}
 }

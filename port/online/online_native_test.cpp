@@ -1,12 +1,12 @@
 /* port: checks the native networking (online_native.cpp) on the loopback
    interface, calling it the way the game's callers do: start-up as
-   function_8d840 0x8d840 makes it, the transport's datagram endpoints (UDP
+   transport_start_network_libraries 0x8d840 makes it, the transport's datagram endpoints (UDP
    and the voice-and-data kind), a TCP connection made without blocking and
    watched with select as transport_endpoint_test_connection 0xb52b0
    watches it, the reasons WSAGetLastError gives, the key, address and
    connection calls, a peer's datagrams between two processes (a session's
    host and a client joining it, each with its own port base) with the
-   host finding the client's console address and key as function_07ab60
+   host finding the client's console address and key as transport_security_resolve_address
    0x7ab60 does, quality-of-service probes (in one process and between
    the two) read as network_qos.cpp reads them, what a stranger on the
    network can send (made-up senders, answers to probes nobody asked it,
@@ -82,7 +82,7 @@ static void check(bool ok, const char *what)
 	}
 }
 
-/* the game's socket address (unknown_0b4da0.cpp's s_socket_address) */
+/* the game's socket address (network_socket.cpp's s_socket_address) */
 struct test_socket_address
 {
 	short family;
@@ -188,7 +188,7 @@ static void datagrams(void)
 	check(bind(a, (const sockaddr *)&any, 0x10) == 0, "bind to any address");
 	check(bind(b, (const sockaddr *)&here_b, 0x10) == 0, "bind to the loopback address");
 
-	/* function_b5060 0xb5060: nothing there yet is "try again" (-2) */
+	/* transport_endpoint_receive_from 0xb5060: nothing there yet is "try again" (-2) */
 	char buffer[64];
 	union { char bytes[0x1c]; test_socket_address address; } from;
 	memset(&from, 0, sizeof(from));
@@ -196,7 +196,7 @@ static void datagrams(void)
 	check(recvfrom(a, buffer, sizeof(buffer), 0, (sockaddr *)&from, &from_length) == -1 &&
 		WSAGetLastError() == WSAEWOULDBLOCK, "recvfrom with nothing there: WSAEWOULDBLOCK");
 
-	/* function_b5110 0xb5110 sends; function_b5060 reads and keeps the sender */
+	/* transport_endpoint_send_to 0xb5110 sends; transport_endpoint_receive_from reads and keeps the sender */
 	static const char message[] = "system link";
 	check(sendto(b, message, 11, 0, (const sockaddr *)&to_a, 0x10) == 11, "sendto: all 11 bytes");
 	check(wait_readable(a, 2000), "select: the datagram is there");
@@ -245,7 +245,7 @@ static void datagrams(void)
 	check(closesocket(a) == 0 && closesocket(b) == 0, "closesocket");
 	check(closesocket(a) == -1 && other_reason(), "closesocket on a closed socket fails");
 	check(socket(AF_INET, SOCK_STREAM, IPPROTO_UDP) == -1 && other_reason(), "a kind the game never asks for");
-	check(socket(-1, SOCK_DGRAM, IPPROTO_UDP) == -1 && other_reason(), "family NONE (function_b53e0) fails");
+	check(socket(-1, SOCK_DGRAM, IPPROTO_UDP) == -1 && other_reason(), "family NONE (transport_endpoint_open_for_type) fails");
 
 	/* IPv6 (0x17, 0x1c bytes), when the host has the loopback address */
 	long v6 = nonblocking_socket(0x17, SOCK_DGRAM, IPPROTO_UDP);
@@ -287,7 +287,7 @@ static void datagrams(void)
 
 static void streams(void)
 {
-	/* function_b51b0 0xb51b0: non-blocking, then connect; 0 is made at
+	/* transport_endpoint_begin_connection 0xb51b0: non-blocking, then connect; 0 is made at
 	   once, WSAEWOULDBLOCK is still being made, anything else failed */
 	unsigned short port = 0;
 	int listener = port_test_listen(&port);
@@ -312,7 +312,7 @@ static void streams(void)
 	check(closesocket(s) == 0, "closesocket");
 	port_test_close(far);
 
-	/* the far end goes away: function_b4fa0 0xb4fa0 reads 0, and writing
+	/* the far end goes away: transport_endpoint_receive 0xb4fa0 reads 0, and writing
 	   fails without stopping the program */
 	s = nonblocking_socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
 	result = connect(s, (const sockaddr *)&to, 0x10);
@@ -373,7 +373,7 @@ static void keys(void)
 	check(XNetUnregisterKey(&kid) == 0, "XNetUnregisterKey, second");
 	check(XNetUnregisterKey(&kid) != 0, "XNetUnregisterKey of a key not registered");
 
-	/* 8 keys (function_8d840's count), not 9 */
+	/* 8 keys (transport_start_network_libraries's count), not 9 */
 	XNKID kids[9];
 	XNKEY keys9[9];
 	bool all = true;
@@ -398,7 +398,7 @@ static void keys(void)
 static void connections(void)
 {
 	/* the machine itself connects; an address that is not a peer's secure
-	   one does not, and is not "connected" to function_0785d0 */
+	   one does not, and is not "connected" to network_observer_answer_connect_request */
 	IN_ADDR in;
 	in.s_addr = htonl(test_loopback);
 	check(XNetConnect(in) == 0 && XNetGetConnectStatus(in) == 2, "127.0.0.1 (the machine itself): connected");
@@ -408,7 +408,7 @@ static void connections(void)
 	check(XNetConnect(in) != 0 && XNetGetConnectStatus(in) != 2, "an unknown secure address: not connected");
 }
 
-/* function_8d840 0x8d840's start-up parameters */
+/* transport_start_network_libraries 0x8d840's start-up parameters */
 static XNetStartupParams test_parameters(void)
 {
 	XNetStartupParams parameters;
@@ -444,14 +444,14 @@ static XNADDR test_console_address(DWORD host, unsigned base)
 	return address;
 }
 
-/* the game's byte swap (function_07a9b0, function_07aec0) */
+/* the game's byte swap (transport_title_address_update, transport_address_to_secure_xnet_ip) */
 static DWORD byte_swap(DWORD v)
 {
 	return (((v & 0xff0000) | (v >> 16)) >> 8) | (((v << 16) | (v & 0xff00)) << 8);
 }
 
-/* function_07aec0 0x7aec0's test of a secure address, as the game holds it
-   (byte-swapped): not 0 (function_7af40), and its low byte, once swapped
+/* transport_address_to_secure_xnet_ip 0x7aec0's test of a secure address, as the game holds it
+   (byte-swapped): not 0 (transport_address_is_set), and its low byte, once swapped
    back, 0 */
 static bool test_secure(IN_ADDR in)
 {
@@ -469,10 +469,10 @@ static bool all_zero(const void *data, unsigned size)
 
 static void startup(void)
 {
-	/* function_8d840: link, then the three start-up calls, each 0 */
+	/* transport_start_network_libraries: link, then the three start-up calls, each 0 */
 	XNetStartupParams parameters = test_parameters();
 	check((XNetGetEthernetLinkStatus() & XNET_ETHERNET_LINK_ACTIVE) != 0, "the link is up (PORT_ONLINE_ADDRESS set)");
-	check(XNetStartup(&parameters) == 0, "XNetStartup with function_8d840's parameters: 0");
+	check(XNetStartup(&parameters) == 0, "XNetStartup with transport_start_network_libraries's parameters: 0");
 	WSADATA data;
 	memset(&data, 0xab, sizeof(data));
 	check(WSAStartup(MAKEWORD(2, 0), &data) == 0 && data.port_unused00 == 0, "WSAStartup: 0, data cleared");
@@ -483,7 +483,7 @@ static void startup(void)
 
 /* the accounts and sign-in: PORT_ONLINE_ACCOUNTS, the account
    list as online_get_users 0x6c800 reads it, and a sign-in task as
-   function_6c8b0 0x6c8b0 starts it and function_6c2a0 0x6c2a0 drives it */
+   online_logon_add_user 0x6c8b0 starts it and online_logon_task_update 0x6c2a0 drives it */
 static void accounts(void)
 {
 	port_test_setenv("PORT_ONLINE_ACCOUNTS", NULL);
@@ -519,7 +519,7 @@ static void accounts(void)
 	four[1].xuid.qwUserID ^= 1;
 	check(FAILED(XOnlineLogon(four, NULL, 0, NULL, &task)) && task == NULL, "sign-in with a user not on the machine: a failure, no task");
 
-	/* an account at controller 1's place, the others cleared, as function_6c8b0 passes them */
+	/* an account at controller 1's place, the others cleared, as online_logon_add_user passes them */
 	memset(four, 0, sizeof(four));
 	memcpy(&four[1], &users[1], sizeof(four[1]));
 	DWORD services[2] = { 6, 0x14 };
@@ -534,7 +534,7 @@ static void accounts(void)
 		"the results then say the same (online_task_get_logon_status: status 4)");
 	check(XOnlineGetLogonUsers() == NULL, "nobody is signed in");
 	check(XOnlineTaskClose(task) == S_OK && FAILED(XOnlineTaskContinue(task)) && FAILED(XOnlineLogonTaskGetResults(task)),
-		"closed (function_6b640): the task is gone");
+		"closed (online_task_close): the task is gone");
 
 	/* the tables' ends: 4 sign-in tasks and 16 accounts */
 	XONLINETASK_HANDLE tasks[5];
@@ -555,12 +555,12 @@ static void accounts(void)
 
 static void addresses(void)
 {
-	/* function_07a9b0 0x7a9b0 and function_07ae70 0x7ae70 */
+	/* transport_title_address_update 0x7a9b0 and transport_store_hardware_address 0x7ae70 */
 	XNADDR own;
 	memset(&own, 0xcc, sizeof(own));
 	DWORD flags = XNetGetTitleXnAddr(&own);
 	check(flags != XNET_GET_XNADDR_PENDING && flags != XNET_GET_XNADDR_NONE && (flags & 0x1c) != 0,
-		"title address: there, with the bits function_07a9b0 tests");
+		"title address: there, with the bits transport_title_address_update tests");
 	check(byte_swap(own.ina.s_addr) == test_loopback, "its host address is the one set, byte-swapped as the game keeps it");
 	XNADDR expected = test_console_address(test_loopback, 0);
 	check(memcmp(&own, &expected, sizeof(own)) == 0, "the rest: no online address, the base (0 here), abEnet from both");
@@ -575,20 +575,20 @@ static void addresses(void)
 	/* transport_security_get_address 0x7adf0 */
 	IN_ADDR in;
 	check(XNetXnAddrToInAddr(&own, &kid, &in) == 0 && byte_swap(in.s_addr) == 0x7f000001UL,
-		"the machine's own console address: 127.0.0.1 (function_59e50 joins nothing there)");
+		"the machine's own console address: 127.0.0.1 (network_session_join joins nothing there)");
 	XNKID stranger;
 	memset(&stranger, 0x77, sizeof(stranger));
 	in.s_addr = 0xffffffffUL;
 	check(XNetXnAddrToInAddr(&own, &stranger, &in) != 0 && in.s_addr == 0, "a key not registered: fails, clears");
 	XNADDR peer = test_console_address(0x0a000002UL, 1234);
-	check(XNetXnAddrToInAddr(&peer, &kid, &in) == 0 && test_secure(in), "a peer: a secure address function_07aec0 takes");
+	check(XNetXnAddrToInAddr(&peer, &kid, &in) == 0 && test_secure(in), "a peer: a secure address transport_address_to_secure_xnet_ip takes");
 	IN_ADDR again;
 	check(XNetXnAddrToInAddr(&peer, &kid, &again) == 0 && again.s_addr == in.s_addr, "the same peer: the same address");
 	XNADDR none;
 	memset(&none, 0, sizeof(none));
 	check(XNetXnAddrToInAddr(&none, &kid, &again) != 0 && again.s_addr == 0, "no host address: fails, clears");
 
-	/* function_07ab60 0x7ab60 */
+	/* transport_security_resolve_address 0x7ab60 */
 	XNADDR back;
 	XNKID back_kid;
 	check(XNetInAddrToXnAddr(in, &back, &back_kid) == 0 && memcmp(&back, &peer, sizeof(peer)) == 0 &&
@@ -602,9 +602,9 @@ static void addresses(void)
 		all_zero(&back_kid, sizeof(back_kid)), "an unknown secure address: fails, clears");
 	IN_ADDR loopback;
 	loopback.s_addr = htonl(test_loopback);
-	check(XNetInAddrToXnAddr(loopback, &back, &back_kid) != 0, "127.0.0.1 is not a secure address (function_07aec0 never asks)");
+	check(XNetInAddrToXnAddr(loopback, &back, &back_kid) != 0, "127.0.0.1 is not a secure address (transport_address_to_secure_xnet_ip never asks)");
 
-	/* a datagram to an unknown secure address has no route (function_b5110) */
+	/* a datagram to an unknown secure address has no route (transport_endpoint_send_to) */
 	long s = nonblocking_socket(AF_INET, SOCK_DGRAM, IPPROTO_VDP);
 	test_socket_address to_unknown = test_ipv4(byte_swap(unknown.s_addr), 1000);
 	check(sendto(s, "x", 1, 0, (const sockaddr *)&to_unknown, 0x10) == -1 && WSAGetLastError() == WSAEHOSTUNREACH,
@@ -620,7 +620,7 @@ static void addresses(void)
 		if (XNetXnAddrToInAddr(&other, &kid, &result) == 0)
 			made++;
 	}
-	check(made == 40, "40 peers (function_8d840's cfgSecRegMax), not 41");
+	check(made == 40, "40 peers (transport_start_network_libraries's cfgSecRegMax), not 41");
 
 	/* releasing the key drops its peers */
 	check(XNetUnregisterKey(&kid) == 0, "the key released");
@@ -679,7 +679,7 @@ static void qos(void)
 	XNADDR own;
 	XNetGetTitleXnAddr(&own);
 
-	/* network_session_set_key 0x5fb00, then function_731d0 0x731d0 */
+	/* network_session_set_key 0x5fb00, then session_listing_update_probe_reply 0x731d0 */
 	check(XNetQosListen(&kid, NULL, 0, 0, XNET_QOS_LISTEN_ENABLE) == 0, "listen under the key (1)");
 	check(XNetQosListen(&kid, (const BYTE *)test_description, sizeof(test_description), 0, 5) == 0, "the data to answer with (5)");
 	check(XNetQosListen(&kid, NULL, 0, 20000, 9) == 0, "the rate (9)");
@@ -717,7 +717,7 @@ static void qos(void)
 			"nothing from the other");
 	}
 
-	/* function_06f4b0 0x6f4b0: no probes, only the data */
+	/* session_state_joining_update_lookup 0x6f4b0: no probes, only the data */
 	XNQOS *data_only = NULL;
 	check(XNetQosLookup(1, addresses, kids, keys, 0, 0, 0, 0, 4096, 0, 0, &data_only) == 0 && qos_wait(data_only, 3000) &&
 		qos_status(data_only, 0) == 5 && data_only->axnqosinfo[0].cbData == sizeof(test_description),
@@ -729,10 +729,10 @@ static void qos(void)
 	check(XNetQosRelease(probe) != 0, "a result released twice: 1");
 
 	/* the online service's probe (qos_service_lookup 0x7b5e0, which
-	   function_2bb04e 0x2bb04e starts while a sign-in task's status is 1):
+	   online_logon_update_qos_probe 0x2bb04e starts while a sign-in task's status is 1):
 	   no service, so a result complete at once, its one target not
 	   contacted; the game counts it as done, takes no measurement from it
-	   and releases it (function_2bb0e9 0x2bb0e9), so it does not start a
+	   and releases it (online_logon_finish_qos_probe 0x2bb0e9), so it does not start a
 	   new probe the next frame */
 	XNQOS *service = NULL, *service_again = NULL;
 	check(XNetQosServiceLookup(0, 0, &service) == 0 && service && service->cxnqos == 1 && service->cxnqosPending == 0,
@@ -746,7 +746,7 @@ static void qos(void)
 		"both released, each once");
 
 	/* the tables' ends: 8 listeners, one a key; 32 lookups at once, the
-	   game's own pool of handles (function_07b3e0 0x7b3e0); 64 targets a
+	   game's own pool of handles (qos_attempts_initialize 0x7b3e0); 64 targets a
 	   lookup. One past each is refused, and room given back is used again */
 	XNKID listened[9];
 	bool all = true;
@@ -844,7 +844,7 @@ struct test_second
 	unsigned base;
 };
 
-/* the client: joins the host's session as function_59e50 0x59e50 does,
+/* the client: joins the host's session as network_session_join 0x59e50 does,
    once under a key the host never registered (dropped there), then
    under the session's; and reads the host's answer */
 static void client(const XNADDR *host, const XNKID *kid, const XNKEY *key, unsigned base)
@@ -916,7 +916,7 @@ static void peers(void)
 	check(s != -1 && bind(s, (const sockaddr *)&any, 0x10) == 0, "the host's port 1000");
 
 	/* a port another socket holds: the bind fails with the host's own
-	   reason, which function_b4ed0 0xb4ed0 reads and drops, and the port
+	   reason, which transport_endpoint_open_at_local_address 0xb4ed0 reads and drops, and the port
 	   prints one error line for it */
 	long taken = nonblocking_socket(AF_INET, SOCK_DGRAM, IPPROTO_VDP);
 	unsigned long reports = port_net_bind_reports();
@@ -989,14 +989,14 @@ static void peers(void)
 	check(from.family == AF_INET && test_secure(in) && from.port == htons(1000),
 		"from a secure address, and the client's own game port 1000");
 
-	/* function_07ab60 */
+	/* transport_security_resolve_address */
 	XNADDR remote;
 	XNKID remote_kid;
 	XNADDR expected = test_console_address(test_loopback, client_base);
-	check(XNetInAddrToXnAddr(in, &remote, &remote_kid) == 0, "function_07ab60: the address goes back");
+	check(XNetInAddrToXnAddr(in, &remote, &remote_kid) == 0, "transport_security_resolve_address: the address goes back");
 	check(memcmp(&remote, &expected, sizeof(remote)) == 0, "to the client's console address, whole (as its channel holds it)");
 	check(memcmp(&remote_kid, &kid, sizeof(kid)) == 0, "and the session's key (in the game's registry)");
-	check(XNetGetConnectStatus(in) == 2 && XNetConnect(in) == 0, "connected: function_0785d0 lets the request through");
+	check(XNetGetConnectStatus(in) == 2 && XNetConnect(in) == 0, "connected: network_observer_answer_connect_request lets the request through");
 	check(sendto(s, "welcome", 7, 0, (const sockaddr *)&from, 0x10) == 7, "the answer, to the client's secure address");
 	/* the host goes on with its frames (answering the client's probes)
 	   until the client is done */
@@ -1384,7 +1384,7 @@ static void probes_lost(void)
 		"lost probes: a round trip counts from its own probe, not from the lookup");
 	XNetQosRelease(probe);
 
-	/* no probes, only the data (function_06f4b0 0x6f4b0): the question
+	/* no probes, only the data (session_state_joining_update_lookup 0x6f4b0): the question
 	   goes out again until the data comes, or the word that there is none */
 	for (int none = 0; none < 2; none++)
 	{
@@ -1472,8 +1472,8 @@ static bool free_link_base(unsigned *base)
 	return false;
 }
 
-/* The system link broadcasts: function_b2ea0 0xb2ea0 sends its session
-   query, and function_093fa0 0x93fa0 the answer, to 255.255.255.255 on
+/* The system link broadcasts: system_link_search_update 0xb2ea0 sends its session
+   query, and network_message_handler_answer_search 0x93fa0 the answer, to 255.255.255.255 on
    the game's port 1001. Natively a broadcast goes to the host's broadcast
    address for the port's network (127.255.255.255 for 127.0.0.1), at this
    copy's base and each base PORT_ONLINE_LINK_BASES names. Three copies'
@@ -2019,7 +2019,7 @@ static void voice(void)
 
 	/* the speakers, port 4: the game turns a talker on them
 	   with priority 0 and off with -1, and gives the talker's mix bins for
-	   them (function_57eb0 0x57eb0, function_58590 0x58590); the host side
+	   them (voice_talker_apply_routes 0x57eb0, voice_talker_set_speaker_mix 0x58590); the host side
 	   passes both on to the sound device's voice source and feeds it the
 	   talker's frames of speech, decoded (here the tests' stand-in for the
 	   voice source records the calls) */
@@ -2315,7 +2315,7 @@ static void voice_sound(void)
 	sound_word(spoken, heard, 44, 1, 80, "sound: and the next word is heard whole");
 
 	/* the voice mask of the profile's settings, which the game sets by its
-	   table's second entry (function_53810 0x53810): the words are heard at
+	   table's second entry (voice_apply_player_voice_mask 0x53810): the words are heard at
 	   half the pitch, about as loud, and at their own again without it */
 	{
 		static const XHV_VOICE_MASK anonymous = XHV_VOICE_MASK_ANONYMOUS, none = XHV_VOICE_MASK_NONE;

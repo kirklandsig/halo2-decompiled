@@ -3,7 +3,7 @@
    model (the profile settings' model byte, as the model list and the
    multiplayer settings list show it) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 /* the string id of model 0 or 1's name, or NONE */
 // @retail 0x2365e0

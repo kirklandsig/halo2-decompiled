@@ -369,7 +369,7 @@ to fall. Within 2.2 the unit steps back, within 1.5 it strikes a blow. Grenades
 go at two or more standing together. Under fire it steps from side to side.
 
 **Aim.** How the look stick turns the view is the game's own rule
-(`src/unknown_1248b0.cpp`, `unknown_217c40.cpp`, `function_185be0`), and the
+(`src/input_gamepads.cpp`, `input_gamepad_mapping.cpp`, `player_control_read_gamepad`), and the
 driver does the same sums with numbers read from the running game (class
 `Look`): a dead zone, a stretch of the two axes together, a curve to a share of
 the look speed, and a speeding up while an axis is held. Each sample of a fight
@@ -391,7 +391,7 @@ nothing. With nothing left the unit runs on or goes in for blows.
 objects for an empty, upright, still vehicle of a known kind near the way. It
 stands beside the driver's door, looks at it and holds the action button. The
 game asks for three things there: the unit within 1.25 of the seat's marker,
-looking at it, and on the side it is entered from (`function_c9040`). Then it
+looking at it, and on the side it is entered from (`vehicle_seat_accepts_approach`). Then it
 drives along a planned road (`ROAD4`, `ROAD5`) by turning the view to a place
 ahead. It lets go of the stick as the vehicle tips over, backs out when it is
 held, goes round what held it and round other vehicles, slows before lips in
@@ -739,7 +739,7 @@ carriers, ramps and gangways that move (a `fall` step straight over them).
 
 **A control answers** when the line of sight goes through it, height included,
 from 0.95 away or less, and most only from their front
-(`src/unknown_1502e0.cpp`, `src/devices.cpp`). So the driver aims on both axes
+(`src/player_interaction.cpp`, `src/devices.cpp`). So the driver aims on both axes
 before it holds the button, and goes round the control when three presses did
 nothing.
 

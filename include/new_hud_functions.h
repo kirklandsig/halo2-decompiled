@@ -5,8 +5,8 @@
    (src/user_interface_hud_functions.cpp) */
 
 #include <stddef.h>
-#include "unknown_11c920.h"
-#include "unknown_07f720.h"
+#include "base_definitions.h"
+#include "player_team_colors.h"
 
 /* the new hud globals (*g_510c4c), as the function evaluator reads them:
    the player the hud shows, the appearance it falls back on when there is

@@ -1,22 +1,22 @@
 /* port/graphics/pixel_test.cpp: tests of the pixel stage (graphics_pixel.c):
    textures, the game's pixel program words, the alpha test, the blend and
    the cull mode, drawn the way the game draws its loading text:
-   function_35b90's vertex constants for a 640 x 480 window (its transform
+   interface_quad_set_material's vertex constants for a 640 x 480 window (its transform
    rows at 81 and the texture scale at 85, its six registers at 86),
-   function_12fa0's window registers, the game's built-in vertex program
+   render_view_set_constants's window registers, the game's built-in vertex program
    (g_43f2b0, copied by test.py into game_program.h), and each glyph as
-   function_363a0 sends it: a fan of four corners, each the colour
+   interface_quad_draw_corners sends it: a fan of four corners, each the colour
    (register 9), the texture coordinate (register 3) and the place
    (register 0). port/graphics/test.py runs it as it runs draw_test.cpp:
    headless, with the Vulkan backend (which hands these draws to the
    software path), with the backend's check, and so on.
 
    Frame 4 is one the test computes itself, byte for byte (test.py
-   compares the frame file): the font texture as function_1eff0 makes it
-   and function_1f5c0 fills it (format 0x1d, linear, a 0x0fff border) with
-   function_35b90's pixel program, blend and states, through the linear
+   compares the frame file): the font texture as font_render_cache_initialize makes it
+   and font_render_cache_add_character fills it (format 0x1d, linear, a 0x0fff border) with
+   interface_quad_set_material's pixel program, blend and states, through the linear
    filter and through the point filter; a swizzled 32-bit texture, a
-   palette texture and a compressed block; blend modes from function_142f0's
+   palette texture and a compressed block; blend modes from render_state_set_blend_mode's
    tables; the alpha test; the cull mode; the pixel program's input and
    output mappings and its final combiner. Frame 5 has text with partial
    alphas at a place off the pixel grid: no copy, the test checks what the
@@ -24,12 +24,12 @@
    transparent border leaving the frame alone) and prints a checksum,
    which must be the same in every run. Frame 6 is the depth test as the
    game's 3D draws set it (w in 24-bit depth units), every pixel and the
-   depth words known, then two visibility tests over it as function_20bb0
+   depth words known, then two visibility tests over it as visibility_slots_draw
    makes them (its push words, the draw, the end call, the result: the
    pixels the draw passed the depth test with). Frame 7: a texture and colours across a quad that
    goes into the depth (weighed through 1/w), the stencil test in
-   function_15370's modes, a cube map's six faces, the dot-product
-   texture modes (function_023540's program, and the two reflection
+   render_state_set_stencil_mode's modes, a cube map's six faces, the dot-product
+   texture modes (light_transfer_set_section_offsets's program, and the two reflection
    modes), the mip levels (at each pixel where a quad goes into the
    depth), and the levels of a cube map and of the dot-product reads, whose
    place is worked out at the pixel. Frame 8: 300 large triangles, most of
@@ -159,7 +159,7 @@ static void clear(DWORD color)
 	expect_rectangle(0, 0, g_width, g_height, 0xffffffffu, color);
 }
 
-/* function_12fa0's window registers (-86 and -85) and function_35b90's for
+/* render_view_set_constants's window registers (-86 and -85) and interface_quad_set_material's for
    a 640 x 480 window with no offset: the transform rows at 81 (place to
    -1 .. 1 with the half-pixel taken back), register 85 the texture
    coordinates' scale (1 for a linear texture, one over the size for a
@@ -202,8 +202,8 @@ static void set_text_registers(float scale_u, float scale_v)
 	D3DDevice_SetVertexShaderConstant(86, constants, 6);
 }
 
-/* function_363a0: one glyph's quad, a fan of four corners going round
-   clockwise on the screen (function_1f3a0's order) */
+/* interface_quad_draw_corners: one glyph's quad, a fan of four corners going round
+   clockwise on the screen (text_draw_glyph_quad's order) */
 static void glyph(float x, float y, float width, float height, float u, float v, DWORD color, bool clockwise = true)
 {
 	float xs[4] = { x, x + width, x + width, x };
@@ -227,8 +227,8 @@ static void solid(float x0, float y0, float x1, float y1, DWORD color, bool cloc
 	glyph(x0, y0, x1 - x0, y1 - y0, 0.0f, 0.0f, color, clockwise);
 }
 
-/* function_35b90's states for the text (not preserved), with
-   function_142f0's blend mode 0 */
+/* interface_quad_set_material's states for the text (not preserved), with
+   render_state_set_blend_mode's blend mode 0 */
 static void text_states(void)
 {
 	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x10101);
@@ -242,7 +242,7 @@ static void text_states(void)
 	D3DDevice_SetRenderState(D3DRS_BLENDOP, 32774);
 }
 
-/* function_35b90's sampler states on a stage: the address modes 3 (not
+/* interface_quad_set_material's sampler states on a stage: the address modes 3 (not
    wrapped), the filters 2 (linear) or 1 (point, material +0x96) */
 static void sampler_states(DWORD stage, DWORD filter, DWORD address = 3)
 {
@@ -258,7 +258,7 @@ static void sampler_states(DWORD stage, DWORD filter, DWORD address = 3)
 	D3DDevice_SetTextureStageState(stage, D3DTSS_ALPHAKILL, 0);
 }
 
-/* function_35b90's pixel program for a material with a texture on stage
+/* interface_quad_set_material's pixel program for a material with a texture on stage
    0 only and the colours given (pack_color4f's words): stage 0 multiplies
    T0 by C0 and T1 by C1, stage 1 T2 by its C0 and T0 by the vertex colour
    into R0; the final combiner gives R0 */
@@ -297,8 +297,8 @@ static void plain_program(DWORD texture_modes, DWORD reg)
 	D3DDevice_SetPixelShaderProgram(&g_program);
 }
 
-/* the font: 256 x 256 (function_1eff0: bitmap format 9, flags 0x810, so
-   linear: g_450768[1][9] = 0x1d), filled by function_1f5c0's rule: the
+/* the font: 256 x 256 (font_render_cache_initialize: bitmap format 9, flags 0x810, so
+   linear: g_450768[1][9] = 0x1d), filled by font_render_cache_add_character's rule: the
    glyph's rectangle and one texel around it set to 0x0fff, then the
    glyph's own words */
 static D3DTexture *g_font;
@@ -324,7 +324,7 @@ static bool glyph_opaque(long x, long y)
 	return x == 0 || x == 9 || y == 0 || y == 11 || y == 6;
 }
 
-/* function_358d0's order, walked side by side: a column bit, then a row
+/* bitmap_get_swizzled_offsets's order, walked side by side: a column bit, then a row
    bit, while both sides have bits, then the longer side's */
 static DWORD swizzled(DWORD x, DWORD y, DWORD width, DWORD height)
 {
@@ -347,7 +347,7 @@ static DWORD clamp_byte(long value)
 
 /* the test's own vertex programs end as the game's programs do (16 words,
    four instructions): v9 to the colour output (3); the place (v0) into
-   temporary 12; its x, y and z times constant 10 (function_12fa0's scale,
+   temporary 12; its x, y and z times constant 10 (render_view_set_constants's scale,
    register -86) with the reciprocal of its w paired (so in temporary 1);
    then times temporary 1's w plus constant 11 (the centre, register -85)
    into the position, the last instruction */
@@ -423,7 +423,7 @@ static void coordinate_quad(float x0, float y0, float x1, float y1, float const 
 	quad(x0, y0, x1, y1, 1000.0f, 1000.0f, 0xffffffff);
 }
 
-/* function_15370's stencil modes 1 to 6, as it sets them */
+/* render_state_set_stencil_mode's stencil modes 1 to 6, as it sets them */
 static void stencil_mode(int mode)
 {
 	if (mode == 0)
@@ -608,7 +608,7 @@ int main()
 		bool same = backend_holds_expected();
 		if (!same)
 			show_difference("text, linear");
-		TEST_CHECK("pixel", "function_35b90's text: the font's opaque texels in the glyph's colour, the transparent "
+		TEST_CHECK("pixel", "interface_quad_set_material's text: the font's opaque texels in the glyph's colour, the transparent "
 			"border and inside leave the frame, the alpha byte not written (write mask 0x10101)", same);
 		/* the point filter (material +0x96) gives the same */
 		sampler_states(0, 1);
@@ -673,11 +673,11 @@ int main()
 		same = backend_holds_expected();
 		if (!same)
 			show_difference("shades");
-		TEST_CHECK("pixel", "a glyph's partial alphas blend: source alpha, one minus source alpha, added (function_142f0 "
+		TEST_CHECK("pixel", "a glyph's partial alphas blend: source alpha, one minus source alpha, added (render_state_set_blend_mode "
 			"mode 0), within one step", same && blended);
 	}
 	{
-		/* a swizzled 32-bit texture, 8 x 4, in function_358d0's order, its
+		/* a swizzled 32-bit texture, 8 x 4, in bitmap_get_swizzled_offsets's order, its
 		   coordinates in fractions of its size (register 85: 1/8, 1/4),
 		   through the point filter; the program gives T0 */
 		D3DTexture *texture = D3DDevice_CreateTexture2(8, 4, 1, 1, 0, (D3DFORMAT)0x06, D3DRTYPE_TEXTURE);
@@ -709,7 +709,7 @@ int main()
 		same = backend_holds_expected();
 		if (!same)
 			show_difference("swizzled, clamp");
-		TEST_CHECK("pixel", "a swizzled texture is read in function_358d0's order, its coordinates in fractions of its "
+		TEST_CHECK("pixel", "a swizzled texture is read in bitmap_get_swizzled_offsets's order, its coordinates in fractions of its "
 			"size; past the edge the clamp (3) repeats the last texel", same);
 		sampler_states(0, 1, 1);
 		glyph(220, 100, 16, 8, 0, 0, 0xffffffff);
@@ -727,9 +727,9 @@ int main()
 		D3DResource_Release(texture);
 	}
 	{
-		/* a point sprite as the weather draws its points (unknown_02b400.cpp:
+		/* a point sprite as the weather draws its points (view_projection_and_weather.cpp:
 		   point sprites on, a point's size through the vertex program;
-		   function_39780's pixel program for points: stage 3 reads a flat
+		   weather_particles_set_shader's pixel program for points: stage 3 reads a flat
 		   texture, and the colour is the vertex colour times that texel):
 		   the sprite's texture coordinates run across the square on stage 3,
 		   0, 0 at its top left, so a 4 x 4 texture point-filtered over a
@@ -754,7 +754,7 @@ int main()
 		D3DDevice_LoadVertexShaderProgram(sized, 0);
 		D3DDevice_SelectVertexShaderDirect(NULL, 0);
 		set_text_registers(1.0f, 1.0f);
-		/* function_39780 (points) */
+		/* weather_particles_set_shader (points) */
 		memset(&g_program, 0, sizeof(g_program));
 		g_program.PSCombinerCount = 0x11101;
 		g_program.PSTextureModes = 1u << 15;
@@ -784,7 +784,7 @@ int main()
 		if (!same)
 			show_difference("point sprite");
 		TEST_CHECK("pixel", "a point sprite 8 pixels square (the program's point size): stage 3's coordinates run "
-			"across it from its top left, each texel of a 4 x 4 texture over 2 x 2 pixels (function_39780's program "
+			"across it from its top left, each texel of a 4 x 4 texture over 2 x 2 pixels (weather_particles_set_shader's program "
 			"for points)", same);
 		D3DDevice_SetTexture(3, NULL);
 		D3DResource_Release(sprite);
@@ -795,7 +795,7 @@ int main()
 	}
 	{
 		/* a palette texture (0x0b, swizzled 4 x 4) through the stage's
-		   palette (function_1d3f0's 256 colours, size 3), and a compressed
+		   palette (palette_create_from_colors's 256 colours, size 3), and a compressed
 		   4 x 4 block (0x0c): red and blue ends, the thirds between */
 		D3DPalette *palette = D3DDevice_CreatePalette2((D3DPALETTESIZE)3);
 		D3DCOLOR *colors = D3DPalette_Lock2(palette, 0);
@@ -849,7 +849,7 @@ int main()
 		D3DResource_Release(palette);
 	}
 	{
-		/* function_142f0's blend modes over a known ground, with colours
+		/* render_state_set_blend_mode's blend modes over a known ground, with colours
 		   whose results are whole bytes: 1 (the destination's colour, zero),
 		   3 (one, one: added), 4 (reverse subtract), 5 (min), 6 (max) */
 		static DWORD const source_factors[12] = { 770, 774, 774, 1, 1, 1, 1, 1, 32769, 32770, 0xffffffff, 0xffffffff };
@@ -906,7 +906,7 @@ int main()
 		if (!same)
 			show_difference("blend modes");
 		TEST_CHECK("pixel", "blend modes 3 (added, to the top), 4 (the destination less the source, from 0), 5 (the "
-			"smaller), 6 (the larger) of function_142f0's tables", same);
+			"smaller), 6 (the larger) of render_state_set_blend_mode's tables", same);
 		D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
 	}
 	{
@@ -943,7 +943,7 @@ int main()
 		bool same = backend_holds_expected();
 		if (!same)
 			show_difference("cull");
-		TEST_CHECK("pixel", "the cull mode 0x901 keeps function_1f3a0's clockwise corners and drops the anticlockwise; "
+		TEST_CHECK("pixel", "the cull mode 0x901 keeps text_draw_glyph_quad's clockwise corners and drops the anticlockwise; "
 			"0x900 the reverse; 0 keeps both", same);
 	}
 	{
@@ -988,7 +988,7 @@ int main()
 	}
 	{
 		/* the general stages' constants set as states between draws of one
-		   program, as function_18ee0 sends those that changed (lane 7's
+		   program, as shader_submit_changed_pixel_constants sends those that changed (lane 7's
 		   round 351): 10 and the stage for the first constant, 18 and the
 		   stage for the second. R0 = C0 + C1 on stage 0, times stage 0's
 		   alpha plus C0 on stage 1, each with a byte of its own; then the
@@ -1031,7 +1031,7 @@ int main()
 		bool same = backend_holds_expected();
 		if (!same)
 			show_difference("constants as states");
-		TEST_CHECK("pixel", "a general stage's constants set as states after the program (function_18ee0) are the next "
+		TEST_CHECK("pixel", "a general stage's constants set as states after the program (shader_submit_changed_pixel_constants) are the next "
 			"draw's, and the program set again brings its own back", same);
 	}
 	D3DDevice_SetTexture(0, (D3DBaseTexture *)g_font);
@@ -1110,7 +1110,7 @@ int main()
 	}
 
 	/* ---- before frame 6: a render target read as a texture, as the game
-	   reads its own (function_1df20 makes linear headers over them, and
+	   reads its own (render_target_create makes linear headers over them, and
 	   later passes read them as textures): a 64 x 32 linear texture whose
 	   surface is the target of two clears, then drawn on the back buffer
 	   on whole pixels, point read, through a program that gives texture
@@ -1417,8 +1417,8 @@ int main()
 	   (lane 2's request 2 of its round 242): before the second write the
 	   test waits until the device is done with the texture, as the game
 	   does before it writes over or frees a texture's memory
-	   (function_1db90 waits while an entry's textures are busy, through
-	   D3DResource_IsBusy, function_1de50 frees an entry only when none
+	   (render_target_release waits while an entry's textures are busy, through
+	   D3DResource_IsBusy, render_targets_update frees an entry only when none
 	   is, and fixup_group_release_resources waits through
 	   BlockUntilNotBusy); a write with no wait would race the console's
 	   own drawing, and the software path's queued draws
@@ -1497,7 +1497,7 @@ int main()
 	   pixels, point read; then A's busy test answers not busy and A's
 	   rows are written with no other wait between (as the texture cache
 	   fills a block it let go once texture_cache_entry_busy said no, or
-	   function_1de50 reuses an entry's data); then both drawn again
+	   render_targets_update reuses an entry's data); then both drawn again
 	   beside. Then a busy test of a header of type 0 over A's last page
 	   (A is two pages; a common word of one reference, as
 	   fixup_group_has_resource's vertex words), other rows of A written
@@ -1627,9 +1627,9 @@ int main()
 	   one when the game writes it (round 363's reading: every write of the
 	   game's own into a texture's memory follows a lock in the same
 	   function). A 64 x 32 linear texture C, drawn once; then locked as
-	   function_1d5e0 locks the font cache's glyphs (no unlock after) and
+	   bitmap_lock_pixels locks the font cache's glyphs (no unlock after) and
 	   a row and a texel written, with no other wait or clear before the
-	   next draw, and drawn again beside; then locked as function_1d0e0
+	   next draw, and drawn again beside; then locked as placeholder_textures_create
 	   does (lock, write, unlock), another row written, and drawn a third
 	   time. Each draw reads the bytes the memory holds then; with the
 	   backend on, C's image is filled at each of its three draws ---- */
@@ -1659,13 +1659,13 @@ int main()
 			plain_program(1, 8);
 			D3DDevice_SetTexture(0, (D3DBaseTexture *)c);
 			glyph(100, 300, 64, 32, 0, 0, 0xffffffff);
-			/* function_1d5e0's lock: the bits, then the rows, no unlock */
+			/* bitmap_lock_pixels's lock: the bits, then the rows, no unlock */
 			D3DTexture_LockRect(c, 0, &locked, NULL, D3DLOCK_NOOVERWRITE);
 			for (long x = 0; x < 64; x++)
 				((DWORD *)((BYTE *)locked.pBits + 9 * locked.Pitch))[x] = 0xff40e020u + (DWORD)x;
 			((DWORD *)((BYTE *)locked.pBits + 30 * locked.Pitch))[2] = 0xffff00ffu;
 			glyph(200, 300, 64, 32, 0, 0, 0xffffffff);
-			/* function_1d0e0's: lock, write, unlock */
+			/* placeholder_textures_create's: lock, write, unlock */
 			D3DTexture_LockRect(c, 0, &locked, NULL, 0);
 			for (long x = 0; x < 64; x++)
 				((DWORD *)((BYTE *)locked.pBits + 20 * locked.Pitch))[x] = 0xffc02080u + (DWORD)x;
@@ -1697,10 +1697,10 @@ int main()
 
 	/* ---- frame 6: the depth test, as the game's 3D draws set it
 	   (function_043a40, function_02b400: D3DRS_ZENABLE 2, w in the 24-bit
-	   units function_13450's clip planes give, the far plane 16777215).
+	   units depth_range_apply_parameters's clip planes give, the far plane 16777215).
 	   A program of the test's own ends as the game's programs do: the
 	   place (v0) into the position, then the window transform with
-	   function_12fa0's registers -86 and -85 (constants 10 and 11) and
+	   render_view_set_constants's registers -86 and -85 (constants 10 and 11) and
 	   the reciprocal of w paired with the scale's multiply (so in
 	   temporary 1); v9 is the colour. Each corner is given before the
 	   division, with the w the test chooses ---- */
@@ -1815,15 +1815,15 @@ int main()
 		}
 		TEST_CHECK("pixel", "the depth words hold w (24 bits above the stencil byte) where the test wrote it, the clear "
 			"elsewhere", depth_ok);
-		/* the visibility tests over this depth buffer, as function_20bb0
+		/* the visibility tests over this depth buffer, as visibility_slots_draw
 		   makes them: its two push words (0x17c8: 1 clears the pixel
 		   count, 0x17cc: 1 counts), the slot's draw, the end call with
 		   index slot * 3 + set, the result read later. The first draw is
-		   function_2e540's (no colour or depth write, w less or equal, no
+		   lens_flare_draw_test_quad's (no colour or depth write, w less or equal, no
 		   cull, no blend, no alpha test): a square at w 3000 over 0, 0 to
 		   320, 240, which every depth there passes but the w 2000 quad's
 		   (160 x 100): 76,800 - 16,000 = 60,800 pixels. The second as
-		   function_3bf20 adds the stencil (always, replace with 0): 100, 60
+		   water_draw_visibility_quad adds the stencil (always, replace with 0): 100, 60
 		   to 200, 120 at w 3500 lies on the w 4000 quad but where the w 2000
 		   one covers 120, 80 to 200, 120: 6,000 - 3,200 = 2,800. Neither
 		   changes a pixel or a depth word. */
@@ -1907,7 +1907,7 @@ int main()
 				"lost\n", after[0], after[1], after[2], after[3], after[4], after[5], after[6]);
 			D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1010101);
 		}
-		/* what is laid on a surface (function_43a40: the depth test on w,
+		/* what is laid on a surface (decal_layer_set_render_state: the depth test on w,
 		   less or equal, not written, the depth offset on at -200.0 with
 		   the slope 0.0). A floor at w 6000, written; then with the offset
 		   on, a mark 150 steps of the depth word behind the floor is drawn
@@ -1932,7 +1932,7 @@ int main()
 			quad(440, 30, 520, 110, 6250, 6250, 0xffffffff);
 			D3DDevice_SetRenderState(D3DRS_SOLIDOFFSETENABLE, 0);
 			quad(530, 30, 610, 110, 6150, 6150, 0xffffffff);
-			TEST_CHECK("pixel", "the depth offset with the depth test on w (function_43a40: -200.0, the slope 0.0): what "
+			TEST_CHECK("pixel", "the depth offset with the depth test on w (decal_layer_set_render_state: -200.0, the slope 0.0): what "
 				"lies 150 steps behind a surface is drawn on it, what lies 250 behind is not, and neither once the offset "
 				"is off", backend_holds_expected());
 			if (!backend_holds_expected())
@@ -2084,7 +2084,7 @@ int main()
 				raw <= 66 && backend_holds_expected());
 		}
 		{
-			/* the stencil test in function_15370's modes, flat quads in the
+			/* the stencil test in render_state_set_stencil_mode's modes, flat quads in the
 			   vertex colour. Mode 2 writes 255 wherever it draws, mode 1
 			   writes 0: the left half of a rectangle stays 255. Mode 4
 			   (not equal to 0 under mask 1) then draws only there, mode 3
@@ -2104,7 +2104,7 @@ int main()
 			bool same = backend_holds_expected();
 			if (!same)
 				show_difference("stencil, not equal");
-			TEST_CHECK("pixel", "the stencil test, function_15370's modes 2, 1 and 4: a draw that replaces the stencil with "
+			TEST_CHECK("pixel", "the stencil test, render_state_set_stencil_mode's modes 2, 1 and 4: a draw that replaces the stencil with "
 				"255, one that puts 0 back over half of it, then a larger draw kept to where the stencil is not 0", same);
 			stencil_mode(3);
 			quad(20, 150, 200, 240, 1000, 1000, 0xff20c020);
@@ -2224,7 +2224,7 @@ int main()
 			free(words);
 		}
 		{
-			/* a cube map as the game makes one (function_0159b0: the cube
+			/* a cube map as the game makes one (texture_build_cubemap: the cube
 			   type, one size), each face locked and filled: the face in the
 			   red, the column in the green, the row in the blue. The mode 3
 			   program reads it at stage 0's coordinates as a direction; the
@@ -2285,7 +2285,7 @@ int main()
 				"faces, the other two the texel on it, whatever the direction's length; through the device's header "
 				"and through one of the test's own", same);
 
-			/* the dot-product modes. function_023540's program: a flat
+			/* the dot-product modes. light_transfer_set_section_offsets's program: a flat
 			   texture on stage 0 whose texel is a vector (mapping 1: 0x8080ff
 			   is 0, 0, 1), a dot product on stage 1, and stage 2's flat
 			   texture read at stage 1's and stage 2's products (modes
@@ -2336,7 +2336,7 @@ int main()
 			same = backend_holds_expected();
 			if (!same)
 				show_difference("dot products, flat");
-			TEST_CHECK("pixel", "function_023540's texture modes (0x2621, mappings 0x11): stage 2's texture is read at the "
+			TEST_CHECK("pixel", "light_transfer_set_section_offsets's texture modes (0x2621, mappings 0x11): stage 2's texture is read at the "
 				"two dot products of stage 1's and stage 2's coordinates with stage 0's texel as a signed vector", same);
 			/* the reflection modes: dot products on stages 1, 2 and 3 make a
 			   vector; stage 2 (mode 11) reads its cube map at it, stage 3
@@ -2393,7 +2393,7 @@ int main()
 			   one colour, across quads 32 pixels wide at one w: the texture
 			   coordinate's change gives half a texel a pixel (magnified:
 			   level 0), 2 (one level down), 4 (two), 16 (past the last: the
-			   last). function_47ea0's filters: 1, 1, 1 (the nearest level)
+			   last). texture_stage_set_sampler_flags's filters: 1, 1, 1 (the nearest level)
 			   or 2, 2, 2 (two levels weighed) */
 			static DWORD const level_colors[4] = { 0xffc02020, 0xff20c020, 0xff2020c0, 0xffc0c020 };
 			static float const texels_a_pixel[4] = { 0.5f, 2.0f, 4.0f, 16.0f };
@@ -2424,7 +2424,7 @@ int main()
 			bool same = backend_holds_expected();
 			if (!same)
 				show_difference("mip levels, the nearest");
-			TEST_CHECK("pixel", "the mip levels with function_47ea0's point filters: half a texel a pixel reads level 0, "
+			TEST_CHECK("pixel", "the mip levels with texture_stage_set_sampler_flags's point filters: half a texel a pixel reads level 0, "
 				"2 texels a pixel level 1, 4 level 2, 16 the last level; each level where its lock gave it", same);
 			/* the linear mip filter: 2 texels a pixel is level 1; two to the
 			   power 1.25 and 1.5 weigh levels 1 and 2 a quarter and a half */
@@ -2445,7 +2445,7 @@ int main()
 				show_difference("mip levels, weighed");
 			TEST_CHECK("pixel", "the linear mip filter weighs two levels: a quarter and a half of the way from level 1 "
 				"to level 2 give those mixtures of their colours", same);
-			/* no mip filter (function_21a80's 0): level 0 however small; the
+			/* no mip filter (render_filter_depth_of_field's 0): level 0 however small; the
 			   largest level at 2: level 2 even where magnified; the level
 			   bias, a float's bits: one level further, one level nearer */
 			sampler_states(0, 1, 1);
@@ -2500,7 +2500,7 @@ int main()
 			D3DResource_Release(levels);
 			/* a texture the game makes itself over its map's pixel data
 			   (texture_cache_bitmap_build_texture's header words): the levels
-			   one after the other with nothing between (function_135a30) */
+			   one after the other with nothing between (bitmap_locate_pixel) */
 			{
 				static DWORD const own_colors[4] = { 0xff804020, 0xff208040, 0xff402080, 0xff808020 };
 				DWORD *texels = (DWORD *)port_video_alloc(85 * 4, 0x1000);
@@ -2525,12 +2525,12 @@ int main()
 				if (!same)
 					show_difference("mip levels of a texture the game made");
 				TEST_CHECK("pixel", "a texture header built as texture_cache_bitmap_build_texture builds it: its levels "
-					"are read one after the other in the pixel data, as function_135a30 finds them", same);
+					"are read one after the other in the pixel data, as bitmap_locate_pixel finds them", same);
 				D3DDevice_SetTexture(0, NULL);
 			}
 			/* border colours of the stage's own. The game passes a
-			   material's border colour (unknown_020560.cpp) and sets
-			   0x46000000 itself (unknown_254200.cpp); the first level's
+			   material's border colour (render_filters_and_visibility.cpp) and sets
+			   0x46000000 itself (radar_blip_rendering.cpp); the first level's
 			   draws read a texture with a transparent white border. A 4 x 4
 			   texture in one colour under the border address mode: the
 			   first coordinate from -1 to 1 across a quad reads the border
@@ -2562,7 +2562,7 @@ int main()
 				same = backend_holds_expected();
 				if (!same)
 					show_difference("border colours");
-				TEST_CHECK("pixel", "a border colour of the stage's own (opaque, transparent white, unknown_254200.cpp's "
+				TEST_CHECK("pixel", "a border colour of the stage's own (opaque, transparent white, radar_blip_rendering.cpp's "
 					"0x46000000): outside the texture the border colour, inside the texel, and under the linear filter "
 					"the two weighed", same);
 				D3DDevice_SetTextureStageState(0, D3DTSS_BORDERCOLOR, 0);
@@ -2751,8 +2751,8 @@ int main()
 			}
 			{
 				/* round 343: volumes, mode 2 (the stage's three coordinates
-				   over q). A 4 x 4 x 4 volume as function_1d0e0 makes its
-				   own (function_015a60's creation, one level), swizzled,
+				   over q). A 4 x 4 x 4 volume as placeholder_textures_create makes its
+				   own (texture_build_volume's creation, one level), swizzled,
 				   the test's texels in the public order; an 8 x 8 x 8 one
 				   with four levels, each level in one colour */
 				D3DVolumeTexture *volume = (D3DVolumeTexture *)D3DDevice_CreateTexture2(4, 4, 4, 1, 0, (D3DFORMAT)0x06,
@@ -2908,15 +2908,15 @@ int main()
 			{
 				/* round 344: a shadow map, as the level's light passes make
 				   and read one. Over the memory of a 64 x 32 linear texture,
-				   the headers function_1df20 builds over entry 9 (format
-				   0x12e29: function_1d6f0's alternate kind, 0x2e, linear,
+				   the headers render_target_create builds over entry 9 (format
+				   0x12e29: texture_pack_format's alternate kind, 0x2e, linear,
 				   with the packed size word) and the colour target
-				   function_14bc0 puts over the same memory (g_484f50:
+				   surface_select_with_viewport puts over the same memory (g_484f50:
 				   format 0x11229, entry 9's size word). Render mode 10: the
 				   depth cleared to 1.0, colour writes off, a quad drawn at w
 				   4000 over the map's left half (the depth test on w, less
 				   or equal, written). Render mode 11: the map on stage 0
-				   under D3DRS_SHADOWFUNC 0x204 (function_0496f0) and mode 2
+				   under D3DRS_SHADOWFUNC 0x204 (shadow_compare_states_begin) and mode 2
 				   (the game's light programs: PSTextureModes 0x22), read at
 				   the coordinates in texels and the third coordinate (over
 				   q) in depth units; the last read under mode 1 */
@@ -3103,7 +3103,7 @@ int main()
 				   on z (D3DRS_ZENABLE 1), less or equal, written, colour
 				   writes off, through a colour target over the depth
 				   surface's memory (64 x 32 here, entry 9's headers as
-				   above). function_0495e0 sets D3DRS_DEPTHCLIPCONTROL to 1
+				   above). shadow_map_states_begin sets D3DRS_DEPTHCLIPCONTROL to 1
 				   (0x10 when g_4ba014's bit 4 is set) and the depth offset:
 				   D3DRS_SOLIDOFFSETENABLE 1, the offset 550.0 and the slope
 				   2.0 */
@@ -3194,7 +3194,7 @@ int main()
 					-4000000.0 + 31.5 * 500000.0, 64.0) && words::at(memory, 2, 12) == 0 &&
 					words::near_depth(words::at(memory, 20, 12), -4000000.0 + 20.5 * 500000.0, 64.0);
 				TEST_CHECK("pixel", "the light passes' depth range: with the depth test on z, D3DRS_DEPTHCLIPCONTROL 1 "
-					"(function_0495e0) leaves out the pixels whose depth lies before 0, and 0x10 holds them at 0",
+					"(shadow_map_states_begin) leaves out the pixels whose depth lies before 0, and 0x10 holds them at 0",
 					memory != NULL && range);
 				words::print_sum(memory, "range");
 				/* a triangle across the eye's plane, as a light's casters reach
@@ -3229,7 +3229,7 @@ int main()
 				/* the depth offset: a flat quad at 1,000,000 (rows 0 to 7) is
 				   written 550 further; a quad at 2,000,000 rising 1,000 a
 				   pixel across x (rows 8 to 15) 550 plus twice 1,000 further;
-				   with the offset off again (function_0496a0), a flat quad at
+				   with the offset off again (shadow_map_states_end), a flat quad at
 				   3,000,000 (rows 16 to 23) as it is */
 				D3DDevice_Clear(0, NULL, 1 | 2, 0, 1.0f, 0);
 				D3DDevice_SetRenderState(D3DRS_SOLIDOFFSETENABLE, 1);
@@ -3249,9 +3249,9 @@ int main()
 					words::near_depth(words::at(memory, 10, 12), 2000000.0 + 10.5 * 1000.0 + 2550.0, 2.0) &&
 					words::near_depth(words::at(memory, 50, 12), 2000000.0 + 50.5 * 1000.0 + 2550.0, 2.0) &&
 					words::near_depth(words::at(memory, 10, 20), 3000000.0, 1.0) && words::at(memory, 10, 28) == 0xffffff00u;
-				TEST_CHECK("pixel", "the light passes' depth offset (function_0495e0: D3DRS_SOLIDOFFSETENABLE 1, the "
+				TEST_CHECK("pixel", "the light passes' depth offset (shadow_map_states_begin: D3DRS_SOLIDOFFSETENABLE 1, the "
 					"offset 550.0, the slope 2.0): a caster's depth is written 550 plus twice its change across a "
-					"pixel further, and not once the offset is off (function_0496a0)", memory != NULL && offset);
+					"pixel further, and not once the offset is off (shadow_map_states_end)", memory != NULL && offset);
 				words::print_sum(memory, "offset");
 				/* round 346: slanted casters whose depths fall between the
 				   24-bit steps, as the light's own are: two triangles with
@@ -3345,14 +3345,14 @@ int main()
 			}
 			{
 				/* round 346: a swizzled render texture's level as the colour
-				   target (function_14850's two 64 x 64 textures, bitmap format
-				   11, function_14bc0's targets 16, 29 and 17; round 344's
+				   target (small_render_targets_create's two 64 x 64 textures, bitmap format
+				   11, surface_select_with_viewport's targets 16, 29 and 17; round 344's
 				   scratch print found the title drawing four-corner fans into
 				   one, the format word 0x06610629). Cleared, then a fan of four
 				   corners in the vertex colour over columns 8 to 39, rows 8 to
 				   23, then one added over it and the clear (the blend reads the
 				   target's pixels back) over columns 32 to 55, rows 16 to 39:
-				   each word at its pixel's swizzled offset (function_358d0's
+				   each word at its pixel's swizzled offset (bitmap_get_swizzled_offsets's
 				   order) holds what the pixel's place gives, a step apart in a
 				   byte at most */
 				D3DTexture *texture = D3DDevice_CreateTexture2(64, 64, 1, 1, 0, (D3DFORMAT)0x06, D3DRTYPE_TEXTURE);
@@ -3420,7 +3420,7 @@ int main()
 						}
 					D3DTexture_UnlockRect(texture, 0);
 				}
-				TEST_CHECK("pixel", "four-corner fans drawn into a swizzled render texture's level (function_14850's, the "
+				TEST_CHECK("pixel", "four-corner fans drawn into a swizzled render texture's level (small_render_targets_create's, the "
 					"title's): each pixel's word at its swizzled offset, the blend reading the target's words back",
 					level != NULL && drawn);
 				port_swizzled_shape_counts(64, 64, square_after);
@@ -3458,11 +3458,11 @@ int main()
 				{
 					/* round 348: the drawing backend clears and draws a
 					   swizzled target on an image of its own (in rows; the
-					   pixels go to the memory in function_358d0's order when
+					   pixels go to the memory in bitmap_get_swizzled_offsets's order when
 					   the game or the software path reads them, and come back
 					   unswizzled when the game has written there), and a later
 					   draw reads the level as a texture from that image (the
-					   game draws into function_14850's textures and then reads
+					   game draws into small_render_targets_create's textures and then reads
 					   them). A 64 x 64 level cleared, three flat fans over it
 					   (a wide band, a tall one, so a level read across would
 					   show, and a small one with alpha 0x80), then read
@@ -3585,7 +3585,7 @@ int main()
 					}
 					port_swizzled_counts(kinds_after);
 					TEST_CHECK("pixel", "a swizzled target cleared and drawn, then read as a texture by a draw on the back "
-						"buffer (function_14850's level): the back buffer the level's texels in rows; written by the game "
+						"buffer (small_render_targets_create's level): the back buffer the level's texels in rows; written by the game "
 						"through a lock, drawn again and read again: its words, the drawn ones' and the fan's",
 						read_level != NULL && first_read && second_read);
 					TEST_CHECK("pixel", "and the level's words, read through a lock after each read, at their swizzled "
@@ -3625,7 +3625,7 @@ int main()
 				   frames use them: over one block (a 160 x 120 linear texture's
 				   76,800 bytes) a 160 x 120 colour target and a 128 x 128 one
 				   from the same address (the game's render surfaces lie over
-				   memory the texture cache lends, function_1dc40; a scratch
+				   memory the texture cache lends, render_target_create_temporary; a scratch
 				   print in the game found these two shapes at one address,
 				   each drawn on in every frame). The first is cleared and gets
 				   a quad; the second, with no clear, gets a quad of its own,
@@ -3749,7 +3749,7 @@ int main()
 				plain_program(3, 8);
 			}
 
-			/* the dot-product reads. function_023540's modes (0x2621): stage
+			/* the dot-product reads. light_transfer_set_section_offsets's modes (0x2621): stage
 			   2's flat texture, 8 x 8 with four levels, at the products of
 			   stage 1's and stage 2's coordinates with stage 0's texel as a
 			   vector; the vector 0, 0, 1 makes the products the third
@@ -3933,8 +3933,8 @@ int main()
 				"a shared edge across the viewport) cover their pixels once each, the same from both paths", same);
 		}
 		{
-			/* fog. The game turns fog on at start-up (unknown_01cf50.cpp),
-			   sets the fog colour (unknown_03bcb0.cpp) and nothing else of
+			/* fog. The game turns fog on at start-up (render_device.cpp),
+			   sets the fog colour (render_queue.cpp) and nothing else of
 			   it: the factor is the vertex program's fog output (output 5),
 			   which a pixel program reads as the fog register's alpha in its
 			   final combiner. The test's program with one instruction more,

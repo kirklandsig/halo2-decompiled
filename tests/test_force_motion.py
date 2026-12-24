@@ -25,15 +25,15 @@ HEAP, STACK, STOP = 0x10000000, 0x20000000, 0x30000000
 CALLERS, MASK = 0x40000000, 0x40003000
 OBJECT, FORCE, POINT = HEAP + 0x1000, HEAP + 0x2000, HEAP + 0x2010
 FUNCTIONS = {
-    0x31acd0: ("force_motion_31acd0::add_force_at", 115),
-    0x31b700: ("force_motion_31acd0::interpolate_sweep", 587),
+    0x31acd0: ("c_havok_motion_force_view::add_force_at", 115),
+    0x31b700: ("c_havok_motion_force_view::interpolate_sweep", 587),
 }
 CALLEES = [0x319300, 0x1d8d60, 0x372500, 0x2db7a0] * 2
 CALLEE_NAMES = {
-    0x319300: "quaternion_319300::function_319300",
-    0x1d8d60: "s_1d8d60::function_1d8d60",
-    0x372500: "rotation_372500::function_372500",
-    0x2db7a0: "vector_2db7a0::function_2db7a0",
+    0x319300: "c_havok_rotation_quaternion::havok_quaternion_multiply",
+    0x1d8d60: "s_havok_rotation_quaternion::havok_quaternion_normalize",
+    0x372500: "s_havok_motion_rotation_matrix::havok_rotation_from_quaternion",
+    0x2db7a0: "s_havok_quaternion_rotated_vector::havok_quaternion_rotate_vector",
 }
 
 

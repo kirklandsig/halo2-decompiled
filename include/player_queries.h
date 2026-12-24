@@ -5,7 +5,7 @@
 #ifndef PLAYER_QUERIES_H
 #define PLAYER_QUERIES_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "data_array.h"
 #include <stddef.h>
 

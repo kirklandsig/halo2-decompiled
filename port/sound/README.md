@@ -239,7 +239,7 @@ gets the whole band, and a receiver keeps what it plays of it.
 - A pitch counts from the mixer's 48,000 frames a second and not from the sound's
   own rate: `48000 * 2^(pitch / 4096)`. The game's writer starts from -501 for a
   sound of 44,100, -4597 for 22,050 and -2396 for 32,000
-  ([its limits](../../src/unknown_21fa80.cpp)). A sound the game gives no pitch
+  ([its limits](../../src/sound_driver_channel_properties.cpp)). A sound the game gives no pitch
   plays at its own rate.
 - Between two samples the mixer draws a straight line, also over the edge of a loop
   or of two packets.
@@ -247,7 +247,7 @@ gets the whole band, and a receiver keeps what it plays of it.
 ## Levels and the way to the speakers
 
 The game writes a level in hundredths of a decibel, `2000 * log10(gain)`
-([conversion](../../src/unknown_221490.cpp)). At -6400 and below it is silence, at
+([conversion](../../src/sound_driver_voices_and_fades.cpp)). At -6400 and below it is silence, at
 0 full level. A voice's own level, each send's and each bin's headroom multiply;
 the sums are floating point and become 16 bits once, at the end.
 
@@ -277,7 +277,7 @@ has its own level from its first frame.
 
 ## Placed sounds
 
-Only a voice made for it is placed ([the game's set-up](../../src/unknown_221490.cpp)).
+Only a voice made for it is placed ([the game's set-up](../../src/sound_driver_voices_and_fades.cpp)).
 The game keeps each player's listener itself and gives every place as seen by the
 player who hears the sound, so the device's listener never moves. The game also
 works out how a sound falls off with distance, its cone and its Doppler shift, and
@@ -297,9 +297,9 @@ wherever it stands, and never louder than the game's number. The same goes for a
 sound of one channel that the game shares among the speakers itself, and for
 another player's voice in a map; a side of it that has only a rear bin keeps that
 bin's level. Two of the game's own rules agree with it: it counts a sound at four
-speakers as the root of their squares ([its levels](../../src/unknown_21fa80.cpp)),
+speakers as the root of their squares ([its levels](../../src/sound_driver_channel_properties.cpp)),
 and on two speakers its own sends move a sound from behind to the front as loud as
-it is ([its sends](../../src/unknown_2ae170.cpp)).
+it is ([its sends](../../src/sound_stream_codecs.cpp)).
 
 **The centre** is added as it is, at 0.7071 to each side. The game reckons with that:
 it gives the same line of speech 10 dB less at the centre on two speakers than on
@@ -310,7 +310,7 @@ speakers, the front pair and the centre at full level, so two speakers play it a
 ## Filters, oscillators and envelopes
 
 **The low-pass** is the loop of two integrators that the game's two numbers belong
-to ([their writers](../../src/unknown_21e270.cpp),
+to ([their writers](../../src/sound_filter_coefficients.cpp),
 [public description](https://ccrma.stanford.edu/~jos/svf/)): `band += step * (x -
 low - damping * band)`, then `low += step * band`. The step is `2 * sin(pi * corner /
 rate)`, written as a logarithm of 4,096 steps an octave, and the damping is the
@@ -327,13 +327,13 @@ depth of 16, and the level, a decibel for 16.
 **The envelope** counts 93.75 steps a second, 512 frames each: a rise at the start,
 and a fall after the game lets go of a sound.
 
-[The game's writers](../../src/unknown_21e330.cpp) give the clocks, the ranges and
+[The game's writers](../../src/sound_driver_channels.cpp) give the clocks, the ranges and
 the units.
 
 ## Rooms
 
 The game programs two rooms, for the place the player is in and the one before it,
-and fades between them ([its writer](../../src/unknown_21e330.cpp)). A sound reaches
+and fades between them ([its writer](../../src/sound_driver_channels.cpp)). A sound reaches
 them through bin 10, a placed one whole, whichever way the listener looks. Each room
 comes back through four returns, two in front and two behind, whose levels the game
 sets.
@@ -508,7 +508,7 @@ summary and its wave files are in `build/port/sound/`.
 - After the campaign's pause screen a sound of one channel goes on up to 1.6 s
   further than it had played to; one of two channels goes on within 0.02 s of its
   place. The place comes from the game's own source: `sound_format_duration_to_bytes`
-  (`src/unknown_218ac0.cpp`) reads its tables by the wrong one of two numbers, which
+  (`src/sound_permutation_timing.cpp`) reads its tables by the wrong one of two numbers, which
   the console does not. The check for it is in `port/compat/console_data_test.cpp`
   and is not run until that is mended.
 - The console's own effects program is not run (see [Rooms](#rooms)).

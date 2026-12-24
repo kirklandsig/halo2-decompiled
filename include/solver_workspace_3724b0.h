@@ -4,15 +4,15 @@
 
 #include "reference_base_318970.h"
 
-struct solver_workspace_3724b0 : reference_base_318970
+struct s_havok_solver_workspace : c_havok_reference_base
 {
     char *data;
     long size;
     unsigned char active;
 
-    solver_workspace_3724b0(char *storage, long bytes) : data(storage), size(bytes), active(0) {}
+    s_havok_solver_workspace(char *storage, long bytes) : data(storage), size(bytes), active(0) {}
 };
 
-c_sized_reference_a9ef0 *__cdecl function_3724b0();
+c_sized_reference_base *__cdecl havok_solver_workspace_create();
 
 #endif

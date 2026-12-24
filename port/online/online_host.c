@@ -1486,7 +1486,7 @@ static void port_net_read_settings(void)
    not look for many seconds). An address that is given up leaves the port
    without one until the next look, so the game sees the link go down and
    stops its transport before it starts again with another one: the game
-   asks for its own address only then (function_07a9b0 0x7a9b0) */
+   asks for its own address only then (transport_title_address_update 0x7a9b0) */
 static void port_net_look(time_t now)
 {
 	unsigned char other[4];

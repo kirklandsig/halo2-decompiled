@@ -1,11 +1,11 @@
 /* GEOMETRY_CACHE.H: a block of tag data streamed from the cache file on
-   demand (unknown_12de70.cpp); the sound promotions hold one each */
+   demand (geometry_cache_blocks.cpp); the sound promotions hold one each */
 #ifndef GEOMETRY_CACHE_H
 #define GEOMETRY_CACHE_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
-/* 0x24 bytes; fixup_group_apply (unknown_223b60.h) reads it as s_fixup_group */
+/* 0x24 bytes; fixup_group_apply (timing_counters_and_fixups.h) reads it as s_fixup_group */
 struct s_geometry_block_info
 {
 	long block_offset;
@@ -22,6 +22,6 @@ struct s_geometry_block_info
 	long cache_block_index;
 };
 
-bool function_12de70(s_geometry_block_info *block, dword flags);
+bool geometry_cache_block_acquire(s_geometry_block_info *block, dword flags);
 
 #endif

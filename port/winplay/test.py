@@ -1982,7 +1982,7 @@ class DeviceWorld:
         self.made_lines[line] = (self.t, self.made_lines.get(line, (0, 0))[1] + 1)
 
     def target_taken(self):
-        """function_11e5e0 and function_1078f0's tests, as the game makes
+        """segment_intersects_sphere and control_is_usable_from_direction's tests, as the game makes
         them for the action button's target."""
         d = self.direction()
         delta = [e - c for e, c in zip(self.eye, self.centre)]
@@ -2540,7 +2540,7 @@ def volume_answer():
     level's next wait begins (a script global changes, or at most a set
     time after), the player walks back along its own path (the camera's
     reads since the walk test) into a trigger volume, a box as the game
-    tests it (function_11c470: the unit's centre in the box's frame), and
+    tests it (trigger_volume_contains_point: the unit's centre in the box's frame), and
     stands there; a loop of the path is left out, two blocked walks make a
     step aside, a box on an object or not among the level's volumes is
     left alone. The option needs --answer-device, not with --answer-follow,

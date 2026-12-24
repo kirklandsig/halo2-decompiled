@@ -2,13 +2,13 @@
 #define VISIBILITY_STORAGE_H
 
 #include <stddef.h>
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 #include "object_queries.h"
 
 class c_entry_list;
 struct s_masked_list;
-struct s_133f70;
+struct s_object_render_request;
 struct s_bit_vector_pool_sizes
 {
 	short unknown0;
@@ -50,7 +50,7 @@ struct s_bit_vector_pool
 	void *filter;
 	s_bit_vector_pool_sizes sizes;
 
-	void function_133ab0(s_133f70 *entry, bool arg_3, bool arg_4, bool arg_5);
+	void submit_object_with_children(s_object_render_request *entry, bool arg_3, bool arg_4, bool arg_5);
 };
 
 extern s_bit_vector_pool g_547f88;

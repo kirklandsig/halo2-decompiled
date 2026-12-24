@@ -2,12 +2,12 @@
    per thread, and the console error for a host errno.
 
    The game reads the last error after a failed call and compares it with a
-   few codes (files.cpp's function_136970 switch: file and path not found,
+   few codes (files.cpp's file_ref_open switch: file and path not found,
    invalid drive, access denied, sharing violation, invalid name;
    content_find_next: no more files; file_ref_read sets end of file
    itself), and it clears it with SetLastError(0) after logging. It never
    reads it after a call that worked, except the file copy in
-   unknown_2accd0.cpp (see SetFilePointer in files.c). */
+   saved_game_file_tasks.cpp (see SetFilePointer in files.c). */
 
 #ifdef _WIN32
 #include "host_windows.h" /* errno on Windows */
@@ -29,7 +29,7 @@ DWORD port_error_from_errno(int e, int directory_exists)
 	switch (e)
 	{
 	case ENOENT:
-		/* function_136970 tells the two apart */
+		/* file_ref_open tells the two apart */
 		return directory_exists ? ERROR_FILE_NOT_FOUND : ERROR_PATH_NOT_FOUND;
 	case ENOTDIR:
 		return ERROR_PATH_NOT_FOUND;

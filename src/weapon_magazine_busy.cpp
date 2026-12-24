@@ -1,0 +1,46 @@
+// @flags /O2 /Gr
+/* WEAPON_MAGAZINE_BUSY.CPP: object queries */
+
+#include "base_definitions.h"
+#include "globals.h"
+
+struct s_object_slot
+{
+	short value;
+	byte unknown02[14];
+};
+
+struct s_weapon_magazine_states_view
+{
+	dword tag_index;
+	byte unknown04[0x220];
+	s_object_slot slots[1];
+};
+
+struct s_weapon_magazine_count_view
+{
+	byte unknown00[0x2c0];
+	long slot_count;
+};
+
+// Tells whether a magazine, or any of them for -1, is reloading or chambering.
+// @retail 0x100880
+bool weapon_magazine_is_busy(long object_index, long slot_index)
+{
+	s_weapon_magazine_states_view *object = *(s_weapon_magazine_states_view **)((byte *)g_4e0300->data + 8 + (object_index & 0xffff) * 12);
+	s_weapon_magazine_count_view *definition = (s_weapon_magazine_count_view *)g_4e3b44[object->tag_index & 0xffff].bytes;
+	bool result = false;
+	for (long i = 0; i < definition->slot_count; i++)
+	{
+		if (slot_index == NONE || slot_index == i)
+		{
+			long value = object->slots[(short)i].value;
+			if (value > 0 && value <= 6)
+			{
+				result = true;
+				break;
+			}
+		}
+	}
+	return result;
+}

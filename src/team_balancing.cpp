@@ -4,7 +4,7 @@
    fewest players, and pairs of parties are then swapped between teams for as
    long as that makes the teams more even. */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <string.h>
 #include <new>
 
@@ -83,7 +83,7 @@ struct s_balance_team
 	void remove_largest_party(s_balance_party *party);
 };
 
-s_balance_team *__stdcall function_91620(s_balance_team *team);
+s_balance_team *__stdcall balance_team_construct(s_balance_team *team);
 
 // The stored teams have trivial copy and destruction.
 union s_balance_team_array
@@ -102,7 +102,7 @@ struct s_balance_solution
 	s_balance_solution()
 	{
 		for (long i = 0; i < MAXIMUM_TEAMS; ++i)
-			function_91620(&teams[i]);
+			balance_team_construct(&teams[i]);
 		team_count = 0;
 	}
 	void reset(long count);
@@ -184,8 +184,9 @@ __forceinline s_balance_team::s_balance_team()
 	reset();
 }
 
+// Builds an empty team in the given memory: no parties, no players.
 // @retail 0x91620
-s_balance_team *__stdcall function_91620(s_balance_team *team)
+s_balance_team *__stdcall balance_team_construct(s_balance_team *team)
 {
 	__assume(team != 0);
 	s_balance_team *const *team_slot = &team;
@@ -242,7 +243,7 @@ void s_balance_solution::reset(long count)
 		teams[i].reset();
 }
 
-PRIVATE __forceinline long function_91801(s_balance_solution const *solution)
+PRIVATE __forceinline long balance_solution_largest_total(s_balance_solution const *solution)
 {
 	long result = solution->teams[0].players.total;
 	for (long i = 1; i < solution->team_count; ++i)
@@ -253,7 +254,7 @@ PRIVATE __forceinline long function_91801(s_balance_solution const *solution)
 	return result;
 }
 
-PRIVATE __forceinline long function_91802(s_balance_solution const *solution)
+PRIVATE __forceinline long balance_solution_smallest_total(s_balance_solution const *solution)
 {
 	long result = solution->teams[0].players.total;
 	for (long i = 1; i < solution->team_count; ++i)
@@ -267,12 +268,12 @@ PRIVATE __forceinline long function_91802(s_balance_solution const *solution)
 // @retail 0x91800
 long s_balance_solution::total_spread() const
 {
-	long maximum = function_91801(this);
-	long minimum = function_91802(this);
+	long maximum = balance_solution_largest_total(this);
+	long minimum = balance_solution_smallest_total(this);
 	return maximum - minimum;
 }
 
-PRIVATE __forceinline long function_91861(s_balance_solution const *solution)
+PRIVATE __forceinline long balance_solution_largest_count(s_balance_solution const *solution)
 {
 	long result = solution->teams[0].players.count;
 	for (long i = 1; i < solution->team_count; ++i)
@@ -283,7 +284,7 @@ PRIVATE __forceinline long function_91861(s_balance_solution const *solution)
 	return result;
 }
 
-PRIVATE __forceinline long function_91862(s_balance_solution const *solution)
+PRIVATE __forceinline long balance_solution_smallest_count(s_balance_solution const *solution)
 {
 	long result = solution->teams[0].players.count;
 	for (long i = 1; i < solution->team_count; ++i)
@@ -302,8 +303,8 @@ long s_balance_solution::count_spread() const
 	long extremes[2];
 	long &maximum = extremes[1];
 	long &minimum = extremes[0];
-	maximum = function_91861(this);
-	minimum = function_91862(this);
+	maximum = balance_solution_largest_count(this);
+	minimum = balance_solution_smallest_count(this);
 	return maximum - minimum;
 }
 
@@ -459,7 +460,7 @@ bool s_balance_optimizer::optimize(s_balance_solution const *solution)
 	return result;
 }
 
-static __forceinline void function_91fc2(s_balance_party *arg_0, s_balance_player const *arg_1)
+static __forceinline void balance_party_insert_player(s_balance_party *arg_0, s_balance_player const *arg_1)
 {
     long local_0 = arg_0->count;
     while (local_0 > 0)
@@ -474,12 +475,12 @@ static __forceinline void function_91fc2(s_balance_party *arg_0, s_balance_playe
     arg_0->total += arg_1->weight;
 }
 
-static __forceinline void function_91fc1(s_balance_team *arg_0, s_balance_party const *arg_1)
+static __forceinline void balance_team_add_party(s_balance_team *arg_0, s_balance_party const *arg_1)
 {
     arg_0->parties[arg_0->party_count] = *arg_1;
     arg_0->party_count++;
     for (long i = 0; arg_1->slot_in_use(i); i++)
-        function_91fc2(&arg_0->players, &arg_1->players[i]);
+        balance_party_insert_player(&arg_0->players, &arg_1->players[i]);
     if (arg_1->flagged)
         arg_0->flagged_count++;
 }
@@ -501,7 +502,7 @@ bool balance_teams(long team_count, long maximum_team_size, bool flag_parties, l
 
 	long pool_storage[sizeof(s_balance_team) / sizeof(long)];
 	s_balance_team &pool = *(s_balance_team *)pool_storage;
-	function_91620(&pool);
+	balance_team_construct(&pool);
 	for (i = 0; i < MAXIMUM_PARTIES; i++)
 	{
 		if (parties[i].count > 0)
@@ -510,7 +511,7 @@ bool balance_teams(long team_count, long maximum_team_size, bool flag_parties, l
 			party->id = i;
 			if (flag_parties && party->count >= flag_minimum && party->count <= flag_maximum)
 				party->flagged = true;
-			function_91fc1(&pool, party);
+			balance_team_add_party(&pool, party);
 		}
 	}
 

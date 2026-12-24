@@ -7,7 +7,7 @@ extern char *g_480154; // cursor
 extern char *g_480158; // limit
 
 // one mark: a label and the low half of the time stamp counter
-struct timer_mark_2ebc80
+struct s_havok_timer_mark
 {
 	char const *label;
 	unsigned long time;
@@ -16,7 +16,7 @@ struct timer_mark_2ebc80
 
 __forceinline void timer_append_2ebc80(char const *label)
 {
- timer_mark_2ebc80 *mark = (timer_mark_2ebc80 *)g_480154;
+ s_havok_timer_mark *mark = (s_havok_timer_mark *)g_480154;
  mark->label = label;
  unsigned long time;
  __asm

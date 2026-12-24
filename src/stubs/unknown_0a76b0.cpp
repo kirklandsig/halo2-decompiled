@@ -1,7 +1,7 @@
 
-// stubs for game functions not decompiled yet, called by unknown_0a76b0.cpp
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+// stubs for game functions not decompiled yet, called by unit_actions.cpp
+#include "base_definitions.h"
+#include "real_math_types.h"
 
 struct s_object;
 struct s_effect_owner;

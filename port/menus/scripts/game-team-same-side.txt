@@ -8,7 +8,7 @@
 # the level's start, each a tap) no one changes team: the second player quits
 # through its pause screen's first entry and dialog. The game's rule for too
 # few players counts teams, and only one team has ever had a player, so the
-# leave ends nothing (function_158d20 through function_158ab0): ninety seconds
+# leave ends nothing (game_engine_find_last_side_in_play through game_engine_count_sides): ninety seconds
 # later the first player's start still opens its pause screen in the game, and
 # end game (one up from the first entry) and its dialog end it; the post-game
 # statistics' B back to the lobby and B out to the main menu. Needs the

@@ -6,7 +6,7 @@
 // These startup registrations supply the operations of a retail descriptor.
 struct registered_descriptor
 {
-	eight_values_2d96c0 descriptor;
+	c_havok_type_descriptor descriptor;
 
 	registered_descriptor(descriptor_callback const *operations);
 };

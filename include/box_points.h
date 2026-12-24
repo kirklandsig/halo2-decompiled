@@ -3,8 +3,8 @@
 #ifndef BOX_POINTS_H
 #define BOX_POINTS_H
 
-#include "unknown_0259d0.h"
-#include "unknown_11cb00.h"
+#include "real_math_types.h"
+#include "quaternion_and_segment_math.h"
 
 /* grows the box to hold the point (the loop body of 0x11f5f0) */
 static inline void box2f_include_point(box2f *box, point2f const *point)

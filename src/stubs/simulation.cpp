@@ -1,5 +1,5 @@
 // stubs for the simulation, player and HUD callees that are not decompiled yet
-#include "unknown_03d380.h"
+#include "game_state_module_callbacks.h"
 
 
 // @stub 0x3e2ff0

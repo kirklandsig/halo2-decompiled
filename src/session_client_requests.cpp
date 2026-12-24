@@ -1,0 +1,199 @@
+// @flags /O2 /Ob1 /Gr
+/* SESSION_CLIENT_REQUESTS.CPP: the session host's join-request queue (retail's neighbours 0x6d380, 0x6dc60 and 0x6ddb0
+   are in src/network_session_client.cpp, which has an older draft of this function) */
+
+#include "base_definitions.h"
+#include <xtl.h>
+#include <xonline.h>
+#include <string.h>
+#include <stdlib.h>
+#include "globals.h"
+#include "session_states.h"
+#include "party_and_match_sessions.h"
+#include "network_configuration_records.h"
+#include "online_tasks.h"
+#include "window_channels.h"
+#include "dialog_screens.h"
+
+/* the published session summary (src/network_session_client.cpp has the same layout) */
+struct s_session_summary
+{
+	long machine_count;
+	s_session_id machine_ids[16];
+	XUID machine_users[16];
+	long machine_times[16];
+	long player_count;
+	XUID player_users[16];
+	long player_values248[16];
+	long player_values288[16];
+	long player_machines[16];
+
+	bool remove_machine(s_session_id *id);
+};
+
+struct s_surface_description;
+struct s_session_join_request;
+struct s_matchmaking_ratings;
+long __stdcall session_summary_find_player(void *summary, long user);
+bool network_session_host_set_summary(c_network_game_session *session, const s_session_summary *summary);
+void session_client_remove_request(c_session_client *client, s_session_request *request);
+long network_session_evaluate_join_request(c_network_game_session *session, const s_session_join_request *request);
+bool network_session_reply_join_request(c_network_game_session *session, long address, const s_session_join_request *request, long reason);
+long network_session_find_player(c_network_game_session *session, const dword *identity);
+s_surface_description *matchmaking_hopper_get(long index);
+long matchmaking_hopper_maximum_party_size(s_surface_description *variant);
+bool matchmaking_session_rate_players(c_network_game_session *session, s_matchmaking_ratings *ratings);
+long session_summary_find_machine_user(s_session_summary *summary, const XUID *user);
+bool session_summary_add_machine(s_session_summary *summary, s_session_id *id, const XUID *machine_user,
+ long player_count, XUID *players, const long *values288, const long *values248);
+bool __stdcall network_session_admit_machine(c_network_game_session *session, const s_session_member_identity *identity,
+ long player_count, const dword *identities, const long *values, bool reserve,
+ long timeout, const s_session_id *id, long *reason);
+
+/* the milliseconds since a machine time (g_51054c while g_510548 is set, else the tick count) */
+static inline long network_session_time_since(long time)
+{
+ long now = g_510548 ? g_51054c : GetTickCount();
+ return now - time;
+}
+
+/* Answers the join requests queued at the session host: while the session cannot take players, every request is
+   refused; otherwise each request is checked against the summary and scored, and the best one is added to the
+   summary and to the session, as long as there are free slots. Machines that left the summary are dropped. */
+// @retail 0x6d4c0
+void __stdcall session_client_update_requests(void *object)
+{
+ c_session_client *client = (c_session_client *)object;
+ s_session_summary *summary = (s_session_summary *)session_get_data_4a00(client->session);
+ if (!client->session->is_session_host())
+ {
+  session_client_answer_all_requests(client, 3);
+  return;
+ }
+ c_network_game_session *session = client->session;
+ if (network_session_has_begun_leaving(session) || session->state == 7 || session->state == 6 || session->state == 8 || !summary)
+ {
+  session_client_answer_all_requests(client, 3);
+  return;
+ }
+ s_session_request *request = client->requests;
+ while (request)
+ {
+  s_session_request *next = request->next;
+  byte *data = (byte *)request;
+  if (!*(bool *)(data + 0x164))
+  {
+   long count = *(long *)(data + 0x18);
+   long reason = 0;
+   if (count > 0)
+   {
+    for (long i = 0; i < count; i++)
+    {
+     if (session_summary_find_player(summary, (long)(data + 0x1c + i * 12)) == NONE)
+     {
+      reason = 11;
+      break;
+     }
+    }
+   }
+   else
+    reason = 12;
+   if (!reason)
+    reason = network_session_evaluate_join_request(client->session, (s_session_join_request *)(data + 0x18));
+   network_session_reply_join_request(client->session, (long)request->key04, (s_session_join_request *)(data + 0x18), reason);
+   session_client_remove_request(client, request);
+  }
+  request = next;
+ }
+ if (client->mode == 1)
+  session_client_answer_all_requests(client, 3);
+ if (client->mode == 2)
+ {
+  s_session_summary current = *summary;
+  session = client->session;
+  long host = session->current_member;
+  for (long machine = 0; machine < current.machine_count; machine++)
+  {
+   if (memcmp(&session->members[host].id, &current.machine_ids[machine], sizeof(s_session_id)))
+   {
+    if (network_session_time_since(current.machine_times[machine]) >= g_network_configuration.value360)
+    {
+     for (long player = 0; player < current.player_count; player++)
+     {
+      if (current.player_machines[player] == machine &&
+       network_session_find_player(client->session, (const dword *)&current.player_users[player]) == NONE)
+      {
+       session_client_remove_machine(client, &current.machine_ids[machine]);
+       break;
+      }
+     }
+    }
+   }
+  }
+ }
+ if (client->mode != 2) return;
+ session = client->session;
+ s_surface_description *variant = matchmaking_hopper_get(session->get_value_49c8());
+ while (client->request_count > 0)
+ {
+  session = client->session;
+  long pending = 0;
+  s_network_session_reservation *reservations = session->reservations;
+  for (s_network_session_reservation *reservation = reservations; reservation < reservations + 16; reservation++)
+  {
+   if (reservation->active && !reservation->joined)
+    pending++;
+  }
+  if (session->value4994 - session->player_count - pending <= 0) break;
+  request = client->requests;
+  s_session_request *best = 0;
+  summary = (s_session_summary *)session_get_data_4a00(session);
+  byte ratings[0x364];
+  bool valid = matchmaking_session_rate_players(session, (s_matchmaking_ratings *)ratings);
+  while (request)
+  {
+   s_session_request *next = request->next;
+   byte *data = (byte *)request;
+   long reason = 0;
+   if (!valid) reason = 3;
+   else if (!summary) reason = 3;
+   else if (*(long *)(data + 0x16c) != 2) reason = 10;
+   else if (*(long *)(data + 0x18) > matchmaking_hopper_maximum_party_size(variant)) reason = 3;
+   else if (!(*(dword *)(ratings + 0x35c) & (1 << (*(long *)(data + 0x18) - 1)))) reason = 4;
+   else if (*(long *)variant == 5 && !memcmp(data + 0x18c, g_440070, 12)) reason = 14;
+   else if (*(long *)variant == 5 && session_summary_find_machine_user(summary, (XUID *)(data + 0x18c)) != NONE) reason = 15;
+   else reason = network_session_evaluate_join_request(client->session, (s_session_join_request *)(data + 0x18));
+   if (reason)
+   {
+    network_session_reply_join_request(client->session, (long)request->key04, (s_session_join_request *)(data + 0x18), reason);
+    session_client_remove_request(client, request);
+   }
+   else
+   {
+    *(long *)(data + 0x1c4) = 0;
+    long score = *(long *)(data + 0x178) * g_network_configuration.value368;
+    if (score < 0) score = 0;
+    else if (score > g_network_configuration.value364) score = g_network_configuration.value364;
+    *(long *)(data + 0x1c4) = score;
+    if (*(dword *)(ratings + 0x360) & (1 << (*(long *)(data + 0x18) - 1)))
+     *(long *)(data + 0x1c4) += g_network_configuration.value36c;
+    *(long *)(data + 0x1c4) -= abs(*(long *)(data + 0x180) - *(long *)ratings) * g_network_configuration.value370;
+   }
+   request = next;
+  }
+  for (request = client->requests; request; request = request->next)
+   if (!best || *(long *)request->unknown1c4 > *(long *)best->unknown1c4) best = request;
+  if (!best) break;
+  s_session_summary current = *summary;
+  byte *data = (byte *)best;
+  if (session_summary_add_machine(&current, (s_session_id *)(data + 0x15c), (XUID *)(data + 0x18c),
+   *(long *)(data + 0x18), (XUID *)(data + 0x1c), (long *)(data + 0x11c), (long *)(data + 0xdc)))
+  {
+   network_session_host_set_summary(client->session, &current);
+   network_session_reply_join_request(client->session, (long)best->key04, (s_session_join_request *)(data + 0x18), 0);
+  }
+  else
+   network_session_reply_join_request(client->session, (long)best->key04, (s_session_join_request *)(data + 0x18), 3);
+  session_client_remove_request(client, best);
+ }
+}

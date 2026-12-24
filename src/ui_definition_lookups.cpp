@@ -3,12 +3,12 @@
    tag: a subtitle's text and the range that holds a value
    (ui_definition.h) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_234c64.h"
+#include "window_channels.h"
 #include "ui_definition.h"
 
-void function_1a0180(long tag_index, long string_handle, word *buffer);
+void localized_text_copy(long tag_index, long string_handle, word *buffer);
 
 /* a subtitle type and the handle of its string */
 struct s_subtitle_string
@@ -21,7 +21,7 @@ struct s_subtitle_string
 // @retail 0x1496f6
 void ui_definition_get_subtitle_text(long subtitle_type, word *buffer)
 {
-	s_type_954545 *ui_definition = ui_definition_get();
+	s_ui_globals_definition *ui_definition = ui_definition_get();
 	s_subtitle_string strings[23] =
 	{
 		{ 0, 0 },
@@ -51,7 +51,7 @@ void ui_definition_get_subtitle_text(long subtitle_type, word *buffer)
 
 	if (subtitle_type >= 0 && subtitle_type < 23 && ui_definition && ui_definition->subtitle_string_list_index != NONE)
 	{
-		function_1a0180(ui_definition->subtitle_string_list_index, strings[subtitle_type].string_handle, buffer);
+		localized_text_copy(ui_definition->subtitle_string_list_index, strings[subtitle_type].string_handle, buffer);
 	}
 }
 
@@ -60,13 +60,13 @@ void ui_definition_get_subtitle_text(long subtitle_type, word *buffer)
 long ui_definition_find_range(long value)
 {
 	long result = NONE;
-	s_type_954545 *ui_definition = ui_definition_get();
+	s_ui_globals_definition *ui_definition = ui_definition_get();
 
 	if (ui_definition)
 	{
 		for (long index = 0; index < ui_definition->range_count; index++)
 		{
-			s_type_954545::s_user_interface_globals_range *range = &ui_definition->ranges[index];
+			s_ui_globals_definition::s_user_interface_globals_range *range = &ui_definition->ranges[index];
 
 			if ((value < range->lower ? range->lower : (value > range->upper ? range->upper : value)) == value)
 			{

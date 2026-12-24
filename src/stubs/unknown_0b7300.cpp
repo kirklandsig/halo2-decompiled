@@ -1,8 +1,8 @@
-// stubs for game functions not decompiled yet, called by unknown_0b7300.cpp
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+// stubs for game functions not decompiled yet, called by scenario_object_placement.cpp
+#include "base_definitions.h"
+#include "real_math_types.h"
 
-struct s_type_4f0dcc;
+struct s_scenario_object_placement;
 struct s_scenario_block;
 
 

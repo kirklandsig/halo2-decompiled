@@ -3,7 +3,7 @@
 #ifndef VECTOR_PRODUCTS_H
 #define VECTOR_PRODUCTS_H
 
-#include "unknown_0259d0.h"
+#include "real_math_types.h"
 
 /* the cross product a x b; the subtracted product is written b first, which gives retail's loads in 0x16ebf0 */
 static inline void cross3f(vector3f const *a, vector3f const *b, vector3f *result)

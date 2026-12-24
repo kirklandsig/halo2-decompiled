@@ -4,15 +4,15 @@
    link after unknown_*.cpp, which keeps 0x73360 matching) */
 
 #include "view_context_storage.h"
-#include "unknown_11c920.h"
-#include "unknown_07f720.h"
+#include "base_definitions.h"
+#include "player_team_colors.h"
 #include "new_hud_functions.h"
 #include <stddef.h>
 
 /* the hud's draw inputs, cleared each map: the color at 0x30 and the
    values before it are set by whatever is drawing, the per-user values by
-   function_139296 */
-struct s_4e6950
+   new_hud_set_opacity */
+struct s_shader_player_values
 {
 	byte unknown00[0x18];
 	real value18;
@@ -25,14 +25,14 @@ struct s_4e6950
 	real user_values[4];
 };
 
-extern s_4e6950 g_4e6950;
-struct s_510c4c;
-extern s_510c4c *g_510c4c;
+extern s_shader_player_values g_4e6950;
+struct s_new_hud_visibility_view;
+extern s_new_hud_visibility_view *g_510c4c;
 
-typedef char check_interface_value_view_size[sizeof(s_4e6950) == 0x80 ? 1 : -1];
-typedef char check_interface_color_offset[offsetof(s_4e6950, color) == 0x30 ? 1 : -1];
+typedef char check_interface_value_view_size[sizeof(s_shader_player_values) == 0x80 ? 1 : -1];
+typedef char check_interface_color_offset[offsetof(s_shader_player_values, color) == 0x30 ? 1 : -1];
 
-bool function_22acb4(long local_player_index);
+bool new_hud_is_alternate_style(long local_player_index);
 bool player_get_function_value(long player_index, long name, real *value);
 bool player_appearance_get_function_value(long name, s_player_appearance const *appearance, real *value);
 
@@ -45,7 +45,7 @@ real __stdcall new_hud_function_evaluate(long context, long name)
 	switch (name)
 	{
 	case 0x090005ce:
-		result = function_22acb4(g_4b9ed8) ? 1.0f : 0.0f;
+		result = new_hud_is_alternate_style(g_4b9ed8) ? 1.0f : 0.0f;
 		break;
 	case 0x0a0005cf:
 		result = g_4e6950.color.alpha;
@@ -102,13 +102,13 @@ struct s_interface_function_context
 };
 
 s_interface_function_context g_5021d0;
-void function_2c3b0(s_interface_function_context *context);
+void render_context_initialize(s_interface_function_context *context);
 
 /* sets up the hud's function context */
 // @retail 0x22a648
 void new_hud_function_context_initialize(void)
 {
-	function_2c3b0(&g_5021d0);
+	render_context_initialize(&g_5021d0);
 	g_5021d0.index = NONE;
 	g_5021d0.evaluate = new_hud_function_evaluate;
 }

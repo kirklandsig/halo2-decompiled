@@ -1,0 +1,25 @@
+// @flags /O2 /GL-
+// Havok (third-party physics library): appends a block to an array, copied
+// from a blank one whose two flags are clear, and returns it.
+#include "welded_contact_entries.h"
+
+// a block's layout with only its flags set; the rest is copied as it is
+struct s_havok_blank_weld_entry
+{
+	__m128 unknown0[7];
+	long unknown70[3];
+	bool field_7c;
+	bool field_7d;
+};
+
+// Appends a welding candidate with both flags clear and returns the new entry.
+// @retail 0x2f9e80
+s_havok_weld_entry_block *c_havok_weld_entry_array::havok_weld_entry_append()
+{
+	s_havok_blank_weld_entry blank;
+	blank.field_7d = false;
+	blank.field_7c = false;
+	// constructs the new slot in place (the compiler's explicit constructor call)
+	blocks.next_slot().s_havok_weld_entry_block::s_havok_weld_entry_block((s_havok_weld_entry_block const &)blank);
+	return &blocks.data[blocks.size - 1];
+}

@@ -2,7 +2,7 @@
 #define LIGHT_COEFFICIENTS_STORAGE_H
 
 #include <stddef.h>
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 /* the current lighting coefficients of the structure: 0x22850 copies or blends them from the light
    samples once a frame and 0x22cf0 copies them out. Retail keeps the three color channels in one block

@@ -5,7 +5,7 @@
    that register them. A decoder returns whether the message it read is
    valid; the synchronous update and actions messages also have a comparison */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "bitstream.h"
 #include "network_message_types.h"
 #include <stddef.h>
@@ -79,16 +79,16 @@ void __stdcall message_view_establishment_encode(s_bitstream *stream, long size,
 	stream_write_checked(stream, message->mode, 3);
 	stream_write_bit(stream, message->value != NONE);
 	if (message->value != NONE)
-		function_195720(stream, message->value, 32);
+		bitstream_write_number(stream, message->value, 32);
 }
 
 /* reads view-establishment */
 // @retail 0xb24e0
 bool __stdcall message_view_establishment_decode(s_bitstream *stream, long size, s_view_establishment_message *message)
 {
-	message->mode = function_1959c0(stream, 3);
-	if (function_1957d0(stream))
-		message->value = function_1959c0(stream, 32);
+	message->mode = bitstream_read_number(stream, 3);
+	if (bitstream_read_flag(stream))
+		message->value = bitstream_read_number(stream, 32);
 	else
 		message->value = NONE;
 	if (!stream_overflowed(stream) && message->mode >= 0 && message->mode < 6 && (message->value == NONE || message->value >= 0))
@@ -105,7 +105,7 @@ void __stdcall message_player_acknowledge_encode(s_bitstream *stream, long size,
 	for (long i = 0; i < 16; i++)
 	{
 		if (message->mask & (1 << i))
-			function_1955d0(stream, message->entries[i], 0x60);
+			bitstream_write_buffer(stream, message->entries[i], 0x60);
 	}
 }
 
@@ -113,12 +113,12 @@ void __stdcall message_player_acknowledge_encode(s_bitstream *stream, long size,
 // @retail 0xb2600
 bool __stdcall message_player_acknowledge_decode(s_bitstream *stream, long size, s_player_acknowledge_message *message)
 {
-	message->mask = function_1959c0(stream, 16);
-	message->acknowledged = function_1959c0(stream, 16);
+	message->mask = bitstream_read_number(stream, 16);
+	message->acknowledged = bitstream_read_number(stream, 16);
 	for (long i = 0; i < 16; i++)
 	{
 		if (message->mask & (1 << i))
-			function_195820(stream, message->entries[i], 0x60);
+			bitstream_read_buffer(stream, message->entries[i], 0x60);
 	}
 	if (!stream_overflowed(stream) && (message->acknowledged & ~message->mask) == 0)
 		return true;
@@ -127,7 +127,7 @@ bool __stdcall message_player_acknowledge_decode(s_bitstream *stream, long size,
 
 /* registers the view establishment message types */
 // @retail 0xb2680
-void network_message_types_register_view_establishment(c_type_659ceb *collection)
+void network_message_types_register_view_establishment(c_network_message_type_table *collection)
 {
 	REGISTER_MESSAGE_TYPE(collection, _network_message_type_view_establishment, "view-establishment", 8, message_view_establishment_encode, message_view_establishment_decode);
 	REGISTER_MESSAGE_TYPE(collection, _network_message_type_player_acknowledge, "player-acknowledge", 0xc8, message_player_acknowledge_encode, message_player_acknowledge_decode);
@@ -137,14 +137,14 @@ void network_message_types_register_view_establishment(c_type_659ceb *collection
 // @retail 0xb2710
 void __stdcall message_synchronous_update_encode(s_bitstream *stream, long size, s_synchronous_update_message *message)
 {
-	function_87d00(stream, message);
+	simulation_update_encode(stream, message);
 }
 
 /* reads synchronous-update */
 // @retail 0xb2730
 bool __stdcall message_synchronous_update_decode(s_bitstream *stream, long size, s_synchronous_update_message *message)
 {
-	bool result = function_87e90(stream, message);
+	bool result = simulation_update_decode(stream, message);
 	if (!stream_overflowed(stream) && result)
 		return true;
 	return false;
@@ -154,21 +154,21 @@ bool __stdcall message_synchronous_update_decode(s_bitstream *stream, long size,
 // @retail 0xb2770
 bool __stdcall message_synchronous_update_compare(long size, s_synchronous_update_message *a, s_synchronous_update_message *b)
 {
-	return function_88060(a, b);
+	return simulation_update_actions_are_close(a, b);
 }
 
 /* writes synchronous-actions: the actions of the players in its mask */
 // @retail 0xb2790
 void __stdcall message_synchronous_actions_encode(s_bitstream *stream, long size, s_synchronous_actions_message *message)
 {
-	function_195720(stream, message->value, 32);
-	function_195720(stream, message->optional_value + 1, 32);
+	bitstream_write_number(stream, message->value, 32);
+	bitstream_write_number(stream, message->optional_value + 1, 32);
 	stream_write_bit(stream, message->flag);
 	stream_write_checked(stream, message->mask, 4);
 	for (long i = 0; i < 4; i++)
 	{
 		if (message->mask & (1 << i))
-			function_86f90(stream, &message->actions[i]);
+			player_action_encode(stream, &message->actions[i]);
 	}
 }
 
@@ -177,14 +177,14 @@ void __stdcall message_synchronous_actions_encode(s_bitstream *stream, long size
 bool __stdcall message_synchronous_actions_decode(s_bitstream *stream, long size, s_synchronous_actions_message *message)
 {
 	bool result = true;
-	message->value = function_1959c0(stream, 32);
-	message->optional_value = function_1959c0(stream, 32) - 1;
-	message->flag = function_1957d0(stream);
-	message->mask = function_1959c0(stream, 4);
+	message->value = bitstream_read_number(stream, 32);
+	message->optional_value = bitstream_read_number(stream, 32) - 1;
+	message->flag = bitstream_read_flag(stream);
+	message->mask = bitstream_read_number(stream, 4);
 	for (long i = 0; i < 4; i++)
 	{
 		if (message->mask & (1 << i))
-			result = result && function_874c0(stream, &message->actions[i]);
+			result = result && player_action_decode(stream, &message->actions[i]);
 	}
 	if (result && !stream_overflowed(stream) && message->value >= 0 && message->optional_value >= NONE)
 		return true;
@@ -201,7 +201,7 @@ bool __stdcall message_synchronous_actions_compare(long size, s_synchronous_acti
 		for (long i = 0; i < 4; i++)
 		{
 			if (a->mask & (1 << i))
-				result = result && function_87830(&a->actions[i], &b->actions[i]);
+				result = result && player_action_copy_if_close(&a->actions[i], &b->actions[i]);
 		}
 	}
 	else
@@ -213,14 +213,14 @@ bool __stdcall message_synchronous_actions_compare(long size, s_synchronous_acti
 // @retail 0xb2980
 void __stdcall message_synchronous_join_encode(s_bitstream *stream, long size, s_synchronous_join_message *message)
 {
-	function_195720(stream, message->value, 32);
+	bitstream_write_number(stream, message->value, 32);
 }
 
 /* reads synchronous-join */
 // @retail 0xb29a0
 bool __stdcall message_synchronous_join_decode(s_bitstream *stream, long size, s_synchronous_join_message *message)
 {
-	message->value = function_1959c0(stream, 32);
+	message->value = bitstream_read_number(stream, 32);
 	if (!stream_overflowed(stream) && message->value >= 0)
 		return true;
 	return false;
@@ -234,7 +234,7 @@ void __stdcall message_synchronous_gamestate_encode(s_bitstream *stream, long si
 	stream_write_checked(stream, message->value, 23);
 	stream_write_checked(stream, message->size, 13);
 	if (message->size > 0)
-		function_1955d0(stream, data, message->size * 8);
+		bitstream_write_buffer(stream, data, message->size * 8);
 }
 
 /* reads synchronous-gamestate; its data must fill the message's size */
@@ -242,12 +242,12 @@ void __stdcall message_synchronous_gamestate_encode(s_bitstream *stream, long si
 bool __stdcall message_synchronous_gamestate_decode(s_bitstream *stream, long size, s_synchronous_gamestate_message *message)
 {
 	byte *data = message->data;
-	message->value = function_1959c0(stream, 23);
-	message->size = function_1959c0(stream, 13);
+	message->value = bitstream_read_number(stream, 23);
+	message->size = bitstream_read_number(stream, 13);
 	bool valid = !stream_overflowed(stream) && message->value >= 0 && message->size >= 0 && message->size <= 0xffff && size == message->size + 8;
 	if (valid && message->size > 0)
 	{
-		function_195820(stream, data, message->size * 8);
+		bitstream_read_buffer(stream, data, message->size * 8);
 		if (stream_overflowed(stream))
 			valid = false;
 		else
@@ -258,14 +258,14 @@ bool __stdcall message_synchronous_gamestate_decode(s_bitstream *stream, long si
 
 /* registers the synchronous message types */
 // @retail 0xb2b30
-void network_message_types_register_synchronous(c_type_659ceb *collection)
+void network_message_types_register_synchronous(c_network_message_type_table *collection)
 {
-	collection->function_x5c51c9(_network_message_type_synchronous_update, "synchronous-update", 0, 0x4048, 0x4048,
+	collection->network_message_set_definition(_network_message_type_synchronous_update, "synchronous-update", 0, 0x4048, 0x4048,
 		(t_message_encode)message_synchronous_update_encode, (t_message_decode)message_synchronous_update_decode, (t_message_compare)message_synchronous_update_compare);
-	collection->function_x5c51c9(_network_message_type_synchronous_actions, "synchronous-actions", 0, 0x180, 0x180,
+	collection->network_message_set_definition(_network_message_type_synchronous_actions, "synchronous-actions", 0, 0x180, 0x180,
 		(t_message_encode)message_synchronous_actions_encode, (t_message_decode)message_synchronous_actions_decode, (t_message_compare)message_synchronous_actions_compare);
 	REGISTER_MESSAGE_TYPE(collection, _network_message_type_synchronous_join, "synchronous-join", 4, message_synchronous_join_encode, message_synchronous_join_decode);
-	collection->function_x5c51c9(_network_message_type_synchronous_gamestate, "synchronous-gamestate", 1, 8, 0xffff,
+	collection->network_message_set_definition(_network_message_type_synchronous_gamestate, "synchronous-gamestate", 1, 8, 0xffff,
 		(t_message_encode)message_synchronous_gamestate_encode, (t_message_decode)message_synchronous_gamestate_decode, NULL);
 }
 
@@ -273,18 +273,18 @@ void network_message_types_register_synchronous(c_type_659ceb *collection)
 // @retail 0xb2c50
 void __stdcall message_game_results_encode(s_bitstream *stream, long size, s_game_results_message *message)
 {
-	function_1955d0(stream, &message->words[0], 32);
-	function_1955d0(stream, &message->words[1], 32);
-	function_197680(stream, message->results);
+	bitstream_write_buffer(stream, &message->words[0], 32);
+	bitstream_write_buffer(stream, &message->words[1], 32);
+	game_results_update_encode(stream, message->results);
 }
 
 /* reads game-results */
 // @retail 0xb2c80
 bool __stdcall message_game_results_decode(s_bitstream *stream, long size, s_game_results_message *message)
 {
-	function_195820(stream, &message->words[0], 32);
-	function_195820(stream, &message->words[1], 32);
-	if (function_197d80(stream, message->results))
+	bitstream_read_buffer(stream, &message->words[0], 32);
+	bitstream_read_buffer(stream, &message->words[1], 32);
+	if (game_results_update_decode(stream, message->results))
 		return true;
 	return false;
 }
@@ -301,17 +301,17 @@ void __stdcall message_test_encode(s_bitstream *stream, long size, s_test_messag
 // @retail 0xb2da0
 bool __stdcall message_test_decode(s_bitstream *stream, long size, s_test_message *message)
 {
-	message->flag = function_1957d0(stream);
-	message->value = function_1959c0(stream, 16);
+	message->flag = bitstream_read_flag(stream);
+	message->value = bitstream_read_number(stream, 16);
 	bool ok = !stream_overflowed(stream);
 	return ok;
 }
 
-__declspec(noinline) void network_message_types_register_test(c_type_659ceb *collection);
+__declspec(noinline) void network_message_types_register_test(c_network_message_type_table *collection);
 
 /* registers the test message type */
 // @retail 0xb2de0
-void network_message_types_register_test(c_type_659ceb *collection)
+void network_message_types_register_test(c_network_message_type_table *collection)
 {
 	REGISTER_MESSAGE_TYPE(collection, _network_message_type_test, "test", 8, message_test_encode, message_test_decode);
 }

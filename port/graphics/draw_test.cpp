@@ -2,7 +2,7 @@
    primitives (D3DDevice_Begin, the vertex data registers, D3DDevice_End)
    drawn through the game's own built-in vertex program (g_43f2b0's words,
    which test.py copies out of the game's source into a header beside the
-   test's objects) with the window registers function_12fa0 gives it.
+   test's objects) with the window registers render_view_set_constants gives it.
    port/graphics/test.py runs it as it runs frame_test.cpp: on the headless
    device (the software rasteriser into the back buffer's memory), with the
    Vulkan drawing backend on (its pipeline, the port's own SPIR-V, on an
@@ -22,10 +22,10 @@
    Vulkan pipeline's frame with the software rasteriser's pixel by pixel
    (the headless device is the reference: the same pixels, blended colours
    at most one step apart in a few). Frame 6 draws with the push words the
-   game writes itself, in the forms function_4b220, function_23ed30 and
-   function_1ef70 write them. Frame 7 draws from vertex streams the way
-   the game sets them (function_1c620's buffer word, stride and offset,
-   function_1c710's call) with D3DDevice_DrawVertices and
+   game writes itself, in the forms push_buffer_draw_vertices, effect_sprite_draw_quad and
+   immediate_primitive_end write them. Frame 7 draws from vertex streams the way
+   the game sets them (vertex_stream_add's buffer word, stride and offset,
+   vertex_shader_apply's call) with D3DDevice_DrawVertices and
    D3DDevice_DrawIndexedVertices, and a quad through a program of the
    test's own whose position needs a paired scalar result in temporary
    1, as the game's programs end. */
@@ -100,7 +100,7 @@ static void set_viewport(DWORD x, DWORD y, DWORD width, DWORD height)
 	D3DDevice_SetViewport(&viewport);
 }
 
-/* function_14b60's clear of the viewport, all four channels */
+/* render_target_clear's clear of the viewport, all four channels */
 static void clear_viewport(DWORD x, DWORD y, DWORD width, DWORD height, DWORD color)
 {
 	set_viewport(x, y, width, height);
@@ -108,7 +108,7 @@ static void clear_viewport(DWORD x, DWORD y, DWORD width, DWORD height, DWORD co
 	expect_rectangle(x, y, x + width, y + height, 0xffffffffu, color);
 }
 
-/* function_1c590 and function_1c710: the built-in program loaded at 0 and
+/* vertex_shader_load and vertex_shader_apply: the built-in program loaded at 0 and
    selected */
 static void use_game_program(void)
 {
@@ -116,9 +116,9 @@ static void use_game_program(void)
 	D3DDevice_SelectVertexShaderDirect(NULL, 0);
 }
 
-/* function_12fa0's registers -86 and -85 for a window of that size at its
+/* render_view_set_constants's registers -86 and -85 for a window of that size at its
    corner, the scale 1 (half the width, minus half the height, the 24-bit
-   depth; the centre plus a half), and function_35b90's five at 81 (the
+   depth; the centre plus a half), and interface_quad_set_material's five at 81 (the
    transform, here the identity, and register 85, the first texture
    coordinates' scale) */
 static void set_window_registers(DWORD width, DWORD height)
@@ -148,7 +148,7 @@ static void vertex(float x, float y, DWORD color, bool whole_vertex = true)
 		(240.0f - y) / 240.0f, 0.5f, 1.0f);
 }
 
-/* a rectangle as a list of quads, corner after corner (function_023540's
+/* a rectangle as a list of quads, corner after corner (light_transfer_set_section_offsets's
    quads) */
 static void quad(float x0, float y0, float x1, float y1, DWORD color)
 {
@@ -401,7 +401,7 @@ int main()
 		expect_rectangle(400, 50, 440, 130, 0xffffffffu, 0xff708090);
 		TEST_CHECK("draw", "a triangle list, a strip and a fan fill their rectangles exactly", backend_holds_expected());
 		/* a strip of quads: one quad of four corners, then two quads of
-		   six, the corners two by two as function_37a60 gives them; a
+		   six, the corners two by two as weather_layer_draw gives them; a
 		   corner too few for a third quad draws nothing more */
 		{
 			draw_counts before = read_draw_counts();
@@ -473,7 +473,7 @@ int main()
 		quad(-50, -30, 20, 10, 0xff0000ff);
 		expect_rectangle(0, 0, 20, 10, 0xffffffffu, 0xff0000ff);
 		TEST_CHECK("draw", "the viewport and the target's edges cut a draw", backend_holds_expected());
-		/* lines (function_1ee60's debug lines, the weather's streaks):
+		/* lines (immediate_primitive_begin's debug lines, the weather's streaks):
 		   each a rectangle about the line, whichever way it goes and
 		   whatever the cull mode. The game's program puts whole
 		   coordinates at pixels' centres, and a centre right on the
@@ -520,7 +520,7 @@ int main()
 		vertex(300, 320.25f, 0xffffff00);
 		D3DDevice_End();
 		expect_rectangle(241, 319, 301, 323, 0xffffffffu, 0xffffff00);
-		TEST_CHECK("draw", "a line four pixels wide (function_1ef70's width state): four rows", backend_holds_expected());
+		TEST_CHECK("draw", "a line four pixels wide (immediate_primitive_end's width state): four rows", backend_holds_expected());
 		width = 2.0f;
 		D3DDevice_SetRenderState(D3DRS_LINEWIDTH, *(DWORD *)&width);
 		D3DDevice_Begin(D3DPT_LINELIST);
@@ -802,7 +802,7 @@ int main()
 	/* ---- frame 6: the push words the game writes itself ---- */
 	{
 		clear_viewport(0, 0, 640, 480, 0xff000000);
-		/* function_1ed70's form (round 348): the primitive begun by a call,
+		/* immediate_draw_line_strip's form (round 348): the primitive begun by a call,
 		   its colour written through the device's pointer (register 9 as
 		   four bytes, red the lowest), its corners given by calls; the
 		   register held another colour before, and words written after the
@@ -830,12 +830,12 @@ int main()
 			D3DDevice_End();
 			expect_rectangle(440, 300, 520, 360, 0xffffffffu, 0xff50a030);
 		}
-		TEST_CHECK("draw", "function_1ed70's words (a colour written into the push buffer inside a primitive given by "
+		TEST_CHECK("draw", "immediate_draw_line_strip's words (a colour written into the push buffer inside a primitive given by "
 			"calls) colour the vertices given after them", backend_holds_expected());
-		/* function_1c330's attribute table: 16 entries of 16 bytes
+		/* vertex_shader_build_inputs's attribute table: 16 entries of 16 bytes
 		   (stream, offset, format, two flags), every format 2 (no parts)
 		   but those the vertex has: register 0 four floats (0x42),
-		   register 9 a colour word (0x40), function_35790's codes */
+		   register 9 a colour word (0x40), vertex_element_get_device_type's codes */
 		static struct { long stream, offset, format; unsigned char flags[2]; short unused; } table[16];
 		for (int i = 0; i < 16; i++)
 			table[i].format = 2;
@@ -844,7 +844,7 @@ int main()
 		table[9].offset = 16;
 		D3DDevice_SelectVertexShaderDirect((D3DVERTEXATTRIBUTEFORMAT *)table, 0);
 		draw_counts before = read_draw_counts();
-		/* function_4b220: a quad list of two rectangles in one block */
+		/* push_buffer_draw_vertices: a quad list of two rectangles in one block */
 		{
 			static float const corners[8][2] = {
 				{ 40, 40 }, { 140, 40 }, { 140, 100 }, { 40, 100 },
@@ -868,12 +868,12 @@ int main()
 			expect_rectangle(40, 40, 140, 100, 0xffffffffu, colors[0]);
 			expect_rectangle(140, 40, 200, 100, 0xffffffffu, colors[1]);
 		}
-		TEST_CHECK("draw", "function_4b220's words (begin, an inline array of two quads, end) draw when it ends its block",
+		TEST_CHECK("draw", "push_buffer_draw_vertices's words (begin, an inline array of two quads, end) draw when it ends its block",
 			backend_holds_expected());
-		/* function_23ed30's form: the colour as a constant input (0x1a00 +
+		/* effect_sprite_draw_quad's form: the colour as a constant input (0x1a00 +
 		   register 9 * 16, four floats), then an inline array of
 		   positions alone (the table with register 9 off), written
-		   through the device's pointer; function_1ef70's end word the same
+		   through the device's pointer; immediate_primitive_end's end word the same
 		   way, run at the next call that reaches the device */
 		{
 			table[9].format = 2;
@@ -907,7 +907,7 @@ int main()
 			expect_rectangle(300, 300, 380, 360, 0xffffffffu, 0xff3399ff);
 		}
 		present();
-		TEST_CHECK("draw", "function_23ed30's constant colour and inline positions, function_1ef70's end word: drawn by the "
+		TEST_CHECK("draw", "effect_sprite_draw_quad's constant colour and inline positions, immediate_primitive_end's end word: drawn by the "
 			"frame's end", shown_holds_expected());
 		draw_counts after = read_draw_counts();
 		TEST_CHECK("draw", "the push words were all read and run (none passed over), 12 vertices",
@@ -939,12 +939,12 @@ int main()
 			vertices[i].color = i < 4 ? 0xffffffff : i < 8 ? quad_color : i < 12 ? strip_color : 0xff808080;
 			colors[1 + i] = list_color;
 		}
-		/* function_43890's header: the data word is the physical address */
+		/* decal_vertex_cache_initialize's header: the data word is the physical address */
 		static D3DResource header;
 		header.Common = 1;
 		header.Data = (DWORD)port_video_physical(vertices);
 		header.Lock = 0;
-		/* function_1c330's table: register 0 four floats at 0 of stream 0,
+		/* vertex_shader_build_inputs's table: register 0 four floats at 0 of stream 0,
 		   register 9 a colour word at 16 */
 		static struct { long stream, offset, format; unsigned char flags[2]; short unused; } table[16];
 		for (int i = 0; i < 16; i++)
@@ -952,7 +952,7 @@ int main()
 		table[0].format = 0x42;
 		table[9].format = 0x40;
 		table[9].offset = 16;
-		/* s_shader_cache's streams (function_1c620): buffer, stride, offset */
+		/* s_shader_cache's streams (vertex_stream_add): buffer, stride, offset */
 		static DWORD streams[2][3];
 		streams[0][0] = (DWORD)&header;
 		streams[0][1] = sizeof(stream_vertex);

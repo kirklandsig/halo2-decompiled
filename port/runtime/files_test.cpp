@@ -1,8 +1,8 @@
 /* port/runtime/files_test.cpp: tests of the file, directory, attribute,
    free-space and search calls through the game's declarations, with the
    results and error values the game's callers test (files.cpp,
-   unknown_136770.cpp, unknown_1a08d0.cpp, unknown_2accd0.cpp,
-   unknown_216a50.cpp). test.py runs it with HALO2_PORT_ROOT set to a folder
+   file_search.cpp, async_file_tasks.cpp, saved_game_file_tasks.cpp,
+   saved_game_storage_blocks.cpp). test.py runs it with HALO2_PORT_ROOT set to a folder
    that holds only the three files of y/times, whose times it set, and its
    mark. The test writes on d: too, so it does not start with any other
    folder there (test_root.h). */
@@ -124,14 +124,14 @@ int main()
 	for (long i = 0; i < 1000; i++)
 		buffer[i] = (char)(i * 7 + 3);
 
-	/* a missing folder: path not found (function_136970) */
+	/* a missing folder: path not found (file_ref_open) */
 	HANDLE file = create("z:\\test\\a.bin", GENERIC_WRITE, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL);
 	TEST_CHECK("CreateFileA", "fails with INVALID_HANDLE_VALUE in a missing folder", file == INVALID_HANDLE_VALUE);
 	TEST_CHECK("CreateFileA", "a missing folder is ERROR_PATH_NOT_FOUND", GetLastError() == ERROR_PATH_NOT_FOUND);
 
 	TEST_CHECK("CreateDirectoryA", "makes a folder", CreateDirectoryA("z:\\test", NULL) != 0);
 	TEST_CHECK("CreateDirectoryA", "fails on one that exists", CreateDirectoryA("z:\\test", NULL) == 0);
-	TEST_CHECK("CreateDirectoryA", "the drive alone exists (function_1a08f0 makes \"d:\" first)", CreateDirectoryA("z:", NULL) == 0);
+	TEST_CHECK("CreateDirectoryA", "the drive alone exists (async_open_task_run makes \"d:\" first)", CreateDirectoryA("z:", NULL) == 0);
 	TEST_CHECK("CreateDirectoryA", "lands in <root>/z (the path mapping)", access(host("z/test"), 0) == 0);
 
 	/* write, size, move, truncate (file_copy_open, file_ref_truncate) */
@@ -145,7 +145,7 @@ int main()
 	TEST_CHECK("SetFilePointer", "returns the new position", SetFilePointer(file, 100, NULL, FILE_BEGIN) == 100);
 	TEST_CHECK("SetFilePointer", "a move that works leaves ERROR_SUCCESS (file_copy_open)", GetLastError() == ERROR_SUCCESS);
 	TEST_CHECK("SetEndOfFile", "ends the file at the position", SetEndOfFile(file) != 0 && GetFileSize(file, NULL) == 100);
-	TEST_CHECK("SetFilePointer", "FILE_END gives the size (function_136970's append)", SetFilePointer(file, 0, NULL, FILE_END) == 100);
+	TEST_CHECK("SetFilePointer", "FILE_END gives the size (file_ref_open's append)", SetFilePointer(file, 0, NULL, FILE_END) == 100);
 	FlushFileBuffers(file);
 	TEST_CHECK("FlushFileBuffers", "returns", true);
 	TEST_CHECK("CloseHandle", "closes a file", CloseHandle(file) != 0);
@@ -169,7 +169,7 @@ int main()
 	TEST_CHECK("ReadFile", "fails on a closed handle", ReadFile(file, back, 1, &count, NULL) == 0);
 
 	/* one file through two handles, and a write read back through its own
-	   handle (unknown_1a08d0.cpp's copy writes a cache file's chunks and
+	   handle (async_file_tasks.cpp's copy writes a cache file's chunks and
 	   the load reads one back through the same handle): each handle keeps
 	   a position of its own (each CreateFileA opens the host file anew),
 	   and bytes a write has returned are read at once through either
@@ -210,7 +210,7 @@ int main()
 	TEST_CHECK("CreateFileA", "finds a name without regard to case", file != INVALID_HANDLE_VALUE);
 	CloseHandle(file);
 
-	/* the errors function_136970 tells apart */
+	/* the errors file_ref_open tells apart */
 	TEST_CHECK("CreateFileA", "a missing file is ERROR_FILE_NOT_FOUND",
 		create("z:\\test\\missing.bin", GENERIC_READ, OPEN_EXISTING, 0) == INVALID_HANDLE_VALUE && GetLastError() == ERROR_FILE_NOT_FOUND);
 	TEST_CHECK("CreateFileA", "a missing folder is ERROR_PATH_NOT_FOUND (open)",
@@ -220,10 +220,10 @@ int main()
 	TEST_CHECK("CreateFileA", "a folder does not open as a file (access denied)",
 		create("z:\\test", GENERIC_READ, OPEN_EXISTING, 0) == INVALID_HANDLE_VALUE && GetLastError() == ERROR_ACCESS_DENIED);
 	file = create("z:\\test\\new.bin", GENERIC_READ, OPEN_ALWAYS, 0);
-	TEST_CHECK("CreateFileA", "OPEN_ALWAYS makes a missing file (unknown_2accd0.cpp)", file != INVALID_HANDLE_VALUE && GetFileSize(file, NULL) == 0);
+	TEST_CHECK("CreateFileA", "OPEN_ALWAYS makes a missing file (saved_game_file_tasks.cpp)", file != INVALID_HANDLE_VALUE && GetFileSize(file, NULL) == 0);
 	CloseHandle(file);
 
-	/* 64-bit positions (unknown_1a08d0.cpp passes a high word) */
+	/* 64-bit positions (async_file_tasks.cpp passes a high word) */
 	file = create("z:\\test\\big.bin", GENERIC_READ | GENERIC_WRITE, CREATE_ALWAYS, 0);
 	LONG position_high = 1;
 	DWORD low = SetFilePointer(file, 0x10, &position_high, FILE_BEGIN);
@@ -236,7 +236,7 @@ int main()
 	SetEndOfFile(file);
 	CloseHandle(file);
 
-	/* attributes (function_1368f0, file_ref_modified_time, file_ref_size) */
+	/* attributes (file_ref_exists, file_ref_modified_time, file_ref_size) */
 	TEST_CHECK("GetFileAttributesA", "a file is not a folder", GetFileAttributesA("z:\\test\\a.bin") == FILE_ATTRIBUTE_NORMAL);
 	TEST_CHECK("GetFileAttributesA", "a folder has FILE_ATTRIBUTE_DIRECTORY", (GetFileAttributesA("z:\\test") & FILE_ATTRIBUTE_DIRECTORY) != 0);
 	TEST_CHECK("GetFileAttributesA", "a missing file is 0xFFFFFFFF and ERROR_FILE_NOT_FOUND",
@@ -292,13 +292,13 @@ int main()
 	TEST_CHECK("DeleteFileA", "deletes a file", DeleteFileA("z:\\test\\new.bin") != 0 && GetFileAttributesA("z:\\test\\new.bin") == 0xFFFFFFFF);
 	TEST_CHECK("DeleteFileA", "fails on a missing file", DeleteFileA("z:\\test\\new.bin") == 0 && GetLastError() == ERROR_FILE_NOT_FOUND);
 
-	/* delete on close (function_136970's temporary files) */
+	/* delete on close (file_ref_open's temporary files) */
 	file = create("z:\\test\\temporary.bin", GENERIC_WRITE, CREATE_ALWAYS, FILE_FLAG_DELETE_ON_CLOSE);
 	TEST_CHECK("CreateFileA", "a delete-on-close file exists while open", GetFileAttributesA("z:\\test\\temporary.bin") != 0xFFFFFFFF);
 	CloseHandle(file);
 	TEST_CHECK("CreateFileA", "a delete-on-close file is gone after CloseHandle", GetFileAttributesA("z:\\test\\temporary.bin") == 0xFFFFFFFF);
 
-	/* searches (function_137000: folder + "\\" + pattern, skipping . and ..) */
+	/* searches (file_search_next: folder + "\\" + pattern, skipping . and ..) */
 	CreateDirectoryA("z:\\test\\sub", NULL);
 	file = create("z:\\test\\b.txt", GENERIC_WRITE, CREATE_ALWAYS, 0);
 	CloseHandle(file);
@@ -327,7 +327,7 @@ int main()
 				}
 			} while (FindNextFileA(find, &found));
 			TEST_CHECK("FindNextFileA", "ends with ERROR_NO_MORE_FILES (content_find_next)", GetLastError() == ERROR_NO_MORE_FILES);
-			TEST_CHECK("CloseHandle", "closes a search (function_136fc0)", CloseHandle(find) != 0);
+			TEST_CHECK("CloseHandle", "closes a search (file_search_end)", CloseHandle(find) != 0);
 		}
 		TEST_CHECK("FindNextFileA", "lists every name (3 files, 1 folder, . and ..)", files == 3 && folders == 1 && dots == 2 && total == 6);
 		TEST_CHECK("FindFirstFileA", "gives names and folder attributes", saw_a && saw_sub_as_folder);
@@ -365,7 +365,7 @@ int main()
 	TEST_CHECK("RemoveDirectoryA", "removes an empty folder", RemoveDirectoryA("z:\\test\\sub") != 0 && GetFileAttributesA("z:\\test\\sub") == 0xFFFFFFFF);
 	TEST_CHECK("RemoveDirectoryA", "fails on a folder with files", RemoveDirectoryA("z:\\test") == 0);
 
-	/* free space (unknown_216a50.cpp) */
+	/* free space (saved_game_storage_blocks.cpp) */
 	{
 		ULARGE_INTEGER available, total, free_bytes;
 		available.QuadPart = total.QuadPart = free_bytes.QuadPart = 0;
@@ -397,7 +397,7 @@ int main()
 
 	/* the mapping as a C call (host_paths.h), for the compiler layer's
 	   fopen: game_loop.cpp reads "d:\launch.txt" with mode "r",
-	   unknown_2d7880.cpp reads with "rb", unknown_2d7aa0.cpp writes "wb" */
+	   havok_stdio_reader.cpp reads with "rb", havok_stdio_writer.cpp writes "wb" */
 	{
 		char mapped[1024];
 		char line[64];

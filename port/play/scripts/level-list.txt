@@ -3,10 +3,10 @@
 # list, for a run that begins from kept saves (run.py --saves-from NAME;
 # port/play/README.md, "From a level's start by the level list"). The list holds the levels
 # the profile has come to and opens on the last one it played
-# (src/unknown_2c4e9c.cpp, c_campaign_level_handles_list).
+# (src/profile_and_variant_screens.cpp, c_campaign_level_handles_list).
 # As in resume.txt the kept profile is the second entry of its list. With a
 # saved game the campaign screen's entries are that game, the level list and
-# one more (src/unknown_2b116a.cpp, c_campaign_options_list).
+# one more (src/settings_and_options_screens.cpp, c_campaign_options_list).
 # Times are seconds after the game's input start-up.
 30    press start-button 8    # title screen: start
 50    tap dpad-down           # choose profile: down to the kept profile (the second entry)

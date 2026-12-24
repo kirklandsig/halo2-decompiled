@@ -44,7 +44,7 @@
 #define PORT_LINK_REPLACES(name) \
 	extern "C" { extern const char port_link_replaces_##name; const char port_link_replaces_##name = 1; }
 
-/* The memory callbacks, retail 0x453300 (src/unknown_11c9c0.cpp:62-76,
+/* The memory callbacks, retail 0x453300 (src/string_format_and_virtual_memory.cpp:62-76,
    whose declaration this repeats): four standard calls. The game's two
    allocator objects point into it, and the game calls each as a
    c_data_allocator (include/data_array.h: allocate, then deallocate):

@@ -1,0 +1,64 @@
+// @flags /O2 /GL- /GX
+// Havok (third-party physics library): an object built from a description;
+// comparing two transforms within a tolerance; and an object placed by a
+// transform filling a description, and moved to a new transform (its bounds
+// brought up to date).
+#include "placed_shape_312800.h"
+#include "reference_holder_30b3a0.h"
+#include "havok_components.h"
+
+// every bit but the sign bit, in four lanes
+extern __declspec(align(16)) const unsigned long g_455940[4];
+#define absolute_mask_455940 g_455940
+
+// Builds a collidable from object settings and releases its shape reference on destruction.
+// @retail 0x312590
+c_havok_world_shape_owner::c_havok_world_shape_owner(s_havok_world_object_description const *description)
+	: field_8(0), collidable((c_havok_referenced_object *)description->field_4, (signed char)description->field_8)
+{
+	collidable.owner = this;
+	if (collidable.body.shape)
+	{
+		collidable.body.shape->reference_count++;
+	}
+	((c_havok_object_property_view *)this)->havok_world_object_apply_properties(description);
+}
+
+// @retail 0x312630
+s_havok_matrix_comparison_result s_havok_query_transform::equal_within(s_havok_query_transform const &other, float tolerance) const
+{
+	return s_havok_matrix_comparison_result(rotation.equal_within(other.rotation, tolerance).value &&
+		(_mm_movemask_ps(_mm_cmplt_ps(_mm_set1_ps(tolerance), _mm_and_ps(_mm_sub_ps(translation, other.translation),
+		*(__m128 const *)absolute_mask_455940))) & 7) == 0);
+}
+
+// Copies the query shape properties, rotation and translation into a description.
+// @retail 0x3126b0
+void c_havok_placed_query_shape::havok_query_shape_get_description(s_havok_placed_shape_description *description) const
+{
+	((c_havok_object_property_view const *)this)->havok_world_object_get_description(description);
+	description->transform.rotation.column[0] = transform.rotation.column[0];
+	description->transform.rotation.column[1] = transform.rotation.column[1];
+	description->transform.rotation.column[2] = transform.rotation.column[2];
+	description->transform.translation = transform.translation;
+}
+
+// the game reaches this through its own view of the object
+// (include/havok_components.h)
+// @retail 0x3126f0
+void hkRigidBody::pose_write(hkTransform const &transform)
+{
+	c_havok_placed_query_shape *self = (c_havok_placed_query_shape *)this;
+	s_havok_query_transform const &placement = (s_havok_query_transform const &)transform;
+	((hkTransform &)self->transform).set(transform);
+	s_havok_query_volume_bounds bounds;
+	((c_havok_query_volume_shape *)self->body.shape)->get_bounds(placement, ((s_havok_volume_overlap_world *)self->field_8)->tolerance->value, &bounds);
+	self->havok_volume_update_overlaps(&bounds);
+}
+
+// Computes the bounds of the transformed query shape with the world collision tolerance.
+// @retail 0x312760
+void c_havok_placed_query_shape::havok_query_shape_get_bounds(s_havok_query_volume_bounds *bounds_out) const
+{
+	((c_havok_query_volume_shape *)body.shape)->get_bounds(transform, ((s_havok_volume_overlap_world *)field_8)->tolerance->value, bounds_out);
+}

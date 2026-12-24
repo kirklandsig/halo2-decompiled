@@ -2,8 +2,8 @@
    calls that are not decompiled yet. Those marked "in region" are lane R's
    own, still to be written. */
 
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 
 struct s_particle_system_datum;
 struct s_particle_location_datum;

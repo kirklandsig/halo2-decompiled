@@ -2,19 +2,19 @@
 /* MAIN_MENU_MUSIC.CPP: the main menu's music: the screens that want it, the
    looping sound that plays it, and how long it has been silent */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xtl.h>
 #include "globals.h"
 #include "main_menu_music.h"
 #include "ui_definition.h"
-#include "unknown_19c1d0.h"
+#include "level_catalog.h"
 
-long function_147f4f();
-long function_18a5a0(long tag_index, long object_index, real value);
-word *function_18a5e0(long datum_index);
+long window_manager_focused_screen_id();
+long looping_sound_create(long tag_index, long object_index, real value);
+word *object_looping_sound_request_stop(long datum_index);
 long map_location_progress_get(char const *map_name);
-long function_122db0(long mode, char const *map_name);
-s_entry_a *function_148d61();
+long map_load_get_remaining_time(long mode, char const *map_name);
+s_entry_a *window_manager_get_campaign_map();
 
 /* cleared by the attract mode's idle timer (unknown_223976.cpp) a silence
    time before it starts, so the music stops in time */
@@ -30,7 +30,7 @@ extern dword g_54d5b8;
 long main_menu_music_tag_index()
 {
 	long result = NONE;
-	s_type_954545 *ui_globals = ui_definition_get();
+	s_ui_globals_definition *ui_globals = ui_definition_get();
 
 	if (ui_globals)
 	{
@@ -44,7 +44,7 @@ long main_menu_music_tag_index()
 dword main_menu_music_silence_time()
 {
 	dword result = 0;
-	s_type_954545 *ui_globals = ui_definition_get();
+	s_ui_globals_definition *ui_globals = ui_definition_get();
 
 	if (ui_globals)
 	{
@@ -61,7 +61,7 @@ void main_menu_music_start(s_main_menu_music *music)
 
 	if (tag_index != NONE)
 	{
-		music->sound_index = function_18a5a0(tag_index, NONE, 1.0f);
+		music->sound_index = looping_sound_create(tag_index, NONE, 1.0f);
 	}
 }
 
@@ -71,7 +71,7 @@ void main_menu_music_stop(s_main_menu_music *music)
 {
 	if (music->sound_index != NONE)
 	{
-		function_18a5e0(music->sound_index);
+		object_looping_sound_request_stop(music->sound_index);
 		music->sound_index = NONE;
 		music->stop_tick = GetTickCount();
 	}
@@ -108,7 +108,7 @@ extern "C" void _ReadWriteBarrier(void);
 // @retail 0x235c4a
 void main_menu_music_check_campaign(s_main_menu_music *music)
 {
-	s_entry_a *campaign_map = function_148d61();
+	s_entry_a *campaign_map = window_manager_get_campaign_map();
 	char const *map_name = 0;
 	long progress = 3;
 
@@ -131,7 +131,7 @@ void main_menu_music_check_campaign(s_main_menu_music *music)
 	case 1:
 	{
 		long volatile silence_time = main_menu_music_silence_time();
-		long remaining_time = function_122db0(0, map_name);
+		long remaining_time = map_load_get_remaining_time(0, map_name);
 		long threshold = silence_time;
 		_ReadWriteBarrier();
 		if (remaining_time <= threshold)
@@ -157,7 +157,7 @@ void main_menu_music_check_screen(s_main_menu_music *music)
 
 	if (scenario && scenario->shell_mode == _shell_mode_main_menu)
 	{
-		switch (function_147f4f())
+		switch (window_manager_focused_screen_id())
 		{
 		case 6:
 		case 9:

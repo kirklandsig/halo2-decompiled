@@ -1,36 +1,36 @@
 #ifndef CONVEX_SEARCH_INTERNAL_H
 #define CONVEX_SEARCH_INTERNAL_H
 // Private views of existing feature helpers; their implementations stay
-// in unknown_303360.cpp and unknown_303b80.cpp.
+// in havok_convex_triangle_tests.cpp and havok_convex_feature_reduction.cpp.
 #include "convex_pair_2ee2e0.h"
 #include <math.h>
 #include <string.h>
-struct triangle_303360;
-struct segment_3037a0;
-struct triangle_3037a0;
+struct s_havok_oriented_triangle;
+struct s_havok_search_segment;
+struct s_havok_triangle_with_sources;
 #include "search_flag_3037a0.h"
-class class_303360
+class c_havok_convex_feature_reducer
 {
 public:
-	int function_303360(__m128 const *, triangle_303360 *, int);
-	int function_3037a0(segment_3037a0 *, triangle_3037a0 *, int *, int *, search_flag_3037a0, long);
-	void function_303b80();
+	int havok_convex_test_triangle_edges(__m128 const *, s_havok_oriented_triangle *, int);
+	int havok_convex_reduce_segment_triangle(s_havok_search_segment *, s_havok_triangle_with_sources *, int *, int *, s_havok_triangle_plane_priority, long);
+	void havok_convex_reduce_feature_pair();
 };
-struct closest_points_308590
+struct s_havok_segment_closest_points
 {
 	__m128 first_point;
 	__m128 offset;
 	float distance_squared;
 };
-int __cdecl function_308590(__m128 const *, __m128 const *, __m128 const *, __m128 const *, closest_points_308590 *);
-// The real tetrahedron reducer, shared with unknown_303110.cpp.
-int __cdecl function_303540(__m128 const *point, __m128 const *vertices, float orientation);
+int __cdecl havok_segments_find_closest_points(__m128 const *, __m128 const *, __m128 const *, __m128 const *, s_havok_segment_closest_points *);
+// The real tetrahedron reducer, shared with havok_convex_feature_search.cpp.
+int __cdecl havok_tetrahedron_select_separating_face(__m128 const *point, __m128 const *vertices, float orientation);
 extern __m128 g_4801e0;
 static __declspec(align(16)) const unsigned long search_sign[4] = {0x80000000,0x80000000,0x80000000,0x80000000};
 static __declspec(align(16)) const unsigned long search_magnitude[4] = {0x7fffffff,0x7fffffff,0x7fffffff,0x7fffffff};
 static const signed char search_corner[8] = {-1,0,1,-6,2,-7,-8,-1};
 static const signed char search_previous[5] = {2,0,1,2,0};
-struct search_features_303dd0
+struct s_havok_convex_search_features
 {
 	int count_a, count_b, previous_b;
 	bool skip_penetration;
@@ -39,7 +39,7 @@ struct search_features_303dd0
 	char unknown_14[12];
 	__m128 a[4], source_a[4], b[4], source_b[4];
 	__m128 normal;
-	closest_points_308590 closest;
+	s_havok_segment_closest_points closest;
 	__m128 edge_dots;
 };
 inline __m128 search_sum(__m128 v)
@@ -105,9 +105,9 @@ __forceinline void search_transform_points(c_query_transform const *t, __m128 *t
 }
 // Reduces the feature pair until it is a known separating case.
 // One means overlap; zero leaves a separating direction.
-__forceinline int search_reduce_features(search_features_303dd0 &s)
+__forceinline int search_reduce_features(s_havok_convex_search_features &s)
 {
-	class_303360 *helper = (class_303360 *)&s;
+	c_havok_convex_feature_reducer *helper = (c_havok_convex_feature_reducer *)&s;
 	for (;;)
 	{
 		switch ((s.count_a << 3) | s.count_b)
@@ -116,7 +116,7 @@ __forceinline int search_reduce_features(search_features_303dd0 &s)
 		// Each query switches on its own result; a separated result joins
 		// the reduction's shared exit.
 		case 19:
-			switch (helper->function_3037a0((segment_3037a0 *)s.a,(triangle_3037a0 *)s.b,&s.count_a,&s.count_b,search_flag_3037a0(s.previous_b == 2),1))
+			switch (helper->havok_convex_reduce_segment_triangle((s_havok_search_segment *)s.a,(s_havok_triangle_with_sources *)s.b,&s.count_a,&s.count_b,s_havok_triangle_plane_priority(s.previous_b == 2),1))
 			{
 			case 1: return 1;
 			case 2: break;
@@ -125,7 +125,7 @@ __forceinline int search_reduce_features(search_features_303dd0 &s)
 			if (0)
 			{
 		case 26:
-				switch (helper->function_3037a0((segment_3037a0 *)s.b,(triangle_3037a0 *)s.a,&s.count_b,&s.count_a,search_flag_3037a0(s.previous_b == 2),-1))
+				switch (helper->havok_convex_reduce_segment_triangle((s_havok_search_segment *)s.b,(s_havok_triangle_with_sources *)s.a,&s.count_b,&s.count_a,s_havok_triangle_plane_priority(s.previous_b == 2),-1))
 				{
 				case 1: return 1;
 				case 2: break;
@@ -137,7 +137,7 @@ __forceinline int search_reduce_features(search_features_303dd0 &s)
 		{
 			__m128 da = _mm_sub_ps(s.a[1],s.a[0]);
 			__m128 db = _mm_sub_ps(s.b[1],s.b[0]);
-			int flags = function_308590(&s.a[0],&da,&s.b[0],&db,&s.closest);
+			int flags = havok_segments_find_closest_points(&s.a[0],&da,&s.b[0],&db,&s.closest);
 			if (flags)
 			{
 				if (flags & 1) { s.a[0] = s.a[1]; s.count_a = 1; }
@@ -152,7 +152,7 @@ __forceinline int search_reduce_features(search_features_303dd0 &s)
 		}
 		case 12:
 		{
-			int index = function_303540(s.a,s.b,-1.0f);
+			int index = havok_tetrahedron_select_separating_face(s.a,s.b,-1.0f);
 			if (index < 0) return 1;
 			--s.count_b;
 			s.b[index] = s.b[3];
@@ -160,7 +160,7 @@ __forceinline int search_reduce_features(search_features_303dd0 &s)
 		}
 		case 11:
 		{
-			int inside = helper->function_303360(s.a,(triangle_303360 *)s.b,1);
+			int inside = helper->havok_convex_test_triangle_edges(s.a,(s_havok_oriented_triangle *)s.b,1);
 			if (inside == 7) break;
 			int index = search_corner[inside];
 			if (index >= 0)
@@ -216,14 +216,14 @@ __forceinline int search_reduce_features(search_features_303dd0 &s)
 		}
 		case 33:
 		{
-			int index = function_303540(s.b,s.a,1.0f);
+			int index = havok_tetrahedron_select_separating_face(s.b,s.a,1.0f);
 			if (index < 0) return 1;
 			--s.count_a;
 			s.a[index] = s.a[3];
 		}
 		case 25:
 		{
-			int inside = helper->function_303360(s.b,(triangle_303360 *)s.a,-1);
+			int inside = helper->havok_convex_test_triangle_edges(s.b,(s_havok_oriented_triangle *)s.a,-1);
 			if (inside == 7) break;
 			int index = search_corner[inside];
 			if (index >= 0)

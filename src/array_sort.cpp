@@ -2,7 +2,7 @@
 /* ARRAY_SORT.CPP: quicksort and binary search over arrays (after the C runtime's
    qsort), with specialised versions for 4-byte and 2-byte elements */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "array_sort.h"
 
 typedef bool (__stdcall *t_compare_function)(const void *, const void *, const void *);
@@ -56,7 +56,7 @@ void sort_shortsort(char *lo, char *hi, unsigned int element_size, bool swap_dwo
 /* sorts count elements of element_size bytes; compare(a, b, context) says
    whether a goes after b */
 // @retail 0x13da70
-void function_13da70(void *elements, unsigned long count, unsigned long element_size, t_compare_function compare, const void *context)
+void array_quicksort(void *elements, unsigned long count, unsigned long element_size, t_compare_function compare, const void *context)
 {
 	char *lo_stack[k_sort_stack_size];
 	char *hi_stack[k_sort_stack_size];
@@ -201,7 +201,7 @@ long binary_search_4byte(long key, const long *base, long count, t_bsearch_4byte
 
 /* the index of key in a sorted array of element_size-byte elements, or -1 */
 // @retail 0x13ddd0
-long function_13ddd0(const void *key, const void *base, long count, long element_size, t_bsearch_compare_function compare, const void *context)
+long binary_search_elements(const void *key, const void *base, long count, long element_size, t_bsearch_compare_function compare, const void *context)
 {
     const char *start = (const char *)base;
     while (count != 0)

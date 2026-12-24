@@ -137,9 +137,9 @@ class Run:
 @pytest.mark.parametrize('overlap',[False,True])
 def test_sorted_agent_insertion(solver_images,precision,mutate,overlap):
     retail,compiled,mapping=solver_images
-    entries=[0x316dd0,symbol(mapping,'merger_316dd0::function_316dd0')]
-    activations=[0x30ccd0,symbol(mapping,'hkWorld::function_30ccd0')]
-    names=[(0x316c50,'class_316c50::function_316c50','defer'),(0x30d160,'class_30d160::function_30d160','connect')]
+    entries=[0x316dd0,symbol(mapping,'c_havok_overlap_pair_merger::havok_island_add_pair')]
+    activations=[0x30ccd0,symbol(mapping,'hkWorld::havok_world_activate_island')]
+    names=[(0x316c50,'c_havok_island_membership::havok_island_queue_pair','defer'),(0x30d160,'c_havok_island_merge_queue::havok_world_queue_island_merge','connect')]
     helpers=[{va:label for va,name,label in names},{symbol(mapping,name):label for va,name,label in names}]
     coverage=set()
     for seed in range(256):

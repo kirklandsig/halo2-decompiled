@@ -1,0 +1,91 @@
+// @flags /O2 /GL-
+// Havok (third-party physics library): telling every listener, from the
+// last, about an event.
+#include "description_312430.h"
+#include <xmmintrin.h>
+
+class c_havok_volume_overlap_list;
+
+struct s_havok_overlap_membership_flag
+{
+	bool value;
+
+	s_havok_overlap_membership_flag(bool value_)
+	{
+		value = value_;
+	}
+	s_havok_overlap_membership_flag(s_havok_overlap_membership_flag const &other)
+	{
+		value = other.value;
+	}
+};
+
+
+struct s_havok_volume_removal_event
+{
+	c_havok_volume_overlap_list *source;
+	long value;
+	bool flag;
+};
+
+class c_havok_overlap_removal_listener
+{
+public:
+	virtual void slot0() = 0;
+	virtual void notify(s_havok_volume_removal_event *event) = 0;
+};
+
+class c_havok_volume_overlap_list
+{
+public:
+	char unknown0[0x3c];
+	c_havok_overlap_removal_listener **listeners;
+	int listener_count;
+
+	void havok_volume_notify_body_removal(long value, s_havok_overlap_membership_flag flag);
+};
+
+// Tells each listener which body is leaving the volume and whether it was in the overlap list.
+// @retail 0x30af80
+void c_havok_volume_overlap_list::havok_volume_notify_body_removal(long value, s_havok_overlap_membership_flag flag)
+{
+	s_havok_volume_removal_event event;
+	event.value = value;
+	event.source = this;
+	event.flag = flag.value;
+	for (int i = listener_count - 1; i >= 0; i--)
+	{
+		c_havok_overlap_removal_listener *listener = listeners[i];
+		if (listener)
+		{
+			listener->notify(&event);
+		}
+	}
+}
+
+// an object that adds two vectors to the description
+struct s_havok_bounds_volume_description : s_havok_world_object_description
+{
+	char unknown18[0x20 - 0x18];
+	__m128 field_20;
+	__m128 field_30;
+};
+
+class c_havok_bounds_volume_snapshot : public c_havok_object_property_view
+{
+public:
+	char unknown3c[0x60 - 0x3c];
+	__m128 field_60;
+	__m128 field_70;
+
+	void havok_bounds_volume_get_description(s_havok_bounds_volume_description *description) const;
+};
+
+// fills the description from the object, with the two vectors it adds
+// @retail 0x30afc0
+void c_havok_bounds_volume_snapshot::havok_bounds_volume_get_description(s_havok_bounds_volume_description *description) const
+{
+	havok_world_object_get_description(description);
+	description->field_20 = field_60;
+	description->field_30 = field_70;
+}

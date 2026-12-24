@@ -1,14 +1,14 @@
 // @flags /O2 /Ob1 /GL- /GX
 #include "lane_b_constraint_leaves.h"
 #include "lane_b_constraint_entities.h"
-bool __cdecl function_279740(long value);
+bool __cdecl havok_object_is_cache_resident(long value);
 
 inline void lane_b_release_entity(void *entity)
 {
-	referenced_2d88a0 *reference = (referenced_2d88a0 *)entity;
+	c_havok_referenced_object *reference = (c_havok_referenced_object *)entity;
 	if (--reference->reference_count == 0)
 	{
-		if (function_279740((long)reference))
+		if (havok_object_is_cache_resident((long)reference))
 			reference->reference_count = 1;
 		else
 			delete reference;
@@ -24,12 +24,12 @@ void lane_a_constraint::set_entity_a(hkEntity *entity)
 {
 	if (entity)
 	{
-		((referenced_2d88a0 *)entity)->reference_count++;
-		((class_30bdc0 *)entity)->function_30bdc0((long)this);
+		((c_havok_referenced_object *)entity)->reference_count++;
+		((c_havok_entity_listener_list *)entity)->havok_entity_add_constraint_listener((long)this);
 	}
 	if (body_a)
 	{
-		((entity_30bcc0 *)body_a)->function_30bcc0(this);
+		((c_havok_constraint_entity_view *)body_a)->havok_entity_remove_constraint_listener(this);
 		lane_b_release_entity(body_a);
 	}
 	body_a = entity;
@@ -39,12 +39,12 @@ void lane_a_constraint::set_entity_b(hkEntity *entity)
 {
 	if (entity)
 	{
-		((referenced_2d88a0 *)entity)->reference_count++;
-		((class_30bdc0 *)entity)->function_30bdc0((long)this);
+		((c_havok_referenced_object *)entity)->reference_count++;
+		((c_havok_entity_listener_list *)entity)->havok_entity_add_constraint_listener((long)this);
 	}
 	if (body_b)
 	{
-		((entity_30bcc0 *)body_b)->function_30bcc0(this);
+		((c_havok_constraint_entity_view *)body_b)->havok_entity_remove_constraint_listener(this);
 		lane_b_release_entity(body_b);
 	}
 	body_b = entity;
@@ -60,12 +60,12 @@ lane_a_constraint::~lane_a_constraint()
 {
 	if (body_a)
 	{
-		((entity_30bcc0 *)body_a)->function_30bcc0(this);
+		((c_havok_constraint_entity_view *)body_a)->havok_entity_remove_constraint_listener(this);
 		lane_b_release_entity(body_a);
 	}
 	if (body_b)
 	{
-		((entity_30bcc0 *)body_b)->function_30bcc0(this);
+		((c_havok_constraint_entity_view *)body_b)->havok_entity_remove_constraint_listener(this);
 		lane_b_release_entity(body_b);
 	}
 }

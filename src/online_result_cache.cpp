@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /Gr
 /* Asynchronous online results, their address registration, and diagnostic text. */
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "online_tasks.h"
 #include "online_result_cache.h"
@@ -17,7 +17,7 @@ extern "C" long __stdcall XOnlineQuerySearch(dword procedure, dword query,
 extern "C" long __stdcall XOnlineQuerySearchGetResults(void *task,
     dword *returned_size, dword *count, dword *buffer_size, void *buffer);
 
-/* Identical to the existing declaration in unknown_06b590.cpp. */
+/* Identical to the existing declaration in online_logon.cpp. */
 struct s_online_service
 {
     DWORD service_id;
@@ -39,7 +39,7 @@ s_online_result_cache g_online_result_cache;
 
 long online_result_query_start(void);
 void online_result_registration_clear(void);
-void online_result_query_finish(s_type_9df9da *task);
+void online_result_query_finish(s_online_operation_record *task);
 bool online_result_register(s_online_cached_result *record, IN_ADDR *address);
 void online_result_shuffle(dword count, s_online_cached_result *records);
 void online_result_describe(s_online_result_text *text, const s_online_cached_result *record);
@@ -86,7 +86,7 @@ void online_result_cache_start(void)
 // @retail 0xb3720
 void online_result_cache_update(void)
 {
-    s_type_9df9da *task = online_task_try_get(g_510584);
+    s_online_operation_record *task = online_task_try_get(g_510584);
     if (task && (task->flags & 4))
         online_result_query_finish(task);
 }
@@ -121,7 +121,7 @@ long online_result_query_start(void)
     long index = online_task_new_if_logged_on();
     if (index != NONE)
     {
-        s_type_9df9da *task = online_task_try_get(index);
+        s_online_operation_record *task = online_task_try_get(index);
         if (task)
         {
             dword attributes[8] = { 0, 0, 0x80200001, 0x24,
@@ -135,7 +135,7 @@ long online_result_query_start(void)
             }
             else
             {
-                function_6b640(index);
+                online_task_close(index);
                 index = NONE;
             }
         }
@@ -156,7 +156,7 @@ void online_result_shuffle(dword count, s_online_cached_result *records)
 }
 
 // @retail 0xb3970
-void online_result_query_finish(s_type_9df9da *task)
+void online_result_query_finish(s_online_operation_record *task)
 {
     dword returned_size = 0;
     dword buffer_size = sizeof(g_510588.results);
@@ -167,7 +167,7 @@ void online_result_query_finish(s_type_9df9da *task)
             &g_510588.count, &buffer_size, g_510588.results);
     else
         result = (long)0x80004005;
-    function_6b640(g_510584);
+    online_task_close(g_510584);
     g_510584 = NONE;
     if (result >= 0 && g_510588.count > 0)
     {

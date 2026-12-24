@@ -38,9 +38,9 @@ FRAMES = "frames presented"
 # (its c_window_channel::previous); run.py's WINDOWS gives the first's place.
 # PREVIOUS is the distance from the screen in use to the one that goes.
 PREVIOUS = 0x28
-# the menus' clock in the manager, in milliseconds (src/unknown_147f6d.cpp)
+# the menus' clock in the manager, in milliseconds (src/window_manager.cpp)
 CLOCK = 0x20
-# a screen's id, and the record of the animation it plays (s_type_0cfb31 at
+# a screen's id, and the record of the animation it plays (s_ui_transition_state at
 # c_widget::animation): its kind and its length in milliseconds
 SCREEN_ID = 0x70
 ANIMATION, ANIMATION_LENGTH = 0x34, 0x34 + 0x20

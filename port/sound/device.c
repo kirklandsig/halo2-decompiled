@@ -4,10 +4,10 @@
 struct IDirectSound sound_device;
 ENTRY(IDirectSoundBuffer_Release, 4);
 
-/* function_21ec00 reloads the effects after a reset. The native mixer has no processor resets. */
+/* sound_driver_begin_frame reloads the effects after a reset. The native mixer has no processor resets. */
 DWORD g_dwDirectSoundDeltaPanicCount;
 
-/* function_21e4b0 asks for the default device and tests the signed result. */
+/* sound_driver_initialize asks for the default device and tests the signed result. */
 ENTRY(DirectSoundCreate, 12);
 HRESULT WINAPI DirectSoundCreate(void *device, LPDIRECTSOUND *sound, void *outer)
 {
@@ -21,7 +21,7 @@ HRESULT WINAPI DirectSoundCreate(void *device, LPDIRECTSOUND *sound, void *outer
     return S_OK;
 }
 
-/* function_21e4b0 reserves four words and tests success before configuring the listener. */
+/* sound_driver_initialize reserves four words and tests success before configuring the listener. */
 ENTRY(IDirectSound_GetCaps, 8);
 HRESULT WINAPI IDirectSound_GetCaps(LPDIRECTSOUND sound, DSCAPS *caps)
 {
@@ -45,7 +45,7 @@ HRESULT WINAPI IDirectSound_GetSpeakerConfig(LPDIRECTSOUND sound, DWORD *config)
     return S_OK;
 }
 
-/* function_21e4b0 sets the listener distance scale to 3.048 and checks success. */
+/* sound_driver_initialize sets the listener distance scale to 3.048 and checks success. */
 ENTRY(IDirectSound_SetDistanceFactor, 12);
 HRESULT WINAPI IDirectSound_SetDistanceFactor(LPDIRECTSOUND sound, float factor, DWORD apply)
 {
@@ -53,7 +53,7 @@ HRESULT WINAPI IDirectSound_SetDistanceFactor(LPDIRECTSOUND sound, float factor,
     return S_OK;
 }
 
-/* function_21e4b0 disables listener Doppler immediately and checks success. */
+/* sound_driver_initialize disables listener Doppler immediately and checks success. */
 ENTRY(IDirectSound_SetDopplerFactor, 12);
 HRESULT WINAPI IDirectSound_SetDopplerFactor(LPDIRECTSOUND sound, float factor, DWORD apply)
 {
@@ -61,14 +61,14 @@ HRESULT WINAPI IDirectSound_SetDopplerFactor(LPDIRECTSOUND sound, float factor, 
     return S_OK;
 }
 
-/* function_21e4b0 defers the listener rolloff until the settings commit. */
+/* sound_driver_initialize defers the listener rolloff until the settings commit. */
 ENTRY(IDirectSound_SetRolloffFactor, 12);
 void WINAPI IDirectSound_SetRolloffFactor(LPDIRECTSOUND sound, float factor, DWORD apply)
 {
     SPATIAL_WRITE(sound, listener, rolloff, factor, apply);
 }
 
-/* function_21f490 checks bins 0 through 31 and supplies headroom from 0 through 7. */
+/* sound_driver_set_mixbin_headroom checks bins 0 through 31 and supplies headroom from 0 through 7. */
 ENTRY(IDirectSound_SetMixBinHeadroom, 12);
 void WINAPI IDirectSound_SetMixBinHeadroom(LPDIRECTSOUND sound, DWORD bin, DWORD headroom)
 {
@@ -76,14 +76,14 @@ void WINAPI IDirectSound_SetMixBinHeadroom(LPDIRECTSOUND sound, DWORD bin, DWORD
         STORE(sound->headroom[bin], headroom);
 }
 
-/* function_21e4b0 selects this spatial mode before loading the effects. */
+/* sound_driver_initialize selects this spatial mode before loading the effects. */
 ENTRY(DirectSoundUseLightHRTF4Channel, 0);
 void WINAPI DirectSoundUseLightHRTF4Channel(void)
 {
     STORE(sound_device.light_spatial, 1);
 }
 
-/* function_220790 has already converted the listener to the device axes. */
+/* sound_driver_set_listener has already converted the listener to the device axes. */
 ENTRY(IDirectSound_SetPosition, 20);
 void WINAPI IDirectSound_SetPosition(LPDIRECTSOUND sound, float x, float y, float z, DWORD apply)
 {
@@ -91,7 +91,7 @@ void WINAPI IDirectSound_SetPosition(LPDIRECTSOUND sound, float x, float y, floa
     SPATIAL_WRITE(sound, listener, position, value, apply);
 }
 
-/* function_220790 supplies the forward vector first and the up vector second. */
+/* sound_driver_set_listener supplies the forward vector first and the up vector second. */
 ENTRY(IDirectSound_SetOrientation, 32);
 void WINAPI IDirectSound_SetOrientation(LPDIRECTSOUND sound, float x, float y, float z,
                                         float ux, float uy, float uz, DWORD apply)
@@ -106,14 +106,14 @@ void WINAPI IDirectSound_SetOrientation(LPDIRECTSOUND sound, float x, float y, f
     sound_unlock();
 }
 
-/* function_21ec00 services playback before testing each channel for its final stop. */
+/* sound_driver_begin_frame services playback before testing each channel for its final stop. */
 ENTRY(DirectSoundDoWork, 0);
 void WINAPI DirectSoundDoWork(void)
 {
     sound_pump();
 }
 
-/* function_21ee80 commits listener and source changes after its environment
+/* sound_driver_end_frame commits listener and source changes after its environment
    update, once a frame of the game: the frames between two commits are the
    game's pace, which a voice's glide goes by when the voice has no pace of
    its own (routing.c). */
@@ -129,7 +129,7 @@ void WINAPI IDirectSound_CommitDeferredSettings(LPDIRECTSOUND sound)
     sound_unlock();
 }
 
-/* function_21f430 starts every stream armed for this instant with one clock reading. */
+/* sound_driver_synchronize_controller_streams starts every stream armed for this instant with one clock reading. */
 ENTRY(IDirectSound_SynchPlayback, 4);
 void WINAPI IDirectSound_SynchPlayback(LPDIRECTSOUND sound)
 {
@@ -138,7 +138,7 @@ void WINAPI IDirectSound_SynchPlayback(LPDIRECTSOUND sound)
     sound_unlock();
 }
 
-/* function_21eae0 releases voices and streams first. Its effects, submixes
+/* sound_driver_dispose releases voices and streams first. Its effects, submixes
    and impulse buffers have no separate releases at shutdown. */
 ENTRY(IDirectSound_Release, 4);
 void WINAPI IDirectSound_Release(LPDIRECTSOUND sound)

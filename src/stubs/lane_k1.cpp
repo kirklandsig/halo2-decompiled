@@ -22,13 +22,13 @@
 
 
 
-struct walk_3028c0;
-struct segment_3028c0;
+struct s_havok_grid_sweep_state;
+struct s_havok_grid_sweep_segment;
 
-class class_301a60
+class c_havok_grid_sweep_traversal
 {
 public:
-	void function_301a60(walk_3028c0 *walk, char const *cells, segment_3028c0 const *segment);
+	void havok_grid_walk_sweep_cells(s_havok_grid_sweep_state *walk, char const *cells, s_havok_grid_sweep_segment const *segment);
 };
 
 
@@ -61,57 +61,57 @@ struct s_surface_key_array;
 struct c_query_transform;
 struct s_query_bounds;
 
-struct cell_box_300290;
+struct s_havok_sphere_walk;
 
-class class_3008d0
+class c_havok_tree_sphere_query
 {
 public:
-	void function_300290(cell_box_300290 const *box, unsigned char const *node);
+	void havok_tree_walk_sphere_cells(s_havok_sphere_walk const *box, unsigned char const *node);
 };
 
-struct s_244980_ray;
-struct s_244980_output;
-class c_244c10;
+struct s_havok_shape_ray;
+struct s_havok_ray_context;
+class c_collision_instance_query;
 
-struct result_2df6e0
+struct s_havok_tree_cast_answer
 {
-	result_2df6e0() {}
+	s_havok_tree_cast_answer() {}
 
 	bool hit;
 };
 
-struct pending_301800;
-struct fixed_ray_301800;
+struct s_havok_ray_walk_state;
+struct s_havok_grid_ray;
 
-struct class_2df670
+struct c_havok_tree_ray_cast
 {
-	result_2df6e0 function_301720(void const *shape, void const *tree, void const *ray, void *output);
-	void function_301800(void const *shape, void const *tree, s_244980_ray const *ray, s_244980_output *output, c_244c10 *callback);
-	void function_3009e0(pending_301800 *pending, void const *root, fixed_ray_301800 *const ray);
+	s_havok_tree_cast_answer havok_tree_cast_ray(void const *shape, void const *tree, void const *ray, void *output);
+	void havok_tree_collect_ray_hits(void const *shape, void const *tree, s_havok_shape_ray const *ray, s_havok_ray_context *output, c_collision_instance_query *callback);
+	void havok_tree_walk_ray_cells(s_havok_ray_walk_state *pending, void const *root, s_havok_grid_ray *const ray);
 };
 
 
 
-// (class_2e1090 is declared in axis_sweep_2e1090.h, through sweep_batches_2e50d0.h)
+// (c_havok_axis_sweep is declared in axis_sweep_2e1090.h, through c_havok_sweep_batches.h)
 
 
 
 
-struct s_311100;
+struct s_havok_step_timing;
 
-class c_311100
+class c_havok_world_stepper
 {
 public:
-	void function_30fcb0(s_311100 const *description);
-	void function_30fef0(s_311100 const *description);
-	void function_30e720();
+	void function_30fcb0(s_havok_step_timing const *description);
+	void havok_world_integrate_islands(s_havok_step_timing const *description);
+	void havok_world_split_disconnected_islands();
 };
 
-class narrow_phase_317c00
+class c_havok_island_narrow_phase
 {
 public:
-	void function_3175e0(void const *step, void const *input);
-	void function_317950(void const *input);
+	void havok_broad_phase_sweep_island(void const *step, void const *input);
+	void havok_narrow_phase_search_pairs(void const *input);
 };
 
 // Havok round havok18: callees of the queries passed on with their sides changed
@@ -126,70 +126,70 @@ public:
 
 
 
-class class_308180;
+class c_havok_box_contact_manifold;
 
-struct contact_307f90;
+struct s_havok_box_box_contact;
 
 // whether a contact was found
-class answer_307f90
+class c_havok_box_contact_found
 {
 public:
-	answer_307f90() {}
+	c_havok_box_contact_found() {}
 
 	char value;
 };
 
-class query_2ef260
+class c_havok_box_box_query
 {
 public:
-	void function_3080a0(class_308180 *manifold);
-	void function_307f90(answer_307f90 *found, contact_307f90 *contact);
+	void havok_box_update_contact_manifold(c_havok_box_contact_manifold *manifold);
+	void havok_box_find_deepest_contact(c_havok_box_contact_found *found, s_havok_box_box_contact *contact);
 };
 
 // whether two boxes overlap, returned through a hidden pointer
-class answer_306580
+class c_havok_box_overlap_result
 {
 public:
-	answer_306580() {}
+	c_havok_box_overlap_result() {}
 
 	char value;
 };
 
-class class_306580
+class c_havok_box_box_overlap_view
 {
 public:
-	answer_306580 function_306580();
+	c_havok_box_overlap_result havok_box_pair_is_overlapping();
 };
 
 
 
-struct pending_2ddbd0;
+struct s_havok_tree_walk_state;
 
-class class_2dce60
+class c_havok_tree_sphere_collector
 {
 public:
-	void function_2dce60(pending_2ddbd0 *pending, void const *root, __m128 const *offset);
+	void havok_tree_collect_touching_sphere(s_havok_tree_walk_state *pending, void const *root, __m128 const *offset);
 };
 
-class class_309b50
+class c_havok_convex_penetration_query
 {
 public:
-	long function_309b50(long arg_0);
+	long havok_convex_query_penetration(long arg_0);
 };
 
-class entity_316000;
+class c_havok_indexed_island_entity;
 
-class class_30e140
+class c_havok_entity_remover
 {
 public:
-	void function_30e140(entity_316000 *entity);
+	void havok_broadphase_remove_entity(c_havok_indexed_island_entity *entity);
 };
 
 
-class class_30f710
+class c_havok_world_pair_refresher
 {
 public:
-	void function_30f710();
+	void havok_world_refresh_collision_pairs();
 };
 
 
@@ -199,10 +199,10 @@ public:
 // callees of the functions this round writes
 
 // the walk that tests a tree's nodes against planes (3124 bytes, not decompiled)
-struct pending_2ddbd0;
-struct fixed_point_2dc220;
-class class_2dc220
+struct s_havok_tree_walk_state;
+struct s_havok_tree_node_box;
+class c_havok_tree_plane_query
 {
 public:
-	void function_2dc220(pending_2ddbd0 *pending, void const *root, fixed_point_2dc220 const *fixed_point);
+	void havok_tree_collect_within_planes(s_havok_tree_walk_state *pending, void const *root, s_havok_tree_node_box const *fixed_point);
 };

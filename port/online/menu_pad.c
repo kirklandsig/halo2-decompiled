@@ -45,7 +45,7 @@
                               program under Wine)
 
    A tap is for a list. The game's menus take a held dpad direction again
-   once it has been down 250 ms (function_1907bf), so on a slow copy a
+   once it has been down 250 ms (controller_button_is_repeating), so on a slow copy a
    hold of 0.8 s moved two or three items, and a list that wraps round
    then ends on an item that looks like a lost move. A tap of two
    buttons is for a move and a choice together: the system link browser

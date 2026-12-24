@@ -6,11 +6,11 @@
 
 // Four cleared vectors follow the motion state. Forces accumulate in the
 // first two, and the integration step saves both velocities in the last two.
-struct quad_311890
+struct s_havok_sphere_motion_vector
 {
 	union { long value[4]; float m128_f32[4]; __m128 vector; };
 
-	quad_311890()
+	s_havok_sphere_motion_vector()
 	{
 		value[0] = 0;
 		value[1] = 0;
@@ -23,27 +23,27 @@ struct quad_311890
 };
 
 // 0x4143a8, the motion with the same inertia about each axis.
-class class_311890 : public c_motion_dispatch
+class c_havok_sphere_motion : public c_motion_dispatch
 {
 public:
-	class_311890(void const *position, void const *orientation);
-	using header_3114d0::scale;
-	quad_311890 push;
-	quad_311890 sum;
-	quad_311890 saved_40;
-	quad_311890 saved_50;
+	c_havok_sphere_motion(void const *position, void const *orientation);
+	using c_havok_motion_parameter_base::scale;
+	s_havok_sphere_motion_vector push;
+	s_havok_sphere_motion_vector sum;
+	s_havok_sphere_motion_vector saved_40;
+	s_havok_sphere_motion_vector saved_50;
 	OBJECT_NEW_3114B0_ALLOCATE
 
 	virtual void integrate(lane_a_motion_step const *step);
 	virtual void apply_accumulated(float const *step, __m128 const *gravity);
 	virtual void *write_state(lane_a_motion_step const *step, __m128 const *gravity, lane_a_motion_output *out);
-	virtual void const *read_state(lane_a_motion_step const *step, float scale, solver_result_31a0d0 const *result);
+	virtual void const *read_state(lane_a_motion_step const *step, float scale, s_havok_sphere_solver_result const *result);
 	virtual long output_size() { return c_motion_dispatch::output_size(); }
 	virtual long kind() { return 2; }
 	virtual void inertia(__m128 *out) const;
 	virtual void get_inverse_inertia(__m128 *out) const;
 	virtual void set_inertia(float const *rows);
-	virtual void set_inverse_inertia(info_319ab0 const *info);
+	virtual void set_inverse_inertia(s_havok_inverse_inertia_diagonal const *info);
 	virtual void inertia_world(__m128 *out) const;
 	virtual void inverse_inertia_world(__m128 *out) const;
 	virtual void apply_impulse_at(__m128 const &value, __m128 const &point);
@@ -57,7 +57,7 @@ protected:
 	MOTION_STEP_319F70
 	__forceinline void step_319f70(lane_a_motion_step const *step) { step_319f70(&step->delta_time); }
 	__forceinline void step_2db7a0(lane_a_motion_step const *step) { step_2db7a0(&step->delta_time); }
-	void move_31a2b0(float duration, float fraction);
+	void havok_sphere_motion_replay_velocities(float duration, float fraction);
 	void add(__m128 const &vector);
 };
 
@@ -72,16 +72,16 @@ public:
 	void *write_state(lane_a_motion_step const *step, __m128 const *gravity, lane_a_motion_output *out);
 };
 
-typedef char assert_sphere_force_offset[(offsetof(c_motion_solver_view, force) == offsetof(class_311890, push)) ? 1 : -1];
-typedef char assert_sphere_torque_offset[(offsetof(c_motion_solver_view, torque) == offsetof(class_311890, sum)) ? 1 : -1];
+typedef char assert_sphere_force_offset[(offsetof(c_motion_solver_view, force) == offsetof(c_havok_sphere_motion, push)) ? 1 : -1];
+typedef char assert_sphere_torque_offset[(offsetof(c_motion_solver_view, torque) == offsetof(c_havok_sphere_motion, sum)) ? 1 : -1];
 
 // 0x414428 changes how the solver result advances the pose.
-class class_311920 : public class_311890
+class c_havok_scaled_sphere_motion : public c_havok_sphere_motion
 {
 public:
-	class_311920(void const *position, void const *orientation);
+	c_havok_scaled_sphere_motion(void const *position, void const *orientation);
 	virtual long kind() { return 3; }
-	virtual void const *read_state(lane_a_motion_step const *step, float scale, solver_result_31a0d0 const *result);
+	virtual void const *read_state(lane_a_motion_step const *step, float scale, s_havok_sphere_solver_result const *result);
 };
 
 #endif

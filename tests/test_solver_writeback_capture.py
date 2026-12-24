@@ -26,7 +26,7 @@ def test_paired_writeback_captures_step_after_first_output(solver_images, precis
     snapshots = []
     for machine, entry, gate in (
             (retail, 0x31c940, 0x480c60),
-            (compiled, address(symbols, 'solve_operations_31c940'),
+            (compiled, address(symbols, 'havok_solver_execute_constraints'),
              address(symbols, 'g_480c60'))):
         machine.mem_write(gate, b'\x01')
         snapshot = execute(machine, entry, data, [STEP, OPS, HEAP, IMPULSES], precision=precision)
@@ -62,7 +62,7 @@ def test_angular_error_reloads_step_between_rows(solver_images, precision):
     snapshots = []
     for machine, entry, gate in (
             (retail, 0x31c940, 0x480c60),
-            (compiled, address(symbols, 'solve_operations_31c940'),
+            (compiled, address(symbols, 'havok_solver_execute_constraints'),
              address(symbols, 'g_480c60'))):
         # The second accumulated impulse occupies the operations argument.
         # Supply valid empty streams at both possible float encodings so a
@@ -108,7 +108,7 @@ def test_linear_limit_reloads_step_between_bounds(solver_images, precision):
         snapshots = []
         for machine, entry, gate in (
                 (retail, 0x31c940, 0x480c60),
-                (compiled, address(symbols, 'solve_operations_31c940'),
+                (compiled, address(symbols, 'havok_solver_execute_constraints'),
                  address(symbols, 'g_480c60'))):
             observed = []
 

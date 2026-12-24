@@ -103,7 +103,7 @@ PORT_GAME int port_game_memcmp(const void *a, const void *b, size_t count)
 }
 
 /* calloc and free: the default allocator and release of the game's zlib
-   copy (src/unknown_2cb5b0.cpp), for a stream that brings none: count
+   copy (src/zlib_inflate_streams.cpp), for a stream that brings none: count
    blocks of size bytes, all zero, or null when there is no room (the
    product too large included); and the release of such a block (null
    allowed). Only that pair calls them, so a block the game frees here is
@@ -188,7 +188,7 @@ PORT_GAME char *port_game_strstr(const char *text, const char *pattern)
    copy). strncmp: at most count characters, up to the first zero, each
    compared as an unsigned byte. The game tests it for zero (session and
    map names), and one caller orders two gamertags by its sign
-   (src/unknown_1a2ca7.cpp); both libraries compare unsigned bytes, so a
+   (src/friends_and_clan_lists.cpp); both libraries compare unsigned bytes, so a
    letter past 127 sorts after every plain one on both. */
 
 PORT_GAME char *port_game_strchr(const char *text, int character)
@@ -214,7 +214,7 @@ PORT_GAME int port_game_strncmp(const char *a, const char *b, size_t count)
 
 /* atoi: the decimal number at the start of a text (white space and a sign
    before it), 0 when there is none: the length a received header gives
-   (src/unknown_0b66c0.cpp). A number that does not fit an int has no
+   (src/http_connection.cpp). A number that does not fit an int has no
    defined result; the host's library gives the nearest int. */
 
 PORT_GAME int port_game_atoi(const char *text)
@@ -237,7 +237,7 @@ PORT_GAME int port_game_atoi(const char *text)
    result are the host's (the console's library has its own algorithms;
    port/README.md, "Host differences"). No game file calls exp2 itself:
    clang makes it of pow(2.0, x) when the game's files are built optimised
-   (src/unknown_050690.cpp, src/unknown_192b90.cpp). */
+   (src/liquid_draw.cpp, src/sound_speaker_gains.cpp). */
 
 #define PORT_GAME_MATH1(name) \
 	PORT_GAME double port_game_##name(double x) \
@@ -286,8 +286,8 @@ PORT_GAME_MATH2(fmod)
    of up to 254 characters, the line's end kept, which the game cuts at
    its first CR, LF or tab itself; in a file that ends sooner fgets finds
    no line, so no name is read whatever fscanf answers there), and the
-   debug file reader and writer (src/unknown_2d7880.cpp,
-   src/unknown_2d7aa0.cpp: "rb" and "wb"; fread and fwrite of single bytes,
+   debug file reader and writer (src/havok_stdio_reader.cpp,
+   src/havok_stdio_writer.cpp: "rb" and "wb"; fread and fwrite of single bytes,
    a count of 0 or less taken as the end; fseek's origins 0, 1 and 2 and
    its result tested for zero; ftell, -1 on failure; fflush; fclose). The
    origins are the same numbers in both libraries. fscanf hands its
@@ -363,10 +363,10 @@ PORT_GAME int port_game_fscanf(FILE *file, const char *format, ...)
 
 /* ----------------------------------------------------------------- print
 
-   printf: the debug output's text ("%s", src/debug_writer_2d7c00.cpp).
+   printf: the debug output's text ("%s", src/c_havok_debug_writer.cpp).
    sprintf: the network address as text, two hex digits and a separator a
-   byte ("%02x%c", the last separator a zero; src/unknown_153750.cpp).
-   vsprintf: the game's own variadic wrapper (src/unknown_2d8cc0.cpp),
+   byte ("%02x%c", the last separator a zero; src/player_configuration_checks.cpp).
+   vsprintf: the game's own variadic wrapper (src/havok_string_format_and_compare.cpp),
    called with "0x%x". None prints a floating-point number, the one place
    the two libraries print differently (the compiler layer's _vsnprintf has
    Microsoft's rules for those), so each is the host's own; the argument
@@ -447,7 +447,7 @@ PORT_GAME int port_game_atexit(void (*function)(void))
    is not taken. Each is the host library's function, as above, and
    port/link/link_test.py's runtime check holds each to the host's own.
 
-   floorf: the game's float floor (src/unknown_01cf50.cpp's area corners).
+   floorf: the game's float floor (src/render_device.cpp's area corners).
    clang's linux target calls the library's floorf for it where the port's
    compiler and GCC expand port/compat/math.h's float form, floor in double
    rounded to float; a floor is a whole number, so the two are the same for
@@ -544,8 +544,8 @@ PORT_GAME void port_game___cxa_pure_virtual(void)
 
 /* __divdi3 and __udivdi3: the quotient of two 64-bit integers, signed and
    unsigned, rounded toward zero (where the port's compiler calls
-   msvc_runtime.c's _alldiv and _aulldiv; src/unknown_223b60.cpp,
-   src/unknown_0805e0.cpp). The host's compiler calls its own helpers for
+   msvc_runtime.c's _alldiv and _aulldiv; src/timing_counters_and_fixups.cpp,
+   src/recent_players_cache.cpp). The host's compiler calls its own helpers for
    the division. */
 
 PORT_GAME long long port_game___divdi3(long long dividend, long long divisor)

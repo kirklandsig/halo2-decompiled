@@ -21,8 +21,8 @@ struct port_graphics_state port_graphics;
 
 /* ---- the vertical blank ---- */
 
-/* function_12b070 hands the device main_vblank_callback (a C call),
-   which counts the blanks in g_485ab0 (function_14280) and compares the
+/* main_frame_timing_reset hands the device main_vblank_callback (a C call),
+   which counts the blanks in g_485ab0 (render_device_count_vblanks) and compares the
    data's word +4 with the one it saw last, counting the blanks between
    presented frames. main_time_wait_for_vblank spins on that count, so the
    game cannot start a frame unless the callback runs. The device's thread
@@ -56,9 +56,9 @@ int port_vblank_fault_stack(void)
 }
 
 /* round 375: the blanks of a stop. The game takes a frame's length from its
-   count of blanks (function_12b0e0, at most 10 seconds) and hands all of it
+   count of blanks (main_time_advance_frame, at most 10 seconds) and hands all of it
    to what goes by seconds: the view turned by the stick, the fades. (Its
-   ticks have a limit of their own, two a frame: function_146660.) On the
+   ticks have a limit of their own, two a frame: game_time_compute_frame_ticks.) On the
    console a frame is late by a blank or two; here the host's driver can
    hold one draw for seconds (it makes shaders, or draws on a slow or busy
    processor), and the frame after it turned the view by all of those
@@ -104,8 +104,8 @@ static int port_stop_blank(long period)
 }
 
 /* the time from one blank to the next, in nanoseconds: the rate the game
-   asked for (function_12490 and function_128c0 pass g_485ac0: 60, or 50 for
-   a 50 Hz standard, function_123b0); 60 when none. Round 373: read at every
+   asked for (render_device_create_basic and render_device_configure pass g_485ac0: 60, or 50 for
+   a 50 Hz standard, video_settings_read); 60 when none. Round 373: read at every
    blank, so that a reset to another rate changes the next one; until then
    it was read when the thread started and a reset changed nothing */
 static long port_vblank_period(void)
@@ -203,7 +203,7 @@ void port_vblank_stop(void)
 	port_vblank_running = 0;
 }
 
-/* D3DDevice_SetVerticalBlankCallback(callback): function_12b070, once at
+/* D3DDevice_SetVerticalBlankCallback(callback): main_frame_timing_reset, once at
    start-up, with main_vblank_callback (see above); the callback stays
    when the device is released and created again. */
 PORT_GFX_EXPORT(D3DDevice_SetVerticalBlankCallback, "_D3DDevice_SetVerticalBlankCallback@4");
@@ -220,7 +220,7 @@ void WINAPI port_D3DDevice_SetVerticalBlankCallback(port_d3dvblankcallback callb
    another size took more of the video memory. Now it goes when a frame
    buffer of its size is made again, and with the device: a reset between two
    sizes, back and forth, takes no more after the first (the game makes its
-   views again after a reset, function_14600). Past the room it stays */
+   views again after a reset, frame_buffers_create). Past the room it stays */
 #define PORT_KEPT_FRAMES 8
 static struct port_resource *port_kept_frames[PORT_KEPT_FRAMES];
 
@@ -242,7 +242,7 @@ static void port_kept_frame(struct port_resource const *r)
 }
 
 /* a frame buffer: a linear surface (the game's own views of the back and
-   depth buffers are linear headers over the same data, function_14600:
+   depth buffers are linear headers over the same data, frame_buffers_create:
    format 0x12 over the back buffer, the linear twin of the presentation's
    6 in g_450768) of the device's own; its reference belongs to the device */
 static struct port_resource *port_frame_buffer(DWORD format, DWORD width, DWORD height)
@@ -281,10 +281,10 @@ static void port_frame_buffers_free(void)
 	port_graphics.render_target = port_graphics.depth_target = NULL;
 }
 
-/* the frame buffers the presentation block asks for: function_12490 asks
-   for 640 x 480 (format 6, depth 0x2a), function_128c0 for the size of the
+/* the frame buffers the presentation block asks for: render_device_create_basic asks
+   for 640 x 480 (format 6, depth 0x2a), render_device_configure for the size of the
    game's display rectangle (g_485a8a) and depth 0x2a or 0x2b; an empty
-   size is taken as 640 x 480, function_12490's */
+   size is taken as 640 x 480, render_device_create_basic's */
 static int port_frame_buffers_create(D3DPRESENT_PARAMETERS const *parameters)
 {
 	DWORD width = parameters->BackBufferWidth ? parameters->BackBufferWidth : 640;
@@ -304,7 +304,7 @@ static int port_frame_buffers_create(D3DPRESENT_PARAMETERS const *parameters)
 	}
 	port_graphics.render_target = &port_graphics.back_buffer->header.surface;
 	port_graphics.depth_target = port_graphics.depth_buffer ? &port_graphics.depth_buffer->header.surface : NULL;
-	/* the whole back buffer, depths 0 to 1 (as function_14ac0 sets it) */
+	/* the whole back buffer, depths 0 to 1 (as render_target_clear_full_screen sets it) */
 	port_graphics.viewport.X = 0;
 	port_graphics.viewport.Y = 0;
 	port_graphics.viewport.Width = width;
@@ -317,7 +317,7 @@ static int port_frame_buffers_create(D3DPRESENT_PARAMETERS const *parameters)
 /* ---- creating, resetting and releasing ---- */
 
 /* Direct3D_CreateDevice(adapter, type, window, flags, parameters, device):
-   function_12490 and function_128c0 (when g_5093b0 is null) pass the
+   render_device_create_basic and render_device_configure (when g_5093b0 is null) pass the
    presentation block and g_5093b0's address, and test only that it is no
    longer null; then the game writes through D3D__pDevice (the same
    object) and gets the frame buffers. So: the device object, its push
@@ -373,10 +373,10 @@ void WINAPI port_Direct3D_CreateDevice(UINT adapter, port_d3ddevtype type, void 
 	port_vblank_start();
 }
 
-/* D3DDevice_Reset(parameters): function_128c0 when the device exists,
+/* D3DDevice_Reset(parameters): render_device_configure when the device exists,
    with a new presentation block (size, depth format, swap effect,
    interval). The game keeps the frame buffer surfaces it got and the
-   views it made of their data (function_14600), so the surfaces stay the
+   views it made of their data (frame_buffers_create), so the surfaces stay the
    same objects: when the size and formats are unchanged nothing moves;
    otherwise each gets new memory in place, and the old memory is kept for
    the views that may still point at it, until a frame buffer of its size
@@ -439,11 +439,11 @@ void WINAPI port_D3DDevice_Reset(D3DPRESENT_PARAMETERS *parameters)
 	port_graphics.depth_target = fresh[2] ? &fresh[2]->header.surface : NULL;
 }
 
-/* D3DDevice_Release(): function_12420 releases the device it created to
+/* D3DDevice_Release(): render_device_show_blank_frame releases the device it created to
    show the first frame (through its pointer) and sets g_5093b0 to null;
-   the shutdown (function_141c0) does the same after releasing its
-   surfaces. Then the game may create a device again (function_12560
-   after function_12420). So: the device, its push buffer and frame
+   the shutdown (render_device_dispose) does the same after releasing its
+   surfaces. Then the game may create a device again (render_device_initialize
+   after render_device_show_blank_frame). So: the device, its push buffer and frame
    buffers go, D3D__pDevice becomes null; the vertical blank callback and
    the push buffer size stay for the next device. Lane 7's round 348: the
    stages let go of their textures and palettes too, as a new device has
@@ -473,15 +473,15 @@ void WINAPI port_D3DDevice_Release(void)
 /* ---- presenting ---- */
 
 /* the presentation's pace, from the presentation block's interval:
-   function_128c0 asks for 1 or 2 blanks a frame (its modes 1 and 2, plus
+   render_device_configure asks for 1 or 2 blanks a frame (its modes 1 and 2, plus
    0x80000000 when the settings let a late frame show at once), 0 (its
    default mode: one blank), or the immediate value alone (its mode 0, and
-   function_12490's first device: no wait). A frame is shown that many
+   render_device_create_basic's first device: no wait). A frame is shown that many
    blanks after the one before it, and D3DDevice_Swap returns once it is
    shown; a late frame is shown at once with the 0x80000000 bit, at the
    next blank without it (the call does not wait for that). The game
-   needs this pace: its loops (function_12b6f0, loading_screen_idle,
-   function_223240) call main_time_wait_for_vblank, which waits only when
+   needs this pace: its loops (loading_progress_frame_draw, loading_screen_idle,
+   render_draw_and_present_frame) call main_time_wait_for_vblank, which waits only when
    the game is more than a frame ahead of the blank count, then present;
    without a pace they run as fast as the host allows. */
 static void port_present_wait(void)
@@ -515,14 +515,14 @@ static void port_present_wait(void)
 /* the flip (round 349): the back and front buffers exchange their memory,
    so the frame just presented is the front buffer's and the back buffer
    is the memory shown before it. The game follows which memory is which
-   by the parity of its frame count: function_14600 makes a texture view
+   by the parity of its frame count: frame_buffers_create makes a texture view
    over each buffer's memory once (g_509354[0] over the back buffer's,
    [1] over the front buffer's, from GetBackBuffer(0) and (-1) into
-   g_50935c), and function_14f60 reads "the back buffer" as
+   g_50935c), and texture_stage_bind_render_target reads "the back buffer" as
    g_509354[(g_485aa0 - 1) % 2] (its cases 0 and 23) and "the last frame"
    as g_509354[g_485aa0 % 2] (case 4), where g_485aa0 starts at 1
-   (unknown_0167a0.cpp) and function_13f10 counts it up right after its
-   Swap; function_14bc0's target 0 is g_50935c[0] and its target 4
+   (shader_pass_parameters.cpp) and back_buffer_swap counts it up right after its
+   Swap; surface_select_with_viewport's target 0 is g_50935c[0] and its target 4
    g_50935c[1]. The surfaces stay the same headers (the game holds them);
    their data words and memory change places. The backend keeps an image
    per memory, so each image goes with its memory. (Lane 3's round 388
@@ -544,13 +544,13 @@ static void port_flip(void)
 	port_graphics.flips++;
 }
 
-/* D3DDevice_Swap(flags): function_12420 (flags 0, right after the first
-   creation) and function_13f10 at the end of each frame; no result. It
+/* D3DDevice_Swap(flags): render_device_show_blank_frame (flags 0, right after the first
+   creation) and back_buffer_swap at the end of each frame; no result. It
    returns when the frame is shown, at the pace above. The frame then
    counts as presented (the vertical blank data's +4 changes). With the
    push recorder on, the words the game wrote so far belong to this
    frame. The frame is the back buffer as the game left it
-   (function_13f10 calls function_13d80, which writes into it, right
+   (back_buffer_swap calls screen_overlay_draw, which writes into it, right
    before this call): the target layer brings the drawing backend's image
    up to date with it and writes the frame file when one is asked for
    (graphics_target.c). Then (round 349) the back and front buffers
@@ -587,7 +587,7 @@ void WINAPI port_D3DDevice_PersistDisplay(void)
 }
 
 /* D3DDevice_SetFlickerFilter(filter) and D3DDevice_SetSoftDisplayFilter
-   (enable): function_13f10 when the settings change (g_485acc, 0 to 5,
+   (enable): back_buffer_swap when the settings change (g_485acc, 0 to 5,
    and g_485ad0's byte). Kept. */
 PORT_GFX_EXPORT(D3DDevice_SetFlickerFilter, "_D3DDevice_SetFlickerFilter@4");
 void WINAPI port_D3DDevice_SetFlickerFilter(DWORD filter)
@@ -601,7 +601,7 @@ void WINAPI port_D3DDevice_SetSoftDisplayFilter(BOOL enable)
 	port_graphics.soft_display_filter = enable;
 }
 
-/* D3DDevice_SetBackBufferScale(x, y): function_13f10 sets 1.0, 1.0 around
+/* D3DDevice_SetBackBufferScale(x, y): back_buffer_swap sets 1.0, 1.0 around
    each Swap. Kept. */
 PORT_GFX_EXPORT(D3DDevice_SetBackBufferScale, "_D3DDevice_SetBackBufferScale@8");
 void WINAPI port_D3DDevice_SetBackBufferScale(float x, float y)
@@ -612,7 +612,7 @@ void WINAPI port_D3DDevice_SetBackBufferScale(float x, float y)
 		port_passed_other(PORT_PASSED_SCALE);
 }
 
-/* D3DDevice_SetGammaRamp(flags, ramp): function_12a50 builds a 0x300-byte
+/* D3DDevice_SetGammaRamp(flags, ramp): frame_apply_parameters builds a 0x300-byte
    ramp (red, green, blue, 256 steps each) on its stack and passes it with
    the immediate flag (graphics_setup.h). Copied (the caller's frame goes
    away). */
@@ -630,7 +630,7 @@ void WINAPI port_D3DDevice_SetGammaRamp(DWORD flags, D3DGAMMARAMP const *ramp)
 /* ---- surfaces and targets ---- */
 
 /* the frame buffer a back-buffer index names: 0 the back buffer, -1 the
-   front one (function_14600 asks for both) */
+   front one (frame_buffers_create asks for both) */
 static struct port_resource *port_frame_buffer_at(int index)
 {
 	if (!port_graphics.exists)
@@ -642,11 +642,11 @@ static struct port_resource *port_frame_buffer_at(int index)
 	return NULL;
 }
 
-/* D3DDevice_GetBackBuffer(index, type, out): function_14600 asks for 0
+/* D3DDevice_GetBackBuffer(index, type, out): frame_buffers_create asks for 0
    and -1 into g_50935c[0] and [1], tests both for null, reads their data
-   words and copies the back buffer's six words; function_13f10 reads the
+   words and copies the back buffer's six words; back_buffer_swap reads the
    back buffer's description and locks it. The game releases each one it
-   got (function_14980, function_13f10), so each gets a reference. */
+   got (frame_buffers_release, back_buffer_swap), so each gets a reference. */
 PORT_GFX_EXPORT(D3DDevice_GetBackBuffer, "_D3DDevice_GetBackBuffer@12");
 void WINAPI port_D3DDevice_GetBackBuffer(int index, DWORD type, struct D3DSurface **out)
 {
@@ -659,7 +659,7 @@ void WINAPI port_D3DDevice_GetBackBuffer(int index, DWORD type, struct D3DSurfac
 		r->header.surface.Common++;
 }
 
-/* D3DDevice_GetBackBuffer2(index): function_13d80 asks for 0, reads its
+/* D3DDevice_GetBackBuffer2(index): screen_overlay_draw asks for 0, reads its
    description and locks it, and releases it. */
 PORT_GFX_EXPORT(D3DDevice_GetBackBuffer2, "_D3DDevice_GetBackBuffer2@4");
 struct D3DSurface *WINAPI port_D3DDevice_GetBackBuffer2(int index)
@@ -669,9 +669,9 @@ struct D3DSurface *WINAPI port_D3DDevice_GetBackBuffer2(int index)
 	return surface;
 }
 
-/* D3DDevice_GetDepthStencilSurface(out): function_14600 into g_509364
+/* D3DDevice_GetDepthStencilSurface(out): frame_buffers_create into g_509364
    (tested for null, its data word copied into three views) and
-   function_13f10; both release it. */
+   back_buffer_swap; both release it. */
 PORT_GFX_EXPORT(D3DDevice_GetDepthStencilSurface, "_D3DDevice_GetDepthStencilSurface@4");
 void WINAPI port_D3DDevice_GetDepthStencilSurface(struct D3DSurface **out)
 {
@@ -684,7 +684,7 @@ void WINAPI port_D3DDevice_GetDepthStencilSurface(struct D3DSurface **out)
 }
 
 /* D3DDevice_SetRenderTarget(target, depth) and its fast form (flags 0):
-   function_1cd30 points rendering at the game's surfaces (the back buffer's copy, its own targets); nothing read back.
+   render_target_bind_surfaces points rendering at the game's surfaces (the back buffer's copy, its own targets); nothing read back.
    Kept, without a reference: the game keeps its own. */
 PORT_GFX_EXPORT(D3DDevice_SetRenderTarget, "_D3DDevice_SetRenderTarget@8");
 void WINAPI port_D3DDevice_SetRenderTarget(struct D3DSurface *target, struct D3DSurface *depth)
@@ -702,8 +702,8 @@ void WINAPI port_D3DDevice_SetRenderTargetFast(struct D3DSurface *target, struct
 }
 
 /* D3DDevice_GetViewport(out) and D3DDevice_SetViewport(viewport):
-   function_14ac0 saves the viewport, sets its own and sets the saved
-   one back; function_14bc0 sets one from the target's description. Six words each way. */
+   render_target_clear_full_screen saves the viewport, sets its own and sets the saved
+   one back; surface_select_with_viewport sets one from the target's description. Six words each way. */
 PORT_GFX_EXPORT(D3DDevice_GetViewport, "_D3DDevice_GetViewport@4");
 void WINAPI port_D3DDevice_GetViewport(D3DVIEWPORT8 *viewport)
 {
@@ -726,8 +726,8 @@ void WINAPI port_D3DDevice_SetViewport(D3DVIEWPORT8 const *viewport)
    viewport rectangle with the colour word (graphics_target.c says where
    the game's code shows each of these): in the target's memory, or on the
    drawing backend's image when it is on. The depth and stencil parts
-   (flags 1 and 2: 0xf3 with depth 1.0 and stencil 0 from function_13450
-   and function_44ac0, function_14b60's caller's depth and stencil)
+   (flags 1 and 2: 0xf3 with depth 1.0 and stencil 0 from depth_range_apply_parameters
+   and visible_entries_queue_marked_parts, render_target_clear's caller's depth and stencil)
    clear the same rectangle of the depth target (format 0x2a: a 24-bit
    depth above an 8-bit stencil), each part alone keeping the other, in
    its memory or on the backend's depth and stencil image. */

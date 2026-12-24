@@ -124,8 +124,8 @@ void sound_mix_stop(void)
 }
 
 /* Pitch counts from the mix's 48,000 frames a second, 4096 to an octave, whatever the sound's own
-   rate is: function_21fa80 starts from -4597, -501 and -2396 for sounds of 22,050, 44,100 and
-   32,000 samples a second, and function_21f650 takes the same numbers off again. */
+   rate is: sound_driver_channel_update starts from -4597, -501 and -2396 for sounds of 22,050, 44,100 and
+   32,000 samples a second, and sound_driver_channel_playback_rate takes the same numbers off again. */
 double sound_format_pitch(const struct sound_format *format)
 {
     return 4096 * log2((double)format->wave.nSamplesPerSec / sound_output_rate);

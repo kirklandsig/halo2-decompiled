@@ -5,7 +5,7 @@
 #define LOOP_ALLOCATOR_H
 
 #include "screen_widgets.h"
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <string.h>
 
 /* the memory source of a loop allocator, and the allocators at 0x476fbc and
@@ -69,21 +69,21 @@ struct s_loop_allocator
 	bool debug_headers;
 };
 
-s_loop_allocator *function_18e1f0(long size, c_memory_source *source, const char *name);
-void function_18e250(s_loop_allocator *loop, long size, const char *name, c_memory_source *source);
-void function_18e230(s_loop_allocator *loop);
-bool function_18eea0(long stage);
+s_loop_allocator *loop_allocator_create(long size, c_memory_source *source, const char *name);
+void loop_allocator_initialize(s_loop_allocator *loop, long size, const char *name, c_memory_source *source);
+void loop_allocator_destroy(s_loop_allocator *loop);
+bool game_stage_is_connected_campaign(long stage);
 
 /* the class of the vtable at 0x453c48 (slot 0 is the deleting destructor at
    0x18f3d4), derived from a base whose destructor is 0x18f3f0; the slots
    after 0x24a01f are not decompiled yet */
 /* the list's item widgets (screen_widgets.h) */
-typedef c_class_14750b c_unknown_249fa3_entry;
+typedef c_ui_list_entry c_unknown_249fa3_entry;
 
-class c_list_24a64d : public c_list_widget_with_items
+class c_profile_selection_list_base : public c_list_widget_with_items
 {
 public:
-	c_list_24a64d(word arg_0);
+	c_profile_selection_list_base(word arg_0);
 	/* slots 1 to 3 are shared by the tables at 0x459e88, 0x453c48 and 0x45af88 */
 	virtual void v1();
 	virtual void v2();
@@ -91,12 +91,12 @@ public:
 	virtual void *get_item_data() = 0;
 	virtual long get_item_count() = 0;
 	virtual void *get_items(long *count) = 0;
-	virtual void v20(c_class_1a2c81 *item, long);
-	virtual void *function_24a64d(long index);
+	virtual void v20(c_ui_widget *item, long);
+	virtual void *profile_list_get_appearance(long index);
 	virtual void v24();
-	virtual word const *function_24a691(long index, bool append);
-	bool function_24a2e7(long controller);
-	void function_24a30e(s_controller_reference **arg_0, long *arg_1);
+	virtual word const *profile_list_get_display_name(long index, bool append);
+	bool profile_list_prompt_new_name(long controller);
+	void profile_list_on_selection(s_controller_reference **arg_0, long *arg_1);
 	union { byte field_88; byte field88; };
 	union { bool field_89; byte field89; };
 	union { bool field_8a; bool field8a; };
@@ -105,7 +105,7 @@ public:
 	c_list_item_handler field_90;
 };
 
-typedef c_list_24a64d c_unknown_249fa3_base;
+typedef c_profile_selection_list_base c_unknown_249fa3_base;
 
 struct s_profile_list_entry
 {
@@ -115,10 +115,10 @@ struct s_profile_list_entry
 	byte unknown1e4[0x248 - 0x1e4];
 };
 
-class c_unknown_249fa3 : public c_unknown_249fa3_base
+class c_profile_mode_list : public c_unknown_249fa3_base
 {
 public:
-	c_unknown_249fa3(word user_flags);
+	c_profile_mode_list(word user_flags);
 	virtual void *get_item_data();
 	/* retail folds this onto the library's 0x334304 (push 4; pop eax; ret) */
 	virtual long get_item_count() { return 4; }
@@ -128,20 +128,20 @@ public:
 	s_profile_list_entry profiles[4];
 };
 
-struct s_entry_24a64d;
+struct s_profile_list_cached_entry;
 
 /* the 26-slot list at 0x45af88; its item count (6) is shared by the lists at
    0x45b370, 0x45bb78, 0x45bdb8, 0x45bea0, 0x45d020 and 0x45d240 */
-class c_list_45af88 : public c_list_24a64d
+class c_profile_select_list : public c_profile_selection_list_base
 {
 public:
-	c_list_45af88(word user_flags);
-	/* folded with c_unknown_249fa3's (profile_mode_screen.cpp) */
+	c_profile_select_list(word user_flags);
+	/* folded with c_profile_mode_list's (profile_mode_screen.cpp) */
 	virtual void *get_item_data() { return entries; }
 	virtual long get_item_count();
 	virtual void *get_items(long *count);
 
-	c_class_14750b entries[6];
+	c_ui_list_entry entries[6];
 	s_profile_list_entry items[6];
 };
 
@@ -161,16 +161,16 @@ struct s_profile_list_entry_inline
 
 /* the screen of the table at 0x45b0b8: its list at +0x614, the chosen profile's
    entry (0x248 bytes) at +0x176c and a flag at +0x19b4 */
-class c_screen_45b0b8 : public c_screen_with_menu
+class c_profile_select_screen : public c_screen_with_menu
 {
 public:
-    c_screen_45b0b8(long a, long b, word user_flags);
+    c_profile_select_screen(long a, long b, word user_flags);
     virtual void v3();
     virtual void v25(s_screen_focus *arg_0);
     virtual screen_load_proc get_load_proc();
-    s_entry_24a64d *function_24a828();
-    bool function_24a855();
-    c_list_45af88 profile_choices;
+    s_profile_list_cached_entry *profile_select_get_current_entry();
+    bool profile_select_is_new_entry();
+    c_profile_select_list profile_choices;
     s_profile_list_entry_inline selected;
     bool value19b4;
 };
@@ -182,7 +182,7 @@ public:
 	virtual void v17();
 	virtual void v19();
 	virtual screen_load_proc get_load_proc();
-	c_unknown_249fa3 menu;
+	c_profile_mode_list menu;
 	/* choosing a profile also signs it in online */
 	bool sign_in_online;
 };

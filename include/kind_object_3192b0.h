@@ -4,30 +4,30 @@
 // 0x415100, its kind query in the game's 0x9c7c0) that an object set to that
 // kind takes (0x311690): built with one reference when the program starts
 // (0x3192c0), and destroyed at exit (0x3192b0).
-#include "unknown_0a9f20.h"
+#include "counted_reference_objects.h"
 #include "reference_counted_2d88a0.h"
 
 // Shared teardown has no table transition before the reference-base call.
-class __declspec(novtable) kind_reference_3192b0 : public c_reference_a9f20
+class __declspec(novtable) c_havok_typed_reference_base : public c_reference_object
 {
 public:
-	virtual ~kind_reference_3192b0();
+	virtual ~c_havok_typed_reference_base();
 };
 
-struct s_query_result_3192a0
+struct s_havok_deactivation_result
 {
 	bool value;
-	s_query_result_3192a0(bool v) : value(v) {}
+	s_havok_deactivation_result(bool v) : value(v) {}
 };
 
 // Retail 0x415100 shares the same negative query in slots 5 and 6.
-class kind_object_3192b0 : public kind_reference_3192b0
+class c_havok_shared_deactivator : public c_havok_typed_reference_base
 {
 public:
-	kind_object_3192b0();
+	c_havok_shared_deactivator();
 	virtual void *v3();
-	virtual s_query_result_3192a0 query(void const *context) const;
-	virtual s_query_result_3192a0 slot_6(void const *context) const;
+	virtual s_havok_deactivation_result query(void const *context) const;
+	virtual s_havok_deactivation_result slot_6(void const *context) const;
 	virtual long kind() const { return 1; }
 
 	static void operator delete(void *object)
@@ -36,6 +36,6 @@ public:
 	}
 };
 
-extern kind_object_3192b0 g_480bb8;
+extern c_havok_shared_deactivator g_480bb8;
 
 #endif

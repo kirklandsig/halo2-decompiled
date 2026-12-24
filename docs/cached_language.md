@@ -17,7 +17,7 @@ both calls.
 The existing `include/language.h` already expresses this behavior in its
 inline `get_current_language` helper and declares the shared cache and
 converter. The new definition reuses it and retains the upstream
-`long function_11cae0(void)` declaration used by an existing caller.
+`long language_get_current(void)` declaration used by an existing caller.
 
 ## Integration
 
@@ -28,7 +28,7 @@ Existing converter and inline callers remain unchanged.
 
 ## Results and validation
 
-`function_11cae0` matches all **26 retail bytes** on the first
+`language_get_current` matches all **26 retail bytes** on the first
 implementation/build, using `/O2 /Gr` and the existing inline helper.
 The global operand resolves to the existing cache, and the call targets
 resolve to the Xbox API and existing converter.

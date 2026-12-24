@@ -14,15 +14,15 @@
 #ifndef SLOT_HANDLER_H
 #define SLOT_HANDLER_H
 
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 #include "matrix_transform.h"
 #include "globals.h"
 #include "slot_owner.h"
 #include "unit_requests.h"
-#include "unknown_20fe20.h"
-#include "unknown_1fb7e0.h"
-#include "unknown_1f4460.h"
+#include "path_point_positions.h"
+#include "ai_dialogue_requests.h"
+#include "actor_movement_goals.h"
 #include <math.h>
 
 /* the slot header every handler state starts with (s_slot of slot_owner.h
@@ -54,7 +54,7 @@ typedef short (__stdcall *t_slot_choose)(long actor_index, short level, t_slot_c
 typedef void (__stdcall *t_slot_proc4)(long actor_index, s_slot *slot, long a, long b);
 typedef short (__stdcall *t_slot_trigger)(long actor_index, s_slot *slot);
 /* the same callbacks as the query and evaluate procedures take them from the
-   action lists (unknown_1a58b0.cpp): a plain argument in place of the flag */
+   action lists (aim_assist_and_behavior_choice.cpp): a plain argument in place of the flag */
 typedef short (__stdcall *t_slot_query)(long actor_index, long argument);
 typedef short (__stdcall *t_slot_evaluate_argument)(long actor_index, s_slot *slot, long argument);
 
@@ -144,11 +144,11 @@ static inline real slot_random_range(real lower, real upper)
 
 #include "x87_round.h"
 
-/* unknown_023540.cpp */
+/* fullscreen_passes.cpp */
 real magnitude3d(vector3f const *v);
 
 /* an element (0xb4 bytes) of the block of the actor's tag, found by
-   function_1e5450 (character_tag_accessors.cpp) */
+   actor_get_character_vehicle_entry (character_tag_accessors.cpp) */
 struct s_tag_element
 {
 	byte unknown00[4];
@@ -165,7 +165,7 @@ struct s_tag_element
 	byte unknownb2[0xb4 - 0xb2];
 };
 
-s_tag_element *function_1e5450(long owner_index, long key);
+s_tag_element *actor_get_character_vehicle_entry(long owner_index, long key);
 
 /* a child entry of a kind 1 handler */
 struct s_slot_child
@@ -241,7 +241,7 @@ struct s_slot_handler_2x_6c
 typedef char assert_slot_handler_2x_6c_size[(sizeof(s_slot_handler_2x_6c) == 0x6c) ? 1 : -1];
 
 /* the actor's recent slot entries (12 bytes each at +0x194), and the
-   iterator over those of one type (function_26f0c0) */
+   iterator over those of one type (joint_next_unexpired_invitation) */
 struct s_slot_memory_entry
 {
 	short type;
@@ -256,12 +256,12 @@ struct s_slot_entry_iterator
 	s_reference reference;
 };
 
-s_slot_memory_entry *function_26f0c0(s_slot_entry_iterator *iterator);
+s_slot_memory_entry *joint_next_unexpired_invitation(s_slot_entry_iterator *iterator);
 
-/* a location in the world (0x14 bytes; function_26bfa0 fills one) */
+/* a location in the world (0x14 bytes; path_find_root_ground_point fills one) */
 struct s_location_view
 {
-	s_type_c3b527 point;
+	s_path_node_position point;
 	long unknown10;
 };
 
@@ -326,20 +326,20 @@ static void __stdcall slot_release_nothing(long actor_index, s_slot *slot, long 
 
 /* callbacks shared by several handlers (identical functions folded) */
 short __stdcall actor_behavior_priority_minimum(long actor_index);
-short __stdcall function_1bced0(long actor_index, s_slot *slot, bool active);
-short __stdcall function_1b2d90(long actor_index, s_slot *slot, bool active);
-short __stdcall function_1a79e0(long actor_index, short level, t_slot_choice_argument active);
-short __stdcall function_1adcd0(long actor_index);
+short __stdcall actor_behavior_evaluate_continue(long actor_index, s_slot *slot, bool active);
+short __stdcall actor_behavior_evaluate_finish(long actor_index, s_slot *slot, bool active);
+short __stdcall actor_behavior_choose_prioritized(long actor_index, short level, t_slot_choice_argument active);
+short __stdcall actor_behavior_priority_high(long actor_index);
 
-/* the prop data (unknown_25d690.cpp): g_502418 holds 0x3c byte nodes, whose
-   view (0x124 bytes in g_502414, from +0x70) function_25d740 returns */
-struct s_type_f95cd3;
+/* the prop data (actor_props.cpp): g_502418 holds 0x3c byte nodes, whose
+   view (0x124 bytes in g_502414, from +0x70) prop_view_get_from_node returns */
+struct s_prop_tracking_view;
 struct s_prop_node;
-s_type_f95cd3 *function_25d740(s_prop_node *node);
+s_prop_tracking_view *prop_view_get_from_node(s_prop_node *node);
 
 struct s_prop_datum;
-struct s_type_5cfb45;
-s_type_5cfb45 *function_25d690(s_prop_datum *datum);
+struct s_actor_object_observation;
+s_actor_object_observation *prop_state_get_from_ref(s_prop_datum *datum);
 
 struct s_prop_node_view
 {
@@ -367,7 +367,7 @@ struct s_prop_view_fields
 	byte unknown08[0x10 - 0x8];
 	long unknown10;
 	byte unknown14[0x18 - 0x14];
-	s_type_c3b527 unknown18;
+	s_path_node_position unknown18;
 	byte unknown28[0x2c - 0x28];
 	vector3f unknown2c;
 	byte unknown38[0x3c - 0x38];
@@ -386,7 +386,7 @@ struct s_prop_view_fields
 	byte unknown6e[0x70 - 0x6e];
 	short unknown70;
 	byte unknown72[0x78 - 0x72];
-	s_type_c3b527 unknown78;
+	s_path_node_position unknown78;
 	bool unknown88;
 	byte unknown89[3];
 	short unknown8c;
@@ -400,19 +400,19 @@ struct s_prop_state_view
 	real unknown38;
 	long unknown3c;
 	byte unknown40[0x48 - 0x40];
-	s_type_c3b527 unknown48;
+	s_path_node_position unknown48;
 };
 
-s_type_f95cd3 *function_25d700(long index);
+s_prop_tracking_view *prop_view_get_by_index(long index);
 
 inline s_prop_view_fields *prop_view_fields_get(long index)
 {
-	return (s_prop_view_fields *)function_25d700(index);
+	return (s_prop_view_fields *)prop_view_get_by_index(index);
 }
 
 inline s_prop_state_view *prop_node_state(s_prop_node_view *node)
 {
-	return (s_prop_state_view *)function_25d690((s_prop_datum *)node);
+	return (s_prop_state_view *)prop_state_get_from_ref((s_prop_datum *)node);
 }
 
 /* the objects: g_4e0300 holds 12 byte headers with the object at +8 */
@@ -480,16 +480,16 @@ inline s_slot_object_view *object_get(long object_index)
 	return (s_slot_object_view *)((s_object_header_view *)g_4e0300->data)[object_index & 0xffff].object;
 }
 
-struct s_unknown_225f80_unit;
+struct s_checkpoint_unit_view;
 
 /* the unit an object index names, if it is one (type 0 or 1) */
-inline s_unknown_225f80_unit *unit_try_and_get(long object_index)
+inline s_checkpoint_unit_view *unit_try_and_get(long object_index)
 {
 	s_object_header_view *header = (s_object_header_view *)datum_get_inlined(g_4e0300, object_index);
-	s_unknown_225f80_unit *result = NULL;
+	s_checkpoint_unit_view *result = NULL;
 
 	if (header && ((1 << header->type) & 3))
-		result = (s_unknown_225f80_unit *)header->object;
+		result = (s_checkpoint_unit_view *)header->object;
 	return result;
 }
 
@@ -510,11 +510,11 @@ inline void object_get_forward(long object_index, vector3f *forward)
 		matrix_transform_vector(object_node_matrix(object_get(object->parent_index), object->parent_node), &object->forward, forward);
 }
 
-/* the game allegiance globals (unknown_1c9830.cpp): the peace bits are at
+/* the game allegiance globals (game_allegiances.cpp): the peace bits are at
    +0xc4 */
-bool function_0bfe60(const dword *flags, long bit);
-bool function_15e020(short a, short b);
-bool function_1df560(short team_a, short team_b);
+bool bit_vector_has_bit(const dword *flags, long bit);
+bool game_engine_is_opposing_team(short a, short b);
+bool game_is_team_hostile(short team_a, short team_b);
 
 struct s_game_allegiance_globals;
 extern s_game_allegiance_globals *g_4f55ec;
@@ -525,8 +525,8 @@ struct s_allegiance_view
 	dword peace_bits[8];
 };
 
-/* a copy of function_1df560 (0x1df560): retail inlines it in some
-   callers, but unknown_1c9830.cpp is /Ob1 */
+/* a copy of game_is_team_hostile (0x1df560): retail inlines it in some
+   callers, but game_allegiances.cpp is /Ob1 */
 static inline bool team_is_enemy(short team_a, short team_b)
 {
 	bool result = true;
@@ -541,12 +541,12 @@ static inline bool team_is_enemy(short team_a, short team_b)
 		if (team_a >= 0 && team_a < 16 && team_b >= 0 && team_b < 16)
 		{
 			long bit = team_a * 16 + team_b;
-			result = !function_0bfe60(((s_allegiance_view *)g_4f55ec)->peace_bits, bit);
+			result = !bit_vector_has_bit(((s_allegiance_view *)g_4f55ec)->peace_bits, bit);
 		}
 	}
 	else if (mode == 2)
 	{
-		result = function_15e020(team_a, team_b);
+		result = game_engine_is_opposing_team(team_a, team_b);
 	}
 	else
 	{
@@ -557,7 +557,7 @@ static inline bool team_is_enemy(short team_a, short team_b)
 
 /* the data arrays of 0xbc byte (g_502424) and 0x50 byte (g_502420) elements
    the handlers keep indices into (globals.h) */
-struct s_502424_target
+struct s_actor_joint_target
 {
 	long unknown0;
 	long unknown4;
@@ -570,16 +570,16 @@ struct s_502424_target
 	byte unknown16[2];
 };
 
-struct s_502424_element
+struct s_actor_joint_state
 {
 	byte unknown00[4];
 	long unknown04;
 	byte unknown08[0x80 - 0x8];
-	s_502424_target target;
+	s_actor_joint_target target;
 	byte unknown98[0xbc - 0x98];
 };
 
-struct s_502420_element
+struct s_actor_clump
 {
 	byte unknown00[0x10];
 	short member_count;
@@ -590,14 +590,14 @@ struct s_502420_element
 	byte unknown28[0x50 - 0x28];
 };
 
-inline s_502424_element *element_502424_get(long index)
+inline s_actor_joint_state *element_502424_get(long index)
 {
-	return (s_502424_element *)(g_502424->data + (index & 0xffff) * sizeof(s_502424_element));
+	return (s_actor_joint_state *)(g_502424->data + (index & 0xffff) * sizeof(s_actor_joint_state));
 }
 
-inline s_502420_element *element_502420_get(long index)
+inline s_actor_clump *element_502420_get(long index)
 {
-	return (s_502420_element *)(g_502420->data + (index & 0xffff) * sizeof(s_502420_element));
+	return (s_actor_clump *)(g_502420->data + (index & 0xffff) * sizeof(s_actor_clump));
 }
 
 inline s_prop_node_view *prop_node_get(long index)
@@ -607,7 +607,7 @@ inline s_prop_node_view *prop_node_get(long index)
 
 inline s_prop_view_fields *prop_node_view(s_prop_node_view *node)
 {
-	return (s_prop_view_fields *)function_25d740((s_prop_node *)node);
+	return (s_prop_view_fields *)prop_view_get_from_node((s_prop_node *)node);
 }
 
 /* a target of the actor: a point or an object */
@@ -619,7 +619,7 @@ union u_actor_target
 };
 
 /* a point the actor moves to or aims at (16 bytes) */
-typedef s_type_c3b527 s_actor_point_target;
+typedef s_path_node_position s_actor_point_target;
 
 /* the flags at +0x314 of the actor */
 struct s_actor_flags314
@@ -633,7 +633,7 @@ struct s_actor_flags314
 struct s_actor_point_entry
 {
 	byte unknown00[0xc];
-	s_type_c3b527 point;
+	s_path_node_position point;
 };
 
 /* the actor (0x888 bytes, g_4f55f0) as the slot handlers see it */
@@ -797,7 +797,7 @@ struct s_actor_view
 	bool unknown465;
 	bool unknown466;
 	byte unknown467[0x468 - 0x467];
-	s_type_c3b527 unknown468;
+	s_path_node_position unknown468;
 	byte unknown478[0x480 - 0x478];
 	bool unknown480;
 	byte unknown481;
@@ -817,7 +817,7 @@ struct s_actor_view
 			point3f unknown490;
 			short unknown49c;
 		};
-		s_type_c3b527 unknown490_point;
+		s_path_node_position unknown490_point;
 	};
 	bool unknown4a0;
 	bool unknown4a1;
@@ -832,7 +832,7 @@ struct s_actor_view
 	byte unknown4af[0x4b0 - 0x4af];
 	real unknown4b0;
 	real unknown4b4;
-	s_type_c3b527 unknown4b8;
+	s_path_node_position unknown4b8;
 	long unknown4c8;
 	real unknown4cc;
 	real unknown4d0;
@@ -848,7 +848,7 @@ struct s_actor_view
 	byte unknown507[0x50c - 0x507];
 	bool unknown50c;
 	byte unknown50d[0x510 - 0x50d];
-	s_type_c3b527 unknown510;
+	s_path_node_position unknown510;
 	byte unknown520[0x524 - 0x520];
 	real unknown524;
 	byte unknown528[0x539 - 0x528];
@@ -889,7 +889,7 @@ struct s_actor_view
 	real unknown62c;
 	real unknown630;
 	long unknown634;
-	s_type_c3b527 unknown638;
+	s_path_node_position unknown638;
 	vector3f unknown648;
 	byte unknown654[0x656 - 0x654];
 	short unknown656;
@@ -958,13 +958,13 @@ inline s_actor_view *actor_get(long actor_index)
 /* walks the actors of an element of 0x502420 from its first_actor_index
    through each actor's next_index; retail tests the next index at the loop
    head (0x1bb3a0) and keeps index below next_index on the stack (0x1b6740) */
-struct s_element_502420_member_iterator
+struct s_clump_member_iterator
 {
 	long index;
 	long next_index;
 };
 
-inline s_actor_view *element_502420_member_next(s_element_502420_member_iterator *iterator)
+inline s_actor_view *element_502420_member_next(s_clump_member_iterator *iterator)
 {
 	s_actor_view *member = 0;
 
@@ -998,11 +998,11 @@ inline void actor_reset_state(long actor_index)
 /* callees of both lane B (0x1b0000..0x1bffff) and lane C (0x1c0000..0x1cffff)
    not decompiled yet; src/stubs/lane_b.cpp defines them */
 
-long function_c8f60(long unit_index, short seat_index);
-bool __stdcall function_110ab0(long unit_index);
-bool __stdcall function_1f4810(long actor_index, long prop_index, real distance, bool unknown);
-bool function_25ab50(long reference);
-void __stdcall function_2628f0(long actor_index, s_reference reference);
-void function_26c180(long actor_index);
+long unit_seat_find_seated_child(long unit_index, short seat_index);
+bool __stdcall unit_animation_blocks_new_action(long unit_index);
+bool __stdcall actor_set_prop_goal(long actor_index, long prop_index, real distance, bool unknown);
+bool command_script_point_is_valid(long reference);
+void __stdcall actor_claim_firing_position(long actor_index, s_reference reference);
+void actor_update_path_location(long actor_index);
 
 #endif

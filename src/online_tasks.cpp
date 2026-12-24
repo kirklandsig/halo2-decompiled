@@ -1,9 +1,9 @@
-#include "unknown_4cf790.h"
+#include "transport_and_player_cache.h"
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* ONLINE_TASKS.CPP: the online tasks (the data array g_4cf78c, 24 tasks of
    0x14 bytes) (lane D) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xtl.h>
 #include <xonline.h>
 #include <string.h>
@@ -12,7 +12,7 @@
 #include "globals.h"
 #include "online_tasks.h"
 #include "online_message_entries.h"
-#include "unknown_234c64.h"
+#include "window_channels.h"
 #include "online_presence_cache.h"
 
 /* the presence-name cache (online_presence_cache.h); its task index starts
@@ -31,7 +31,7 @@ bool g_50944e;
 // @retail 0x6b3e0
 void online_tasks_initialize(void)
 {
-	g_4cf78c = data_new_inlined("online tasks", 24, sizeof(s_type_9df9da), 0, g_468758);
+	g_4cf78c = data_new_inlined("online tasks", 24, sizeof(s_online_operation_record), 0, g_468758);
 	g_4cf78c->valid = true;
 	record_pool_release_all(g_4cf78c);
 	online_check_development_address();
@@ -42,7 +42,7 @@ void online_tasks_initialize(void)
 // @retail 0x6b5d0
 long online_task_poll(long task_index)
 {
-	s_type_9df9da *task = online_task_try_get(task_index);
+	s_online_operation_record *task = online_task_try_get(task_index);
 
 	long status;
 
@@ -67,7 +67,7 @@ inline long online_task_new(void)
 
 	if (task_index != NONE)
 	{
-		s_type_9df9da *task = (s_type_9df9da *)g_4cf78c->data + (task_index & 0xffff);
+		s_online_operation_record *task = (s_online_operation_record *)g_4cf78c->data + (task_index & 0xffff);
 		task->handle = 0;
 		task->type = NONE;
 		task->controller_index = NONE;
@@ -79,10 +79,10 @@ inline long online_task_new(void)
 // @retail 0x6b7e0
 long online_task_get_type(long task_index)
 {
-	return ((s_type_9df9da *)g_4cf78c->data)[task_index & 0xffff].type;
+	return ((s_online_operation_record *)g_4cf78c->data)[task_index & 0xffff].type;
 }
 
-/* retail inlines the data iterator here (unknown_16b570.cpp is built /Ob1) */
+/* retail inlines the data iterator here (record_pool.cpp is built /Ob1) */
 static inline void online_task_iterator_new(s_record_pool_iterator *iterator)
 {
 	iterator->data = g_4cf78c;
@@ -93,7 +93,7 @@ static inline void online_task_iterator_new(s_record_pool_iterator *iterator)
 /* the data iterator as the task lookup 0x6b800 inlines it: retail
    reads the pool's high water index again on every step of the bitmap scan
    (`mov reg, [data + 0x38]` inside the loop), hence the volatile read */
-PRIVATE __forceinline long function_6b892(s_record_pool *arg_0, long arg_1)
+PRIVATE __forceinline long online_tasks_next_used_index(s_record_pool *arg_0, long arg_1)
 {
  long local_0 = NONE;
  if (arg_1 >= 0)
@@ -107,10 +107,10 @@ PRIVATE __forceinline long function_6b892(s_record_pool *arg_0, long arg_1)
  return local_0;
 }
 
-PRIVATE __forceinline byte *function_6b891(s_record_pool_iterator *arg_0)
+PRIVATE __forceinline byte *online_task_iterator_advance(s_record_pool_iterator *arg_0)
 {
  s_record_pool *local_0 = arg_0->data;
- long local_1 = function_6b892(local_0, arg_0->index + 1);
+ long local_1 = online_tasks_next_used_index(local_0, arg_0->index + 1);
  byte *local_2;
  if (local_1 != NONE)
  {
@@ -133,11 +133,11 @@ PRIVATE __forceinline byte *function_6b891(s_record_pool_iterator *arg_0)
 long online_task_find(long type, long controller_index)
 {
 	s_record_pool_iterator iterator;
-	s_type_9df9da *task;
+	s_online_operation_record *task;
 	long result = NONE;
 
 	online_task_iterator_new(&iterator);
-	while ((task = (s_type_9df9da *)function_6b891(&iterator)) != 0)
+	while ((task = (s_online_operation_record *)online_task_iterator_advance(&iterator)) != 0)
 	{
 		if (task->type == type && (task->controller_index == controller_index || controller_index == NONE || controller_index == 0xff))
 		{
@@ -154,11 +154,11 @@ long online_task_find(long type, long controller_index)
 long online_task_exists(long type, long controller_index)
 {
 	s_record_pool_iterator iterator;
-	s_type_9df9da *task;
+	s_online_operation_record *task;
 	long result = 0;
 
 	online_task_iterator_new(&iterator);
-	while ((task = (s_type_9df9da *)slot_walk_advance(&iterator)) != 0)
+	while ((task = (s_online_operation_record *)slot_walk_advance(&iterator)) != 0)
 	{
 		long task_type = task->type;
 		long const &kept = task_type;
@@ -174,7 +174,7 @@ long online_task_exists(long type, long controller_index)
 struct s_online_task_iterator
 {
 	s_record_pool *data;
-	s_type_9df9da *task;
+	s_online_operation_record *task;
 	s_record_pool_iterator iterator;
 };
 
@@ -184,7 +184,7 @@ static __forceinline void online_task_iterator_begin(s_online_task_iterator *ite
 	iterator->data = g_4cf78c;
 }
 
-static __forceinline s_type_9df9da *online_task_iterator_step(s_online_task_iterator *iterator)
+static __forceinline s_online_operation_record *online_task_iterator_step(s_online_task_iterator *iterator)
 {
 	long index = data_next_absolute_index_inlined(iterator->iterator.data, iterator->iterator.index + 1);
 	byte *result;
@@ -201,7 +201,7 @@ static __forceinline s_type_9df9da *online_task_iterator_step(s_online_task_iter
 		iterator->iterator.datum_index = NONE;
 		result = 0;
 	}
-	return (s_type_9df9da *)result;
+	return (s_online_operation_record *)result;
 }
 
 /* disposes every task, the logon (0), change-logon (1), friends (2), mute
@@ -212,7 +212,7 @@ void online_tasks_dispose_all(void)
 	while (g_4cf78c->actual_count > 0)
 	{
 		s_online_task_iterator iterator;
-		s_type_9df9da *task;
+		s_online_operation_record *task;
 
 		online_task_iterator_begin(&iterator);
 		while ((task = online_task_iterator_step(&iterator)) != 0)
@@ -282,7 +282,7 @@ void online_tasks_dispose_all(void)
 				break;
 			}
 			if (dispose)
-				function_6b640(iterator.iterator.datum_index);
+				online_task_close(iterator.iterator.datum_index);
 		}
 	}
 }
@@ -294,13 +294,14 @@ void online_tasks_dispose(void)
 	data_dispose(g_4cf78c);
 	if (g_4771c8.task_index != NONE)
 	{
-		function_6b640(g_4771c8.task_index);
+		online_task_close(g_4771c8.task_index);
 		g_4771c8.task_index = NONE;
 	}
 }
 
+// Gets the task with the given index, or null if it is gone.
 // @retail 0x6b910
-s_type_9df9da *function_6b910(long task_index)
+s_online_operation_record *online_task_from_index(long task_index)
 {
 	return online_task_try_get(task_index);
 }
@@ -309,7 +310,7 @@ s_type_9df9da *function_6b910(long task_index)
 long online_task_get_title(long task_index)
 {
 	long result = 0;
-	s_type_9df9da *task = online_task_try_get(task_index);
+	s_online_operation_record *task = online_task_try_get(task_index);
 
 	if (task)
 	{
@@ -462,7 +463,7 @@ long online_task_get_title(long task_index)
 long online_task_get_description(long task_index)
 {
 	long result = 0;
-	s_type_9df9da *task = online_task_try_get(task_index);
+	s_online_operation_record *task = online_task_try_get(task_index);
 
 	if (task)
 	{
@@ -627,8 +628,8 @@ void online_check_development_address(void)
 	g_50944e = development;
 }
 
-/* src/unknown_08d7c0.cpp, src/online_presence.cpp */
-bool function_8d7c0(void);
+/* src/transport_state.cpp, src/online_presence.cpp */
+bool transport_is_started(void);
 void online_presence_task_clear(long task_index);
 
 
@@ -640,14 +641,14 @@ bool g_50944f;
 long online_task_get_logon_status(long task_index)
 {
 	long result;
-	s_type_9df9da *task;
+	s_online_operation_record *task;
 	void *handle;
 	if (task_index == NONE)
 	{
 		result = g_467218;
 		goto local_0;
 	}
-	task = function_6b910(task_index);
+	task = online_task_from_index(task_index);
 	if (!task)
 		return g_467218;
 	if (task->type == 1) return task->result;
@@ -658,7 +659,7 @@ long online_task_get_logon_status(long task_index)
 		result = 10;
 		goto local_1;
 	}
-	if (!function_8d7c0())
+	if (!transport_is_started())
 	{
 		task->flag_bits.failed = true;
 		task->result = 5;
@@ -688,12 +689,12 @@ local_0:
 }
 
 // @retail 0x6c670
-HRESULT online_task_continue(s_type_9df9da *task)
+HRESULT online_task_continue(s_online_operation_record *task)
 {
 	HRESULT result = E_FAIL;
 	if (task && task->handle && task->handle != (void *)NONE)
 	{
-		if (task->type == 0 && function_8d7c0() || online_logon_connected())
+		if (task->type == 0 && transport_is_started() || online_logon_connected())
 			result = XOnlineTaskContinue((XONLINETASK_HANDLE)task->handle);
 		else
 			result = 0x80151000;
@@ -702,7 +703,7 @@ HRESULT online_task_continue(s_type_9df9da *task)
 }
 
 // @retail 0x6c450
-HRESULT online_task_update(s_type_9df9da *task)
+HRESULT online_task_update(s_online_operation_record *task)
 {
 	HRESULT result = online_task_continue(task);
 	if (SUCCEEDED(result))
@@ -729,10 +730,11 @@ HRESULT online_task_update(s_type_9df9da *task)
 	return result;
 }
 
+// Closes a task, letting the friends tasks finish their work first, and frees it.
 // @retail 0x6b640
-void function_6b640(long task_index)
+void online_task_close(long task_index)
 {
-	s_type_9df9da *task = online_task_try_get(task_index);
+	s_online_operation_record *task = online_task_try_get(task_index);
 	if (task)
 	{
 		void *handle = task->handle;
@@ -777,12 +779,12 @@ long online_task_new_if_logged_on(void)
 // @retail 0x6b780
 void online_task_restart(long task_index)
 {
-	s_type_9df9da *task = (s_type_9df9da *)g_4cf78c->data + (task_index & 0xffff);
+	s_online_operation_record *task = (s_online_operation_record *)g_4cf78c->data + (task_index & 0xffff);
 	long type = task->type;
 	long controller_index = task->controller_index;
-	function_6b640(task_index);
+	online_task_close(task_index);
 	long new_index = datum_new_at_index_with_salt(g_4cf78c, task_index);
-	s_type_9df9da *new_task = (s_type_9df9da *)g_4cf78c->data + (new_index & 0xffff);
+	s_online_operation_record *new_task = (s_online_operation_record *)g_4cf78c->data + (new_index & 0xffff);
 	new_task->type = type;
 	new_task->controller_index = controller_index;
 	new_task->flags = 0;
@@ -796,8 +798,9 @@ bool online_get_logon_status(long *status)
 	return valid;
 }
 
+// Tells whether the logon to Xbox Live is established.
 // @retail 0x6c7e0
-bool function_6c7e0()
+bool online_is_logged_on()
 {
 	return online_logon_connected();
 }
@@ -839,14 +842,14 @@ void online_set_notification_state(const XNKID *session_id, DWORD user_index, BY
 }
 
 void __stdcall online_messages_enumerate(DWORD controller_index, s_entry *entries, long *count);
-bool function_1900a5(long index);
+bool player_slot_is_guest(long index);
 
 /* retrieves a pending Xbox Live notification for a non-guest controller */
 // @retail 0x6d080
-bool function_6d080(long controller, s_channel_message *result)
+bool online_notification_receive(long controller, s_channel_message *result)
 {
 	bool found = false;
-	if (!function_1900a5(controller) && online_logon_connected())
+	if (!player_slot_is_guest(controller) && online_logon_connected())
 	{
 		XONLINE_NOTIFICATION_EX_INFO notification;
 		DWORD state_flags;
@@ -886,16 +889,16 @@ bool function_6d080(long controller, s_channel_message *result)
 	return found;
 }
 
-#include "unknown_075870.h"
+#include "session_channel_observer.h"
 
 
 
-void function_7f410(void);
+void bandwidth_estimate_recalculate(void);
 void transport_reset(void);
-long online_task_get_change_logon_status(s_type_9df9da *task);
-bool __stdcall function_6bff0(s_type_9df9da *task);
+long online_task_get_change_logon_status(s_online_operation_record *task);
+bool __stdcall online_logon_finish(s_online_operation_record *task);
 
-static __forceinline void online_task_logon_failed(s_type_9df9da *task)
+static __forceinline void online_task_logon_failed(s_online_operation_record *task)
 {
 	task->flag_bits.finished = true;
 	task->flag_bits.failed = true;
@@ -903,8 +906,9 @@ static __forceinline void online_task_logon_failed(s_type_9df9da *task)
 		task->result = 10;
 }
 
+// Continues the logon task and finishes the logon once it is connected; false if the logon failed.
 // @retail 0x6c2a0
-bool function_6c2a0(s_type_9df9da *task, long task_index)
+bool online_logon_task_update(s_online_operation_record *task, long task_index)
 {
 	if (!g_transport_globals.initialized || !g_transport_globals.started)
 		task->flag_bits.finished = true;
@@ -921,9 +925,9 @@ bool function_6c2a0(s_type_9df9da *task, long task_index)
 			{
 				g_4cf8e4->flag4e00 = true;
 				g_4cf95c = true;
-				function_7f410();
+				bandwidth_estimate_recalculate();
 				transport_reset();
-				if (function_6bff0(task))
+				if (online_logon_finish(task))
 					task->flag_bits.running = true;
 				else
 					online_task_logon_failed(task);
@@ -941,7 +945,7 @@ bool function_6c2a0(s_type_9df9da *task, long task_index)
 /* Continues a task and maps its status to a result code; every outcome but
    success marks the task finished and failed. */
 // @retail 0x6c360
-bool function_6c360(s_type_9df9da *task)
+bool online_change_logon_task_update(s_online_operation_record *task)
 {
 	bool result = false;
 	switch (online_task_continue(task))
@@ -974,7 +978,7 @@ bool function_6c360(s_type_9df9da *task)
 	case 0x1513f1:
 		task->flag_bits.finished = true;
 		task->result = 1;
-		if (function_6bff0(task))
+		if (online_logon_finish(task))
 			result = true;
 		else
 		{
@@ -998,10 +1002,11 @@ bool function_6c360(s_type_9df9da *task)
 
 extern bool g_51055d;
 long online_friends_startup(void);
-void function_6c4a0(long result, long task_index);
+void online_file_task_finished(long result, long task_index);
 
+// Updates a started task in the way its type needs, and disposes of it once it may go.
 // @retail 0x6c560
-bool function_6c560(s_type_9df9da *task, long task_index)
+bool online_task_update_by_type(s_online_operation_record *task, long task_index)
 {
  bool result = true;
  if ((task->flags & 1) && !(task->flags & 4))
@@ -1009,10 +1014,10 @@ bool function_6c560(s_type_9df9da *task, long task_index)
   switch (task->type)
   {
   case 0:
-   result = function_6c2a0(task, task_index);
+   result = online_logon_task_update(task, task_index);
    break;
   case 1:
-   function_6c360(task);
+   online_change_logon_task_update(task);
    break;
   case 2:
    {
@@ -1028,7 +1033,7 @@ bool function_6c560(s_type_9df9da *task, long task_index)
    {
     HRESULT status = online_task_update(task);
     if (!(task->flags & 1))
-     function_6c4a0(status, task_index);
+     online_file_task_finished(status, task_index);
    }
    break;
   case 13:
@@ -1048,13 +1053,13 @@ bool function_6c560(s_type_9df9da *task, long task_index)
   if (task->flags & 8)
    task->flags = (task->flags & ~8) | 16;
   else if (task->flags & 16)
-   function_6b640(task_index);
+   online_task_close(task_index);
  }
  return result;
 }
 
 
-void function_8bf70(s_presence_name_cache *cache);
+void presence_name_cache_update(s_presence_name_cache *cache);
 
 static __forceinline long online_task_next_absolute_index(s_record_pool *data, long index)
 {
@@ -1076,13 +1081,13 @@ static __forceinline long online_task_next_absolute_index(s_record_pool *data, l
  return result;
 }
 
-static __forceinline s_type_9df9da *online_task_next(s_record_pool_iterator *iterator, s_record_pool *data)
+static __forceinline s_online_operation_record *online_task_next(s_record_pool_iterator *iterator, s_record_pool *data)
 {
  long index = online_task_next_absolute_index(iterator->data, iterator->index + 1);
- s_type_9df9da *result;
+ s_online_operation_record *result;
  if (index != NONE)
  {
-  result = (s_type_9df9da *)(data->data + data->size * index);
+  result = (s_online_operation_record *)(data->data + data->size * index);
   iterator->index = index;
   iterator->datum_index = (result->salt << 16) | index;
  }
@@ -1095,8 +1100,9 @@ static __forceinline s_type_9df9da *online_task_next(s_record_pool_iterator *ite
  return result;
 }
 
+// Updates every online task while logging or logged on, then the cache of team names.
 // @retail 0x6b4a0
-void function_6b4a0(void)
+void online_tasks_update(void)
 {
  if (g_467214 != NONE)
  {
@@ -1104,15 +1110,15 @@ void function_6b4a0(void)
   if (status >= 0 && status <= 1)
   {
    s_record_pool_iterator iterator;
-   s_type_9df9da *task;
+   s_online_operation_record *task;
    online_task_iterator_new(&iterator);
    s_record_pool *data = g_4cf78c;
    while ((task = online_task_next(&iterator, data)) != 0)
    {
-    if (!function_6c560(task, iterator.datum_index))
+    if (!online_task_update_by_type(task, iterator.datum_index))
      break;
    }
-   function_8bf70(&g_4771c8);
+   presence_name_cache_update(&g_4771c8);
   }
  }
 }

@@ -15,21 +15,21 @@
 //  10  the slot a script's behaviour hands on, 0x1b2e80
 
 #if PORT_FORM_TEST == 1
-#include "../../src/unknown_2221d0.cpp"
+#include "../../src/sound_dsp_fixed_point.cpp"
 #elif PORT_FORM_TEST == 2
-#include "../../src/unknown_153950.cpp"
+#include "../../src/camera_effects.cpp"
 #elif PORT_FORM_TEST == 3
-#include "../../src/unknown_02b400.cpp"
+#include "../../src/view_projection_and_weather.cpp"
 #elif PORT_FORM_TEST == 4
-#include "../../src/unknown_0497a0.cpp"
+#include "../../src/contrail_rendering.cpp"
 #elif PORT_FORM_TEST == 5
-#include "../../src/unknown_133790.cpp"
+#include "../../src/visible_object_submit.cpp"
 #elif PORT_FORM_TEST == 6
-#include "../../src/unknown_1be9e0.cpp"
+#include "../../src/actor_behavior_cover_regroup.cpp"
 #elif PORT_FORM_TEST == 7
-#include "../../src/unknown_26b230.cpp"
+#include "../../src/ai_clumps.cpp"
 #elif PORT_FORM_TEST == 8
-#include "../../src/unknown_217c40.cpp"
+#include "../../src/input_gamepad_mapping.cpp"
 #elif PORT_FORM_TEST == 9
 #include "../../src/impacts.cpp"
 #else
@@ -102,7 +102,7 @@ static void port_test(void)
 		real held = value < -1.0f ? -1.0f : value > 1.0f ? 1.0f : value;
 		long console = held < 0.0f ? 0x1000000 - (long)((double)held * -8388608.0) : (long)((double)held * 8388607.0);
 
-		port_put('a', true, console, function_2221d0(value));
+		port_put('a', true, console, sound_dsp_encode_fixed24(value));
 		__asm { fninit }
 	}
 }
@@ -119,14 +119,14 @@ s_speed_table *g_502120 = &port_table;
 s_random_globals *g_4e7408 = &port_random;
 transform4x3f *g_4687d0 = &port_identity;
 
-void function_141ce0(real a, real b, real c, transform4x3f *)
+void matrix4x3_from_euler_angles(real a, real b, real c, transform4x3f *)
 {
 	port_angles[0] = a;
 	port_angles[1] = b;
 	port_angles[2] = c;
 }
 
-int __fastcall function_142a60(transform4x3f const *, transform4x3f const *shake, transform4x3f *)
+int __fastcall matrix4x3_concatenate(transform4x3f const *, transform4x3f const *shake, transform4x3f *)
 {
 	port_offset = shake->position;
 	return 0;
@@ -143,7 +143,7 @@ static void port_test(void)
 	port_random.seed = port_seed;
 	for (int i = 0; i < 1000; i++)
 	{
-		function_1546f0(0, &matrix);
+		camera_effects_apply_motion(0, &matrix);
 		port_step();
 		port_step();
 		long angle = port_bits(port_draw() * 2.0f - 1.0f);
@@ -170,7 +170,7 @@ transform4x3f *g_4687d0 = &port_identity;
 /* what the file's start-up line reads and the function below calls */
 extern real const g_45e628 = 1.0f;
 s_frame_storage g_frame_storage;
-s_frame_parameters_12a50 g_frame_parameters;
+s_render_frame_parameters g_frame_parameters;
 
 void point2f_set(point2f *point, real x, real y)
 {
@@ -178,8 +178,8 @@ void point2f_set(point2f *point, real x, real y)
 	point->y = y;
 }
 
-void function_141590(transform4x3f const *, transform4x3f *) {}
-int __fastcall function_142a60(transform4x3f const *, transform4x3f const *, transform4x3f *) { return 0; }
+void matrix4x3_invert(transform4x3f const *, transform4x3f *) {}
+int __fastcall matrix4x3_concatenate(transform4x3f const *, transform4x3f const *, transform4x3f *) { return 0; }
 
 /* the first call for a view draws its four points; with no depth to fill (every bound 0) it ends soon after */
 static void port_test(void)
@@ -190,7 +190,7 @@ static void port_test(void)
 	{
 		port_random.seed = port_seed = 277 + i;
 		g_4b9a04[0].initialized = false;
-		function_27aa0();
+		layered_fog_update();
 		for (int j = 0; j < 4; j++)
 		{
 			port_step();
@@ -224,7 +224,7 @@ static void port_view(s_port_view *out, s_view_source *source, s_view_camera *ca
 	memset(out, 0, sizeof(*out));
 	flags.w8e = view_mode;
 	port_dirty((long)port_step());
-	function_0497a0(source, &out->result, camera, &flags, a, b, 1.5f, &out->mode, &out->old20, &out->old30);
+	light_build_projection_constants(source, &out->result, camera, &flags, a, b, 1.5f, &out->mode, &out->old20, &out->old30);
 }
 
 static void port_test(void)
@@ -258,28 +258,28 @@ s_record_pool *g_4e0300;
 s_tag_instance *g_4e3b44;
 real g_4ba028 = 0.75f;
 static s_bit_vector_pool port_pool;
-static s_133f70 port_object;
+static s_object_render_request port_object;
 static bool port_seen;
 
-void function_134240(s_bit_vector_pool *) {}
-dword function_1332f0(s_bit_vector_pool const *, word flags) { return flags * 3; }
+void visibility_move_lit_models_first(s_bit_vector_pool *) {}
+dword visibility_get_geometry_flags(s_bit_vector_pool const *, word flags) { return flags * 3; }
 
-void function_4baf0(long, real distance, byte *level, byte *other)
+void object_get_distance_fades(long, real distance, byte *level, byte *other)
 {
 	*level = 1 + (byte)(distance * 0.01f);
 	*other = 0;
 }
 
 /* an object with one part, that neither fades nor is hidden */
-void function_4b5d0(bool, long, long, real, real, s_133f70 *from_4, point3f const *, bool)
+void object_render_batch_prepare(bool, long, long, real, real, s_object_render_request *from_4, point3f const *, bool)
 {
-	s_133f70 *object = (s_133f70 *)((byte *)from_4 - 4);
+	s_object_render_request *object = (s_object_render_request *)((byte *)from_4 - 4);
 	object->field_166 = 1;
 	object->field_16c = true;
 	object->field_170 = 0;
 }
 
-void function_133f70(s_133f70 const *object, bool)
+void object_render_request_submit(s_object_render_request const *object, bool)
 {
 	port_object = *object;
 	port_seen = true;
@@ -288,9 +288,9 @@ void function_133f70(s_133f70 const *object, bool)
 static void port_test(void)
 {
 	static s_record_pool pool;
-	static s_133792 record;
-	static s_133791 instance;
-	static s_133721 list;
+	static s_visible_object_header_view record;
+	static s_visible_object_view instance;
+	static s_visible_item_list_view list;
 	static short flags, markers;
 	static long objects;
 	long counter = 0;
@@ -316,8 +316,8 @@ static void port_test(void)
 		port_pool.mode = i % 3;
 		port_seen = false;
 		port_dirty((long)port_step());
-		function_133790(&port_pool, 0, false, &counter, i, true);
-		s_133f70 const &o = port_object;
+		visibility_submit_object(&port_pool, 0, false, &counter, i, true);
+		s_object_render_request const &o = port_object;
 		long const found[] = { port_seen, o.field_0, port_bits(o.field_1a0), (long)o.field_1ac, (long)o.field_1b0,
 			port_bits(o.field_1b4), *(long const *)o.field_1b8, o.field_1bc, o.field_1be, o.field_1c0, o.field_1cc,
 			o.field_1d0, o.field_1d4, port_bits(o.field_1d8), port_bits(o.field_1dc), port_bits(o.field_1e0) };
@@ -332,7 +332,7 @@ s_record_pool *g_4f55f0, *g_502418, *g_502420, *g_502424;
 static long port_actors[2][sizeof(s_actor_view) / 4];
 static long port_view[sizeof(s_prop_view_fields) / 4];
 
-s_type_f95cd3 *function_25d740(s_prop_node *) { return (s_type_f95cd3 *)port_view; }
+s_prop_tracking_view *prop_view_get_from_node(s_prop_node *) { return (s_prop_tracking_view *)port_view; }
 
 static void port_test(void)
 {
@@ -358,7 +358,7 @@ static void port_test(void)
 		view->unknown8c = (short)(port_step() >> 30) - 1;
 		*(byte *)&view->unknown88 = (byte)(port_step() >> 31);
 		actor->prop_index = none ? NONE : i & 2 ? 1 : 0;
-		function_1bed40(0, 0, &list);
+		actor_behavior_cover_regroup_control(0, 0, &list);
 		long const found[] = { actor->unknown41c, actor->unknown420, actor->unknown4a1, actor->unknown430,
 			actor->unknown434, actor->unknown438.object_index, actor->unknown444 };
 		for (unsigned int j = 0; j < sizeof(found) / 4; j++)
@@ -385,7 +385,7 @@ void bitset_or(dword const *, dword const *b, dword *destination, long bit_count
 	for (int i = 0; i < (bit_count + 31) >> 5; i++)
 		destination[i] |= b[i];
 }
-s_object *function_baeb0(s_type_f1af8e *iterator)
+s_object *object_advance_walk(s_object_table_cursor *iterator)
 {
 	if (port_next == 64)
 		return 0;
@@ -393,7 +393,7 @@ s_object *function_baeb0(s_type_f1af8e *iterator)
 	return (s_object *)port_objects[port_next++];
 }
 /* the first call for each object the function takes up */
-s_object *function_badc0(long object_index, dword)
+s_object *object_try_get(long object_index, dword)
 {
 	port_taken[object_index & 63] = true;
 	return 0;
@@ -437,7 +437,7 @@ static void port_test(void)
 		}
 		port_next = 0;
 		port_dirty((long)port_step());
-		function_269870(0);
+		clump_update_prop_list(0);
 		for (int j = 0; j < 64; j++)
 		{
 			short cluster = *(short *)(port_objects[j] + 0x2c);
@@ -451,7 +451,7 @@ static void port_test(void)
 #elif PORT_FORM_TEST == 8
 s_input_globals g_4e61b8;
 byte g_51ea18[0x1bc];
-bool function_218510(long) { return true; }
+bool input_is_using_flight_controls(long) { return true; }
 
 static void port_test(void)
 {
@@ -470,10 +470,10 @@ static void port_test(void)
 			preferences->unknown18 = (short)(i >> 2) & 3;
 			preferences->unknown1a = (port_step() >> 31) != 0;
 		}
-		function_217c40();
+		input_apply_layouts();
 		for (int j = 0; j < 4; j++)
 			for (int k = 0; k < 7; k++)
-				port_put('a', false, 0, port_bits((&((s_217c40 *)(g_51ea18 + 0x70))[j].field_30)[k]));
+				port_put('a', false, 0, port_bits((&((s_mapped_gamepad_state *)(g_51ea18 + 0x70))[j].field_30)[k]));
 	}
 }
 

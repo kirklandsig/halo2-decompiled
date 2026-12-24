@@ -4,10 +4,10 @@
    and the default game variant of a game engine type
    (ui_definition.h) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_234c64.h"
-#include "unknown_19b516.h"
+#include "window_channels.h"
+#include "ui_widget_base.h"
 #include "ui_definition.h"
 
 /* the shared globals tag of the scenario's game mode, if the global tag data
@@ -53,14 +53,14 @@ s_user_interface_shared_globals *ui_mode_definition_get(void)
 
 /* the user interface globals tag the shared globals name */
 // @retail 0x148350
-s_type_954545 *ui_definition_get(void)
+s_ui_globals_definition *ui_definition_get(void)
 {
-	s_type_954545 *ui_definition = 0;
+	s_ui_globals_definition *ui_definition = 0;
 	s_user_interface_shared_globals *shared_globals = ui_mode_definition_get();
 
 	if (shared_globals && shared_globals->ui_definition.tag_index != NONE)
 	{
-		ui_definition = (s_type_954545 *)g_4e3b44[shared_globals->ui_definition.tag_index & 0xffff].bytes;
+		ui_definition = (s_ui_globals_definition *)g_4e3b44[shared_globals->ui_definition.tag_index & 0xffff].bytes;
 	}
 	return ui_definition;
 }
@@ -70,7 +70,7 @@ s_type_954545 *ui_definition_get(void)
 s_sprite_placement *ui_definition_get_skin(short index)
 {
 	s_sprite_placement *result = 0;
-	s_type_954545 *ui_definition = ui_definition_get();
+	s_ui_globals_definition *ui_definition = ui_definition_get();
 
 	if (ui_definition && index >= 0 && index < ui_definition->skin_count)
 	{
@@ -83,9 +83,9 @@ s_sprite_placement *ui_definition_get_skin(short index)
 	return result;
 }
 
-long function_216b00(long type);
-bool function_19d650(s_game_variant *variant);
-void function_2373be(long index, void *base, long value);
+long saved_game_get_variant_index(long type);
+bool game_variant_validate_or_reset(s_game_variant *variant);
+void game_variant_set_setting(long index, void *base, long value);
 
 /* builds a game engine type's default variant: the engine's own defaults,
    then the settings the game variant settings tag lists for it, then
@@ -94,14 +94,14 @@ void function_2373be(long index, void *base, long value);
 // @retail 0x1489b5
 void ui_game_variant_build_default(s_game_variant *variant, long engine_type)
 {
-	function_19d220(variant, function_216b00(engine_type));
+	game_variant_initialize_defaults(variant, saved_game_get_variant_index(engine_type));
 	long settings_tag_index = ui_mode_definition_get()->game_variant_settings.tag_index;
 	if (settings_tag_index != NONE)
 	{
 		s_game_variant_settings *settings = (s_game_variant_settings *)g_4e3b44[settings_tag_index & 0xffff].bytes;
 		s_game_engine_default_settings *defaults = &settings->engines[engine_type - 1];
 		for (long i = 0; i < defaults->setting_count; i++)
-			function_2373be(defaults->settings[i].setting_index, variant, defaults->settings[i].value);
+			game_variant_set_setting(defaults->settings[i].setting_index, variant, defaults->settings[i].value);
 	}
-	function_19d650(variant);
+	game_variant_validate_or_reset(variant);
 }

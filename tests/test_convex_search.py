@@ -96,8 +96,8 @@ def returned_features(rng,seed):
 @pytest.mark.parametrize('precision',[0x7f,0x27f,0x37f])
 def test_penetration_fallback_against_retail(solver_images,precision):
     retail,compiled,symbols=solver_images
-    entry=address(symbols,'class_3048a0::function_303dd0')
-    pen=address(symbols,'function_30a6b0')
+    entry=address(symbols,'c_havok_convex_feature_search::havok_convex_find_penetration_features')
+    pen=address(symbols,'havok_shapes_compute_penetration')
     zero=address(symbols,'g_4801e0')
     for seed in range(144):
         rng,data,put=base_case(seed)
@@ -120,8 +120,8 @@ def test_penetration_fallback_against_retail(solver_images,precision):
 @pytest.mark.parametrize('real_tetrahedron',[False,True])
 def test_closest_search_against_retail(solver_images,precision,real_tetrahedron):
     retail,compiled,symbols=solver_images
-    entry=address(symbols,'class_3048a0::function_3048a0'); pen=address(symbols,'function_30a6b0')
-    tetra=address(symbols,'function_303540'); zero=address(symbols,'g_4801e0')
+    entry=address(symbols,'c_havok_convex_feature_search::havok_convex_find_closest_features'); pen=address(symbols,'havok_shapes_compute_penetration')
+    tetra=address(symbols,'havok_tetrahedron_select_separating_face'); zero=address(symbols,'g_4801e0')
     visited=set()
     tetrahedron_results=set()
     for seed in range(320):

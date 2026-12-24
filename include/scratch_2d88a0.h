@@ -9,19 +9,19 @@ extern char *g_480154; // cursor
 extern char *g_480158; // limit, 16 bytes before the end
 extern char *g_48015c; // end
 
-class scratch_owner_2d88a0 : public referenced_2d88a0
+class c_havok_timing_buffer_owner : public c_havok_referenced_object
 {
 public:
 	REFERENCED_NEW_2D88A0(0x16)
 
-	scratch_owner_2d88a0()
+	c_havok_timing_buffer_owner()
 	{
 		g_480150 = 0;
 		g_48015c = 0;
 		g_480154 = 0;
 		g_480158 = 0;
 	}
-	~scratch_owner_2d88a0();
+	~c_havok_timing_buffer_owner();
 };
 
 #endif

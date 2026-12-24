@@ -3,10 +3,10 @@
 // Havok: the flag 0x3037a0 takes for whether the triangle's own plane is
 // tested first. Retail passes it as a small object built at the call (its
 // callers construct it in place), not as a plain bool.
-struct search_flag_3037a0
+struct s_havok_triangle_plane_priority
 {
-	search_flag_3037a0(bool value_) : value(value_) {}
-	search_flag_3037a0(search_flag_3037a0 const &other) : value(other.value) {}
+	s_havok_triangle_plane_priority(bool value_) : value(value_) {}
+	s_havok_triangle_plane_priority(s_havok_triangle_plane_priority const &other) : value(other.value) {}
 	bool value;
 };
 #endif

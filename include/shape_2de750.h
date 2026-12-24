@@ -7,27 +7,27 @@
 #include <xmmintrin.h>
 
 // the start of every kind's description
-struct shape_info_2de750
+struct s_havok_shape_description_header
 {
 	long user_value;
 };
 
-class shape_2de750 : public referenced_2d88a0
+class c_havok_shape_base : public c_havok_referenced_object
 {
 public:
 	long user_value;
 
-	shape_2de750()
+	c_havok_shape_base()
 	{
 		user_value = 0;
 	}
-	shape_2de750(shape_info_2de750 const &info)
+	c_havok_shape_base(s_havok_shape_description_header const &info)
 	{
 		user_value = info.user_value;
 	}
 };
 
-struct radius_info_2de750 : shape_info_2de750
+struct s_havok_rounded_primitive_settings : s_havok_shape_description_header
 {
 	float radius;
 	long unknown8;
@@ -36,16 +36,16 @@ struct radius_info_2de750 : shape_info_2de750
 	__m128 second;
 };
 
-class radius_shape_2de750 : public shape_2de750
+class c_havok_rounded_shape_base : public c_havok_shape_base
 {
 public:
 	float radius;
 
-	radius_shape_2de750(radius_info_2de750 const &info) : shape_2de750(info)
+	c_havok_rounded_shape_base(s_havok_rounded_primitive_settings const &info) : c_havok_shape_base(info)
 	{
 		radius = info.radius;
 	}
-	radius_shape_2de750(float radius_)
+	c_havok_rounded_shape_base(float radius_)
 	{
 		radius = radius_;
 	}

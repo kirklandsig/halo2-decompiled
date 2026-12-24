@@ -3,13 +3,13 @@
    made without privileges, so a pipe carries the kernel's input events in
    (port_evdev_attach), and the game's XGetDeviceChanges, XInputOpen and
    XInputGetState must see the gamepad, its buttons where the game reads
-   them (function_124c00: analog A, B, X, Y, black, white, left and right
+   them (input_read_gamepads: analog A, B, X, Y, black, white, left and right
    trigger; digital dpad up, down, left, right, start, back, left and right
    thumb), its sticks up-positive, and the stream's end as a removal.
    test.py runs it with HALO2_PORT_INPUT_DIR set to an empty folder, so the
    device search finds nothing of the machine's own.
 
-   Rumble (the game's XInputSetState, function_124ee0) goes to the
+   Rumble (the game's XInputSetState, input_send_rumble) goes to the
    stand-in device of test_rumble.h. */
 
 #include "test.h"

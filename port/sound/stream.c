@@ -55,8 +55,8 @@ void sound_stream_notify(void)
    gains from its first frame: no glide from what was cut off (routing.c),
    whether or not a frame was rendered in between. The game flushes a
    channel's stream once it has played out, before the channel takes
-   another sound (function_21ec00), and before it starts a sound again
-   where it was reset (function_21f5d0). */
+   another sound (sound_driver_begin_frame), and before it starts a sound again
+   where it was reset (sound_driver_reset_channel). */
 static void restart_voice(LPDIRECTSOUNDSTREAM s)
 {
     s->player.phase = 0;
@@ -141,7 +141,7 @@ void sound_stream_mix(LPDIRECTSOUNDSTREAM s, struct sound_mix *mix, unsigned fra
         discard_remaining(s);
 }
 
-/* function_21f8a0 routes a stream to a voice's input buffer. The channel
+/* sound_driver_channel_prepare routes a stream to a voice's input buffer. The channel
    allocator reads that buffer's playing bit before reusing the voice. */
 int sound_stream_feeds_buffer(LPDIRECTSOUNDBUFFER buffer)
 {
@@ -174,7 +174,7 @@ void sound_stream_release(LPDIRECTSOUNDSTREAM s)
     free(s);
 }
 
-/* function_21eae0 calls slot 1 before forgetting the stream. */
+/* sound_driver_dispose calls slot 1 before forgetting the stream. */
 static void METHOD release(LPDIRECTSOUNDSTREAM s)
 {
     sound_lock();
@@ -183,7 +183,7 @@ static void METHOD release(LPDIRECTSOUNDSTREAM s)
 }
 
 /* sound_stream_update needs bit 0 for capacity, sound_stream_flush checks
-   bit 17 for pause, and function_21ec00 checks bit 16 while draining. */
+   bit 17 for pause, and sound_driver_begin_frame checks bit 16 while draining. */
 static HRESULT METHOD status(LPDIRECTSOUNDSTREAM s, DWORD *out)
 {
     if (!out)
@@ -275,7 +275,7 @@ struct stream_methods {
 };
 static const struct stream_methods methods = {NULL, release, NULL, status, submit, discontinuity, flush};
 
-/* function_21f4e0 gives the channel index, completion function, two queue
+/* sound_driver_create_channel gives the channel index, completion function, two queue
    slots and a stack format. sound_stream_create checks the signed result. */
 ENTRY(IDirectSound_CreateSoundStream, 16);
 HRESULT WINAPI IDirectSound_CreateSoundStream(LPDIRECTSOUND sound, const DSSTREAMDESC *desc,
@@ -311,7 +311,7 @@ HRESULT WINAPI IDirectSound_CreateSoundStream(LPDIRECTSOUND sound, const DSSTREA
     return S_OK;
 }
 
-/* function_21f5d0 pauses; function_21f430 arms selected streams for a shared start. */
+/* sound_driver_reset_channel pauses; sound_driver_synchronize_controller_streams arms selected streams for a shared start. */
 ENTRY(IDirectSoundStream_Pause, 8);
 void WINAPI IDirectSoundStream_Pause(LPDIRECTSOUNDSTREAM s, DWORD pause)
 {
@@ -342,22 +342,22 @@ void WINAPI IDirectSoundStream_FlushEx(LPDIRECTSOUNDSTREAM s, __int64 time, DWOR
     sound_unlock();
 }
 
-/* function_21fa80 compares the stream's actual bin list before updating its levels. */
+/* sound_driver_channel_update compares the stream's actual bin list before updating its levels. */
 ENTRY(IDirectSoundStream_GetVoiceProperties, 8);
 void WINAPI IDirectSoundStream_GetVoiceProperties(LPDIRECTSOUNDSTREAM s, DSVOICEPROPS *out)
 {
     sound_voice_properties(&s->voice, out);
 }
 
-/* function_21fa80 sets a signed volume independent of the stream's routes. */
+/* sound_driver_channel_update sets a signed volume independent of the stream's routes. */
 ENTRY(IDirectSoundStream_SetVolume, 8);
 void WINAPI IDirectSoundStream_SetVolume(LPDIRECTSOUNDSTREAM s, LONG value)
 {
     sound_set_volume(&s->voice, value);
 }
 
-/* function_21fa80 clamps pitch and gives it from 48,000 samples a second, not from the format's
-   own rate. function_21f650 uses 4096 units per octave. */
+/* sound_driver_channel_update clamps pitch and gives it from 48,000 samples a second, not from the format's
+   own rate. sound_driver_channel_playback_rate uses 4096 units per octave. */
 ENTRY(IDirectSoundStream_SetPitch, 8);
 void WINAPI IDirectSoundStream_SetPitch(LPDIRECTSOUNDSTREAM s, LONG pitch)
 {
@@ -389,7 +389,7 @@ void WINAPI IDirectSoundStream_SetMixBinVolumes(LPDIRECTSOUNDSTREAM s, const DSM
     sound_set_levels(&s->voice, bins);
 }
 
-/* function_2201f0 sends four coefficients and a mode, or selects bypass. */
+/* sound_driver_apply_channel_effects sends four coefficients and a mode, or selects bypass. */
 ENTRY(IDirectSoundStream_SetFilter, 8);
 void WINAPI IDirectSoundStream_SetFilter(LPDIRECTSOUNDSTREAM s, const DSFILTERDESC *filter)
 {
@@ -400,7 +400,7 @@ void WINAPI IDirectSoundStream_SetFilter(LPDIRECTSOUNDSTREAM s, const DSFILTERDE
     sound_unlock();
 }
 
-/* function_2201f0 programs oscillators 0 and 1 independently, including their resets. */
+/* sound_driver_apply_channel_effects programs oscillators 0 and 1 independently, including their resets. */
 ENTRY(IDirectSoundStream_SetLFO, 8);
 void WINAPI IDirectSoundStream_SetLFO(LPDIRECTSOUNDSTREAM s, const DSLFODESC *lfo)
 {
@@ -425,7 +425,7 @@ void WINAPI IDirectSoundStream_SetEG(LPDIRECTSOUNDSTREAM s, const DSENVELOPEDESC
     sound_unlock();
 }
 
-/* function_21f8a0 selects a voice buffer or clears the route with a null pointer. */
+/* sound_driver_channel_prepare selects a voice buffer or clears the route with a null pointer. */
 ENTRY(IDirectSoundStream_SetOutputBuffer, 8);
 void WINAPI IDirectSoundStream_SetOutputBuffer(LPDIRECTSOUNDSTREAM s, LPDIRECTSOUNDBUFFER b)
 {

@@ -1,4 +1,4 @@
-/* PROPS.H: the ai's props (src/unknown_25d690.cpp): what an actor knows of
+/* PROPS.H: the ai's props (src/actor_props.cpp): what an actor knows of
    the objects around it.
 
    - "prop" (g_50241c): 0x100 elements of 0xc4 bytes, one per object an
@@ -11,14 +11,14 @@
 #ifndef PROPS_H
 #define PROPS_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
 #include "slot_handler.h"
 #include "object_queries.h"
 
 /* the state of a prop as an actor perceives it (0x6c bytes) */
-struct s_type_5cfb45
+struct s_actor_object_observation
 {
 	long unknown00;
 	point3f position;
@@ -48,10 +48,10 @@ struct s_type_5cfb45
 	bool unknown69;
 	byte unknown6a[2];
 };
-typedef char assert_type_5cfb45_size[(sizeof(s_type_5cfb45) == 0x6c) ? 1 : -1];
+typedef char assert_type_5cfb45_size[(sizeof(s_actor_object_observation) == 0x6c) ? 1 : -1];
 
 /* the view of a tracked prop (0xb4 bytes) */
-struct s_type_f95cd3
+struct s_prop_tracking_view
 {
 	short unknown00;
 	byte unknown02[4];
@@ -98,10 +98,10 @@ struct s_type_f95cd3
 	point3f unknowna4;
 	long unknownb0;
 };
-typedef char assert_type_f95cd3_unknown3c[((long)&((s_type_f95cd3 *)0)->unknown3c == 0x3c) ? 1 : -1];
+typedef char assert_type_f95cd3_unknown3c[((long)&((s_prop_tracking_view *)0)->unknown3c == 0x3c) ? 1 : -1];
 
 /* a "prop" element (0xc4 bytes) */
-struct s_type_76cf92
+struct s_ai_prop
 {
 	short salt;
 	byte unknown02[2];
@@ -128,10 +128,10 @@ struct s_type_76cf92
 	long unknown38;
 	bool unknown3c;
 	byte unknown3d[0x58 - 0x3d];
-	s_type_5cfb45 state;
+	s_actor_object_observation state;
 };
-typedef char assert_type_76cf92_team[((long)&((s_type_76cf92 *)0)->team == 0x20) ? 1 : -1];
-typedef char assert_type_76cf92_size[(sizeof(s_type_76cf92) == 0xc4) ? 1 : -1];
+typedef char assert_type_76cf92_team[((long)&((s_ai_prop *)0)->team == 0x20) ? 1 : -1];
+typedef char assert_type_76cf92_size[(sizeof(s_ai_prop) == 0xc4) ? 1 : -1];
 
 /* a "prop_ref" element (0x3c bytes): an actor's reference to a prop */
 struct s_prop_datum
@@ -157,18 +157,18 @@ struct s_prop_datum
 	byte unknown30[0x3c - 0x30];
 };
 
-/* the same element as function_25d740 takes it */
+/* the same element as prop_view_get_from_node takes it */
 struct s_prop_node : s_prop_datum
 {
 };
 
 /* a "tracking" element (0x124 bytes) */
-struct s_type_e5ff81
+struct s_prop_tracking
 {
 	short salt;
 	byte unknown02[2];
-	s_type_5cfb45 state;
-	s_type_f95cd3 view;
+	s_actor_object_observation state;
+	s_prop_tracking_view view;
 };
 
 /* the prop types (g_470f10), indexed by s_prop_datum::type */
@@ -216,16 +216,16 @@ struct s_actor_prop_view
 
 /* a macro, so the pool read is the caller's own: a loop that also walks prop refs through an inlined
    helper then loads this pool first (0x25d770, 0x25d810, 0x26ae30) */
-#define prop_get(prop_index) ((s_type_76cf92 *)(g_50241c->data + ((prop_index) & 0xffff) * sizeof(s_type_76cf92)))
+#define prop_get(prop_index) ((s_ai_prop *)(g_50241c->data + ((prop_index) & 0xffff) * sizeof(s_ai_prop)))
 
 inline s_prop_datum *prop_ref_get(long prop_ref_index)
 {
 	return (s_prop_datum *)(g_502418->data + (prop_ref_index & 0xffff) * sizeof(s_prop_datum));
 }
 
-inline s_type_e5ff81 *tracking_get(long tracking_index)
+inline s_prop_tracking *tracking_get(long tracking_index)
 {
-	return (s_type_e5ff81 *)(g_502414->data + (tracking_index & 0xffff) * sizeof(s_type_e5ff81));
+	return (s_prop_tracking *)(g_502414->data + (tracking_index & 0xffff) * sizeof(s_prop_tracking));
 }
 
 inline s_actor_prop_view *actor_prop_view_get(long actor_index)
@@ -233,8 +233,8 @@ inline s_actor_prop_view *actor_prop_view_get(long actor_index)
 	return (s_actor_prop_view *)(g_4f55f0->data + (actor_index & 0xffff) * sizeof(s_actor_prop_view));
 }
 
-s_type_5cfb45 *function_25d690(s_prop_datum *datum);
-s_type_f95cd3 *function_25d700(long index);
-s_type_f95cd3 *function_25d740(s_prop_node *node);
+s_actor_object_observation *prop_state_get_from_ref(s_prop_datum *datum);
+s_prop_tracking_view *prop_view_get_by_index(long index);
+s_prop_tracking_view *prop_view_get_from_node(s_prop_node *node);
 
 #endif

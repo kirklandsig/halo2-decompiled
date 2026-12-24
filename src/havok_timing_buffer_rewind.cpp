@@ -1,0 +1,11 @@
+// @flags /O2 /GL-
+// Havok (third-party physics library): copies one library setting over another.
+
+#include "scratch_2d88a0.h"
+
+// Sets the write position of the timing marks back to the start of their buffer.
+// @retail 0x2d8890
+void __cdecl havok_timing_buffer_clear()
+{
+	g_480154 = g_480150;
+}

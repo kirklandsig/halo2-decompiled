@@ -50,15 +50,15 @@ int main(void) { for (int i = 0; i < 601; i++) pass(); return !changed; }
 """
 
 # the functions that port/compat/README.md's second table calls "counted", by the side it gives them
-BY_PICTURE = """function_12b450 function_12b0e0 function_146660 function_1870a0 function_186ab0 function_185be0 function_187510
-    function_847d0 function_69040 function_4ac30 function_3dfe0 function_1168a0 function_1160c0 function_2118c0 function_245c0
-    function_24cf66 function_1479c3 function_0206a0 function_020770 function_20bb0 function_2234e0 geometry_cache_update
-    function_12c5b0 font_cache_update function_1554b0 function_16f280 game_loop_frame_update function_176f60 function_174990
-    function_17bc40 function_39e50 function_398d0 function_c3f90 scenario_ramps_update function_222a70 function_125b40
-    sound_system_update_time function_18c060 function_155f80 function_168644 first_person_model_build function_13ad48
-    function_17ccd0""".split()
-BY_UPDATE = """game_loop_tick function_166d75 function_16760c function_168896 function_13a838 function_13b285 function_13a720
-    function_2003dc function_13c680 function_1a22b4 function_1792b0""".split()
+BY_PICTURE = """main_loop_run_frame main_time_advance_frame game_time_compute_frame_ticks player_control_submit_local_actions player_control_build_action player_control_read_gamepad player_control_apply_look_delta
+    simulation_controller_set_action simulation_world_submit_local_actions fade_list_rank_and_fade object_render_state_update_lighting cloths_update antennas_chains_advance_all particle_direction_cells_update exposure_update
+    hud_draw_player_messages window_manager_update visibility_slots_begin_frame visibility_slots_read_results visibility_slots_draw render_draw_game_views geometry_cache_update
+    texture_cache_advance_frame font_cache_update camera_modes_update camera_observer_update_all game_loop_frame_update effects_advance_frame particle_systems_advance_roots
+    contrails_advance_frame camera_tumbling_axes_update weather_fade_update liquids_update scenario_ramps_update rumble_advance_gamepad_effects sound_system_update
+    sound_system_update_time game_looping_sounds_update bink_playback_poll_frame_and_skip first_person_arms_attach_to_weapon first_person_model_build new_hud_widget_get_inputs
+    decal_update_lifetime""".split()
+BY_UPDATE = """game_loop_tick first_person_user_animate_weapons first_person_weapon_compute_nodes first_person_weapon_play_state new_hud_update_local_player new_hud_fade_update new_hud_update_warning_sounds
+    new_hud_warning_icons_update cutscene_update motion_sensor_sample_players effect_advance_events""".split()
 ROWS = {**dict.fromkeys(BY_PICTURE, "picture"), **dict.fromkeys(BY_UPDATE, "update")}
 GAMES = (1, 2)  # the menus are left out here: most of their pictures without an update are drawn while a map loads
 
@@ -157,7 +157,7 @@ def small_program(folder):
 def run_game(args, program, folder, counts):
     functions, places = symbols(program)
     env = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "WAYLAND_DISPLAY")}
-    env.update(counting(folder, places, {"PASS": "function_12b450", "TICK": "game_loop_tick", "GAME": "g_4e6948",
+    env.update(counting(folder, places, {"PASS": "main_loop_run_frame", "TICK": "game_loop_tick", "GAME": "g_4e6948",
                                          "CLOCK": "g_485ac0"}, counts))
     scratch = Path(folder) / "root"
     scratch.mkdir()

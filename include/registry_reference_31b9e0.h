@@ -1,9 +1,9 @@
 #ifndef REGISTRY_REFERENCE_31B9E0_H
 #define REGISTRY_REFERENCE_31B9E0_H
-#include "unknown_0a9f20.h"
+#include "counted_reference_objects.h"
 #include "reference_name_registry.h"
 
-class __declspec(novtable) registry_reference_31b9e0 : public c_reference_a9f20
+class __declspec(novtable) c_havok_named_reference : public c_reference_object
 {
 public:
  virtual unsigned int v1(char *buffer, unsigned int size)

@@ -6,19 +6,19 @@
    whose headers (with the kerning pairs) are read asynchronously into a cache
    of 10 entries. */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "async.h"
 #include "async_write.h"
 #include "font_loading.h"
 #include "language.h"
-#include "unknown_120d80.h"
+#include "saved_preferences.h"
 #include <xtl.h>
 #include <string.h>
 #include <stddef.h>
 
 #define k_font_header_version 0xf0000001
 
-struct s_type_acf665
+struct s_file_path_record
 {
 	dword signature;
 	word flags;
@@ -27,13 +27,13 @@ struct s_type_acf665
 	byte unknown108[8];
 };
 
-char *function_11c9c0(char *buffer, long maximum_count, const char *format, ...);
-char const *function_11cb00(long language);
-void function_137320(char *path, const char *name);
-void function_1373c0(char *path);
-bool function_1368f0(s_type_acf665 *file);
-char *function_122810(char *string, const char *suffix);
-bool function_120ce0(long job, long priority);
+char *string_format_bounded(char *buffer, long maximum_count, const char *format, ...);
+char const *language_get_code(long language);
+void file_path_append_name(char *path, const char *name);
+void file_path_string_cut_last_part(char *path);
+bool file_ref_exists(s_file_path_record *file);
+char *string_append_suffix(char *string, const char *suffix);
+bool async_task_set_priority(long job, long priority);
 void global_preferences_flush(void);
 
 
@@ -51,18 +51,18 @@ static inline void csstrncpy(char *destination, char const *source, long size)
 	destination[size - 1] = 0;
 }
 
-static inline void function_x454397(s_type_acf665 *reference)
+static inline void file_ref_clear(s_file_path_record *reference)
 {
 	memset(reference, 0, sizeof(*reference));
 	reference->signature = 'filo';
 	reference->location = NONE;
 }
 
-static inline void function_x73bce5(s_type_acf665 *reference, char const *name)
+static inline void file_ref_set_name(s_file_path_record *reference, char const *name)
 {
 	if (reference->flags & 1)
-		function_1373c0(reference->path);
-	function_137320(reference->path, name);
+		file_path_string_cut_last_part(reference->path);
+	file_path_append_name(reference->path, name);
 	reference->flags |= 1;
 }
 
@@ -70,29 +70,29 @@ static inline void function_x73bce5(s_type_acf665 *reference, char const *name)
 char *font_table_get_name(char *buffer, long buffer_size)
 {
 	char name[256];
-	s_type_acf665 reference;
+	s_file_path_record reference;
 	char path[256];
 	char const *language;
 
 	name[0] = 0;
-	language = function_11cb00(get_current_language());
+	language = language_get_code(get_current_language());
 	if (g_4687f8 != 0)
 	{
 		csstrncpy(name, "font_table", sizeof(name));
 		if (*language)
 		{
-			function_122810(name, "_");
-			function_122810(name, language);
+			string_append_suffix(name, "_");
+			string_append_suffix(name, language);
 		}
-		function_122810(name, ".txt");
+		string_append_suffix(name, ".txt");
 		if (g_4687f8 == NONE)
 		{
 			path[0] = 0;
 			csstrncpy(path, g_4687f4, sizeof(path));
-			function_122810(path, name);
-			function_x454397(&reference);
-			function_x73bce5(&reference, path);
-			if (function_1368f0(&reference))
+			string_append_suffix(path, name);
+			file_ref_clear(&reference);
+			file_ref_set_name(&reference, path);
+			if (file_ref_exists(&reference))
 				g_4687f8 = get_current_language();
 			else
 				g_4687f8 = 0;
@@ -101,43 +101,43 @@ char *font_table_get_name(char *buffer, long buffer_size)
 	if (g_4687f8 == 0)
 	{
 		csstrncpy(name, "font_table", sizeof(name));
-		function_122810(name, ".txt");
+		string_append_suffix(name, ".txt");
 	}
 	csstrncpy(buffer, name, buffer_size);
 	return buffer;
 }
 
 // @retail 0x121730
-void fonts_get_source_directory(s_type_acf665 *reference)
+void fonts_get_source_directory(s_file_path_record *reference)
 {
 	char directory[256];
 
 	g_55e718 = "d:\\maps\\";
-	function_11c9c0(directory, sizeof(directory), "%sfonts\\", "d:\\maps\\");
-	function_x454397(reference);
-	function_137320(reference->path, directory);
+	string_format_bounded(directory, sizeof(directory), "%sfonts\\", "d:\\maps\\");
+	file_ref_clear(reference);
+	file_path_append_name(reference->path, directory);
 }
 
-bool file_ref_modified_time(s_type_acf665 *file, FILETIME *time);
+bool file_ref_modified_time(s_file_path_record *file, FILETIME *time);
 
 /* when the font table on the DVD was last written */
 // @retail 0x1219b0
 bool font_table_get_time(FILETIME *time)
 {
-	s_type_acf665 directory;
-	s_type_acf665 reference;
+	s_file_path_record directory;
+	s_file_path_record reference;
 	char name[256];
 
 	time->dwLowDateTime = 0;
 	fonts_get_source_directory(&directory);
 	/* the reference without its file handle and position */
-	memcpy(&reference, &directory, offsetof(s_type_acf665, unknown108));
+	memcpy(&reference, &directory, offsetof(s_file_path_record, unknown108));
 	font_table_get_name(name, sizeof(name));
-	function_x73bce5(&reference, name);
+	file_ref_set_name(&reference, name);
 	return file_ref_modified_time(&reference, time);
 }
 
-static inline char *function_xe9ecc4(char *string, char const *delimiters, char **next)
+static inline char *string_next_token(char *string, char const *delimiters, char **next)
 {
 	char *end = string;
 	char *token;
@@ -189,12 +189,12 @@ static inline void file_path_add_name_inline(char *path, const char *name)
 }
 
 struct file_reference_data;
-void async_create_file_blocking(file_reference_data const *s_type_acf665, dword access_flags, long disposition, dword file_flags, long category, s_file_handle *file);
+void async_create_file_blocking(file_reference_data const *s_file_path_record, dword access_flags, long disposition, dword file_flags, long category, s_file_handle *file);
 
 /* reads a small text file (the font table) into a string; false when it
    is missing or empty */
 // @retail 0x121a40
-bool file_read_string(s_type_acf665 const *reference, long size, char *buffer)
+bool file_read_string(s_file_path_record const *reference, long size, char *buffer)
 {
 	bool result = false;
 	s_file_handle file;
@@ -204,10 +204,10 @@ bool file_read_string(s_type_acf665 const *reference, long size, char *buffer)
 	async_create_file_blocking((file_reference_data const *)reference, 1, 0, 4, 7, &file);
 	if (file.handle != (void *)NONE)
 	{
-		function_1a0f10(file, buffer, size, 0, 7, 6, (dword *)&bytes_read, &done);
-		function_120d50(&done, false);
-		function_1a1550(file, 7, 6, &done);
-		function_120d50(&done, false);
+		async_read_queue_task(file, buffer, size, 0, 7, 6, (dword *)&bytes_read, &done);
+		async_wait_until_done(&done, false);
+		async_close_queue_task(file, 7, 6, &done);
+		async_wait_until_done(&done, false);
 		buffer[bytes_read > size - 1 ? size - 1 : bytes_read] = 0;
 		result = bytes_read != 0;
 	}
@@ -217,7 +217,7 @@ bool file_read_string(s_type_acf665 const *reference, long size, char *buffer)
 /* the font files a font table names (up to 11, each once), in the given
    directory; returns how many it names */
 // @retail 0x121790
-long font_table_parse(char const *text, s_type_acf665 const *directory, s_type_acf665 *files, long maximum_count)
+long font_table_parse(char const *text, s_file_path_record const *directory, s_file_path_record *files, long maximum_count)
 {
 	long count = 0;
 	char *names[11];
@@ -227,7 +227,7 @@ long font_table_parse(char const *text, s_type_acf665 const *directory, s_type_a
 
 	strncpy(buffer, text, sizeof(buffer));
 	buffer[sizeof(buffer) - 1] = 0;
-	for (token = function_xe9ecc4(buffer, "\t\n\r ", &next); token; token = function_xe9ecc4(next, "\t\n\r ", &next))
+	for (token = string_next_token(buffer, "\t\n\r ", &next); token; token = string_next_token(next, "\t\n\r ", &next))
 	{
 		bool found = false;
 
@@ -244,12 +244,12 @@ long font_table_parse(char const *text, s_type_acf665 const *directory, s_type_a
 			names[count] = token;
 			if (count < maximum_count)
 			{
-				s_type_acf665 *file = &files[count];
+				s_file_path_record *file = &files[count];
 
 				memcpy(file, directory, 0x108);
 				if (file->flags & 1)
 				{
-					function_1373c0(file->path);
+					file_path_string_cut_last_part(file->path);
 				}
 				file_path_add_name_inline(file->path, token);
 				file->flags |= 1;
@@ -260,9 +260,9 @@ long font_table_parse(char const *text, s_type_acf665 const *directory, s_type_a
 	return count;
 }
 
-long function_136770(dword flags, file_reference_data *directory, long maximum_count, file_reference_data *files);
-bool function_1367d0(s_type_acf665 *file);
-bool file_ref_delete(s_type_acf665 *file);
+long file_search_list_files(dword flags, file_reference_data *directory, long maximum_count, file_reference_data *files);
+bool file_ref_create_on_disk(s_file_path_record *file);
+bool file_ref_delete(s_file_path_record *file);
 
 static inline void font_copy_wait(bool volatile *done)
 {
@@ -271,7 +271,7 @@ static inline void font_copy_wait(bool volatile *done)
 			SwitchToThread();
 }
 
-static __forceinline long font_table_language_121b00(void)
+static __forceinline long font_table_get_language(void)
 {
 	if (g_4687f8 == NONE)
 	{
@@ -281,15 +281,16 @@ static __forceinline long font_table_language_121b00(void)
 	return g_4687f8;
 }
 
+// Copies the font table and its fonts from the disc when the table or the language has changed.
 // @retail 0x121b00
-bool function_121b00(void)
+bool fonts_copy_to_utility_drive(void)
 {
-	s_type_acf665 source;
-	s_type_acf665 destination;
-	s_type_acf665 table;
-	s_type_acf665 output;
-	s_type_acf665 source_files[11];
-	s_type_acf665 destination_files[11];
+	s_file_path_record source;
+	s_file_path_record destination;
+	s_file_path_record table;
+	s_file_path_record output;
+	s_file_path_record source_files[11];
+	s_file_path_record destination_files[11];
 	char path[256];
 	char table_name[256];
 	char text[0x800];
@@ -300,11 +301,11 @@ bool function_121b00(void)
 	dword bytes_written;
 	bool result;
 	fonts_get_source_directory(&source);
-	function_x454397(&destination);
-	function_137320(destination.path, g_4687f0);
+	file_ref_clear(&destination);
+	file_path_append_name(destination.path, g_4687f0);
 	memcpy(&table, &source, 0x108);
 	font_table_get_name(table_name, sizeof(table_name));
-	function_x73bce5(&table, table_name);
+	file_ref_set_name(&table, table_name);
 	result = font_table_get_time(&time);
 	if (result)
 	{
@@ -313,7 +314,7 @@ bool function_121b00(void)
 			memcpy(&saved_time, global_preferences_globals.current.unknown24, sizeof(saved_time));
 			if (CompareFileTime(&saved_time, &time) == 0)
 			{
-				if (language == font_table_language_121b00()) return result;
+				if (language == font_table_get_language()) return result;
 			}
 		}
 		if (global_preferences_globals.current.unknown1c != NONE)
@@ -328,28 +329,28 @@ bool function_121b00(void)
 		{
 			long count = font_table_parse(text, &source, source_files, 11);
 			font_table_parse(text, &destination, destination_files, 11);
-			if (function_1368f0(&destination))
+			if (file_ref_exists(&destination))
 			{
-				s_type_acf665 old_files[11];
-				long old_count = function_136770(0, (file_reference_data *)&destination, 11, (file_reference_data *)old_files);
+				s_file_path_record old_files[11];
+				long old_count = file_search_list_files(0, (file_reference_data *)&destination, 11, (file_reference_data *)old_files);
 				for (long i = 0; i < old_count; i++) file_ref_delete(&old_files[i]);
 			}
-			else function_1367d0(&destination);
+			else file_ref_create_on_disk(&destination);
 			path[0] = 0;
 			{
 				char name[256];
 				font_table_get_name(name, sizeof(name));
 				csstrncpy(path, g_4687f0, sizeof(path));
-				function_122810(path, name);
+				string_append_suffix(path, name);
 			}
-			function_x454397(&output);
-			function_x73bce5(&output, path);
+			file_ref_clear(&output);
+			file_ref_set_name(&output, path);
 			async_create_file_blocking((file_reference_data *)&output, 2, 2, 4, 7, &input);
 			dword text_size = strlen(text) + 1;
 			function_1a1050_no_flush(input, text, text_size, 0, 7, 6, &bytes_written, &done);
 			font_copy_wait(&done);
 			async_flush_file_blocking(input, 7);
-			function_1a1550(input, 7, 6, &done);
+			async_close_queue_task(input, 7, 6, &done);
 			font_copy_wait(&done);
 			for (long i = 0; i < count; i++)
 			{
@@ -364,12 +365,12 @@ bool function_121b00(void)
 				result = async_copy_file(input, target, 7);
 				if (!result) goto failed;
 				async_flush_file_blocking(target, 7);
-				function_1a1550(input, 7, 6, &done);
+				async_close_queue_task(input, 7, 6, &done);
 				font_copy_wait(&done);
-				function_1a1550(target, 7, 6, &done);
+				async_close_queue_task(target, 7, 6, &done);
 				font_copy_wait(&done);
 			}
-			global_preferences_globals.current.unknown1c = font_table_language_121b00();
+			global_preferences_globals.current.unknown1c = font_table_get_language();
 			memcpy(global_preferences_globals.current.unknown24, &time, sizeof(time));
 			global_preferences_globals.dirty = true;
 			return result;
@@ -386,17 +387,18 @@ failed:
 	return result;
 }
 
+// Opens a font file on the first call and reads its header on the next, as an asynchronous task.
 // @retail 0x1222d0
-long __stdcall function_1222d0(s_async_task *task)
+long __stdcall font_header_read_work(s_async_task *task)
 {
-	s_font_cache_entry *entry = &g_4e2920[task->function_1223a0.font_index];
+	s_font_cache_entry *entry = &g_4e2920[task->font_header_load.font_index];
 	bool finished = false;
 
 	if (entry->file.handle == INVALID_HANDLE_VALUE)
 	{
 		char path[256];
 
-		function_11c9c0(path, sizeof(path), "%s%s", g_4687f0, task->function_1223a0.name);
+		string_format_bounded(path, sizeof(path), "%s%s", g_4687f0, task->font_header_load.name);
 		entry->file.handle = CreateFileA(path, GENERIC_READ, 0, NULL, OPEN_EXISTING, FILE_FLAG_RANDOM_ACCESS, NULL);
 		if (entry->file.handle == INVALID_HANDLE_VALUE)
 		{
@@ -415,21 +417,22 @@ long __stdcall function_1222d0(s_async_task *task)
 	return finished ? 1 : 0;
 }
 
+// Queues the task that opens a font file and reads its header, and waits for it if asked.
 // @retail 0x1223a0
-void function_1223a0(long font_index, char const *name, bool wait)
+void font_header_load(long font_index, char const *name, bool wait)
 {
 	s_font_cache_entry *entry = &g_4e2920[font_index];
 	s_async_task task;
 
 	*(volatile bool *)&entry->pending = true;
 	memset(&task, 0, sizeof(task));
-	csstrncpy(task.function_1223a0.name, name, sizeof(task.function_1223a0.name));
-	task.function_1223a0.font_index = font_index;
+	csstrncpy(task.font_header_load.name, name, sizeof(task.font_header_load.name));
+	task.font_header_load.font_index = font_index;
 	entry->file.handle = INVALID_HANDLE_VALUE;
-	entry->task = function_120ba0(wait ? 6 : 2, &task, 7, function_1222d0, &entry->done);
+	entry->task = async_task_submit(wait ? 6 : 2, &task, 7, font_header_read_work, &entry->done);
 	if (wait)
 	{
-		function_120d50(&entry->done, false);
+		async_wait_until_done(&entry->done, false);
 		if (entry->header.version != k_font_header_version && global_preferences_globals.current.unknown1c != NONE)
 		{
 			global_preferences_globals.current.unknown1c = NONE;
@@ -449,16 +452,17 @@ s_font_header *font_get(long font_index)
 	{
 		if (!entry->done)
 		{
-			function_120ce0(entry->task, 6);
-			function_120d50(&entry->done, false);
+			async_task_set_priority(entry->task, 6);
+			async_wait_until_done(&entry->done, false);
 		}
 		result = &entry->header;
 	}
 	return result;
 }
 
+// Gets the height of a line of text in a font of the font table, or 10 without the font.
 // @retail 0x122540
-long function_122540(long font)
+long font_table_entry_line_spacing(long font)
 {
 	s_font_header *header = font_get(g_4e28f4[font]);
 	long result = 10;
@@ -468,8 +472,9 @@ long function_122540(long font)
 	return result;
 }
 
+// Finds how far to move the second of two characters for their kerning pair, or 0.
 // @retail 0x122570
-short function_122570(s_font_header const *header, dword first_character, dword second_character)
+short font_get_kerning(s_font_header const *header, dword first_character, dword second_character)
 {
 	short result = 0;
 
@@ -519,7 +524,7 @@ static inline word font_character_pixel(long alpha, long color)
 // byte loads are not combined into one register, and each arm sets its own length (retail keeps the arms' tails
 // apart).
 // @retail 0x122610
-long function_122610(long size, void const *pixels, void *destination)
+long font_character_decode_pixels(long size, void const *pixels, void *destination)
 {
 	long remaining = size;
 	long count = 0;

@@ -14,9 +14,9 @@ struct c_triangle_shape : c_convex_shape
 
 	virtual void *v3();
 	virtual long shape_kind() const { return 5; }
-	virtual void get_bounds(void const *transform, float tolerance, box_2fcba0 *out) const;
-	virtual hit_2fcc80 cast_ray(ray_input_2fcc80 const *input, ray_output_2fcc80 *output) const;
-	virtual descriptor_2fcb50 get_descriptor() const;
+	virtual void get_bounds(void const *transform, float tolerance, s_havok_convex_shape_bounds *out) const;
+	virtual s_havok_convex_ray_result cast_ray(s_havok_convex_ray_input const *input, s_havok_convex_ray_output *output) const;
+	virtual s_havok_shape_vertex_layout get_descriptor() const;
 	virtual __m128 *get_vertices(__m128 *out) const;
 	virtual void get_support(__m128 const *direction, __m128 *out) const;
 	virtual long vertex_count() const { return 3; }

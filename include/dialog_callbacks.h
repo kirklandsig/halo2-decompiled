@@ -6,9 +6,9 @@
 #ifndef DIALOG_CALLBACKS_H
 #define DIALOG_CALLBACKS_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
-/* the dashboard pages 0x2238f4 (unknown_22376b.cpp) launches the dashboard
+/* the dashboard pages 0x2238f4 (xbox_image_launch.cpp) launches the dashboard
    at: the index of its XLD_LAUNCH_DASHBOARD_* reason */
 enum e_dashboard_page
 {

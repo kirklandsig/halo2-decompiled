@@ -3,7 +3,7 @@
 #ifndef SAMPLER_STATE_H
 #define SAMPLER_STATE_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xtl.h>
 
 /* the type comes by reference, so each call keeps its own update of the

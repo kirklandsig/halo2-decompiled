@@ -1,7 +1,7 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xmmintrin.h>
 #include "globals.h"
-#include "unknown_xd56787.h"
+#include "animation_node_decoders.h"
 #include "animation_channel_decoders.h"
 
 // @flags /O2 /Gr /arch:SSE

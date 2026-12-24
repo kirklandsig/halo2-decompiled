@@ -3,27 +3,27 @@
    two havok components touch): a data array of 0x20 impacts of 0xa0 bytes
    and one of 0x20 impact arrays (the impacts of one component) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
-#include "unknown_0259d0.h"
+#include "real_math_types.h"
 #include "vector_products.h"
 #include "normalize3d.h"
-#include "unknown_1cec30.h"
+#include "havok_components.h"
 #include "impacts.h"
-#include "unknown_1428b0.h"
+#include "matrix_products.h"
 #include "object_queries.h"
 #include "object_markers.h"
 #include "object_tag_definitions.h"
 #include <math.h>
 #include <string.h>
 
-class c_class_227600
+class c_impact_material_comparator
 {
 public:
-	static bool function_227600(long impact_definition_index, c_type_47f957 material_a,
-		c_type_47f957 material_b, c_type_47f957 impact_material_a,
-		c_type_47f957 impact_material_b);
+	static bool impact_has_same_materials(long impact_definition_index, c_surface_material_index material_a,
+		c_surface_material_index material_b, c_surface_material_index impact_material_a,
+		c_surface_material_index impact_material_b);
 };
 
 struct s_impact
@@ -61,8 +61,8 @@ struct s_impact
 	byte unknown21[3];
 	long component_a;
 	long component_b;
-	c_type_47f957 material_a;
-	c_type_47f957 material_b;
+	c_surface_material_index material_a;
+	c_surface_material_index material_b;
 	long looping_sound_a;
 	long looping_sound_b;
 	long effect_a;
@@ -126,7 +126,7 @@ struct s_impact_player
 	short local_index;
 };
 
-/* the two data arrays (defined in unknown_03d380.cpp, whose game state
+/* the two data arrays (defined in game_state_module_callbacks.cpp, whose game state
    callbacks clear them) */
 extern s_record_pool *g_51ebfc;
 extern s_record_pool *g_51ec00;
@@ -141,13 +141,13 @@ real g_55c2d0 = 0.52532196f;
 #endif
 
 struct s_small_index;
-short function_0b67a0(const s_small_index *data);
-point3f *function_b9dd0(long object_index, point3f *result);
-real function_30bf0(vector3f *v);
+short havok_component_main_body_index(const s_small_index *data);
+point3f *object_get_world_position(long object_index, point3f *result);
+real vector3f_normalize_get_length(vector3f *v);
 
-/* the havok components (src/unknown_1cec30.cpp, src/unknown_0dc3a0.cpp) */
+/* the havok components (src/havok_components.cpp, src/havok_component_contact_properties.cpp) */
 void havok_component_contact_properties_get(s_havok_component const *component, long contact_index, long *property_a, long *property_b);
-void function_141590(transform4x3f const *in, transform4x3f *out);
+void matrix4x3_invert(transform4x3f const *in, transform4x3f *out);
 
 #define MIN(a, b) ((a) > (b) ? (b) : (a))
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
@@ -166,7 +166,7 @@ PRIVATE inline long game_seconds_to_ticks_round(real seconds)
 	return result;
 }
 
-long function_146650(void);
+long game_time_clock_tick_count(void);
 
 PRIVATE inline s_player_state *local_player_state(long local_index)
 {
@@ -174,19 +174,19 @@ PRIVATE inline s_player_state *local_player_state(long local_index)
 
 	if (local_index != NONE && g_4686c4 != NONE)
 	{
-		s_player_4e9bd4 *player = &g_4e9bd4[local_index];
+		s_camera_observer_state_view *player = &g_4e9bd4[local_index];
 		result = &player->state;
 	}
 	return result;
 }
 
-/* the looping sounds (src/unknown_18a2f0.cpp) */
-word *function_18a5e0(long datum_index);
-long function_18a6c0(long tag_index, long value);
-void function_18a720(long datum_index, bool set);
+/* the looping sounds (src/object_looping_sound_playback.cpp) */
+word *object_looping_sound_request_stop(long datum_index);
+long looping_sound_attach_to_impact(long tag_index, long value);
+void object_looping_sound_set_alternate(long datum_index, bool set);
 
-/* the sound and effect callees (src/unknown_188dd0.cpp, src/unknown_189010.cpp,
-   src/unknown_187ec0.cpp, src/unknown_11bed0.cpp; the effects are stubs) */
+/* the sound and effect callees (src/vector3d_compression.cpp, src/sound_play_requests.cpp,
+   src/material_impact_response.cpp, src/structure_location.cpp; the effects are stubs) */
 struct s_sound_position
 {
 	point3f position;
@@ -204,11 +204,11 @@ struct s_sound_label_play
 };
 
 dword vector3d_compress(vector3f const *vector);
-long function_189650(s_sound_position const *position, s_sound_label_play const *play);
-void function_1883e0(long tag_index, bool ignore_distance, point3f const *point, c_type_47f957 element_index, c_type_47f957 entry_element_index, long index, long variant,
+long sound_play_position_with_label(s_sound_position const *position, s_sound_label_play const *play);
+void material_effects_select_tags(long tag_index, bool ignore_distance, point3f const *point, c_surface_material_index element_index, c_surface_material_index entry_element_index, long index, long variant,
 	long *first_value04, long *second_value04, long *first_value, long *second_value, long *first_value0c, long *second_value0c);
-void function_11bed0(s_location *location, point3f const *point);
-bool function_11c120(s_location const *location, point3f const *point, short *material);
+void location_find_for_position(s_location *location, point3f const *point);
+bool location_point_is_submerged(s_location const *location, point3f const *point, short *material);
 
 /* where an impact's effect is attached: the contact point and normal */
 struct s_impact_effect_location
@@ -246,15 +246,15 @@ struct s_effect_new_data
 	long unknown5c;
 };
 
-/* effects (unknown_175bd0.cpp, effects.h); s_effect_new_data is this file's
+/* effects (effect_instances.cpp, effects.h); s_effect_new_data is this file's
    view of its parameters */
 struct s_effect_parameters;
 long __stdcall effect_new_from_parameters(s_effect_parameters *parameters);
-bool function_17b030(long effect_index, vector3f const *velocity, real scale_a, real scale_b, transform4x3f const *matrix, real const *values); /* unknown_175bd0.cpp */
-void function_177260(long effect_index, bool unknown);
+bool effect_sustain_with_motion(long effect_index, vector3f const *velocity, real scale_a, real scale_b, transform4x3f const *matrix, real const *values); /* effect_instances.cpp */
+void effect_pause_or_finish(long effect_index, bool unknown);
 
-/* the havok component impact lists (src/unknown_1d5460.cpp,
-   src/unknown_2055f0.cpp) and their shapes (src/unknown_1eb1b0.cpp) */
+/* the havok component impact lists (src/havok_component_impacts.cpp,
+   src/havok_component_impact_list.cpp) and their shapes (src/physics_model_blocks.cpp) */
 struct s_havok_impact_contact;
 long havok_component_impact_find(s_havok_component *component, s_havok_impact_contact const *contact, bool check_position);
 bool havok_component_impact_make_room(long rigid_body_index, s_havok_component *component, real strength);
@@ -291,16 +291,16 @@ void impact_type_update(long impact_index, long rigid_body_index_a, long rigid_b
 long impact_new(s_impact_data const *data, long type);
 long __stdcall impact_sort_compare(long impact_index_a, long impact_index_b, void *context);
 
-real function_1201a0(vector3f *v, vector3f const *fallback);
+real vector3f_normalize_or_default(vector3f *v, vector3f const *fallback);
 
 /* impacts.cpp */
-void function_2266a0(long impact_index);
-void function_2294a0(long impact_index, long rigid_body_index_a, long rigid_body_index_b, s_impact *impact);
-void function_228770(long impact_index, s_impact *impact);
-void function_226a60(long component_index);
-void function_226f80(void);
-void function_227280(void);
-long function_2273d0(long unknown, long component_b, long component_a);
+void impact_delete(long impact_index);
+void impact_update_sounds_and_effects(long impact_index, long rigid_body_index_a, long rigid_body_index_b, s_impact *impact);
+void impact_update(long impact_index, s_impact *impact);
+void impact_bind_shape_contacts(long component_index);
+void impacts_merge_nearby(void);
+void impacts_sort_by_priority(void);
+long impact_get_physics_type(long unknown, long component_b, long component_a);
 void impact_rigid_body_indices_get(s_impact const *impact, long impact_index, long *rigid_body_index_a, long *rigid_body_index_b);
 void impact_local_positions_update(s_impact *impact, long rigid_body_index_a, long rigid_body_index_b);
 void impact_set_peak(s_impact *impact, real value);
@@ -341,15 +341,17 @@ PRIVATE __forceinline bool impact_type_is_continuous(char type)
 real g_47f05c = 0.0328f;
 bool g_47f07a = true;
 
+// Allocates the pools of impacts and per-component impact lists.
 // @retail 0x2263c0
-void function_2263c0(void)
+void impacts_initialize(void)
 {
 	g_51ebfc = data_new_inlined("impacts", 0x20, sizeof(s_impact), 0, g_468758);
 	g_51ec00 = data_new_inlined("impact arrarys", 0x20, sizeof(s_impact_array), 0, g_468758);
 }
 
+// Frees both impact pools and clears their global pointers.
 // @retail 0x226440
-void function_226440(void)
+void impacts_dispose(void)
 {
 	data_dispose(g_51ebfc);
 	data_dispose(g_51ec00);
@@ -357,13 +359,14 @@ void function_226440(void)
 	g_51ec00 = NULL;
 }
 
+// Checks whether two impact material pairs contain the same materials in either order.
 // @retail 0x227600
-bool c_class_227600::function_227600(
+bool c_impact_material_comparator::impact_has_same_materials(
 	long impact_definition_index,
-	c_type_47f957 material_a,
-	c_type_47f957 material_b,
-	c_type_47f957 impact_material_a,
-	c_type_47f957 impact_material_b)
+	c_surface_material_index material_a,
+	c_surface_material_index material_b,
+	c_surface_material_index impact_material_a,
+	c_surface_material_index impact_material_b)
 {
 	if (material_a == impact_material_a && material_b == impact_material_b ||
 		material_b == impact_material_a && material_a == impact_material_b)
@@ -416,7 +419,7 @@ void impact_set_peak(
 	if (!impact->unknown11 || value > impact->unknown18)
 	{
 		if (impact->time == NONE ||
-			function_146650() - impact->time > game_seconds_to_ticks_round(0.2f) ||
+			game_time_clock_tick_count() - impact->time > game_seconds_to_ticks_round(0.2f) ||
 			value > impact->unknown98 * 1.3f)
 		{
 			impact->unknown11 = true;
@@ -532,11 +535,11 @@ void impact_set_contact_from_component(
 	s_impact_object *object = impact_object_header_get(component->object_index)->object;
 
 	impact->normal = object->unknown7c;
-	function_b9dd0(component->object_index, &impact->position);
+	object_get_world_position(component->object_index, &impact->position);
 	impact->unknown40 = 0.0f;
 	impact->unknown44 = 0.0f;
 	impact->unknown50 = object->velocity;
-	if (function_30bf0(&impact->unknown50) == g_45dbd8)
+	if (vector3f_normalize_get_length(&impact->unknown50) == g_45dbd8)
 		impact->unknown50 = object->unknown70;
 }
 
@@ -546,10 +549,10 @@ bool impacts_match(
 	long impact_component_b,
 	long component_a,
 	long component_b,
-	c_type_47f957 impact_material_a,
-	c_type_47f957 impact_material_b,
-	c_type_47f957 material_a,
-	c_type_47f957 material_b,
+	c_surface_material_index impact_material_a,
+	c_surface_material_index impact_material_b,
+	c_surface_material_index material_a,
+	c_surface_material_index material_b,
 	long impact_type,
 	long type,
 	bool impact_flag,
@@ -570,7 +573,7 @@ bool impacts_match(
 	{
 		if ((impact_component_a == component_a && impact_component_b == component_b ||
 			impact_component_a == component_b && impact_component_b == component_a) &&
-			c_class_227600::function_227600(NONE, impact_material_a, impact_material_b, material_a, material_b) &&
+			c_impact_material_comparator::impact_has_same_materials(NONE, impact_material_a, impact_material_b, material_a, material_b) &&
 			impact_unknown == unknown &&
 			impact_type == type)
 			goto local_0;
@@ -580,7 +583,7 @@ local_0:
 	return true;
 }
 
-PRIVATE __forceinline real function_2274f1(vector3f const *arg_0)
+PRIVATE __forceinline real vector3d_length_squared(vector3f const *arg_0)
 {
 	real local_0 = arg_0->i * arg_0->i;
 	local_0 += arg_0->j * arg_0->j;
@@ -606,7 +609,7 @@ bool impact_matches_data(
 			real distance_squared;
 
 			vector3d_from_points3d(&impact->position, &data->position, &delta);
-			distance_squared = function_2274f1(&delta);
+			distance_squared = vector3d_length_squared(&delta);
 			if (!(distance_squared < 0.25f) &&
 				(!(distance_squared < 16.0f) || !(dot3f(&impact->normal, &data->normal) > g_55c2d0)))
 			{
@@ -619,7 +622,7 @@ bool impact_matches_data(
 	return false;
 }
 
-PRIVATE __forceinline real function_227811(vector3f const *arg_0, vector3f const *arg_1)
+PRIVATE __forceinline real vector3d_dot_product(vector3f const *arg_0, vector3f const *arg_1)
 {
 	real local_0 = arg_0->k * arg_1->k;
 	local_0 += arg_0->j * arg_1->j;
@@ -629,7 +632,7 @@ PRIVATE __forceinline real function_227811(vector3f const *arg_0, vector3f const
 
 /* takes local_0 times arg_0 off arg_1; the caller computes the factor (0x227810 passes the dot of its up and
    forward axes), so this reads arg_0 through its own parameter */
-PRIVATE __forceinline void function_227812(vector3f const *arg_0, vector3f *arg_1, real local_0)
+PRIVATE __forceinline void vector3d_subtract_scaled(vector3f const *arg_0, vector3f *arg_1, real local_0)
 {
 	vector3f local_1;
 	local_1.i = local_0;
@@ -641,7 +644,7 @@ PRIVATE __forceinline void function_227812(vector3f const *arg_0, vector3f *arg_
 	arg_1->k -= local_1.k;
 }
 
-PRIVATE __forceinline vector3f const *function_227813(s_impact_object *arg_0, vector3f const *arg_1)
+PRIVATE __forceinline vector3f const *impact_choose_reference_axis(s_impact_object *arg_0, vector3f const *arg_1)
 {
 	vector3f const *local_1 = &arg_0->unknown70;
 	real local_0 = local_1->k * arg_1->k;
@@ -665,17 +668,18 @@ void impact_build_matrix(
 	s_impact_object *object = header->object;
 
 	matrix->up = impact->normal;
-	vector3f const *forward = function_227813(object, &impact->normal);
+	vector3f const *forward = impact_choose_reference_axis(object, &impact->normal);
 	matrix->forward = *forward;
-	real scale = function_227811(&matrix->up, &matrix->forward);
-	function_227812(&matrix->up, &matrix->forward, scale);
-	function_30bf0(&matrix->forward);
+	real scale = vector3d_dot_product(&matrix->up, &matrix->forward);
+	vector3d_subtract_scaled(&matrix->up, &matrix->forward, scale);
+	vector3f_normalize_get_length(&matrix->forward);
 	cross3f_staged(&matrix->up, &matrix->forward, &matrix->left);
-	function_30bf0(&matrix->left);
+	vector3f_normalize_get_length(&matrix->left);
 }
 
+// Selects the impulse and speed threshold group by object type and whether both bodies move freely.
 // @retail 0x2273d0
-long function_2273d0(
+long impact_get_physics_type(
 	long unknown,
 	long component_b,
 	long component_a)
@@ -770,7 +774,7 @@ void impact_rigid_body_indices_get(
 	}
 }
 
-PRIVATE __forceinline void function_2281a1(transform4x3f const *arg_0, point3f const *arg_1, point3f *arg_2)
+PRIVATE __forceinline void matrix4x3_map_contact_point(transform4x3f const *arg_0, point3f const *arg_1, point3f *arg_2)
 {
 	real local_0 = arg_1->x;
 	real local_1 = arg_1->y;
@@ -805,18 +809,18 @@ void impact_local_positions_update(
 	}
 	else
 	{
-		function_141590(&matrix, &inverse);
-		function_2281a1(&inverse, &impact->position, &impact->local_position_a);
+		matrix4x3_invert(&matrix, &inverse);
+		matrix4x3_map_contact_point(&inverse, &impact->position, &impact->local_position_a);
 		if (impact->component_b != NONE)
 		{
 			havok_component_get(impact->component_b)->rigid_body_matrix_get(rigid_body_index_b, &matrix);
-			function_141590(&matrix, &inverse);
-			function_2281a1(&inverse, &impact->position, &impact->local_position_b);
+			matrix4x3_invert(&matrix, &inverse);
+			matrix4x3_map_contact_point(&inverse, &impact->position, &impact->local_position_b);
 		}
 	}
 }
 
-struct s_227af0
+struct s_impact_contact_bounds
 {
 	real field_0;
 	real field_4;
@@ -867,20 +871,20 @@ void impact_orientation_get(
 		*half_width = 0.0f;
 		*half_length = 0.0f;
 		cross3f_staged(up, g_4687b0, forward);
-		real length = function_30bf0(forward);
+		real length = vector3f_normalize_get_length(forward);
 		if (length < 0.001f)
 		{
 			cross3f_staged(up, g_4687a8, forward);
-			function_30bf0(forward);
+			vector3f_normalize_get_length(forward);
 		}
 		cross3f_staged(up, forward, left);
-		function_30bf0(left);
+		vector3f_normalize_get_length(left);
 	}
 	else
 	{
 		s_havok_component *component = havok_component_get(impact->component_a);
 		bool has_component_b = impact->component_b != NONE;
-		s_227af0 local_1;
+		s_impact_contact_bounds local_1;
 		local_1.field_10 = 3.4028235e+38f;
 		local_1.field_0 = -3.4028235e+38f;
 		local_1.field_14 = 3.4028235e+38f;
@@ -995,7 +999,7 @@ void impact_type_update(
 	s_impact *impact)
 {
 	s_havok_component *component = havok_component_get(impact->component_a);
-	long physics_type = function_2273d0(impact->unknownd, impact->component_b, impact->component_a);
+	long physics_type = impact_get_physics_type(impact->unknownd, impact->component_b, impact->component_a);
 	real maximum_impulse;
 	real minimum_impulse;
 	real rotation_threshold;
@@ -1080,8 +1084,8 @@ void impact_type_update(
 				s_impact *other = &((s_impact *)g_51ebfc->data)[other_index & 0xffff];
 
 				if (!other->unknowne &&
-					impact->material_a == c_type_47f957(other->material_a) &&
-					impact->material_b == c_type_47f957(other->material_b) &&
+					impact->material_a == c_surface_material_index(other->material_a) &&
+					impact->material_b == c_surface_material_index(other->material_b) &&
 					other->unknownd != NONE)
 				{
 					switch (other->type)
@@ -1199,12 +1203,12 @@ void impact_sounds_stop(
 	{
 		if (impact->looping_sound_a != NONE)
 		{
-			function_18a5e0(impact->looping_sound_a);
+			object_looping_sound_request_stop(impact->looping_sound_a);
 			impact->looping_sound_a = NONE;
 		}
 		if (impact->looping_sound_b != NONE)
 		{
-			function_18a5e0(impact->looping_sound_b);
+			object_looping_sound_request_stop(impact->looping_sound_b);
 			impact->looping_sound_b = NONE;
 		}
 	}
@@ -1212,12 +1216,12 @@ void impact_sounds_stop(
 	{
 		if (impact->effect_a != NONE)
 		{
-			function_177260(impact->effect_a, true);
+			effect_pause_or_finish(impact->effect_a, true);
 			impact->effect_a = NONE;
 		}
 		if (impact->effect_b != NONE)
 		{
-			function_177260(impact->effect_b, true);
+			effect_pause_or_finish(impact->effect_b, true);
 			impact->effect_b = NONE;
 		}
 	}
@@ -1235,13 +1239,14 @@ void impact_release(
 
 		impact_rigid_body_indices_get(impact, impact_index, &rigid_body_index_a, &rigid_body_index_b);
 		impact_set_peak(impact, impact->unknown14);
-		function_2294a0(impact_index, rigid_body_index_a, rigid_body_index_b, impact);
+		impact_update_sounds_and_effects(impact_index, rigid_body_index_a, rigid_body_index_b, impact);
 	}
 	impact->reference_count--;
 }
 
+// Stops sounds and effects, unlinks the impact from its contacts and component, and frees its record.
 // @retail 0x2266a0
-void function_2266a0(
+void impact_delete(
 	long impact_index)
 {
 	s_impact *impact = impact_get(impact_index);
@@ -1348,7 +1353,7 @@ long impact_new(
 	impact->unknown18 = 0.0f;
 	impact->unknown1f = NONE;
 	impact->normal = data->normal;
-	function_1201a0(&impact->normal, g_4687b0);
+	vector3f_normalize_or_default(&impact->normal, g_4687b0);
 	dword const *local_0 = (dword const *)&data->position;
 	*(dword *)&impact->position.x = local_0[0];
 	*(dword *)&impact->position.y = local_0[1];
@@ -1379,20 +1384,20 @@ long impact_new(
 	return impact_index;
 }
 
-struct s_material_index_2285d0
+struct s_impact_material_index
 {
 	short index;
-	s_material_index_2285d0() : index(NONE) {}
+	s_impact_material_index() : index(NONE) {}
 };
 
-static __forceinline s_impact_object *component_object_get_2285d0(long component_index)
+static __forceinline s_impact_object *impact_component_get_object(long component_index)
 {
 	s_havok_component *component = havok_component_get(component_index);
 	s_havok_component *&barrier = component;
 	return impact_object_header_get(barrier->object_index)->object;
 }
 
-static __forceinline long component_tag_index_get_2285d0(long component_index)
+static __forceinline long impact_get_footstep_effects_tag(long component_index)
 {
 	s_havok_component *component = havok_component_get(component_index);
 	s_havok_component *&barrier = component;
@@ -1411,8 +1416,8 @@ void impact_material_effects_get_for_component(
 	long unknownb,
 	bool has_component_b,
 	point3f const *position,
-	c_type_47f957 material_a,
-	c_type_47f957 material_b,
+	c_surface_material_index material_a,
+	c_surface_material_index material_b,
 	long type,
 	long *first_value04,
 	long *second_value04,
@@ -1423,7 +1428,7 @@ void impact_material_effects_get_for_component(
 {
 	point3f point = *position;
 	long tag_index = NONE;
-	s_material_index_2285d0 material;
+	s_impact_material_index material;
 	s_location location;
 	long index;
 
@@ -1433,18 +1438,18 @@ void impact_material_effects_get_for_component(
 		point.y += normal->j * g_47f05c;
 		point.z += normal->k * g_47f05c;
 	}
-	function_11bed0(&location, &point);
+	location_find_for_position(&location, &point);
 	if (location.cluster_index == NONE)
 	{
-		location = component_object_get_2285d0(component_index)->location;
+		location = impact_component_get_object(component_index)->location;
 	}
-	if (function_11c120(&location, &point, &material.index))
+	if (location_point_is_submerged(&location, &point, &material.index))
 	{
 		material_b.m_index = material.index;
 	}
 	if (component_index != NONE && unknownd == NONE)
 	{
-		tag_index = component_tag_index_get_2285d0(component_index);
+		tag_index = impact_get_footstep_effects_tag(component_index);
 	}
 	switch (type)
 	{
@@ -1458,11 +1463,11 @@ void impact_material_effects_get_for_component(
 		index = 13;
 		break;
 	}
-	function_1883e0(tag_index, false, position, material_a, material_b, index, unknownb,
+	material_effects_select_tags(tag_index, false, position, material_a, material_b, index, unknownb,
 		first_value04, second_value04, first_value, second_value, first_value0c, second_value0c);
 }
 
-PRIVATE __forceinline s_object_definition *function_2284c1(long arg_0)
+PRIVATE __forceinline s_object_definition *impact_object_definition_get(long arg_0)
 {
 	return (s_object_definition *)impact_tag_get(impact_object_header_get(havok_component_get(arg_0)->object_index)->object->definition_index);
 }
@@ -1471,8 +1476,8 @@ PRIVATE __forceinline s_object_definition *function_2284c1(long arg_0)
 void impact_material_effects_get(
 	s_impact const *impact,
 	point3f const *position,
-	c_type_47f957 material_a,
-	c_type_47f957 material_b,
+	c_surface_material_index material_a,
+	c_surface_material_index material_b,
 	long type,
 	long *first_value04,
 	long *second_value04,
@@ -1482,12 +1487,12 @@ void impact_material_effects_get(
 	long *second_value0c)
 {
 	long component_index;
-	c_type_47f957 first_material;
-	c_type_47f957 second_material;
+	c_surface_material_index first_material;
+	c_surface_material_index second_material;
 
 	bool use_component_b = impact->component_b != NONE &&
-		function_2284c1(impact->component_a)->footstep_effects.tag_index == NONE &&
-		function_2284c1(impact->component_b)->footstep_effects.tag_index != NONE;
+		impact_object_definition_get(impact->component_a)->footstep_effects.tag_index == NONE &&
+		impact_object_definition_get(impact->component_b)->footstep_effects.tag_index != NONE;
 	if (use_component_b)
 		first_material = material_a;
 	else
@@ -1543,7 +1548,7 @@ PRIVATE inline void impact_effect_data_new(s_effect_new_data *data, long definit
 	data->scale_b = scale;
 }
 
-/* effect_parameters_initialize_inline's defaults (src/unknown_175bd0.cpp), on this file's view of the parameters */
+/* effect_parameters_initialize_inline's defaults (src/effect_instances.cpp), on this file's view of the parameters */
 PRIVATE __forceinline void impact_effect_data_initialize(s_effect_new_data *data)
 {
 	memset(data, 0, sizeof(*data));
@@ -1565,8 +1570,9 @@ PRIVATE __forceinline void impact_effect_data_initialize(s_effect_new_data *data
 	data->unknown00 = 0;
 }
 
+// Plays impulse sounds and effects and manages continuing effects and sound loops for sliding and rolling.
 // @retail 0x2294a0
-void function_2294a0(
+void impact_update_sounds_and_effects(
 	long impact_index,
 	long rigid_body_index_a,
 	long rigid_body_index_b,
@@ -1611,7 +1617,7 @@ void function_2294a0(
 		sound_position.compressed_forward = vector3d_compress(&impact->unknown50);
 		sound_position.velocity = *g_4687a4;
 		sound_position.location = object->location;
-		impact_material_effects_get(impact, &impact->position, c_type_47f957(impact->material_a), c_type_47f957(impact->material_b), 0,
+		impact_material_effects_get(impact, &impact->position, c_surface_material_index(impact->material_a), c_surface_material_index(impact->material_b), 0,
 			&sound_a, &effect_a, &sound_b, &effect_b, &sound_c, &effect_c);
 		if (sound_a != NONE)
 		{
@@ -1621,7 +1627,7 @@ void function_2294a0(
 			play.label = NONE;
 			play.scale = scale;
 			play.variant = NULL;
-			function_189650(&sound_position, &play);
+			sound_play_position_with_label(&sound_position, &play);
 		}
 		if (sound_b != NONE)
 		{
@@ -1631,7 +1637,7 @@ void function_2294a0(
 			play.label = NONE;
 			play.scale = scale;
 			play.variant = NULL;
-			function_189650(&sound_position, &play);
+			sound_play_position_with_label(&sound_position, &play);
 		}
 		if (sound_c != NONE)
 		{
@@ -1641,7 +1647,7 @@ void function_2294a0(
 			play.label = NONE;
 			play.scale = scale;
 			play.variant = NULL;
-			function_189650(&sound_position, &play);
+			sound_play_position_with_label(&sound_position, &play);
 		}
 		if (impact->shape.type == NONE)
 		{
@@ -1726,7 +1732,7 @@ void function_2294a0(
 					long effect_a = NONE;
 					long effect_b = NONE;
 
-					impact_material_effects_get(impact, &impact->position, c_type_47f957(impact->material_a), c_type_47f957(impact->material_b), impact->type,
+					impact_material_effects_get(impact, &impact->position, c_surface_material_index(impact->material_a), c_surface_material_index(impact->material_b), impact->type,
 						&looping_sound_a, &effect_a, &looping_sound_b, &effect_b, NULL, NULL);
 					if (start_looping_sounds)
 					{
@@ -1734,24 +1740,24 @@ void function_2294a0(
 						{
 							if (impact->looping_sound_a != NONE)
 							{
-								function_18a720(impact->looping_sound_a, impact->type != 2);
+								object_looping_sound_set_alternate(impact->looping_sound_a, impact->type != 2);
 							}
 							if (impact->looping_sound_b != NONE)
 							{
-								function_18a720(impact->looping_sound_b, impact->type != 2);
+								object_looping_sound_set_alternate(impact->looping_sound_b, impact->type != 2);
 							}
 						}
 						else
 						{
 							if (looping_sound_a != NONE)
 							{
-								impact->looping_sound_a = function_18a6c0(looping_sound_a, impact_index);
-								function_18a720(impact->looping_sound_a, impact->type != 2);
+								impact->looping_sound_a = looping_sound_attach_to_impact(looping_sound_a, impact_index);
+								object_looping_sound_set_alternate(impact->looping_sound_a, impact->type != 2);
 							}
 							if (looping_sound_b != NONE)
 							{
-								impact->looping_sound_b = function_18a6c0(looping_sound_b, impact_index);
-								function_18a720(impact->looping_sound_b, impact->type != 2);
+								impact->looping_sound_b = looping_sound_attach_to_impact(looping_sound_b, impact_index);
+								object_looping_sound_set_alternate(impact->looping_sound_b, impact->type != 2);
 							}
 						}
 					}
@@ -1827,21 +1833,21 @@ void function_2294a0(
 			velocity.j -= velocity_b.j;
 			velocity.k -= velocity_b.k;
 		}
-		if (impact->effect_a != NONE && !function_17b030(impact->effect_a, &velocity, level, 0.0f, &matrix, &size.x))
+		if (impact->effect_a != NONE && !effect_sustain_with_motion(impact->effect_a, &velocity, level, 0.0f, &matrix, &size.x))
 		{
 			impact->effect_a = NONE;
 		}
-		if (impact->effect_b != NONE && !function_17b030(impact->effect_b, &velocity, level, 0.0f, &matrix, &size.x))
+		if (impact->effect_b != NONE && !effect_sustain_with_motion(impact->effect_b, &velocity, level, 0.0f, &matrix, &size.x))
 		{
 			impact->effect_b = NONE;
 		}
 		if (impulse_effect_a != NONE)
 		{
-			function_17b030(impulse_effect_a, &velocity, PIN(impact->unknown18, 0.0f, 1.0f), level, &matrix, &size.x);
+			effect_sustain_with_motion(impulse_effect_a, &velocity, PIN(impact->unknown18, 0.0f, 1.0f), level, &matrix, &size.x);
 		}
 		if (impulse_effect_b != NONE)
 		{
-			function_17b030(impulse_effect_b, &velocity, PIN(impact->unknown18, 0.0f, 1.0f), level, &matrix, &size.x);
+			effect_sustain_with_motion(impulse_effect_b, &velocity, PIN(impact->unknown18, 0.0f, 1.0f), level, &matrix, &size.x);
 		}
 	}
 	impact->unknown11 = false;
@@ -1855,7 +1861,7 @@ static inline real impact_constraint_alignment(s_impact const *impact, s_havok_c
 
 /* updates an impact from its constraints: position, normal, tangent velocity and peak speed */
 // @retail 0x228770
-void function_228770(
+void impact_update(
 	long impact_index,
 	s_impact *impact)
 {
@@ -1869,7 +1875,7 @@ void function_228770(
 	if (impact->unknownd != NONE)
 	{
 		impact_type_update(impact_index, rigid_body_index_a, rigid_body_index_b, impact);
-		function_2294a0(impact_index, rigid_body_index_a, rigid_body_index_b, impact);
+		impact_update_sounds_and_effects(impact_index, rigid_body_index_a, rigid_body_index_b, impact);
 		return;
 	}
 
@@ -1877,14 +1883,14 @@ void function_228770(
 		transform4x3f matrix;
 
 		component->rigid_body_matrix_get(rigid_body_index_a, &matrix);
-		function_2281a1(&matrix, &impact->local_position_a, &impact->position);
+		matrix4x3_map_contact_point(&matrix, &impact->local_position_a, &impact->position);
 		if (impact->component_b != NONE)
 		{
 			point3f position_b;
 			vector3f delta;
 
 			havok_component_get(impact->component_b)->rigid_body_matrix_get(rigid_body_index_b, &matrix);
-			function_2281a1(&matrix, &impact->local_position_b, &position_b);
+			matrix4x3_map_contact_point(&matrix, &impact->local_position_b, &position_b);
 			vector3d_from_points3d(&impact->position, &position_b, &delta);
 			vector3f_add_scaled((vector3f const *)&impact->position, &delta, 0.5f, (vector3f *)&impact->position);
 		}
@@ -1944,7 +1950,7 @@ void function_228770(
 				}
 			}
 		}
-		if (function_146650() - component->unknown10 < game_seconds_to_ticks_round(0.35f))
+		if (game_time_clock_tick_count() - component->unknown10 < game_seconds_to_ticks_round(0.35f))
 		{
 			impact->unknown40 += component->unknown14;
 		}
@@ -1955,7 +1961,7 @@ void function_228770(
 		real speed_squared;
 
 		impact->normal = normal;
-		function_1201a0(&impact->normal, g_4687b0);
+		vector3f_normalize_or_default(&impact->normal, g_4687b0);
 		{
 			vector3f point_vel_a;
 			havok_component_rigid_body_point_velocity_get(&point_vel_a, rigid_body_index_a, component, &impact->position);
@@ -1981,7 +1987,7 @@ void function_228770(
 			dot = dot3f(&impact->normal, &velocity_a);
 			vector3f_scale(&impact->normal, dot, &scaled_normal);
 			vector3d_from_points3d((point3f const *)&scaled_normal, (point3f const *)&velocity_a, &impact->unknown50);
-			impact->unknown44 = function_30bf0(&impact->unknown50);
+			impact->unknown44 = vector3f_normalize_get_length(&impact->unknown50);
 			if (impact->unknown44 == 0.0f)
 			{
 				impact->unknown50 = *g_4687b0;
@@ -2012,12 +2018,13 @@ void function_228770(
 		}
 		impact->unknown90++;
 		impact_type_update(impact_index, rigid_body_index_a, rigid_body_index_b, impact);
-		function_2294a0(impact_index, rigid_body_index_a, rigid_body_index_b, impact);
+		impact_update_sounds_and_effects(impact_index, rigid_body_index_a, rigid_body_index_b, impact);
 	}
 }
 
+// Finds or creates impacts for eligible shape contacts on an active component and links them to the contacts.
 // @retail 0x226a60
-void function_226a60(
+void impact_bind_shape_contacts(
 	long component_index)
 {
 	s_havok_component *component = havok_component_get(component_index);
@@ -2076,8 +2083,8 @@ void function_226a60(
 
 						havok_component_contact_properties_get(component, i, &rigid_body_index_a, &rigid_body_index_b);
 						component->rigid_body_matrix_get(rigid_body_index_a, &matrix);
-						impact_data_set(&data, false, component_index, rigid_body_index_a, *(c_type_47f957 const *)&material->material_a,
-							rigid_body_index_b != NONE ? component_index : NONE, rigid_body_index_b, *(c_type_47f957 const *)&material->material_b,
+						impact_data_set(&data, false, component_index, rigid_body_index_a, *(c_surface_material_index const *)&material->material_a,
+							rigid_body_index_b != NONE ? component_index : NONE, rigid_body_index_b, *(c_surface_material_index const *)&material->material_b,
 							&matrix.position, &matrix.forward, NONE, &shape);
 						impact_index = havok_component_impact_find(component, (s_havok_impact_contact const *)&data, false);
 						if (impact_index == NONE)
@@ -2144,8 +2151,9 @@ static __forceinline bool impact_component_iterator_next(s_impact_component_iter
 	return component != NULL;
 }
 
+// Scans a batch of components and assigns impacts to unbound constraints and shape contacts.
 // @retail 0x226ce0
-void function_226ce0(void)
+void impacts_assign_component_contacts(void)
 {
 	long count = 0;
 
@@ -2179,8 +2187,8 @@ void function_226ce0(void)
 					long impact_index;
 
 					impact_data_set(&data, false, component_index, constraint->rigid_body_index_a,
-						c_type_47f957(constraint->material_a), constraint->component_b,
-						constraint->rigid_body_index_b, c_type_47f957(constraint->material_b),
+						c_surface_material_index(constraint->material_a), constraint->component_b,
+						constraint->rigid_body_index_b, c_surface_material_index(constraint->material_b),
 						&constraint->position, &constraint->normal, NONE, NULL);
 					impact_index = havok_component_impact_find(component, (s_havok_impact_contact const *)&data, true);
 					if (impact_index == NONE)
@@ -2204,13 +2212,14 @@ void function_226ce0(void)
 				}
 			}
 		}
-		function_226a60(g_5021bc.iterator.datum_index);
+		impact_bind_shape_contacts(g_5021bc.iterator.datum_index);
 		count++;
 	} while (count <= 0x20);
 }
 
+// Moves compatible constraints between nearby impacts on a component and refreshes the affected impacts.
 // @retail 0x226f80
-void function_226f80(void)
+void impacts_merge_nearby(void)
 {
 	s_impact_iterator iterator;
 
@@ -2270,7 +2279,7 @@ void function_226f80(void)
 						}
 						if (other_merged && other->reference_count != 0)
 						{
-							function_228770(other_index, other);
+							impact_update(other_index, other);
 						}
 					}
 				}
@@ -2278,13 +2287,14 @@ void function_226f80(void)
 		}
 		if (merged)
 		{
-			function_228770(impact_index, impact);
+			impact_update(impact_index, impact);
 		}
 	}
 }
 
+// Sorts live impacts by priority, records each rank and tracks the last entry for possible removal.
 // @retail 0x227280
-void function_227280(void)
+void impacts_sort_by_priority(void)
 {
 	s_record_pool_iterator iterator;
 	long count = 0;
@@ -2321,7 +2331,7 @@ void impacts_update(void)
 {
 	s_impact_iterator iterator;
 
-	function_226ce0();
+	impacts_assign_component_contacts();
 	iterator.iterator.data = g_51ebfc;
 	iterator.iterator.index = NONE;
 	while ((iterator.impact = (s_impact *)data_iterator_next_inlined(&iterator.iterator)) != NULL)
@@ -2333,16 +2343,16 @@ void impacts_update(void)
 		if (impact->reference_count != 0 && havok_component_any_rigid_body_active(component))
 		{
 			impact->age = 0;
-			function_228770(impact_index, impact);
+			impact_update(impact_index, impact);
 		}
 		else
 		{
 			impact->age = MIN(impact->age + 1, 0x7e);
 			if (!impact_has_sounds_or_effects(impact) &&
-				(impact->time == NONE || function_146650() - impact->time > game_seconds_to_ticks_round(0.2f)) ||
+				(impact->time == NONE || game_time_clock_tick_count() - impact->time > game_seconds_to_ticks_round(0.2f)) ||
 				impact->age * g_510c54->rate >= 0.2f)
 			{
-				function_2266a0(impact_index);
+				impact_delete(impact_index);
 				continue;
 			}
 		}
@@ -2352,8 +2362,8 @@ void impacts_update(void)
 			impact->priority *= 1.5f;
 		}
 	}
-	function_226f80();
-	function_227280();
+	impacts_merge_nearby();
+	impacts_sort_by_priority();
 }
 
 /* ---- where an impact's sound plays ---- */
@@ -2372,9 +2382,9 @@ struct s_impact_sound_location
 /* the center of mass of a component's main rigid body, when it has one */
 static __forceinline bool impact_component_center_get(s_havok_component *component, point3f *center)
 {
-	if ((char)component->unknown1c <= 3 && function_0b67a0((s_small_index const *)component) != NONE)
+	if ((char)component->unknown1c <= 3 && havok_component_main_body_index((s_small_index const *)component) != NONE)
 	{
-		hkRigidBody *rigid_body = component->rigid_bodies.data[function_0b67a0((s_small_index const *)component)].rigid_body;
+		hkRigidBody *rigid_body = component->rigid_bodies.data[havok_component_main_body_index((s_small_index const *)component)].rigid_body;
 
 		point3f const *local_0 = (point3f const *)((byte *)rigid_body->m_motion + 0x70);
 		real x = local_0->x;
@@ -2399,13 +2409,13 @@ void impact_sound_location_get(s_impact const *impact, s_impact_sound_location *
 	{
 		s_object_marker marker;
 
-		if (function_b8d30(component->object_index, 0x60005bd, &marker, 1, false) == 1)
+		if (object_find_markers(component->object_index, 0x60005bd, &marker, 1, false) == 1)
 		{
 			arg_26d7e7->position = marker.matrix.position;
 		}
 		else
 		{
-			function_b9dd0(component->object_index, &arg_26d7e7->position);
+			object_get_world_position(component->object_index, &arg_26d7e7->position);
 		}
 	}
 	else

@@ -3,8 +3,8 @@
    formatting, conversion to and from ASCII and UTF-8, character classes and
    where a line of text may break */
 
-#include "unknown_11c920.h"
-#include "unknown_13fd90.h"
+#include "base_definitions.h"
+#include "unicode_characters.h"
 #include <stdarg.h>
 #include <string.h>
 #include <wchar.h>

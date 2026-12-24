@@ -1,10 +1,10 @@
-/* ONLINE_PRESENCE.H: the presence an account publishes (unknown_06b590.cpp)
+/* ONLINE_PRESENCE.H: the presence an account publishes (online_logon.cpp)
    and what it is built from */
 
 #ifndef ONLINE_PRESENCE_H
 #define ONLINE_PRESENCE_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 /* the presence an account publishes, packed into a dword */
 struct s_online_presence_source

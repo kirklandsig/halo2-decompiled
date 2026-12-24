@@ -1,12 +1,12 @@
-/* GAME_ENGINE_EVENTS.H: a game engine event (unknown_19de80.cpp). An event
+/* GAME_ENGINE_EVENTS.H: a game engine event (game_engine_event_responses.cpp). An event
    names a cause (a player and a team) and an effect (a player and a team);
-   the engines (unknown_072c70.cpp, unknown_2bbf50.cpp, juggernaut.cpp) build
+   the engines (game_engine_defaults.cpp, slayer_player_targets.cpp, juggernaut.cpp) build
    one and send it. */
 
 #ifndef GAME_ENGINE_EVENTS_H
 #define GAME_ENGINE_EVENTS_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
 
@@ -47,10 +47,10 @@ static inline s_event_player *event_player_get(long player_index)
 	return (s_event_player *)(g_4e8c24->data + (player_index & 0xffff) * sizeof(s_event_player));
 }
 
-void function_a7c50(s_event *event);
-void function_19eb30(s_event *event);
+void simulation_event_send_game_engine(s_event *event);
+void game_engine_event_dispatch(s_event *event);
 
-/* the bodies of 0x19ebb0, 0x19ec10 and 0x19eb90: unknown_19de80.cpp is built
+/* the bodies of 0x19ebb0, 0x19ec10 and 0x19eb90: game_engine_event_responses.cpp is built
    /Ob1, so its own callers call them, but retail inlines them into 0x162d00 */
 inline void game_engine_event_initialize_inline(s_event *event, long type, long subtype)
 {
@@ -75,14 +75,14 @@ inline void game_engine_event_send_inline(s_event *event)
 {
 	if (g_4e6948->mode != 4)
 	{
-		function_a7c50(event);
-		function_19eb30(event);
+		simulation_event_send_game_engine(event);
+		game_engine_event_dispatch(event);
 	}
 }
 
 s_event *game_engine_event_initialize(long type, long subtype, s_event *event);
 void game_engine_event_set_cause_player(long player_index, s_event *event);
 void game_engine_event_set_effect_player(s_event *event, long player_index);
-void function_19eb90(s_event *event);
+void game_engine_event_send(s_event *event);
 
 #endif

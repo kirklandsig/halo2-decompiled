@@ -6,7 +6,7 @@
 #include <xmmintrin.h>
 
 // the direction from the triangle to the point, and the distance between them
-struct closest_308d90
+struct s_havok_point_triangle_distance
 {
 	__m128 normal;
 	float distance;
@@ -14,7 +14,7 @@ struct closest_308d90
 };
 
 // a status for which part of the triangle is closest
-int __cdecl function_308d90(__m128 const *point, __m128 const *corners, float const *terms, closest_308d90 *out);
+int __cdecl havok_triangle_get_point_distance(__m128 const *point, __m128 const *corners, float const *terms, s_havok_point_triangle_distance *out);
 
 struct s_triangle_corner_tables
 {

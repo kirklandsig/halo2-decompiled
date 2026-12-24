@@ -1,12 +1,12 @@
 /* port/graphics/game_graphics_test.cpp: the game's own graphics code on
-   the headless device. test.py compiles src/unknown_0158f0.cpp (the
+   the headless device. test.py compiles src/texture_creation.cpp (the
    texture, cube, volume and palette creation wrappers, the map's palette
    headers, the palette lookups and the releases) and
-   src/unknown_015d00.cpp (the push buffer space the game reserves itself)
+   src/push_buffer_reserve.cpp (the push buffer space the game reserves itself)
    as game objects and links them with this test and the device. The test
-   calls them as the game's start-up and frames do (function_14850,
-   function_1d0e0, function_1d3f0, function_12560, function_015b70's map
-   palettes, function_23ed30's push words) and checks what the game reads
+   calls them as the game's start-up and frames do (small_render_targets_create,
+   placeholder_textures_create, palette_create_from_colors, render_device_initialize, lightmap_palettes_load's map
+   palettes, effect_sprite_draw_quad's push words) and checks what the game reads
    back. */
 
 #include "test.h"
@@ -19,7 +19,7 @@ extern "C" int __cdecl setenv(const char *name, const char *value, int overwrite
 extern "C" int __cdecl unsetenv(const char *name);
 extern "C" int __cdecl remove(const char *path);
 
-/* the palette tag layout, as unknown_0158f0.cpp declares it for itself */
+/* the palette tag layout, as texture_creation.cpp declares it for itself */
 struct s_palette_group
 {
 	byte unknown00[8];
@@ -42,24 +42,24 @@ struct s_palette_source
 	byte unknown20[0x24];
 };
 
-/* the game's functions under test (unknown_0158f0.cpp, unknown_015d00.cpp) */
-bool function_0158f0(short b, byte a, long width, long height, long levels, long usage_index, D3DTexture **out);
-bool function_0159b0(long edge, short b, long levels, long usage_index, D3DCubeTexture **out);
-bool function_015a60(long usage_index, short a, long width, long height, long depth, long levels, D3DVolumeTexture **out);
-bool function_015b10(long index, D3DPalette **out);
-void function_015b70(void);
-void function_015c90(long stage, long index);
-dword function_015cd0(long index, dword entry);
-void function_014a60(void);
-void function_01d2a0(void);
-bool function_015d00(dword **out, long count);
+/* the game's functions under test (texture_creation.cpp, push_buffer_reserve.cpp) */
+bool texture_create_2d(short b, byte a, long width, long height, long levels, long usage_index, D3DTexture **out);
+bool texture_build_cubemap(long edge, short b, long levels, long usage_index, D3DCubeTexture **out);
+bool texture_build_volume(long usage_index, short a, long width, long height, long depth, long levels, D3DVolumeTexture **out);
+bool device_palette_new(long index, D3DPalette **out);
+void lightmap_palettes_load(void);
+void lightmap_palette_select(long stage, long index);
+dword lightmap_palette_get_color(long index, dword entry);
+void small_render_targets_dispose(void);
+void placeholder_textures_dispose(void);
+bool push_buffer_reserve(dword **out, long count);
 extern D3DResource *g_485ae4;
 extern D3DResource *g_485ae8;
 extern D3DResource *g_485aec;
 extern long g_5093ac;
 extern long g_484dc0[4];
 
-/* the three globals unknown_0158f0.cpp reads that other files define: the
+/* the three globals texture_creation.cpp reads that other files define: the
    map's palette source (g_4e0350->sources[g_4686c4].tag_index) and the
    tag instances (g_4e3b44[tag & 0xffff].palette) */
 short g_4686c4;
@@ -77,7 +77,7 @@ int main()
 {
 	void *device = NULL;
 	{
-		/* function_12490's block */
+		/* render_device_create_basic's block */
 		D3DPRESENT_PARAMETERS parameters;
 		unsigned char *bytes = (unsigned char *)&parameters;
 		for (unsigned i = 0; i < sizeof(parameters); i++)
@@ -94,52 +94,52 @@ int main()
 	}
 	unsigned int start = video_used();
 
-	/* ---- function_12560 and function_1d3f0: the start-up palette ---- */
+	/* ---- render_device_initialize and palette_create_from_colors: the start-up palette ---- */
 	{
 		D3DPalette *palette = NULL;
-		bool created = function_015b10(3, &palette);
-		TEST_CHECK("function_015b10", "index 3 gives a palette (D3DDevice_CreatePalette2)", created && palette != NULL);
+		bool created = device_palette_new(3, &palette);
+		TEST_CHECK("device_palette_new", "index 3 gives a palette (D3DDevice_CreatePalette2)", created && palette != NULL);
 		D3DCOLOR *destination = D3DPalette_Lock2(palette, 0);
 		bool filled = destination != NULL;
 		for (int i = 0; filled && i < 256; i++)
 			destination[i] = 0xff000000 | i;
 		D3DPalette_Unlock(palette);
-		TEST_CHECK("function_015b10", "its 256 colours (g_43e8e8[3]) take function_1d3f0's copy", filled);
+		TEST_CHECK("device_palette_new", "its 256 colours (g_43e8e8[3]) take palette_create_from_colors's copy", filled);
 		g_484dbc = palette;
 		for (int stage = 0; stage < 4; stage++)
 			D3DDevice_SetPalette(stage, g_484dbc);
 		D3DPalette *small = NULL;
-		TEST_CHECK("function_015b10", "index 0 gives the 32-colour palette",
-			function_015b10(0, &small) && small != NULL);
+		TEST_CHECK("device_palette_new", "index 0 gives the 32-colour palette",
+			device_palette_new(0, &small) && small != NULL);
 		D3DResource_Release(small);
 	}
 
-	/* ---- function_14850: the two 64 x 64 render textures and their surfaces ---- */
+	/* ---- small_render_targets_create: the two 64 x 64 render textures and their surfaces ---- */
 	{
-		bool first = function_0158f0(11, 0, 64, 64, 0, 1, &g_surface_resource_pairs.pairs[0].texture);
+		bool first = texture_create_2d(11, 0, 64, 64, 0, 1, &g_surface_resource_pairs.pairs[0].texture);
 		g_509378 = D3DTexture_GetSurfaceLevel2(g_509374, 0);
-		bool second = function_0158f0(11, 0, 64, 64, 0, 1, &g_surface_resource_pairs.pairs[1].texture);
+		bool second = texture_create_2d(11, 0, 64, 64, 0, 1, &g_surface_resource_pairs.pairs[1].texture);
 		g_509380 = D3DTexture_GetSurfaceLevel2(g_50937c, 0);
-		TEST_CHECK("function_0158f0", "two 64 x 64 textures (format 11 of row 0)", first && second && g_509374 && g_50937c);
-		TEST_CHECK("function_0158f0", "level 0 surfaces over them", g_509378 && g_509380 && g_509378->Data == g_509374->Data);
+		TEST_CHECK("texture_create_2d", "two 64 x 64 textures (format 11 of row 0)", first && second && g_509374 && g_50937c);
+		TEST_CHECK("texture_create_2d", "level 0 surfaces over them", g_509378 && g_509380 && g_509378->Data == g_509374->Data);
 		D3DSURFACE_DESC description;
 		D3DSurface_GetDesc(g_509378, &description);
-		TEST_CHECK("function_0158f0", "the surface reads 64 x 64 of g_450768[0][11]",
+		TEST_CHECK("texture_create_2d", "the surface reads 64 x 64 of g_450768[0][11]",
 			description.Width == 64 && description.Height == 64 && description.Format == 6);
 		D3DTexture *linear = NULL;
-		TEST_CHECK("function_0158f0", "a row 1 (linear) format: 0x12 for bitmap format 11",
-			function_0158f0(11, 1, 640, 480, 0, 1, &linear) && linear && ((linear->Format >> 8) & 0xff) == 0x12 &&
+		TEST_CHECK("texture_create_2d", "a row 1 (linear) format: 0x12 for bitmap format 11",
+			texture_create_2d(11, 1, 640, 480, 0, 1, &linear) && linear && ((linear->Format >> 8) & 0xff) == 0x12 &&
 			linear->Size == 0x271df27f);
 		D3DResource_Release(linear);
 	}
 
-	/* ---- function_1d0e0: the 4 x 4 texture, volume and cube, filled ---- */
+	/* ---- placeholder_textures_create: the 4 x 4 texture, volume and cube, filled ---- */
 	{
-		bool result = function_0158f0(9, 0, 4, 4, 0, 0, (D3DTexture **)&g_485ae4) &&
-			function_015a60(0, 9, 4, 4, 4, 0, (D3DVolumeTexture **)&g_485ae8) &&
-			function_0159b0(4, 9, 0, 0, (D3DCubeTexture **)&g_485aec);
-		TEST_CHECK("function_015a60", "function_1d0e0's 4 x 4 x 4 volume", result && g_485ae8 != NULL);
-		TEST_CHECK("function_0159b0", "function_1d0e0's 4 x 4 cube", result && g_485aec != NULL);
+		bool result = texture_create_2d(9, 0, 4, 4, 0, 0, (D3DTexture **)&g_485ae4) &&
+			texture_build_volume(0, 9, 4, 4, 4, 0, (D3DVolumeTexture **)&g_485ae8) &&
+			texture_build_cubemap(4, 9, 0, 0, (D3DCubeTexture **)&g_485aec);
+		TEST_CHECK("texture_build_volume", "placeholder_textures_create's 4 x 4 x 4 volume", result && g_485ae8 != NULL);
+		TEST_CHECK("texture_build_cubemap", "placeholder_textures_create's 4 x 4 cube", result && g_485aec != NULL);
 		word colors[2] = { 0x0f00, 0xf0f0 };
 		D3DLOCKED_RECT rectangle;
 		D3DTexture_LockRect((D3DTexture *)g_485ae4, 0, &rectangle, NULL, 0);
@@ -163,12 +163,12 @@ int main()
 				out[k] = colors[k & 1];
 			D3DCubeTexture_UnlockRect((D3DCubeTexture *)g_485aec, (D3DCUBEMAP_FACES)face, 0);
 		}
-		TEST_CHECK("function_0159b0", "six faces of 16 two-byte texels (function_1d0e0's fill)", faces);
-		TEST_CHECK("function_0158f0", "the 4 x 4 texture's 16 texels kept",
+		TEST_CHECK("texture_build_cubemap", "six faces of 16 two-byte texels (placeholder_textures_create's fill)", faces);
+		TEST_CHECK("texture_create_2d", "the 4 x 4 texture's 16 texels kept",
 			((word *)(((D3DTexture *)g_485ae4)->Data | 0x80000000))[15] == 0xf0f0);
 	}
 
-	/* ---- function_015b70: the map's palettes, then function_015c90 and function_015cd0 ---- */
+	/* ---- lightmap_palettes_load: the map's palettes, then lightmap_palette_select and lightmap_palette_get_color ---- */
 	{
 		/* three 256-colour palettes in the device's memory (the game's tag
 		   data lives in its physical memory and is read at | 0x80000000) */
@@ -191,34 +191,34 @@ int main()
 		g_4686c4 = 1;
 		g_4e0350 = &globals;
 		g_4e3b44 = instances;
-		function_015b70();
-		TEST_CHECK("function_015b70", "three palette headers (XGSetPaletteHeader)", g_5093ac == 3 && g_484dd0[2].Common == 0x30001);
-		TEST_CHECK("function_015cd0", "palette 1, entry 5, read at data | 0x80000000", function_015cd0(1, 5) == 0x10005);
-		TEST_CHECK("function_015cd0", "palette 2, entry 255", function_015cd0(2, 0x1ff) == 0x200ff);
-		function_015c90(2, 1);
-		TEST_CHECK("function_015c90", "sets palette 1 on stage 2 (D3DDevice_SetPalette)", g_484dc0[2] == 1);
+		lightmap_palettes_load();
+		TEST_CHECK("lightmap_palettes_load", "three palette headers (XGSetPaletteHeader)", g_5093ac == 3 && g_484dd0[2].Common == 0x30001);
+		TEST_CHECK("lightmap_palette_get_color", "palette 1, entry 5, read at data | 0x80000000", lightmap_palette_get_color(1, 5) == 0x10005);
+		TEST_CHECK("lightmap_palette_get_color", "palette 2, entry 255", lightmap_palette_get_color(2, 0x1ff) == 0x200ff);
+		lightmap_palette_select(2, 1);
+		TEST_CHECK("lightmap_palette_select", "sets palette 1 on stage 2 (D3DDevice_SetPalette)", g_484dc0[2] == 1);
 		D3DResource_Release(store);
 	}
 
-	/* ---- function_015d00: push buffer space, as function_23ed30 asks for it ---- */
+	/* ---- push_buffer_reserve: push buffer space, as effect_sprite_draw_quad asks for it ---- */
 	{
 		dword *push = NULL;
-		bool ok = function_015d00(&push, 0x2e);
-		TEST_CHECK("function_015d00", "0x2e words at the push pointer", ok && push != NULL && test_writable(push, 0x2f * 4, 1));
+		bool ok = push_buffer_reserve(&push, 0x2e);
+		TEST_CHECK("push_buffer_reserve", "0x2e words at the push pointer", ok && push != NULL && test_writable(push, 0x2f * 4, 1));
 		DWORD *words = (DWORD *)D3D__pDevice;
 		D3DDevice_EndPush((DWORD *)push + 0x2e);
 		/* at the limit, the game asks the device for the space itself */
 		words[0] = words[1] + 0x40 * 4;
-		ok = function_015d00(&push, 0x7ff);
-		TEST_CHECK("function_015d00", "0x7ff words past the limit come from D3D::MakeRequestedSpace",
+		ok = push_buffer_reserve(&push, 0x7ff);
+		TEST_CHECK("push_buffer_reserve", "0x7ff words past the limit come from D3D::MakeRequestedSpace",
 			ok && push != NULL && (DWORD)push < words[1] && test_writable(push, 0x800 * 4, 2));
 		D3DDevice_EndPush((DWORD *)push + 0x7ff);
-		ok = function_015d00(&push, 0x800);
-		TEST_CHECK("function_015d00", "0x800 words is refused (null)", !ok && push == NULL);
+		ok = push_buffer_reserve(&push, 0x800);
+		TEST_CHECK("push_buffer_reserve", "0x800 words is refused (null)", !ok && push == NULL);
 		bool always = true;
 		for (int i = 0; i < 5000 && always; i++)
 		{
-			ok = function_015d00(&push, 0x2e);
+			ok = push_buffer_reserve(&push, 0x2e);
 			always = ok && push != NULL;
 			if (always)
 			{
@@ -227,18 +227,18 @@ int main()
 				D3DDevice_EndPush((DWORD *)push + 0x2e);
 			}
 		}
-		TEST_CHECK("function_015d00", "5000 reservations of 0x2e words", always);
+		TEST_CHECK("push_buffer_reserve", "5000 reservations of 0x2e words", always);
 	}
 
-	/* ---- function_014a60 and function_01d2a0: the releases ---- */
+	/* ---- small_render_targets_dispose and placeholder_textures_dispose: the releases ---- */
 	{
-		function_014a60();
-		function_01d2a0();
-		TEST_CHECK("function_014a60", "surfaces and textures released, the globals cleared",
+		small_render_targets_dispose();
+		placeholder_textures_dispose();
+		TEST_CHECK("small_render_targets_dispose", "surfaces and textures released, the globals cleared",
 			!g_509374 && !g_509378 && !g_50937c && !g_509380);
-		TEST_CHECK("function_01d2a0", "the 4 x 4 resources released", !g_485ae4 && !g_485ae8 && !g_485aec);
+		TEST_CHECK("placeholder_textures_dispose", "the 4 x 4 resources released", !g_485ae4 && !g_485ae8 && !g_485aec);
 		/* round 348 (lane 7): stages 0, 1 and 3 still have the palette
-		   function_12560 sets on all four: its last release leaves it
+		   render_device_initialize sets on all four: its last release leaves it
 		   there, and it goes when no stage has it any more */
 		D3DResource_Release(g_484dbc);
 		unsigned int held = video_used();
@@ -248,15 +248,15 @@ int main()
 			D3DDevice_SetPalette(stage, NULL);
 		}
 		unsigned int end = video_used();
-		TEST_CHECK("function_014a60", "a palette released while stages have it stays until they get another", held > end);
+		TEST_CHECK("small_render_targets_dispose", "a palette released while stages have it stays until they get another", held > end);
 		if (end != start)
 			printf("video memory in use: %u at the start, %u at the end\n", start, end);
-		TEST_CHECK("function_014a60", "the device's memory is back where it started", end == start);
+		TEST_CHECK("small_render_targets_dispose", "the device's memory is back where it started", end == start);
 	}
 
 	D3DDevice_Release();
 
-	/* ---- function_015d00 with the push recorder on (graphics_record.c):
+	/* ---- push_buffer_reserve with the push recorder on (graphics_record.c):
 	   the game's own space check asks the device every time, so the
 	   words that follow are counted under the game function that asked ---- */
 	{
@@ -277,7 +277,7 @@ int main()
 		for (int i = 0; i < 3 && asked; i++)
 		{
 			dword *push = NULL;
-			bool ok = function_015d00(&push, 0x2e);
+			bool ok = push_buffer_reserve(&push, 0x2e);
 			/* the recorder hands out the buffer's start + 0x80 words each
 			   time; without asking, the pointer would be past the last
 			   words written */
@@ -292,7 +292,7 @@ int main()
 		D3DDevice_Release();
 		unsetenv("HALO2_PORT_PUSH_RECORD");
 		remove("build/port/graphics/game_record_test.tsv");
-		TEST_CHECK("function_015d00", "with the push recorder on, it asks the device every time (3 of 3)", asked);
+		TEST_CHECK("push_buffer_reserve", "with the push recorder on, it asks the device every time (3 of 3)", asked);
 	}
 
 	printf("done %d failures\n", test_failures);

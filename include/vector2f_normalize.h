@@ -1,14 +1,14 @@
 /* VECTOR2F_NORMALIZE.H: a 2-D vector scaled, and made unit length through
-   that scale; src/unknown_1f5560.cpp and src/unknown_1ff010.cpp share them,
+   that scale; src/actor_path_maneuvers.cpp and src/actor_targeting.cpp share them,
    so they live here */
 
 #ifndef VECTOR2F_NORMALIZE_H
 #define VECTOR2F_NORMALIZE_H
 
-#include "unknown_11cc90.h"
+#include "vector_magnitudes.h"
 
 /* a planar vector times a scale, into out (which may be the vector itself); the vector counterpart of the
-   point pair in src/unknown_0a76b0.cpp */
+   point pair in src/unit_actions.cpp */
 static inline void planar_scale(vector2f const *vector, real scale, vector2f *out)
 {
 	out->i = scale * vector->i;

@@ -2,11 +2,11 @@
 #ifndef CHILD_TRANSFORM_H
 #define CHILD_TRANSFORM_H
 #include "physics_part_tables.h"
-#include "unknown_0a9f20.h"
+#include "counted_reference_objects.h"
 #include "havok_reference.h"
 
 // a 3x4 transform of SSE columns
-struct transform_2de890
+struct s_havok_child_transform
 {
 	__m128 columns[4];
 
@@ -29,7 +29,7 @@ class c_child_transform : public c_valued_reference
 {
 public:
 	c_havok_reference_counted *child;
-	transform_2de890 transform;
+	s_havok_child_transform transform;
 
 	c_child_transform(c_havok_reference_counted *child);
 	virtual ~c_child_transform();
@@ -44,19 +44,19 @@ public:
 	{
 		((c_part_b *)this)->c_part_b::get_bounds(matrix, tolerance, bounds);
 	}
-	virtual float reach(__m128 const &direction) const { return function_2de8e0(direction); }
-	virtual answer_2de9e0 cast_ray(ray_2de9e0 const *ray, hit_2de9e0 *hit) const
+	virtual float reach(__m128 const &direction) const { return havok_transform_shape_get_reach(direction); }
+	virtual c_havok_child_ray_result cast_ray(s_havok_child_ray const *ray, s_havok_child_ray_hit *hit) const
 	{
-		return function_2de9e0(ray, hit);
+		return havok_transform_shape_cast_ray(ray, hit);
 	}
-	virtual void collect_hit(ray_2de9e0 const *ray, description_2deb20 const *body, void *collector) const
+	virtual void collect_hit(s_havok_child_ray const *ray, s_havok_child_collidable const *body, void *collector) const
 	{
-		function_2deb20(ray, body, collector);
+		havok_transform_shape_collect_hits(ray, body, collector);
 	}
 
-	float function_2de8e0(__m128 const &direction) const;
-	answer_2de9e0 function_2de9e0(ray_2de9e0 const *ray, hit_2de9e0 *hit) const;
-	void function_2deb20(ray_2de9e0 const *ray, description_2deb20 const *description, void *collector) const;
+	float havok_transform_shape_get_reach(__m128 const &direction) const;
+	c_havok_child_ray_result havok_transform_shape_cast_ray(s_havok_child_ray const *ray, s_havok_child_ray_hit *hit) const;
+	void havok_transform_shape_collect_hits(s_havok_child_ray const *ray, s_havok_child_collidable const *description, void *collector) const;
 };
 
 typedef char assert_child_shape_offset[(offsetof(c_child_transform, child) == 0xc) ? 1 : -1];

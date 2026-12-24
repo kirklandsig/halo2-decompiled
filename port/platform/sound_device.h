@@ -19,7 +19,7 @@
 
 #include "system_types.h"
 
-/* unknown_221490.cpp and unknown_21e4b0.cpp pass FLT_MAX as a distance with
+/* sound_driver_voices_and_fades.cpp and sound_driver_initialization.cpp pass FLT_MAX as a distance with
    no float header of their own (the build pushes 0x7f7fffff) */
 #include <float.h>
 
@@ -37,7 +37,7 @@ typedef struct IDirectSoundStream *LPDIRECTSOUNDSTREAM;
 
 #pragma pack(push, 2)
 
-/* 0x12 bytes: function_21e410 writes tag +0, channels +2, rate +4, byte
+/* 0x12 bytes: sound_driver_get_stream_format writes tag +0, channels +2, rate +4, byte
    rate +8, block alignment +0xc, sample bits +0xe and extra size +0x10, and
    the ADPCM form's samples per block follows at +0x12 */
 typedef struct port_waveformatex
@@ -51,7 +51,7 @@ typedef struct port_waveformatex
 	WORD cbSize;
 } WAVEFORMATEX;
 
-/* 0x14 bytes (function_21e410 writes +0x12) */
+/* 0x14 bytes (sound_driver_get_stream_format writes +0x12) */
 typedef struct port_xboxadpcmwaveformat
 {
 	WAVEFORMATEX wfx;
@@ -62,8 +62,8 @@ typedef struct port_xboxadpcmwaveformat
 
 typedef WAVEFORMATEX *LPWAVEFORMATEX;
 
-#define WAVE_FORMAT_PCM 1                       /* function_21e410: mov word ptr [esi], 1 */
-#define WAVE_FORMAT_XBOX_ADPCM 0x69             /* function_21e410: mov word ptr [esi], 0x69 */
+#define WAVE_FORMAT_PCM 1                       /* sound_driver_get_stream_format: mov word ptr [esi], 1 */
+#define WAVE_FORMAT_XBOX_ADPCM 0x69             /* sound_driver_get_stream_format: mov word ptr [esi], 0x69 */
 
 /* ---- mix bins ---- */
 
@@ -75,7 +75,7 @@ typedef struct port_dsmixbinvolumepair
 } DSMIXBINVOLUMEPAIR;
 
 /* the count at +0 (sound_mixbins_add reads s_mixbin_settings +0x40) and the
-   pairs at +4 (function_221490) */
+   pairs at +4 (sound_driver_create_impulse_buffer) */
 typedef struct port_dsmixbins
 {
 	DWORD dwMixBinCount;
@@ -84,7 +84,7 @@ typedef struct port_dsmixbins
 
 /* ---- buffer and stream descriptions ---- */
 
-/* 0x18 bytes (dwSize is 0x18): function_221490 and function_21e4b0 write
+/* 0x18 bytes (dwSize is 0x18): sound_driver_create_impulse_buffer and sound_driver_initialize write
    size +0, flags +4, byte count +8, format +0xc, mix bins +0x10 and the
    input mix bin +0x14 */
 typedef struct port_dsbufferdesc
@@ -97,16 +97,16 @@ typedef struct port_dsbufferdesc
 	DWORD dwInputMixBin;
 } DSBUFFERDESC;
 
-#define DSBCAPS_CTRL3D 0x10                     /* function_21e4b0: 0x100010 with DSBCAPS_FXIN2 */
+#define DSBCAPS_CTRL3D 0x10                     /* sound_driver_initialize: 0x100010 with DSBCAPS_FXIN2 */
 #define DSBCAPS_MIXIN 0x2000                    /* sound_driver_voice_create_buffer: 0x2010 with DSBCAPS_CTRL3D */
 #define DSBCAPS_FXIN 0x80000                    /* sound_driver_voice_new */
-#define DSBCAPS_FXIN2 0x100000                  /* function_21e4b0 */
+#define DSBCAPS_FXIN2 0x100000                  /* sound_driver_initialize */
 
 /* the callback a stream calls as each packet completes (context, packet
    context, status), as sound_driver_stream_callback is written */
 typedef void (WINAPI *port_dsstream_callback)(LPVOID context, LPVOID packet_context, DWORD status);
 
-/* 0x18 bytes, cleared whole by function_21f4e0, which writes flags +0,
+/* 0x18 bytes, cleared whole by sound_driver_create_channel, which writes flags +0,
    attached packets +4, format +8, callback +0xc and context +0x10;
    sound_stream_create sets 0x20000000 in the flags itself */
 typedef struct port_dsstreamdesc
@@ -122,13 +122,13 @@ typedef struct port_dsstreamdesc
 /* ---- device capabilities and voice properties ---- */
 
 /* 0x10 bytes: GetCaps fills s_sound_driver_globals +0x2aa0, and the sound
-   object follows at +0x2ab0 (function_21e4b0); the game reads no field */
+   object follows at +0x2ab0 (sound_driver_initialize); the game reads no field */
 typedef struct port_dscaps
 {
 	DWORD port_unknown00[4];
 } DSCAPS;
 
-/* 0x5c bytes: function_21fa80 keeps three of them side by side at 0x5c
+/* 0x5c bytes: sound_driver_channel_update keeps three of them side by side at 0x5c
    apart; the game reads only its first 0x44 bytes, as its own mix bin list
    (a count and eight pairs) */
 typedef struct port_dsvoiceprops
@@ -139,7 +139,7 @@ typedef struct port_dsvoiceprops
 /* ---- filters, oscillators and envelopes ---- */
 
 /* 0x18 bytes: mode +0, Q coefficient +4, four coefficients from +8
-   (sound_driver_voice_environment_set, function_2201f0) */
+   (sound_driver_voice_environment_set, sound_driver_apply_channel_effects) */
 typedef struct port_dsfilterdesc
 {
 	DWORD dwMode;
@@ -147,13 +147,13 @@ typedef struct port_dsfilterdesc
 	DWORD adwCoefficients[4];
 } DSFILTERDESC;
 
-/* function_2201f0's four filter cases */
+/* sound_driver_apply_channel_effects's four filter cases */
 #define DSFILTER_MODE_BYPASS 0
 #define DSFILTER_MODE_DLS2 1                    /* also sound_driver_voice_environment_set */
 #define DSFILTER_MODE_MULTI 2
 #define DSFILTER_MODE_PARAMEQ 3
 
-/* 0x18 bytes (function_2201f0): which oscillator +0, delay +4, delta +8,
+/* 0x18 bytes (sound_driver_apply_channel_effects): which oscillator +0, delay +4, delta +8,
    pitch +0xc, filter cut-off +0x10 and amplitude +0x14 */
 typedef struct port_dslfodesc
 {
@@ -186,8 +186,8 @@ typedef struct port_dsenvelopedesc
 
 /* ---- 3d and reverb parameters ---- */
 
-#define DS3D_IMMEDIATE 0                        /* function_21e4b0: SetDistanceFactor's last push */
-#define DS3D_DEFERRED 1                         /* function_21e4b0: SetRolloffFactor's last push */
+#define DS3D_IMMEDIATE 0                        /* sound_driver_initialize: SetDistanceFactor's last push */
+#define DS3D_DEFERRED 1                         /* sound_driver_initialize: SetRolloffFactor's last push */
 
 /* an obstruction or occlusion level: 8 bytes */
 typedef struct port_dsi3dl2obstruction
@@ -211,7 +211,7 @@ typedef struct port_dsi3dl2buffer
 	port_dsi3dl2obstruction Occlusion;
 } DSI3DL2BUFFER;
 
-/* function_21ece0's reverb: 0x30 bytes after the effect type */
+/* sound_driver_set_reverb's reverb: 0x30 bytes after the effect type */
 typedef struct port_dsi3dl2reverb
 {
 	LONG lRoom;                     /* +0 */
@@ -228,7 +228,7 @@ typedef struct port_dsi3dl2reverb
 	float flHFReference;            /* +0x2c */
 } port_dsi3dl2reverb;
 
-/* 0x34 bytes: the effect type +0, the reverb +4 (function_21ece0) */
+/* 0x34 bytes: the effect type +0, the reverb +4 (sound_driver_set_reverb) */
 typedef struct port_dsfx_high_level_effect_description
 {
 	DWORD effectType;
@@ -236,20 +236,20 @@ typedef struct port_dsfx_high_level_effect_description
 } DSFX_HIGH_LEVEL_EFFECT_DESCRIPTION;
 typedef const DSFX_HIGH_LEVEL_EFFECT_DESCRIPTION *LPCDSFX_HIGH_LEVEL_EFFECT_DESCRIPTION;
 
-#define DSFX_EFFECT_TYPE_I3DL2REVERB 0xc        /* function_21ece0: mov [esp + 8], 0xc */
-#define DSFX_IMMEDIATE 0                        /* function_191270: SetEffectData's last push */
+#define DSFX_EFFECT_TYPE_I3DL2REVERB 0xc        /* sound_driver_set_reverb: mov [esp + 8], 0xc */
+#define DSFX_IMMEDIATE 0                        /* sound_effects_restore_defaults: SetEffectData's last push */
 
 /* ---- the effects image ---- */
 
 /* where the image's reverb and crosstalk effects are: 8 bytes, +0 = 9 and
-   +4 = 10 (function_1915f0) */
+   +4 = 10 (sound_effects_reload_image) */
 typedef struct port_dseffectimageloc
 {
 	DWORD dwI3DL2ReverbIndex;
 	DWORD dwCrosstalkIndex;
 } DSEFFECTIMAGELOC;
 
-/* one effect of the downloaded image: 0x20 bytes each; function_21f960
+/* one effect of the downloaded image: 0x20 bytes each; sound_driver_apply_effect_blocks
    reads the state segment at +0xc and its size in dwords at +0x10 */
 typedef struct port_dseffectmap
 {
@@ -259,7 +259,7 @@ typedef struct port_dseffectmap
 	DWORD port_unknown14[3];
 } port_dseffectmap;
 
-/* the effect count at +0 (function_191420 compares it with 15) and the
+/* the effect count at +0 (sound_effects_create_input_voices compares it with 15) and the
    effects from +4, as many as the count says */
 typedef struct port_dseffectimagedesc
 {
@@ -268,7 +268,7 @@ typedef struct port_dseffectimagedesc
 } DSEFFECTIMAGEDESC;
 typedef DSEFFECTIMAGEDESC *LPDSEFFECTIMAGEDESC;
 
-#define XAUDIO_DOWNLOADFX_XBESECTION 1          /* function_1915f0: push 1 */
+#define XAUDIO_DOWNLOADFX_XBESECTION 1          /* sound_effects_reload_image: push 1 */
 
 /* ---- media packets ---- */
 
@@ -291,14 +291,14 @@ typedef struct port_xmediapacket
 
 /* ---- statuses, pausing and flushing ---- */
 
-#define DSBSTATUS_PLAYING 1                     /* function_1295e0, function_21fa80: test 1 */
-#define DSBPAUSE_RESUME 0                       /* function_21f5a0: push 0 */
-#define DSBPAUSE_PAUSE 1                        /* function_21f570: push 1 */
+#define DSBSTATUS_PLAYING 1                     /* sound_voice_ensure_channel, sound_driver_channel_update: test 1 */
+#define DSBPAUSE_RESUME 0                       /* sound_driver_resume_impulses: push 0 */
+#define DSBPAUSE_PAUSE 1                        /* sound_driver_pause_impulses: push 1 */
 #define DSSTREAMSTATUS_READY 1                  /* sound_stream_update: and al, 1 */
 #define DSSTREAMSTATUS_PAUSED 0x20000           /* sound_stream_flush: test 0x20000 */
 #define DSSTREAMPAUSE_RESUME 0                  /* sound_stream_flush: push 0 */
-#define DSSTREAMPAUSE_PAUSE 1                   /* function_21f5d0: push 1 */
-#define DSSTREAMPAUSE_SYNCHPLAYBACK 2           /* function_21f430: push 2 */
+#define DSSTREAMPAUSE_PAUSE 1                   /* sound_driver_reset_channel: push 1 */
+#define DSSTREAMPAUSE_SYNCHPLAYBACK 2           /* sound_driver_synchronize_controller_streams: push 2 */
 /* sound_stream_flush passes these two only together, as 3; which of the two
    bits is which is not visible in the game's code */
 #define DSSTREAMFLUSHEX_ASYNC 1
@@ -436,7 +436,7 @@ struct IDirectSoundBuffer
 };
 
 /* a sound stream: release, status, process, discontinuity and flush are
-   virtual (slot 1 in function_21eae0, slots 3 to 6 in sound_stream_update
+   virtual (slot 1 in sound_driver_dispose, slots 3 to 6 in sound_stream_update
    and sound_stream_stop); the other member calls compile to the matching C
    call */
 struct IDirectSoundStream

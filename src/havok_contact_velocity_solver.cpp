@@ -1,0 +1,26 @@
+// @flags /O2 /GL- /Op
+#include "contact_modifiers_315340.h"
+
+long __cdecl havok_entity_property_2003_get(hkEntity const *);
+
+// @retail 0x315620
+void c_havok_velocity_bias_contact::build(lane_a_solver_input const *input, lane_a_solver_output *output)
+{
+	s_havok_contact_operation_cursors *cursors = (s_havok_contact_operation_cursors *)output;
+	unsigned char *start = (unsigned char *)cursors->term;
+	c_havok_default_contact_constraint::build(input, output);
+	hkEntity const *body = (hkEntity const *)body_a;
+	float const *velocity = (float const *)havok_entity_property_2003_get(body);
+	if (velocity)
+	{
+		long contact_bytes = points.size * 0x30;
+		if ((unsigned char *)cursors->term - start != contact_bytes)
+		{
+			s_havok_contact_velocity_bias *record = (s_havok_contact_velocity_bias *)havok_solver_append_callback(
+				(t_havok_solver_callback)havok_contact_apply_velocity_bias, 0x20, input, cursors);
+			float scale = scale_b;
+			for (int i = 0; i < 4; ++i) record->velocity[i] = scale * velocity[i];
+			record->terms = (s_havok_contact_solver_row *)(start + contact_bytes);
+		}
+	}
+}

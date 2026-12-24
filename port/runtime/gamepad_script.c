@@ -822,7 +822,7 @@ static void port_script_sleep_until(double at)
 
 /* The most ticks the game can have run in SECONDS of the host's time: at
    its pace, the ticks a second times its speed scale (the game's frame
-   update, src/unknown_146240.cpp's function_146660; 30 a second at its
+   update, src/game_time_and_random.cpp's game_time_compute_frame_ticks; 30 a second at its
    own speed, and 30 when the globals give no pace), one more for the part
    of a tick a frame carries to the next, and one frame's most, twice the
    scale held to 1..5 (a game not on the network's ticks), since a frame's

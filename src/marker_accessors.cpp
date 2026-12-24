@@ -1,5 +1,5 @@
 // @flags /O2 /Gr
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 
 // 0x14f2e0 passes a 0x34-byte record; only this prefix is read here.

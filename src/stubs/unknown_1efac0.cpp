@@ -1,9 +1,9 @@
 // stub for the c_a virtual in the library range
-#include "unknown_1efac0.h"
-#include "unknown_1eb350.h"
+#include "havok_bsp_surface_keys.h"
+#include "havok_tree_shape.h"
 #include <xmmintrin.h>
 
-// Name virtuals are now implemented in unknown_2d7120.cpp.
+// Name virtuals are now implemented in havok_object_names.cpp.
 
 
 struct c_transformed_point

@@ -36,7 +36,7 @@
    says which fields differ, and deletes it. */
 
 #include "../../link/start.cpp"
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
 
@@ -66,12 +66,12 @@ static int states_used;
 
 void *states_real_take(long size, long fast_size) __asm__("__real_?game_state_cache_allocate@@YIPAXJJ@Z");
 void *states_take(long size, long fast_size) __asm__("__wrap_?game_state_cache_allocate@@YIPAXJJ@Z");
-real states_real_frame_time(void) __asm__("__real_?function_12b0e0@@YIMXZ");
-real states_frame_time(void) __asm__("__wrap_?function_12b0e0@@YIMXZ");
-void states_real_options(const void *options) __asm__("__real_?function_137dd0@@YIXPBUs_game_options@@@Z");
-void states_options(const void *options) __asm__("__wrap_?function_137dd0@@YIXPBUs_game_options@@@Z");
-void states_real_tick_end(void) __asm__("__real_?function_16f200@@YIXXZ");
-void states_tick_end(void) __asm__("__wrap_?function_16f200@@YIXXZ");
+real states_real_frame_time(void) __asm__("__real_?main_time_advance_frame@@YIMXZ");
+real states_frame_time(void) __asm__("__wrap_?main_time_advance_frame@@YIMXZ");
+void states_real_options(const void *options) __asm__("__real_?game_options_apply@@YIXPBUs_game_options@@@Z");
+void states_options(const void *options) __asm__("__wrap_?game_options_apply@@YIXPBUs_game_options@@@Z");
+void states_real_tick_end(void) __asm__("__real_?resource_loading_start_requested_waits@@YIXXZ");
+void states_tick_end(void) __asm__("__wrap_?resource_loading_start_requested_waits@@YIXXZ");
 
 static bool states_wanted(void)
 {

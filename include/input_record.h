@@ -1,13 +1,13 @@
 /* INPUT_RECORD.H: the record of the input state of one tick and its packed
-   update (unknown_1967d0.cpp), and the input globals that share its views */
+   update (game_results_record_and_updates.cpp), and the input globals that share its views */
 
 #ifndef INPUT_RECORD_H
 #define INPUT_RECORD_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 
-/* the input counters' definitions (0x46ddc0, unknown_1967d0.cpp): a name, the
+/* the input counters' definitions (0x46ddc0, game_results_record_and_updates.cpp): a name, the
    range of the counter's value and the bits the codecs send it in. The
    groups' first counters and the counters use entries 0..44, the groups'
    entries 45..51, the pairs 52..53 and the groups' second counters 54..85 */
@@ -127,7 +127,7 @@ struct s_input_update
 };
 
 /* a flag and the value it guards (g_511020 and g_511028, defined in
-   unknown_1967d0.cpp) */
+   game_results_record_and_updates.cpp) */
 struct s_flagged_value
 {
 	byte flag;

@@ -1,8 +1,8 @@
 #ifndef RESET_STORAGE_H
 #define RESET_STORAGE_H
 
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 #include <stddef.h>
 
 
@@ -10,7 +10,7 @@
 
 /* g_4858b8 (0x4858b8, still a separate global) probably sits in address-taken storage too, just ahead of this block:
    file-scope pointers to g_4858b8, g_4858c4 and g_4858c8 moved 0x19530 the same way for all three. */
-struct s_vector_pair_485944
+struct s_light_color_pair
 {
     vector3f first;
     vector3f second;
@@ -28,7 +28,7 @@ struct s_reset_storage
     byte unknown_4858d1[0x485934 - 0x4858d1];
     point3f unknown_485934;
     real unknown_485940;
-    s_vector_pair_485944 unknown_485944;
+    s_light_color_pair unknown_485944;
     real unknown_48595c;
     real unknown_485960;
     real unknown_485964[6];

@@ -721,8 +721,17 @@ def file_flags(text, name, config):
 
 
 def _source_names(root):
+    """The sources in the order the build takes them: config/source_order.txt's (which says why), then the files it does
+    not list, by name."""
     src = os.path.join(root, 'src')
-    return sorted(n for n in os.listdir(src) if n.endswith('.cpp')) if os.path.isdir(src) else []
+    if not os.path.isdir(src):
+        return []
+    listed = os.path.join(root, 'config', 'source_order.txt')
+    place = {}
+    if os.path.exists(listed):
+        lines = _read(listed, 'source order', lambda text: [n.strip() for n in text.splitlines()])
+        place = {n: i for i, n in enumerate(n for n in lines if n and not n.startswith('#'))}
+    return sorted((n for n in os.listdir(src) if n.endswith('.cpp')), key=lambda n: (place.get(n, len(place)), n))
 
 
 # path -> ((modification time, size), text or None until read, {what: derived

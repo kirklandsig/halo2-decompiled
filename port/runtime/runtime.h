@@ -32,12 +32,12 @@
 #define PORT_EXPORT(name, symbol) __typeof__(name) port_##name __asm__(symbol)
 
 /* calls the game declares itself (with its own types), not the platform
-   headers: unknown_2da0d0.cpp (the performance counter) and
-   debug_writer_2d7c00.cpp (debug output) */
+   headers: havok_processor_clock.cpp (the performance counter) and
+   c_havok_debug_writer.cpp (debug output) */
 int __stdcall QueryPerformanceCounter(long long *count);
 int __stdcall QueryPerformanceFrequency(long long *frequency);
 void __stdcall OutputDebugStringA(char const *text);
-/* unknown_249fa3.cpp */
+/* profile_selection_callbacks.cpp */
 unsigned long __stdcall XGetAutoLogonFlag(void);
 
 /* ---- errors (errors.c) ---- */
@@ -264,7 +264,7 @@ void port_evdev_start(void);
 void port_windows_gamepads_start(void);
 
 /* a gamepad's state in the game's terms, for the device backends
-   (function_124c00, unknown_1248b0.cpp, reads digital button j from bit
+   (input_read_gamepads, input_gamepads.cpp, reads digital button j from bit
    1 << j of the state's buttons and analog button j from byte j of its
    analog buttons; gamepad_evdev.c names the game code each comes from) */
 #define PORT_PAD_UP 0x01

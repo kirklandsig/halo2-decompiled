@@ -1460,7 +1460,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
-- @NiceLikeTryce's #1992: `g_480bb8` defined beside its caller in `src/unknown_311690.cpp`, so it is zero at load time and built by a startup initializer that calls `0x3192c0`, as in retail; in the whole-game build it now matches retail, and `0x3192c0` is reachable (nothing lost, no new matches).
+- @NiceLikeTryce's #1992: `g_480bb8` defined beside its caller in `src/havok_entity_deactivator_selection.cpp`, so it is zero at load time and built by a startup initializer that calls `0x3192c0`, as in retail; in the whole-game build it now matches retail, and `0x3192c0` is reachable (nothing lost, no new matches).
 
 ## 2026-12-09: 11165 functions match
 
@@ -1570,7 +1570,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
-- @NiceLikeTryce's #1963: - #1963 (NiceLikeTryce): game build, the script tables in `src/unknown_209520.cpp`. `g_47137c` now has external linkage, so all 1053 pointers in `g_473468` resolve. Its 49 nonzero address fields are filled with retail's targets, each a global named at its retail address. The 14 usage strings of the 25 type entries `g_44b098` to `g_44b218` are named at their retail addresses. No function body changed; 0 lost, and `tools/game_build.py --stubs` still has 0 compile failures and 0 unresolved symbols.
+- @NiceLikeTryce's #1963: - #1963 (NiceLikeTryce): game build, the script tables in `src/hs_script_execution.cpp`. `g_47137c` now has external linkage, so all 1053 pointers in `g_473468` resolve. Its 49 nonzero address fields are filled with retail's targets, each a global named at its retail address. The 14 usage strings of the 25 type entries `g_44b098` to `g_44b218` are named at their retail addresses. No function body changed; 0 lost, and `tools/game_build.py --stubs` still has 0 compile failures and 0 unresolved symbols.
 
 ## 2026-12-08: 11161 functions match
 
@@ -1610,7 +1610,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
-- @coldspear's #1953: - #1953 (coldspear): game build, retail's Havok tables `0x412c08` and `0x412c28` (the child-object lists kept for a pair of shapes and their swapped twin) now hold the marked deleting destructors in slot 0. The markers for `0x2ede70` and `0x2ee070` move onto `list_2eda30` in `src/unknown_2ede70.cpp`, and those for `0x2ee1c0` and `0x2ee190` move beside `swapped_list_2ee1d0` in `src/unknown_2ee1d0.cpp`. The two unused stand-in views are dropped. All four stay matched, as do the factories `0x2edd00` and `0x2ee1d0`. `0x2ede70` came from Roasted-Codes's finished row; only its class changes. Full check 11161, 0 lost; Havok 1436/1436.
+- @coldspear's #1953: - #1953 (coldspear): game build, retail's Havok tables `0x412c08` and `0x412c28` (the child-object lists kept for a pair of shapes and their swapped twin) now hold the marked deleting destructors in slot 0. The markers for `0x2ede70` and `0x2ee070` move onto `c_havok_shape_list_agent` in `src/havok_shape_list_agent_destructor.cpp`, and those for `0x2ee1c0` and `0x2ee190` move beside `c_havok_shape_list_agent_swapped` in `src/havok_shape_list_registration.cpp`. The two unused stand-in views are dropped. All four stay matched, as do the factories `0x2edd00` and `0x2ee1d0`. `0x2ede70` came from Roasted-Codes's finished row; only its class changes. Full check 11161, 0 lost; Havok 1436/1436.
 
 ## 2026-12-07: 11161 functions match
 
@@ -1620,7 +1620,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
-- @coldspear's #1951: - #1951 (coldspear): game build, retail's Havok table `0x415360` now has all eight slots as retail has them. Slot 3's marker `0x319290` moves onto `lane_a_constraint::v3` in `src/lane_b_rigid_constraint.cpp`, which already had its body, and the unused free copy in `src/unknown_315b40.cpp` is dropped, as `class_30bf50::v3` already does for `0x315bd0`. `0x319290` stays matched under its new marker, and averycpawelek's `0x31b9e0` and `0x31bab0` in the same file are unchanged. Full check 11161, 0 lost; Havok 1436/1436.
+- @coldspear's #1951: - #1951 (coldspear): game build, retail's Havok table `0x415360` now has all eight slots as retail has them. Slot 3's marker `0x319290` moves onto `lane_a_constraint::v3` in `src/lane_b_rigid_constraint.cpp`, which already had its body, and the unused free copy in `src/havok_class_descriptors.cpp` is dropped, as `c_havok_physics_entity::v3` already does for `0x315bd0`. `0x319290` stays matched under its new marker, and averycpawelek's `0x31b9e0` and `0x31bab0` in the same file are unchanged. Full check 11161, 0 lost; Havok 1436/1436.
 
 ## 2026-12-07: 11161 functions match
 
@@ -1630,7 +1630,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
-- @coldspear's #1949: - #1949 (coldspear): game build, retail's Havok tables `0x412248` (the clock) and `0x4123d8` (an array owner) are now emitted as retail has them, bringing `0x2da0d0`, `0x2da0f0` and `0x2dc190` into the game image. The clock class moves to a new header, `include/havok_services_2da2a0.h`, on retail's base, with `0x2da0d0` and `0x2da0f0` as its members and the same bytes; the array owner becomes one class in `include/array_owner_2dc150.h` with the array's constructor and destructor, and the two destructor markers name it. `src/unknown_2dc150.cpp` gains `/GX` (approved on #9), with retail's evidence in a note under its flags line: the factory and both destructors sit back to back as one object, and `0x2dc190` calls `0x2dc1c0`. Full check 11161, 0 lost; Havok 1436/1436; the game links with the stubs, and without them only the 17 library symbols stay unresolved.
+- @coldspear's #1949: - #1949 (coldspear): game build, retail's Havok tables `0x412248` (the clock) and `0x4123d8` (an array owner) are now emitted as retail has them, bringing `0x2da0d0`, `0x2da0f0` and `0x2dc190` into the game image. The clock class moves to a new header, `include/havok_services_2da2a0.h`, on retail's base, with `0x2da0d0` and `0x2da0f0` as its members and the same bytes; the array owner becomes one class in `include/c_havok_array_service.h` with the array's constructor and destructor, and the two destructor markers name it. `src/havok_array_service_create.cpp` gains `/GX` (approved on #9), with retail's evidence in a note under its flags line: the factory and both destructors sit back to back as one object, and `0x2dc190` calls `0x2dc1c0`. Full check 11161, 0 lost; Havok 1436/1436; the game links with the stubs, and without them only the 17 library symbols stay unresolved.
 
 ## 2026-12-07: 11161 functions match
 
@@ -1650,7 +1650,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
-- @coldspear's #1947: - #1947 (coldspear): game build, retail's table `0x412c90` is now emitted with its eight slots in retail's order, bringing `0x2ef6e0`, `0x2ef4b0` and `0x2ef220` into the game image. The Havok class `manifold_pair_2ef2f0` moves to a new header, `include/manifold_pair_2ef2f0.h`, with the types its declaration needs; `0x2ef6e0` and `0x2ef4b0` become its members with their bodies unchanged, and `0x2ef220` becomes a member reading the class's own fields with the same bytes. Slots 0, 3 and 7 are the shared forwarders, as with #1945. Full check 11161, 0 lost; Havok 1436/1436; the game links with the stubs, and without them only the 17 library symbols stay unresolved.
+- @coldspear's #1947: - #1947 (coldspear): game build, retail's table `0x412c90` is now emitted with its eight slots in retail's order, bringing `0x2ef6e0`, `0x2ef4b0` and `0x2ef220` into the game image. The Havok class `c_havok_box_pair_agent` moves to a new header, `include/c_havok_box_pair_agent.h`, with the types its declaration needs; `0x2ef6e0` and `0x2ef4b0` become its members with their bodies unchanged, and `0x2ef220` becomes a member reading the class's own fields with the same bytes. Slots 0, 3 and 7 are the shared forwarders, as with #1945. Full check 11161, 0 lost; Havok 1436/1436; the game links with the stubs, and without them only the 17 library symbols stay unresolved.
 
 ## 2026-12-07: 11161 functions match
 
@@ -1660,8 +1660,8 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
-- @NiceLikeTryce's #1943, @coldspear's #1945: - #1943 (NiceLikeTryce): game build, Havok table `0x4122f0`: the class `c_2dbfc0` takes retail's 17 virtuals in order, with its ten matched entries as members and their code unchanged; slot 9 is a faithful copy of `0x2df110`, so the table and its functions come into the game image.
-- #1945 (coldspear): game build, Havok tables `0x412d48` and `0x412d68`: the triangle-terms pair agent and its swapped twin move to `include/triangle_terms_2f0e70.h` on lane B's single-contact base, with the six entries `0x2f1080`, `0x2f1270`, `0x2f1560`, `0x2f17d0`, `0x2f1890` and `0x2f1a50` as their slots 1, 2 and 4, code unchanged; both tables are in the game image with eight slots.
+- @NiceLikeTryce's #1943, @coldspear's #1945: - #1943 (NiceLikeTryce): game build, Havok table `0x4122f0`: the class `c_havok_swept_shape` takes retail's 17 virtuals in order, with its ten matched entries as members and their code unchanged; slot 9 is a faithful copy of `0x2df110`, so the table and its functions come into the game image.
+- #1945 (coldspear): game build, Havok tables `0x412d48` and `0x412d68`: the triangle-terms pair agent and its swapped twin move to `include/c_havok_sphere_triangle_agent.h` on lane B's single-contact base, with the six entries `0x2f1080`, `0x2f1270`, `0x2f1560`, `0x2f17d0`, `0x2f1890` and `0x2f1a50` as their slots 1, 2 and 4, code unchanged; both tables are in the game image with eight slots.
 
 ## 2026-12-07: 11161 functions match
 
@@ -1681,7 +1681,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
-- @coldspear's #1941: - #1941 (coldspear): game build, retail's table `0x414fd0` is now emitted with its six slots in retail's order. The Havok class `owner_317280` moves to a new header with its six virtuals, the five slot bodies become its members with their code unchanged, the constructor `0x3171a0` builds it, and its three callers (`0x30c8e0`, `0x3101c0` and `0x30e720`) name it at their `new` sites. Full check 11161, 0 lost; Havok 1436/1436; the game still links with the stubs.
+- @coldspear's #1941: - #1941 (coldspear): game build, retail's table `0x414fd0` is now emitted with its six slots in retail's order. The Havok class `c_havok_simulation_island` moves to a new header with its six virtuals, the five slot bodies become its members with their code unchanged, the constructor `0x3171a0` builds it, and its three callers (`0x30c8e0`, `0x3101c0` and `0x30e720`) name it at their `new` sites. Full check 11161, 0 lost; Havok 1436/1436; the game still links with the stubs.
 
 ## 2026-12-07: 11161 functions match
 
@@ -1801,7 +1801,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
-- @NiceLikeTryce's #1924: - #1924 (NiceLikeTryce): under the game build, g_4674ac now names the +0x14 column of the widget type table g_467498 (three 0x38-byte rows, defined in src/unknown_0d4830.cpp), the way retail lays it out, so the game build keeps one table instead of a second copy that ran past its end into the next global. The duplicate null callback and the game-build-only fields and forward declarations in src/unknown_0b68c0.cpp are removed. Full check 12627, 0 lost; the matched build is unchanged.
+- @NiceLikeTryce's #1924: - #1924 (NiceLikeTryce): under the game build, g_4674ac now names the +0x14 column of the widget type table g_467498 (three 0x38-byte rows, defined in src/object_widgets.cpp), the way retail lays it out, so the game build keeps one table instead of a second copy that ran past its end into the next global. The duplicate null callback and the game-build-only fields and forward declarations in src/object_lifecycle.cpp are removed. Full check 12627, 0 lost; the matched build is unchanged.
 
 ## 2026-12-07: 11158 functions match
 
@@ -2661,7 +2661,7 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 ```
 
 0 new matches, none lost:
-- @coldspear's #1809: UI lists phase 2a: c_class_1474e8's eight slots move from c_widget with the same code; every matched function stays matched.
+- @coldspear's #1809: UI lists phase 2a: c_ui_item_list's eight slots move from c_widget with the same code; every matched function stays matched.
 
 ## 2026-12-04: 11114 functions match
 
@@ -12212,7 +12212,7 @@ matched 7300 of 11318 game functions (836500 of 2784283 bytes, 30.04%)
 ```
 
 4 new matches, none lost:
-- Deep lane 3, round 12: 0x18cb10, 0x1fb940, 0x263ed0, 0x26bc60. Two are the other machine's functions that matched once function_249c20 and function_249d60 took retail's parameter order.
+- Deep lane 3, round 12: 0x18cb10, 0x1fb940, 0x263ed0, 0x26bc60. Two are the other machine's functions that matched once sound_cluster_pair_is_blocked and sound_cluster_pair_distance took retail's parameter order.
 
 ## 2026-10-09: 7296 functions match
 
@@ -12221,7 +12221,7 @@ matched 7296 of 11318 game functions (835327 of 2784283 bytes, 30.00%)
 ```
 
 12 new matches, none lost:
-- Deep lane 3, round 11 (closest first): 0x1aea20, 0x1b4bd0, 0x1b4d90, 0x1e3370, 0x1eb220, 0x25ac00, 0x25d420, 0x266540, 0x26d9c0, 0x272af0, 0x2a0650, 0x2bb801. Six of them are the other machine's functions that matched once the parameter order of a helper they call (function_1fb7e0, function_14a280) was corrected.
+- Deep lane 3, round 11 (closest first): 0x1aea20, 0x1b4bd0, 0x1b4d90, 0x1e3370, 0x1eb220, 0x25ac00, 0x25d420, 0x266540, 0x26d9c0, 0x272af0, 0x2a0650, 0x2bb801. Six of them are the other machine's functions that matched once the parameter order of a helper they call (ai_dialogue_request_actor_line, bsp3d_find_leaf) was corrected.
 
 ## 2026-10-09: 7284 functions match
 
@@ -12538,7 +12538,7 @@ matched 6963 of 11318 game functions (774630 of 2784283 bytes, 27.82%)
 ```
 
 6963 new matches, none lost:
-- Merge batch r27: UI-core rounds 14 and 15 (+11), including the score-display group in a new src/unknown_23f260.cpp.
+- Merge batch r27: UI-core rounds 14 and 15 (+11), including the score-display group in a new src/game_engine_standings.cpp.
 
 ## 2026-10-07: 6952 functions match
 
@@ -13901,7 +13901,7 @@ matched 4940 of 11321 game functions (483661 of 2785198 bytes, 17.37%)
 ```
 
 **@Banshee64**: `path.cpp` (#26), with all 18 path search routines written
-and 4 new matches, and the `unknown_0259d0` rectangle helpers (#29).
+and 4 new matches, and the `random_real_between` rectangle helpers (#29).
 
 ## 2026-10-04: 4935 functions match
 
@@ -14180,8 +14180,8 @@ matched 4387 of 11321 game functions (384213 of 2785198 bytes, 13.79%)
 
 54 new matches, none lost:
 - **@Banshee64**: `projectiles.cpp` (#15, 11 match), `unknown_207b90.cpp` (#19),
-  `unknown_0a76b0.cpp` (#23, 8 of 100 written match), crates (#24) and
-  the unknown_11c920 string comparator (#25).
+  `unit_actions.cpp` (#23, 8 of 100 written match), crates (#24) and
+  the string_compare_ignore_case string comparator (#25).
 - **Lane K**, round 3: the DirectSound driver layer and the sound voice pool.
 - **Lane B**, round 7: ten actor getters and lane A's `0x11ade0`, now that
   the seat lookup has retail's convention.
@@ -14197,8 +14197,8 @@ docs/DECOMPILING.md).
 matched 4333 of 11321 game functions (377820 of 2785198 bytes, 13.57%)
 ```
 
-**@Banshee64**: `garbage.cpp` (#20, written, near), `unknown_0b9fc0.cpp`
-(#21, 1 of 7 match) and `unknown_11bdc0.cpp` (#22, 1 of 1).
+**@Banshee64**: `garbage.cpp` (#20, written, near), `machine_object_type.cpp`
+(#21, 1 of 7 match) and `scenario_light_fixtures.cpp` (#22, 1 of 1).
 
 ## 2026-10-03: 4331 functions match
 
@@ -14219,12 +14219,12 @@ matched 4311 of 11321 game functions (375948 of 2785198 bytes, 13.50%)
 
 83 new matches, none lost:
 - **@Banshee64**, six files:
-  - `unknown_0b7300.cpp` (#12), 10 of 20 match;
-  - `unknown_050650.cpp` (#13), 3 of 17;
-  - `unknown_29ed40.cpp` (#14) and its legacy v1 format (#16),
+  - `scenario_object_placement.cpp` (#12), 10 of 20 match;
+  - `actor_aim_and_gaze.cpp` (#13), 3 of 17;
+  - `recorded_animation_event_decoder.cpp` (#14) and its legacy v1 format (#16),
     9 of 13 and 11 of 13;
   - `equipment.cpp` (#17), 2 of 3;
-  - `unknown_11b980.cpp` (#18), 3 of 4.
+  - `device_control.cpp` (#18), 3 of 4.
 - **The UI lane**, round 7: squad settings, sending Xbox Live messages, the
   multiple-choice dialog, variant parameter editing, clan and friends
   handlers.
@@ -14237,7 +14237,7 @@ matched 4228 of 11321 game functions (368996 of 2785198 bytes, 13.25%)
 
 **Lane N**, round 3: 10 new matches, none lost. They include player and
 structure functions, and a UI function that matches now that its callee is
-real. `function_1420f0` now takes its arguments in the debug
+real. `matrix4x3_from_position_and_axes` now takes its arguments in the debug
 build's order, which gives it retail's register convention.
 
 ## 2026-10-03: 4218 functions match
@@ -14278,7 +14278,7 @@ matched 4185 of 11317 game functions (363298 of 2783395 bytes, 13.05%)
 ```
 
 **The UI lane**, round 6: 69 new matches, none lost.
-`c_class_1473c9::build` now has retail's register convention. The fix was
+`c_ui_screen::build` now has retail's register convention. The fix was
 reading the pane array into a local as soon as the count is known. Ten screen
 functions that call it match with it. Also new: list item handlers for the
 pause, main menu, handicap, difficulty and team screens, the gamertag select
@@ -14361,7 +14361,7 @@ matched 3620 of 11317 game functions (310801 of 2783395 bytes, 11.17%)
 
 113 new matches, none lost:
 - **@Banshee64**: all of `damage.cpp` written (#8, #10; 9 match so far)
-  and `unknown_12a1b0.cpp` (#11; 24 of 44 match);
+  and `looping_sounds.cpp` (#11; 24 of 44 match);
 - **lane L**, round 3 (`0x120000`): physical memory, game state globals and
   the texture cache;
 - **lane F**, round 4: sound records and effects, now built on
@@ -14506,7 +14506,7 @@ matched 2283 of 11317 game functions (179180 of 2783395 bytes, 6.44%)
 matched 2152 of 11317 game functions (167081 of 2783395 bytes, 6.00%)
 ```
 
-- **lane D**, round 3: `c_class_58d20` (about 110 methods), the network
+- **lane D**, round 3: `c_network_game_session` (about 110 methods), the network
   observer, connections and transport keys;
 - **lane B**, round 4: actor code at `0x1f0000`, and a finding about the build.
   An internal function's register convention comes from its own body and its
@@ -14608,9 +14608,9 @@ matched 1183 of 11317 game functions (89984 of 2783395 bytes, 3.23%)
 matched 1183 of 17069 functions in scope (89984 of 3731252 bytes, 2.41%)
 ```
 
-Two more files from @Banshee64 are merged: `unknown_26e370.cpp` (actor joint
+Two more files from @Banshee64 are merged: `ai_joint_behaviors.cpp` (actor joint
 behaviour, whose seven callbacks are now wired into the slot-handler tables
-with their retail `__stdcall` convention) and `unknown_01e930.cpp` (Bink movie
+with their retail `__stdcall` convention) and `movie_player.cpp` (Bink movie
 playback and its memory callbacks).
 
 The checker now handles identical functions that the linker folded into one
@@ -14626,7 +14626,7 @@ matched 1166 of 17069 functions in scope (88136 of 3731252 bytes, 2.36%)
 Six more batches landed: text formatting, game-engine marker objects,
 geometry helpers, random-number users and player state. Duplicated
 declarations from those batches are now shared: one `c_game_engine` class
-in `include/unknown_1523c0.h`, common float helpers in `include/unknown_0259d0.h`,
+in `include/multiplayer_mode_classes.h`, common float helpers in `include/real_math_types.h`,
 and the player-state and match-globals layouts in `include/globals.h`.
 
 ## 2026-10-02: 1125 functions match; independent region lanes
@@ -14644,7 +14644,7 @@ outside contributor. Two lanes finished their first stint:
 - one decompiled 65 actor slot-handler (AI behaviour) callbacks, with their
   handler structs at retail addresses.
 
-**Contributors.** @Banshee64's `unknown_07aec0.cpp` is merged, and more
+**Contributors.** @Banshee64's `network_address_checks.cpp` is merged, and more
 files are in progress. Claimed address ranges are kept free of our
 automated work.
 
@@ -14662,8 +14662,8 @@ through, are now decompiled, and most of them match byte for byte.
 
 **The data arrays are complete.** All 18 core handle-pool routines match.
 
-**More contributors.** @Banshee64 contributed `unknown_1c9830.cpp` and
-`unknown_1248b0.cpp`. Work is coordinated by address range, so contributors don't
+**More contributors.** @Banshee64 contributed `game_allegiances.cpp` and
+`input_gamepads.cpp`. Work is coordinated by address range, so contributors don't
 collide.
 
 ## 2026-10-02: 723 functions match; subsystem lifecycle callbacks
@@ -14677,13 +14677,13 @@ matched 723 of 17069 functions in scope (40978 of 3731252 bytes, 1.10%)
 table of 68 entries (`0x440DD8`). Each entry has up to nine callbacks:
 initialize, dispose, per-map and per-BSP set-up and teardown, and change
 notifications. 55 of 58 callbacks attempted so far match. They are named after
-their subsystems: `function_14b4b0`, `function_17d2a0`,
+their subsystems: `players_allocate_state`, `decals_free_vertex_memory`,
 `arena_initialize_for_new_map` and so on.
 
 **Also matching:**
 - the session-state manager;
 - script value casts;
-- `function_11c9c0`;
+- `string_format_bounded`;
 - color conversions;
 - binary search and short sort;
 - HUD helpers;
@@ -14755,7 +14755,7 @@ matched 354 of 17586 functions in scope (26036 of 3730854 bytes, 0.70%)
 **Object types are a class hierarchy.** The vtables for vehicles, turrets and
 related object types share most of their slots. Every slot that two or more
 of these vtables share is now a method of one base class,
-`c_object_type_definition`, in `include/unknown_0a58d0.h`. Each type's
+`c_object_type_definition`, in `include/simulation_objects.h`. Each type's
 own overrides live in its derived class. The methods decompiled so far match
 with the class written as plain C++.
 
@@ -14850,7 +14850,7 @@ and wave 3 together added 91 matches.
 
 **What the build taught us:**
 - **Bit flags:** flag words are 1-bit bitfields tested with a `bool` cast
-  (`TEST_FIELD_BIT` in `unknown_11c920.h`). That is the only form that compiles to
+  (`TEST_FIELD_BIT` in `base_definitions.h`). That is the only form that compiles to
   retail's `shr reg, N; test reg, 1` sequence. It appears about 385 times in the
   game.
 - **Virtual methods:** stand-ins now call methods by qualified name and
@@ -14878,8 +14878,8 @@ matched 41 of 17599 functions in scope (4923 of 3733691 bytes, 0.13%)
 ```
 
 **What matches.** 41 retail functions rebuild byte for byte:
-- File path helpers: `function_137320`,
-  `function_137370` and `function_1373c0`.
+- File path helpers: `file_path_append_name`,
+  `file_path_append_extension` and `file_path_string_cut_last_part`.
 - Unicode classification and UTF-8 encoding.
 - 3x3 and 4x3 matrix maths, including two hand-written assembly routines.
 - AI firing-position evaluation and AI clumps.
@@ -14926,8 +14926,8 @@ matched 8 of 12959 game functions (421 of 2891676 bytes, 0.01%)
 matched 8 of 17599 functions in scope (421 of 3733691 bytes, 0.01%)
 ```
 
-Eight functions are MATCH: `function_163ba0`, `function_163c00`,
-`function_123d40`, `distance3d`, `function_259d0` and three game state
+Eight functions are MATCH: `crc32_add_bytes`, `crc32_build_table`,
+`game_state_reserve_block`, `distance3d`, `random_real_between` and three game state
 initializers. `game_state_malloc_aligned` (`0x123d80`) is the one near-miss: a
 single `lea` operand order.
 
@@ -14985,7 +14985,7 @@ Only `game` functions are ours to decompile. "In scope" is everything except
 
 **What we found about `PRIVATE`.** Bungie's static functions can be
 compiled with external linkage (the `PRIVATE` macro is empty). That did not
-change `function_163c00`'s code, which still matches. So generated stand-in
+change `crc32_build_table`'s code, which still matches. So generated stand-in
 callers in other files can reach static functions.
 
 **Note.** The disassembler is `tools/disasm.py`, not `dis.py`: a `dis.py`
@@ -15001,13 +15001,13 @@ instruction short:
 
 | Function | Retail | What it tests |
 | --- | --- | --- |
-| `function_163ba0` | `0x163ba0` | a custom calling convention |
-| `function_163c00` | `0x163c00` | a custom calling convention |
-| `function_123d40` | `0x123d40` | an argument moved from the stack to `eax` |
-| a game state initializer | `0x1edbc0` | `function_123d40` inlined into a caller optimized for speed |
+| `crc32_add_bytes` | `0x163ba0` | a custom calling convention |
+| `crc32_build_table` | `0x163c00` | a custom calling convention |
+| `game_state_reserve_block` | `0x123d40` | an argument moved from the stack to `eax` |
+| a game state initializer | `0x1edbc0` | `game_state_reserve_block` inlined into a caller optimized for speed |
 | two game state initializers | `0x24c819`, `0x165cc3` | callers optimized for size, which call it out of line |
 | `distance3d` | `0x3ea30` | x87 floating point and evaluation order (the body only) |
-| `function_259d0` | `0x259d0` | LTCG deleting unused arguments (the body only) |
+| `random_real_between` | `0x259d0` | LTCG deleting unused arguments (the body only) |
 | `game_state_malloc_aligned` | `0x123d80` | one instruction short: `lea eax, [ebx + ecx]` against our `[ecx + ebx]` |
 
 The game state functions and both CRC functions match together in one LTCG
@@ -15021,12 +15021,12 @@ these two out of line is not yet known.
   aligned to 16 bytes, no frame pointer. Some is optimized for size (`/O1`):
   functions packed without padding, `ebp` frames, `push 4; pop ecx`. LTCG
   keeps each source file's flags.
-- **Inlining follows the flags.** `function_123d40` is inlined at about 51
+- **Inlining follows the flags.** `game_state_reserve_block` is inlined at about 51
   call sites, all in code optimized for speed. It is called at 7, all in code
   optimized for size. Our compiler makes the same choices from the same
   flags.
 - **Some files need `/Ob1`.** With `/Ob2`, our compiler inlines
-  `function_163ba0` into `function_123d40`, which retail does not. With
+  `crc32_add_bytes` into `game_state_reserve_block`, which retail does not. With
   `crc.cpp` built `/Ob1`, everything matches. Which files differ like this
   is still to be mapped.
 - **The source's shape matters, as in any matching decompilation.** Examples:
@@ -15053,8 +15053,8 @@ test image relocates; before, it guessed from values.
 
 | Function | Retail address | Arguments in retail |
 | --- | --- | --- |
-| `function_163ba0` | `0x163ba0` | buffer in `eax`, size in `edi`, CRC pointer on the stack (`ret 4`) |
-| `function_163c00` | `0x163c00` | table in `edx` |
+| `crc32_add_bytes` | `0x163ba0` | buffer in `eax`, size in `edi`, CRC pointer on the stack (`ret 4`) |
+| `crc32_build_table` | `0x163c00` | table in `edx` |
 
 - **The source:** Halo CE's `crc.c` from the
   [punpckhdq/halo](https://github.com/punpckhdq/halo) decompilation (CC0),

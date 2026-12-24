@@ -6,12 +6,12 @@
 #define MAIN_MENU_MUSIC_H
 
 #include <stddef.h>
-#include "unknown_11c920.h"
-#include "unknown_234c64.h"
+#include "base_definitions.h"
+#include "window_channels.h"
 
-/* the user interface globals tag's music fields (s_type_954545) */
-typedef char assert_ui_globals_main_menu_music[(offsetof(s_type_954545, main_menu_music.tag_index) == 0x1bc) ? 1 : -1];
-typedef char assert_ui_globals_main_menu_music_silence_time[(offsetof(s_type_954545, main_menu_music_silence_time) == 0x1c0) ? 1 : -1];
+/* the user interface globals tag's music fields (s_ui_globals_definition) */
+typedef char assert_ui_globals_main_menu_music[(offsetof(s_ui_globals_definition, main_menu_music.tag_index) == 0x1bc) ? 1 : -1];
+typedef char assert_ui_globals_main_menu_music_silence_time[(offsetof(s_ui_globals_definition, main_menu_music_silence_time) == 0x1c0) ? 1 : -1];
 
 /* the music's state (the window manager's, at +0x1248) */
 struct s_main_menu_music

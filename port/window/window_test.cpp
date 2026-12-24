@@ -2139,7 +2139,7 @@ static int walk_number(const char *text)
 	return value;
 }
 
-/* the game's own dead zone on one axis (unknown_1248b0.cpp), for what the
+/* the game's own dead zone on one axis (input_gamepads.cpp), for what the
    game makes of a value */
 static int walk_game_sees(int value)
 {

@@ -1,0 +1,293 @@
+// @flags /O2 /Gr
+/* MAIN_REQUESTS.CPP: the main loop's checks of whether something is busy
+   (loading, saving, a menu or a movie up) and its reset of the game time
+   when the game loses focus */
+
+#include "base_definitions.h"
+#include "main_globals.h"
+#include "party_and_match_sessions.h"
+#include "async.h"
+#include "globals.h"
+#include <xtl.h>
+#include "main_messages.h"
+#include "cache_copy_globals.h"
+#include "saved_game_storage.h"
+
+/* geometry_cache_blocks.cpp: the geometry cache's pending loads */
+extern long g_4e64a0;
+
+s_main_globals main_globals;
+
+bool g_4ed39d;
+bool g_4ed39e;
+dword g_4ed3a0;
+long g_4e6470;
+
+void network_session_manager_reset(void);
+
+// Tells whether the main loop has a request to carry out or a cache is being refilled, so that ticks must wait.
+// @retail 0x12be90
+bool main_has_pending_request(void)
+{
+	bool result = false;
+
+	if (g_4ed39d)
+	{
+		result = true;
+	}
+	if (main_globals.switch_structure_bsp || main_globals.reset_map || main_globals.unknown6f || main_globals.unknown72 || main_globals.save_map || main_globals.quit_game || main_globals.unknown76 || g_4e6470 > 0 || g_4e64a0 > 0)
+	{
+		result = true;
+	}
+	return result;
+}
+
+/* the game's state flags (cutscene_state.cpp), as these functions read them */
+struct s_cutscene_globals;
+extern s_cutscene_globals *g_510c50;
+
+struct s_hs_cutscene_state
+{
+	byte unknown00[6];
+	bool revert_requested;
+	byte unknown07[0x22 - 7];
+	bool revert_checked;
+};
+
+bool campaign_next_map_is_pending(void);
+void main_restart_current_map(void);
+
+__declspec(noinline) void main_perform_level_restart(void);
+
+// Restarts the level as asked, once a game is in progress and its time is not paused.
+// @retail 0x12ba90
+void main_perform_level_restart(void)
+{
+	if (g_4e6948 && g_4e6948->flag1120 && (!g_510c54->active || !g_510c54->unknown01))
+	{
+		main_restart_current_map();
+		main_globals.reset_map = false;
+	}
+}
+
+/* retail's only caller (0x12b450) ignores the result; 0x12bad0 is near: the
+   register pattern matches (bl enregistered for the comparisons and the false
+   stores, mov al,1 doubling as result=true), but our build materializes
+   result for the return on the false paths (mov al, bl) where retail's
+   shared epilogue returns the loaded revert value already in al. Returning
+   revert instead kills the bl register entirely (test al, al and immediate
+   stores), so the two constraints can't both be met from this source shape;
+   the permuter's floor is this one instruction. */
+// @retail 0x12bad0
+bool main_start_player_revert(void)
+{
+	s_hs_cutscene_state *state = (s_hs_cutscene_state *)g_510c50;
+	bool revert = state->revert_requested;
+	if (revert)
+	{
+		if (state->revert_checked)
+			revert = !campaign_next_map_is_pending();
+		if (revert)
+		{
+			main_globals.unknown72 = false;
+			main_globals.unknown75 = false;
+			revert = true;
+			main_globals.unknown6f = true;
+			main_globals.unknown74 = true;
+		}
+		else
+		{
+			main_globals.unknown72 = false;
+		}
+	}
+	else
+	{
+		main_globals.unknown72 = false;
+	}
+	return revert;
+}
+
+// Asks the main loop to unload the map without loading another, after a failure, and leaves the session.
+// @retail 0x12bf00
+void main_request_map_unload(void)
+{
+	main_globals.unknown29 = true;
+	g_4ed39e = true;
+	g_4ed39d = true;
+	g_4ed3a0 = GetTickCount();
+	if (g_527330.initialized && (g_527330.state == 3 || g_527330.state == 8))
+	{
+		network_session_manager_reset();
+	}
+}
+
+// Cancels the copy of a map to the cache and waits for the saved game work, before another image starts.
+// @retail 0x12bf40
+void main_finish_background_work(void)
+{
+	if (g_55b4f0.state && g_55b4f0.state < 0x11)
+	{
+		g_55b4f0.result = 2;
+		g_55b4f0.state = 0x11;
+	}
+	async_wait_until_done(&g_55c14c, true);
+}
+/* ---- the main loop's messages to the local players (loading, saving,
+   switching structure bsps) ---- */
+
+bool local_player_is_active(long local_player_index);
+void game_state_write_next_copy(void);
+long sound_play_nonspatial(real scale, long tag_index);
+void player_slots_save_changed_profiles(void);
+
+/* the hud globals' sound played when the game is saved */
+struct s_hud_globals_save_view
+{
+	byte unknown00[0x394];
+	long save_sound;
+};
+
+/* the scenario's structure bsps */
+struct s_scenario_structure_bsps_view
+{
+	byte unknown00[0x210];
+	long structure_bsp_count;
+};
+
+// Asks the main loop to save a checkpoint and tells the players of a campaign.
+// @retail 0x12b790
+void main_request_checkpoint_save(void)
+{
+	main_globals.save_map = true;
+	if (g_4e6948->state == 1)
+	{
+		hud_messages_clear_all();
+		if (((s_hud_globals_save_view *)g_510c94)->save_sound != NONE)
+			sound_play_nonspatial(1.0f, ((s_hud_globals_save_view *)g_510c94)->save_sound);
+		for (long i = 0; i < 4; i++)
+		{
+			if (local_player_is_active(i))
+				main_print_message(i, 0x120006a0);
+		}
+	}
+}
+
+// Asks the main loop to change to a structure bsp, or drops the request if that one is loaded.
+// @retail 0x12b850
+void main_ask_to_change_bsp(short field_0_3)
+{
+	if (field_0_3 >= 0 && field_0_3 < ((s_scenario_structure_bsps_view *)g_4e0350)->structure_bsp_count)
+	{
+		if (field_0_3 == g_4686c4)
+		{
+			if (main_globals.switch_structure_bsp)
+			{
+				main_globals.field_0_3 = field_0_3;
+				main_globals.switch_structure_bsp = false;
+				if (g_4e6948->state == 1)
+				{
+					hud_messages_clear_all();
+					main_print_message(local_player_first_index(), 0xf0006a3);
+				}
+			}
+		}
+		else
+		{
+			main_globals.switch_structure_bsp = true;
+			main_globals.field_0_3 = field_0_3;
+			if (g_4e6948->state == 1)
+			{
+				hud_messages_clear_all();
+				main_print_message(local_player_first_index(), 0x110006a2);
+			}
+		}
+	}
+}
+
+// Asks the main loop to store the player profiles and tells the player of a campaign.
+// @retail 0x12b980
+void main_request_profile_save(void)
+{
+	if (!main_globals.unknown76)
+	{
+		main_globals.unknown76 = true;
+		if (g_4e6948 && g_4e6948->flag1120 && g_4e6948->state == 1)
+		{
+			hud_messages_clear_all();
+			main_print_message(local_player_first_index(), 0x100006a4);
+		}
+	}
+}
+
+// Saves the state of the game as a checkpoint and tells the players of a campaign.
+// @retail 0x12bb20
+void main_perform_checkpoint_save(void)
+{
+	if (g_4e6948 && g_4e6948->flag1120)
+		game_state_write_next_copy();
+	if (g_4e6948->state == 1)
+	{
+		hud_messages_clear_all();
+		for (long i = 0; i < 4; i++)
+		{
+			if (local_player_is_active(i))
+				main_print_message(i, 0x100006a1);
+		}
+	}
+	main_globals.save_map = false;
+}
+
+// Stores the profiles of the signed in players and tells the player of a campaign.
+// @retail 0x12bdf0
+void main_perform_profile_save(void)
+{
+	player_slots_save_changed_profiles();
+	main_globals.unknown76 = false;
+	if (g_4e6948 && g_4e6948->flag1120 && g_4e6948->state == 1)
+	{
+		hud_messages_clear_all();
+		main_print_message(local_player_first_index(), 0xe0006a5);
+	}
+}
+
+int string_compare_ignore_case(char const *s1, char const *s2);
+bool attract_mode_movie_path(char *path, char const *name);
+void bink_playback_open_movie(char const *name, dword flags);
+#if !GAME_BUILD // a field of the input record in the whole game (globals.h)
+extern dword g_51ebc8;
+#endif
+
+/* the name of the map being loaded (0x509344) */
+char g_509344[8];
+
+static inline bool main_bink_playback_active(void)
+{
+	return g_4e9188.movie && g_4e9188.initialized;
+}
+
+/* plays the intro movie when the main loop asked for it (except in the demo
+   map); true while it plays */
+// @retail 0x12bf90
+bool main_play_intro_movie(void)
+{
+	bool result = false;
+	char path[256];
+
+	if (main_globals.unknown28)
+	{
+		if (string_compare_ignore_case(g_509344, "xdemo") != 0)
+		{
+			if (!main_bink_playback_active() && main_globals.unknown28)
+			{
+				path[0] = 0;
+				if (attract_mode_movie_path(path, "intro"))
+					bink_playback_open_movie(path, 0x1c6);
+				main_globals.unknown28 = 0;
+			}
+			result = main_bink_playback_active();
+		}
+		g_51ebc8 = GetTickCount();
+		main_globals.unknown28 = 0;
+	}
+	return result;
+}

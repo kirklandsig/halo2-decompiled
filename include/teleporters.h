@@ -6,7 +6,7 @@
    type 8) that share a key. The pairs live in the multiplayer globals
    (s_mp_globals::teleporters, s_teleporter in globals.h). */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include <stddef.h>
 
@@ -85,7 +85,7 @@ struct s_teleporter_object_header
 };
 typedef char assert_teleporter_object_header_size[(sizeof(s_teleporter_object_header) == 0xc) ? 1 : -1];
 
-/* the deepest shape a point is in (s_shape_result, unknown_245bd0.cpp): the
+/* the deepest shape a point is in (s_shape_result, collision_shape_tests.cpp): the
    object it belongs to comes first */
 struct s_teleporter_exit_shape
 {

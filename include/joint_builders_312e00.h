@@ -3,24 +3,24 @@
 #include "lane_a_constraints.h"
 #include "solver_rows_31e7b0.h"
 
-struct s_ops_cursors_31e740 { __m128 *term; unsigned char *ops; };
-struct s_ops_input_31e770 { long body_a, body_b; };
-void __cdecl function_31e770(s_ops_input_31e770 const *, s_ops_cursors_31e740 *, long, long);
-float __cdecl approximate_angle_3725e0(float y, float x);
+struct s_havok_joint_operation_cursors { __m128 *term; unsigned char *ops; };
+struct s_havok_joint_solver_pair { long body_a, body_b; };
+void __cdecl havok_solver_begin_joint(s_havok_joint_solver_pair const *, s_havok_joint_operation_cursors *, long, long);
+float __cdecl havok_approximate_atan2(float y, float x);
 
 // A body's motion pointer is at +0x3c; its world transform begins at +0x80.
-struct joint_body_312e00
+struct s_havok_joint_body_view
 {
 	unsigned char unknown00[0x3c];
 	unsigned char *motion;
-	__forceinline solver_transform_31f160 const *transform() const
+	__forceinline s_havok_joint_body_transform const *transform() const
 	{
-		return (solver_transform_31f160 const *)(motion + 0x80);
+		return (s_havok_joint_body_transform const *)(motion + 0x80);
 	}
 };
 
 static __forceinline void rotate_joint_vectors(__m128 *out, __m128 const *in,
-	solver_transform_31f160 const *transform, long count)
+	s_havok_joint_body_transform const *transform, long count)
 {
 	for (; count > 0; --count, ++in, ++out)
 	{

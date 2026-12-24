@@ -463,7 +463,7 @@ SCRIPT_LINES = "# the window test's gamepad script\n0.3   press start-button 0.6
 # the walk key (README.md "The map"): what a held key of the
 # left stick gives with the walk key down, for a part of the stick's travel
 # as the game sees it: past the game's dead zone (9000 of 32767 on each
-# axis, unknown_1248b0.cpp), cut to a whole number as window.c cuts it; at
+# axis, input_gamepads.cpp), cut to a whole number as window.c cuts it; at
 # 1 the end, as without the key
 def walk_value(part):
     return 32767 if part >= 1 else int(9000 + part * (32767 - 9000))
@@ -2137,7 +2137,7 @@ def demo_own_answer(log, demo, env, data, fake):
         "void a()\n{\n\tif (b && g_484b38) c();\n\tif (b&&g_484b38) c();\n\tlong *size = &g_484b38->size;\n"
         "\tvoid *other = &g_484b38_other;\n}\n")
     look_alikes = demo.own_answers(fake)
-    record = "lane_a_registration g_made_up = { create, 0, (c_sized_reference_a9ef0 **)&g_484b38 };\n"
+    record = "lane_a_registration g_made_up = { create, 0, (c_sized_reference_base **)&g_484b38 };\n"
     (src / "made_up_b.cpp").write_text("// a made-up registration\n\n" + record)
     found = demo.own_answers(fake)
     (src / "made_up_b.cpp").unlink()

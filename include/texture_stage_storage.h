@@ -2,12 +2,12 @@
 #define TEXTURE_STAGE_STORAGE_H
 
 #include <stddef.h>
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "xtl.h"
 
 /* the texture stages ([0] the textures set on the device, [1] the textures
    wanted) and the render target state after them: one block, since the stage
-   arrays are cleared by address (src/unknown_01cf50.cpp) */
+   arrays are cleared by address (src/render_device.cpp) */
 struct s_texture_stage_storage
 {
 	D3DBaseTexture *textures[2][4];

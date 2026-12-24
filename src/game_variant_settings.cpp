@@ -3,7 +3,7 @@
    categories by id, its setting tags by setting index, and a setting's
    options by value */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "ui_definition.h"
 #include "game_variant_settings.h"

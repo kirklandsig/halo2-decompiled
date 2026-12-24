@@ -1,5 +1,5 @@
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 
 /* stubs for the unit object type (unit_object_type.cpp): functions it
    calls that are not written yet */

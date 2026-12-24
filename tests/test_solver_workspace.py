@@ -135,8 +135,8 @@ def test_solver_workspace_against_retail(solver_images):
     globals_ = {'g_484b38': 0x484b38, 'g_480118': 0x480118, 'g_480154': 0x480154,
                 'g_480158': 0x480158, 'g_4153f4': 0x4153f4}
     mapped = {name: address(symbols, name) for name in globals_}
-    entry = address(symbols, 'function_31c100')
-    solver = address(symbols, 'solve_operations_31c940')
+    entry = address(symbols, 'havok_island_solve_constraints')
+    solver = address(symbols, 'havok_solver_execute_constraints')
     for seed in range(324):
         data, args = make_case(seed)
         expected = run_workspace(retail, 0x31c100, 0x31c940, globals_, seed, data, args)
@@ -148,7 +148,7 @@ def test_solver_workspace_against_retail(solver_images):
 
 def test_kind_object_factory_against_retail(solver_images):
     retail, compiled, symbols = solver_images
-    entry = address(symbols, 'function_31c4f0')
+    entry = address(symbols, 'havok_deactivator_create_no_sleep')
     allocator = address(symbols, 'g_480118')
     tables = {s.va for s in symbols.symbols if s.name == '??_7kind_object_3192b0@@6B@'}
     assert len(tables) == 1

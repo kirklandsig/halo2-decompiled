@@ -4,7 +4,7 @@
    entries, and the emblem foregrounds and backgrounds (the profile settings'
    bytes at +0x11d and +0x11e, as the multiplayer settings list shows them) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 /* a player color, passed by value */
 struct s_player_color

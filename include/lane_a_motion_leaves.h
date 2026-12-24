@@ -2,23 +2,23 @@
 #define LANE_A_MOTION_LEAVES_H
 #include "motion_dispatch.h"
 
-class class_3193c0 : public c_motion_dispatch
+class c_havok_keyframed_motion : public c_motion_dispatch
 {
 public:
-	class_3193c0(void const *position, void const *orientation);
+	c_havok_keyframed_motion(void const *position, void const *orientation);
 	REFERENCED_NEW_2D88A0(0x29)
-	class_3193c0 *source;
+	c_havok_keyframed_motion *source;
 
 	virtual void integrate(lane_a_motion_step const *step);
 	virtual void apply_accumulated(float const *, __m128 const *) {}
 	virtual void *write_state(lane_a_motion_step const *, __m128 const *, lane_a_motion_output *out);
-	virtual void const *read_state(lane_a_motion_step const *, float, solver_result_31a0d0 const *);
+	virtual void const *read_state(lane_a_motion_step const *, float, s_havok_sphere_solver_result const *);
 	virtual long output_size() { return c_motion_dispatch::output_size(); }
 	virtual long kind() { return 6; }
 	virtual void inertia(__m128 *out) const;
 	virtual void get_inverse_inertia(__m128 *out) const;
 	virtual void set_inertia(float const *) {}
-	virtual void set_inverse_inertia(info_319ab0 const *) {}
+	virtual void set_inverse_inertia(s_havok_inverse_inertia_diagonal const *) {}
 	virtual void inertia_world(__m128 *out) const;
 	virtual void inverse_inertia_world(__m128 *out) const;
 	virtual void push_linear_change(__m128 const &) {}
@@ -28,7 +28,7 @@ public:
 	virtual void add_force(__m128 const &) {}
 	virtual void add_torque(__m128 const &) {}
 	virtual void interpolate(float, float) {}
-	virtual void set_source(class_3193c0 *value);
+	virtual void set_source(c_havok_keyframed_motion *value);
 
 	char *export_state(long step, long gravity, lane_a_motion_output *out)
 	{
@@ -36,21 +36,21 @@ public:
 	}
 	char *integrate_output(lane_a_motion_step const *step, float scale, lane_a_motion_output *out)
 	{
-		return (char *)read_state(step, scale, (solver_result_31a0d0 const *)out);
+		return (char *)read_state(step, scale, (s_havok_sphere_solver_result const *)out);
 	}
 };
 
-class class_31a6b0 : public class_3193c0
+class c_havok_fixed_motion : public c_havok_keyframed_motion
 {
 public:
-	class_31a6b0(void const *position, void const *orientation);
+	c_havok_fixed_motion(void const *position, void const *orientation);
 	virtual void integrate(lane_a_motion_step const *) {}
 	virtual void *write_state(lane_a_motion_step const *, __m128 const *, lane_a_motion_output *out);
-	virtual void const *read_state(lane_a_motion_step const *step, float scale, solver_result_31a0d0 const *result);
+	virtual void const *read_state(lane_a_motion_step const *step, float scale, s_havok_sphere_solver_result const *result);
 	virtual void snapshot_into(c_motion_dispatch *out) const;
 
 	char const *next_result(lane_a_motion_step const *step, float scale, char const *base);
-	// Trivial folded default; canonical 0x9b910 is marked in src/unknown_09b910.cpp.
+	// Trivial folded default; canonical 0x9b910 is marked in src/simulation_item_events.cpp.
 	virtual long kind() { return 7; }
 };
 #endif

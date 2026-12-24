@@ -3,13 +3,13 @@
    actor's update of its swarm, and a creature handing its parent unit to a
    new actor. */
 
-#include "unknown_2551c0.h"
+#include "ai_object_iterators.h"
 #include "globals.h"
 #include "props.h"
 #include "swarm.h"
 
-void __stdcall function_28e770(long actor_index, long object_index);
-void function_28f3b0(long actor_index, long object_index);
+void __stdcall swarm_creature_update_steering(long actor_index, long object_index);
+void swarm_creature_apply_wander(long actor_index, long object_index);
 
 __forceinline s_object_ai_data *swarm_creature_data_get(s_handler_object_view *object)
 {
@@ -49,13 +49,13 @@ void __stdcall swarm_update(long actor_index)
 	while (swarm_creature_iterator_advance(&iterator) != NULL)
 	{
 		long object_index = iterator.index;
-		function_28e770(actor_index, object_index);
+		swarm_creature_update_steering(actor_index, object_index);
 	}
 	iterator.next_index = swarm_get(actor->swarm_handle)->first_creature_index;
 	while (swarm_creature_iterator_advance(&iterator) != NULL)
 	{
 		long object_index = iterator.index;
-		function_28f3b0(actor_index, object_index);
+		swarm_creature_apply_wander(actor_index, object_index);
 	}
 	iterator.next_index = swarm_get(actor->swarm_handle)->first_creature_index;
 	while (swarm_creature_iterator_advance(&iterator) != NULL)
@@ -65,9 +65,9 @@ void __stdcall swarm_update(long actor_index)
 	}
 }
 
-long function_1e0dc0(short team, long unit_index, short request_value, short squad_index);
-void function_269250(long clump_index, long actor_index);
-bool __stdcall function_25d020(long actor_index, long object_index, long type, long prop_ref_argument,
+long actor_initialize_parent(short team, long unit_index, short request_value, short squad_index);
+void clump_enroll_member(long clump_index, long actor_index);
+bool __stdcall actor_update_object_knowledge(long actor_index, long object_index, long type, long prop_ref_argument,
 	long reference_actor_index, long reference_index);
 
 /* a creature riding a unit (a parent object of type 0 that allows it): an
@@ -96,16 +96,16 @@ void __stdcall swarm_creature_convert_parent_unit(long object_index)
 				}
 				if (TEST_FIELD_BIT(parent->convertible))
 				{
-					long created_actor_index = function_1e0dc0(((s_swarm_object *)object)->team, parent_index, creature->target_state, (short)squad_index);
+					long created_actor_index = actor_initialize_parent(((s_swarm_object *)object)->team, parent_index, creature->target_state, (short)squad_index);
 					if (actor)
 					{
 						if (actor->clump_index != NONE && created_actor_index != NONE)
 						{
-							function_269250(actor->clump_index, created_actor_index);
+							clump_enroll_member(actor->clump_index, created_actor_index);
 							if (actor->prop_index != NONE)
 							{
 								long prop_object_index = prop_ref_get(actor->prop_index)->object_index;
-								function_25d020(created_actor_index, prop_object_index, NONE, NONE, creature->actor_index, actor->prop_index);
+								actor_update_object_knowledge(created_actor_index, prop_object_index, NONE, NONE, creature->actor_index, actor->prop_index);
 							}
 						}
 						if (actor->flag00c && created_actor_index != NONE)

@@ -1,7 +1,7 @@
 #ifndef NETWORK_VOICE_STATE_H
 #define NETWORK_VOICE_STATE_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <stddef.h>
 
 struct s_loop_allocator;

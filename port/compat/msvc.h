@@ -117,7 +117,7 @@ inline unsigned long long operator"" ui64(unsigned long long value) { return val
    places, nearly all a switch's default. Microsoft's compiler then leaves
    out the test for "none of the cases", so on the console a value outside
    the cases runs one of them, and the game does reach such a place: the
-   mode of the light views (src/unknown_0497a0.cpp) is 0, neither of its
+   mode of the light views (src/contrail_rendering.cpp) is 0, neither of its
    two cases, when the first level gives way to the second, and a dispatch
    that tests for 1 alone, as that file's notes describe the console's,
    runs the other case. To another
@@ -166,7 +166,7 @@ void __stdcall cache_copy_buffer_reclaim(long address, long user_data) PORT_WAIT
 
 /* A function the port's library folder has whole (port/library/encode.c),
    and of which the game source has a body too: the block writer of
-   src/unknown_2cb510.cpp, which calls two functions of the console's
+   src/zlib_deflate_block.cpp, which calls two functions of the console's
    compression library that the port has no answer for. A Linux link takes
    the game's objects first and would keep the game's body; the game then
    stops at the first block it packs. A declaration here, ahead of the
@@ -174,7 +174,7 @@ void __stdcall cache_copy_buffer_reclaim(long address, long user_data) PORT_WAIT
    library folder's whatever the order of the objects. The Windows link has
    the port's objects first and keeps theirs without this. */
 #if defined(__cplusplus) && defined(__clang__) && defined(__ELF__)
-long __stdcall function_2cb510(unsigned char *destination, long *destination_size, unsigned char const *source,
+long __stdcall zlib_pack_buffer(unsigned char *destination, long *destination_size, unsigned char const *source,
 	long source_size, long level, void *(__stdcall *allocate)(void *, long, long),
 	void (__stdcall *release)(void *, void *), void *opaque) __attribute__((weak));
 #endif
@@ -184,15 +184,15 @@ long __stdcall function_2cb510(unsigned char *destination, long *destination_siz
    era only stores the table and runs the members' constructors. The physics
    library's operator new writes the block's size into the object before that,
    and the block is given back by it, so there the size must stay. The
-   network's shutdown (function_81f80) puts two tables back into an object in
+   network's shutdown (network_memory_dispose) puts two tables back into an object in
    use, whose other fields must stay as well. The macros read `T()` as plain
    `T`, which clears nothing. These five classes are the only ones where the
    clearing shows: the game's few others have every field set right after. */
 #ifdef __cplusplus
-#define empty_2da2a0() empty_2da2a0
-#define array_owner_2dc150() array_owner_2dc150
+#define c_havok_processor_clock() c_havok_processor_clock
+#define c_havok_array_service() c_havok_array_service
 #define last_object_3101c0() last_object_3101c0
-#define c_vtable_450cb8() c_vtable_450cb8
+#define c_simulation_event_dispatcher() c_simulation_event_dispatcher
 #define c_entry_table() c_entry_table
 #endif
 
@@ -227,7 +227,7 @@ void __cdecl port_rcpss_xmm0_from(void);   /* rcpss xmm0, a real in memory */
 #endif
 
 /* The console's headers give every game file the two-argument min and max
-   macros, and the game source calls them (min in src/unknown_01cf50.cpp).
+   macros, and the game source calls them (min in src/render_device.cpp).
    The host's headers have no such macros, so the port gives them here, in the
    same form: each argument is evaluated again in the result, as there. */
 #ifndef min

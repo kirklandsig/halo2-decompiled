@@ -13,7 +13,7 @@ void sound_image_dispose(void)
     }
 }
 
-/* function_191300 and function_1915f0 request the named section and supply
+/* sound_effects_load_image and sound_effects_reload_image request the named section and supply
    indices 9 and 10. The voice layer borrows the returned descriptor. */
 ENTRY(XAudioDownloadEffectsImage, 16);
 HRESULT WINAPI XAudioDownloadEffectsImage(const char *name, const DSEFFECTIMAGELOC *location,
@@ -50,8 +50,8 @@ HRESULT WINAPI XAudioDownloadEffectsImage(const char *name, const DSEFFECTIMAGEL
         map->lpvStateSegment = image->state[i];
         map->dwStateSize = state_bytes / sizeof(DWORD);
     }
-    /* function_191420 reads word six of effect one as a bin address.
-       function_1914f0 gives its effect name bin 13. */
+    /* sound_effects_create_input_voices reads word six of effect one as a bin address.
+       sound_effect_get_mixbin gives its effect name bin 13. */
     image->state[1][6] = 0xc00 + 13 * 32;
     *out = image->descriptor;
     sound_unlock();
@@ -64,7 +64,7 @@ static int in_range(LPDIRECTSOUND sound, DWORD effect, DWORD offset, DWORD size)
            offset <= state_bytes && size <= state_bytes - offset;
 }
 
-/* function_191300 reads eight bytes at offset 0x20. function_191420 reads
+/* sound_effects_load_image reads eight bytes at offset 0x20. sound_effects_create_input_voices reads
    an entire sixty-byte state header from the same memory as the map. */
 ENTRY(IDirectSound_GetEffectData, 20);
 void WINAPI IDirectSound_GetEffectData(LPDIRECTSOUND sound, DWORD effect, DWORD offset, void *out, DWORD size)
@@ -79,7 +79,7 @@ void WINAPI IDirectSound_GetEffectData(LPDIRECTSOUND sound, DWORD effect, DWORD 
     sound_unlock();
 }
 
-/* function_21f960 compares against the exposed map before writing. The
+/* sound_driver_apply_effect_blocks compares against the exposed map before writing. The
    driver's four eight-byte voice updates must be visible there as well. */
 ENTRY(IDirectSound_SetEffectData, 24);
 void WINAPI IDirectSound_SetEffectData(LPDIRECTSOUND sound, DWORD effect, DWORD offset,
@@ -91,8 +91,8 @@ void WINAPI IDirectSound_SetEffectData(LPDIRECTSOUND sound, DWORD effect, DWORD 
     sound_unlock();
 }
 
-/* function_21ece0 builds type 12 and its reverb values on the stack.
-   function_21f960 can send that same description from a tagged block. */
+/* sound_driver_set_reverb builds type 12 and its reverb values on the stack.
+   sound_driver_apply_effect_blocks can send that same description from a tagged block. */
 ENTRY(XAudioSetEffectData, 12);
 void WINAPI XAudioSetEffectData(DWORD effect, LPCDSFX_HIGH_LEVEL_EFFECT_DESCRIPTION desc, void *reserved)
 {

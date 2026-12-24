@@ -5,7 +5,7 @@
 // block's size and a reference count.
 #include "globals.h"
 
-class memory_2d88a0
+class c_havok_memory_allocator
 {
 public:
 	virtual void *allocate(long size, long tag) { return 0; }
@@ -54,29 +54,29 @@ public:
 	}
 };
 
-#define g_memory_2d88a0 ((memory_2d88a0 *)g_480118)
+#define g_memory_2d88a0 ((c_havok_memory_allocator *)g_480118)
 
-class referenced_2d88a0
+class c_havok_referenced_object
 {
 public:
 	// The contact manager preserves this otherwise unused allocation word.
 	struct preserve_reference {};
-	referenced_2d88a0(preserve_reference) {}
+	c_havok_referenced_object(preserve_reference) {}
 	unsigned short memory_size;
 	unsigned short reference_count;
 
-	referenced_2d88a0()
+	c_havok_referenced_object()
 	{
 		reference_count = 1;
 	}
-	virtual ~referenced_2d88a0() {}
+	virtual ~c_havok_referenced_object() {}
 };
 
 // a class's own operator new: a block from the allocator with the class's tag,
 // its size recorded in the object
 #define REFERENCED_ALLOCATION_BODY(tag) \
 	{ \
-		referenced_2d88a0 *object = (referenced_2d88a0 *)g_memory_2d88a0->allocate_block(size, tag); \
+		c_havok_referenced_object *object = (c_havok_referenced_object *)g_memory_2d88a0->allocate_block(size, tag); \
 		object->memory_size = (unsigned short)size; \
 		return object; \
 	}
@@ -84,7 +84,7 @@ public:
 #define REFERENCED_SIZED_DELETE(tag) \
 	static void operator delete(void *object) \
 	{ \
-		g_memory_2d88a0->release_block(object, ((referenced_2d88a0 *)object)->memory_size, tag); \
+		g_memory_2d88a0->release_block(object, ((c_havok_referenced_object *)object)->memory_size, tag); \
 	}
 
 #define REFERENCED_NEW_2D88A0(tag) \

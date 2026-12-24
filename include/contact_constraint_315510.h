@@ -32,7 +32,7 @@ CONTACT_ARRAY_315510(contact_points_315510, lane_b_contact_point);
 CONTACT_ARRAY_315510(contact_properties_315510, lane_b_contact_property);
 #undef CONTACT_ARRAY_315510
 
-class __declspec(novtable) contact_constraint_315510 : public lane_a_constraint
+class __declspec(novtable) c_havok_contact_constraint : public lane_a_constraint
 {
 public:
 	unsigned long unknown1c;
@@ -45,46 +45,46 @@ public:
 	__declspec(align(16)) lane_b_contact_solver_data solver_data;
 	contact_properties_315510 properties;
 	lane_b_contact_property inline_properties[4];
-	__forceinline contact_constraint_315510() {}
-	virtual ~contact_constraint_315510();
+	__forceinline c_havok_contact_constraint() {}
+	virtual ~c_havok_contact_constraint();
 	virtual void *v3() { return 0; }
 	// Contact prototypes use the empty listener operation in the secondary table.
 	virtual void event_2(hkEntity *entity) { lane_a_constraint_interface::event_2(entity); }
 	virtual lane_a_solver_result *runtime() { return 0; }
 	virtual long result_count() const { return 0; }
-	virtual bool_result_2da7f0 valid() const { return true; }
+	virtual s_havok_matrix_comparison_result valid() const { return true; }
 	virtual long kind() const { return 11; }
 	virtual void build(lane_a_solver_input const *, lane_a_solver_output *) = 0;
 	virtual void info(lane_a_constraint_info *) const = 0;
 };
 
 // Concrete contact storage shares the existing out-of-line array teardown.
-class contact_default_31c000 : public contact_constraint_315510
+class c_havok_default_contact_constraint : public c_havok_contact_constraint
 {
 public:
-	contact_default_31c000();
+	c_havok_default_contact_constraint();
 	virtual void build(lane_a_solver_input const *input, lane_a_solver_output *output);
 	virtual void info(lane_a_constraint_info *output) const;
 };
 
 // Both concrete modifiers share this out-of-line teardown wrapper.
-class __declspec(novtable) contact_runtime_3156c0 : public contact_default_31c000
+class __declspec(novtable) c_havok_modified_contact_base : public c_havok_default_contact_constraint
 {
 public:
-	virtual ~contact_runtime_3156c0();
+	virtual ~c_havok_modified_contact_base();
 	virtual void build(lane_a_solver_input const *, lane_a_solver_output *) = 0;
 };
-class contact_sizes_3155f0 : public contact_runtime_3156c0
+class c_havok_velocity_bias_contact : public c_havok_modified_contact_base
 {
 public:
-	contact_sizes_3155f0();
+	c_havok_velocity_bias_contact();
 	virtual void build(lane_a_solver_input const *, lane_a_solver_output *);
 	virtual void info(lane_a_constraint_info *) const;
 };
-class contact_sizes_315720 : public contact_runtime_3156c0
+class c_havok_mass_scaled_contact : public c_havok_modified_contact_base
 {
 public:
-	contact_sizes_315720();
+	c_havok_mass_scaled_contact();
 	virtual void build(lane_a_solver_input const *, lane_a_solver_output *);
 	virtual void info(lane_a_constraint_info *) const;
 };

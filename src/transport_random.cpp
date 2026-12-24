@@ -1,9 +1,9 @@
-#include "unknown_4cf790.h"
+#include "transport_and_player_cache.h"
 // @flags /O2 /Ob1 /Gr
 /* TRANSPORT_RANDOM.CPP: random bytes, from XNet once the transport has
    started it (g_4cf790), else from a generator seeded by the clock */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xtl.h>
 #include <stdlib.h>
 #include <time.h>

@@ -92,12 +92,12 @@ int port_window_level_ticks(unsigned *ticks)
    the session hands it on, over the frames that follow; the session's
    state is 0 when that is done. */
 unsigned char port_room_sessions[0x40] __asm__("?g_527330@@3Us_session_states@@A") __attribute__((weak)) = {0};
-int __attribute__((fastcall)) port_room_machines(void) __asm__("?function_199f34@@YIJXZ") __attribute__((weak));
+int __attribute__((fastcall)) port_room_machines(void) __asm__("?session_party_machine_count@@YIJXZ") __attribute__((weak));
 int __attribute__((fastcall)) port_room_machines(void)
 {
 	return 0;
 }
-void __attribute__((fastcall)) port_room_leave(_Bool at_once) __asm__("?function_199e2e@@YIX_N@Z") __attribute__((weak));
+void __attribute__((fastcall)) port_room_leave(_Bool at_once) __asm__("?session_lobby_leave_both@@YIX_N@Z") __attribute__((weak));
 void __attribute__((fastcall)) port_room_leave(_Bool at_once)
 {
 	(void)at_once;

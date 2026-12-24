@@ -1,6 +1,6 @@
 /* port/graphics/graphics_program.c: the vertex stage, on the host's
    processor: the graphics unit's vertex programs, which the game loads
-   itself (D3DDevice_LoadVertexShaderProgram: function_1c590 loads its
+   itself (D3DDevice_LoadVertexShaderProgram: vertex_shader_load loads its
    built-in program, g_43f2b0, or a shader tag's), run one vertex at a time
    with the vertex registers as inputs and the constants the game sets
    (D3DDevice_SetVertexShaderConstant and its forms). The result of each
@@ -11,27 +11,27 @@
 
    What the game's code shows:
    - A program is a word followed by instructions of four words each:
-     function_1c2e0 gives the count as the program's bytes over 16
+     vertex_shader_get_program gives the count as the program's bytes over 16
      (g_4670ec: 0x154 bytes, a header word and 21 instructions), and the
      header word holds that count in its bits 16 to 23 (g_43f2b0 starts
      with 0x00152078).
    - The constants are 192 four-float registers, the game's addresses -96
-     to 95 (function_12fa0 writes twelve at -96; function_35b90 five at
-     81). function_12fa0's registers -86 and -85 are the window's scale
+     to 95 (render_view_set_constants writes twelve at -96; interface_quad_set_material five at
+     81). render_view_set_constants's registers -86 and -85 are the window's scale
      and offset (half the width and minus half the height, 16777215 for
      the depth; the centre plus 0.5): g_43f2b0's last instructions
      multiply the position by -86, by the reciprocal of its w, and add
      -85, so a program's position output is already in the window, its
      depth in 24-bit steps.
    - Immediate drawing writes input registers: 0 the position, 3 a
-     texture coordinate, 9 a colour (function_363a0), and the colour is
+     texture coordinate, 9 a colour (interface_quad_draw_corners), and the colour is
      read back by the program as one input (g_43f2b0 moves input 9 to the
      first colour output).
 
    The instructions' fields follow the public, open-source descriptions of
    the graphics unit's vertex programs, said here in the port's own words
    (and they decode g_43f2b0 into a program that does exactly what
-   function_35b90's and function_12fa0's constants are made for): in the
+   interface_quad_set_material's and render_view_set_constants's constants are made for): in the
    second word, the scalar operation (bits 25 to 27), the vector operation
    (21 to 24), the constant (13 to 20, 96 being the game's address 0), the
    input register (9 to 12), then operand A's negation and swizzle (8, and
@@ -107,7 +107,7 @@ static __m128 port_fog_ends(__m128 fog)
 }
 
 /* the program memory: 136 instructions (the public descriptions' size;
-   the game's programs are loaded at address 0, function_1c590) */
+   the game's programs are loaded at address 0, vertex_shader_load) */
 #define PORT_PROGRAM_SLOTS 136
 static DWORD port_program_memory[PORT_PROGRAM_SLOTS][4];
 static DWORD port_program_loaded;     /* instructions loaded so far (the highest end) */
@@ -506,7 +506,7 @@ static void port_program_outputs(float const outputs[16][4], int fog_written, in
 	/* a point's size: output 6's first part (the point size output, in
 	   the public descriptions' order; the weather's points pass their
 	   size to the program in the position's fourth part,
-	   unknown_02b400.cpp), in pixels; a program that writes none draws a
+	   view_projection_and_weather.cpp), in pixels; a program that writes none draws a
 	   point one pixel square (the port's choice: the game names no point
 	   size state) */
 	out->point_size = size_written ? outputs[6][0] : 1.0f;

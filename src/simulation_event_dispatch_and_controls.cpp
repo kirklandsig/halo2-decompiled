@@ -1,0 +1,530 @@
+#include "base_definitions.h"
+#include "globals.h"
+#include "simulation_event_dispatch_and_controls.h"
+#include "replication_entity_channel.h"
+#include "network_configuration_records.h"
+
+// @flags /O2 /arch:SSE /Gr
+
+// @retail 0x81590
+c_replication_view_storage::c_replication_view_storage()
+{
+}
+
+struct s_z_input_packet;
+struct s_z_transform_state;
+void simulation_write_player_control(s_bitstream *stream, s_z_input_packet const *state);
+void simulation_write_player_motion(s_bitstream *stream, s_z_transform_state const *state);
+
+// @retail 0x8b9e0
+void c_control_replicator::v3(s_replication_event_node *node, long a2, long a3, long key,
+	s_bitstream *stream, long reserved_bits)
+{
+	long index = (long)node;
+	stream_save_position(stream);
+	stream_write_bit(stream, true);
+	stream_write_checked(stream, index, 5);
+	stream_write_bit(stream, (active_mask & (1 << index)) != 0);
+	if (active_mask & (1 << index))
+		simulation_write_player_control(stream, (const s_z_input_packet *)&data18[index]);
+	stream_write_bit(stream, (unknown718 & (1 << index)) != 0);
+	if (unknown718 & (1 << index))
+		simulation_write_player_motion(stream, (const s_z_transform_state *)&data720[index]);
+	if ((stream->size_in_bytes << 3) - stream->bit_position < reserved_bits)
+		stream->bitstream_pop_saved_position(true);
+	else
+	{
+		stream->checkpoint_count--;
+		active_mask &= ~(1 << index);
+		unknown718 &= ~(1 << index);
+		times[index] = g_510548 ? g_51054c : GetTickCount();
+	}
+}
+
+struct s_object;
+s_object *object_try_get(long object_index, dword type_mask);
+long simulation_object_get_owned_entity(long index);
+long simulation_object_get_received_entity(long index);
+
+struct s_object_relevance_source
+{
+	long object_index;
+	long identifier;
+	byte unknown08[0x1c - 8];
+	real first;
+	real second;
+};
+
+struct s_object_relevance_result
+{
+	real first;
+	real second;
+	long object_index;
+	long identifier;
+};
+
+// Copies an aim target for sending, with its object replaced by its replicated entity.
+// @retail 0x82ac0
+void simulation_aim_target_to_entity(s_object_relevance_source *source, s_object_relevance_result *result)
+{
+	if (source->first > 0.0f || source->second > 0.0f)
+	{
+		long index = source->object_index;
+		if (index != NONE && object_try_get(index, (dword)NONE))
+		{
+			long mode = ((long *)g_4cf77c)[2];
+			long mapped;
+			if (mode != 3 && mode != 5)
+				mapped = simulation_object_get_owned_entity(index);
+			else
+				mapped = simulation_object_get_received_entity(index);
+			if (mapped != NONE)
+			{
+				result->object_index = mapped;
+				result->identifier = source->identifier;
+				result->first = source->first;
+				result->second = source->second;
+			}
+		}
+	}
+}
+
+// @retail 0x8b110
+long c_simulation_event_dispatcher::v0(long index, long a2, long a3, long *count, s_replication_payload_item *items, void *a6)
+{
+	long result = 0;
+	if (index >= 0 && index < handlers->count)
+	{
+		c_simulation_event_definition *handler = handlers->handlers[index];
+		long size = handler->v2();
+		if (size > 0)
+		{
+			void *block = network_heap_allocate(size);
+			long error = 0;
+			s_replication_payload_item *item;
+			if (block)
+			{
+				if (handler->v10(size, block, a6))
+				{
+					item = &items[(*count)++];
+					item->data = block;
+					item->size = (short)size;
+				}
+				else
+					error = 3;
+			}
+			else
+				error = 2;
+			if (error == 0)
+			{
+				item->type = 0xe;
+			}
+			else
+			{
+				result = error;
+				if (block)
+				{
+					s_allocator_globals * globals;
+					unsigned long info;
+					g_4d87f8->allocator->get_info(block, &info);
+					globals = g_4d87f8;
+					globals->allocator->release(block, NONE);
+					globals->count--;
+				}
+			}
+		}
+	}
+	else
+		result = 3;
+	return result;
+}
+
+// @retail 0x8b1e0
+void c_simulation_event_dispatcher::v1(long index, long a2, long a3, s_replication_payload_item *item)
+{
+	c_simulation_event_definition *handler = handlers->handlers[index];
+	long count = handler->v3();
+	long value = count > 0 ? a2 : 0;
+	long size;
+	void *data;
+	if (handler->v2() > 0)
+	{
+		data = item->data;
+		size = item->size;
+		item->data = 0;
+	}
+	else
+	{
+		size = 0;
+		data = 0;
+	}
+	handler->v11(count, value, size, data);
+	if (data != 0)
+	{
+		long result;
+		g_4d87f8->allocator->get_info(data, &result);
+		s_allocator_globals *globals = g_4d87f8;
+		globals->allocator->release(data, NONE);
+		globals->count--;
+	}
+}
+
+// @retail 0x8b270
+void c_simulation_event_dispatcher::v2(long index, long a2, long a3, long a4)
+{
+	handlers->handlers[index]->v9(a2, a3, a4);
+}
+
+// @retail 0x8b2a0
+void c_simulation_event_dispatcher::v4(s_simulation_event_header *a1, s_simulation_event_context *a2, real *a3, long *a4)
+{
+	c_simulation_event_definition *handler = handlers->handlers[a1->type];
+	long count = handler->v3();
+	for (long i = 0; i < count; i++)
+	{
+		long handle = a1->handles[i];
+		if (handle != NONE)
+		{
+			s_replication_entity_channel_view *table = &a2->world->a->block->table;
+			long index = handle & 0x3ff;
+			if (index >= 0 && (dword)index < 0x400 && table->slots[index].handle == handle)
+			{
+				byte flags = table->flags->entries[index].flags;
+				if (!(flags & 4))
+					continue;
+				if (table->slots[index].state == 3 && !(flags & 2))
+					continue;
+			}
+			if (!handler->v4() || !replication_entity_is_being_deleted(a2->world, handle))
+				goto fail;
+		}
+	}
+
+	if (handler->v5(a1, a2))
+	{
+		handler->v6(a1, a2, a4);
+		s_simulation_event_configuration *definition = &g_4ced60[a1->type];
+		real value;
+		if (definition->unknown00 > 0.0f)
+		{
+			value = definition->unknown00;
+		}
+		else
+		{
+			real difference = definition->unknown10 - definition->unknown0c;
+			real fraction = 0.0f;
+			if (difference > 0.0f)
+				fraction = handler->v7(a1, a2, definition->unknown08);
+			value = fraction * difference + definition->unknown0c;
+		}
+		*a3 = value;
+		return;
+	}
+
+fail:
+	*a3 = 0.0f;
+	*a4 = 0;
+}
+// @retail 0x8b450
+void c_simulation_event_dispatcher::v3(s_simulation_event_header *a1)
+{
+	if (handlers->handlers[a1->type]->v4())
+	{
+		long handle = a1->handles[0];
+		if (handle != NONE)
+		{
+			s_simulation_event_entity *datum = datum_try_get_450cb8(datums, handle);
+			if (datum != 0)
+				datum->counter--;
+		}
+		handle = a1->handles[1];
+		if (handle != NONE)
+		{
+			s_simulation_event_entity *datum = datum_try_get_450cb8(datums, handle);
+			if (datum != 0)
+				datum->counter--;
+		}
+	}
+}
+
+// @retail 0x8b410
+void c_simulation_event_dispatcher::v5(s_simulation_event_header *a1, long a2, long a3, long a4)
+{
+	c_simulation_event_definition *handler = handlers->handlers[a1->type];
+	long index = handler->v0();
+	handler->v8(a1, a2, g_4ced60[index].unknown08, a3, a4);
+}
+
+// @retail 0x8b870
+bool c_control_replicator::v0()
+{
+	return active_mask != 0 || unknown718 != 0;
+}
+
+// @retail 0x8b890
+long c_control_replicator::v1(long a1, long max_count, void *entries)
+{
+	long count = 0;
+	s_replication_update_candidate *entry_pointer = (s_replication_update_candidate *)entries;
+	long i;
+	dword *time_pointer;
+	for (i = 0, time_pointer = times; i < 32; i++, time_pointer++)
+	{
+		if (count >= max_count)
+			break;
+
+		bool flag_a = (active_mask & (1 << i)) != 0;
+		bool flag_b = (unknown718 & (1 << i)) != 0;
+		if (flag_a || flag_b)
+		{
+			s_replication_update_candidate *entry = entry_pointer;
+			
+			count++;
+			entry_pointer++;
+
+			long size = 7;
+			if (flag_a)
+				size = 0x39;
+			size++;
+			if (flag_b)
+				size += 0x71;
+
+			entry->unknown00 = unknown04;
+			real value = g_network_configuration.real1438;
+			if (flag_a)
+			{
+				real x;
+				long y;
+				source->v1(i, a1, &x, &y);
+				long start = *time_pointer;
+				long elapsed = time_now() - start;
+				if (elapsed >= g_network_configuration.value143c)
+					value = g_network_configuration.real1440;
+				else if (elapsed >= y)
+					value = g_network_configuration.real1448 * x + g_network_configuration.real1444;
+				else
+					value = g_network_configuration.real1450 * x + g_network_configuration.real144c;
+			}
+			entry->size = size;
+			entry->unknown04 = value;
+			entry->index = i;
+			entry->unknown0c = NONE;
+		}
+	}
+	return count;
+}
+
+// @retail 0x8bf10
+void c_control_replicator::v6(s_replication_receive_block *block)
+{
+	long index = block->index;
+	if (block->data[1] != 0)
+	{
+		data18[index] = *(s_dword34 *)block->data[1];
+		mask14 |= 1 << index;
+	}
+	if (block->data[3] != 0)
+	{
+		data720[index] = *(s_dword40 *)block->data[3];
+		mask71c |= 1 << index;
+	}
+}
+
+// @retail 0x9c7c0
+long c_view_replicator::v2()
+{
+	return 1;
+}
+
+// @retail 0x8bbc0
+void c_view_replicator::v4(long a1, s_replication_stream_cursor *a2)
+{
+	a2->count++;
+}
+
+// @retail 0x8b760
+void c_control_replicator::reset(c_control_relevance_source *new_source)
+{
+	source = new_source;
+	initialized = true;
+	active_mask = 0;
+	mask14 = 0;
+	unknown718 = 0;
+	mask71c = 0;
+	for (long i = 0; i < 32; i++)
+		times[i] = 0;
+}
+
+// @retail 0x8b7f0
+bool c_control_replicator::take_data18(long index, s_dword34 *data)
+{
+	bool result = false;
+	dword bit = 1 << index;
+	if (mask14 & bit)
+	{
+		*data = data18[index];
+		mask14 &= ~bit;
+		result = true;
+	}
+	return result;
+}
+
+// @retail 0x8b830
+void c_control_replicator::set_data720(long index, s_dword40 const *data)
+{
+	data720[index] = *data;
+	unknown718 |= 1 << index;
+}
+
+bool simulation_read_player_control(s_bitstream *stream, s_z_input_packet *state);
+bool simulation_read_player_motion(s_bitstream *stream, s_z_transform_state *state);
+
+static __forceinline void release_input_block(void *block, long *size)
+{
+ if (!g_4d87f8->allocator->get_info(block, size))
+  *size = NONE;
+ s_allocator_globals *globals = g_4d87f8;
+ globals->allocator->release(block, NONE);
+ globals->count--;
+}
+
+// @retail 0x8bbd0
+long c_control_replicator::v5(dword a1, s_bitstream *stream, long max_blocks, s_replication_receive_block *blocks, long *count)
+{
+ long result = 0;
+ long used = 0;
+ while (stream_read_bit(stream))
+ {
+  long index = bitstream_read_number(stream, 5);
+  if (index < 0 || index >= 32)
+  {
+   result = 3;
+   break;
+  }
+  if (used >= max_blocks)
+  {
+   result = 3;
+   break;
+  }
+  s_z_input_packet *input = 0;
+  s_z_transform_state *transform = 0;
+  bool has_input = stream_read_bit(stream);
+  if (has_input)
+  {
+   input = (s_z_input_packet *)handle_allocate(0x34);
+   if (input)
+   {
+    if (!simulation_read_player_control(stream, input)) result = 3;
+   }
+   else result = 2;
+  }
+  bool has_transform = stream_read_bit(stream);
+  if (has_transform)
+  {
+   transform = (s_z_transform_state *)handle_allocate(0x40);
+   if (transform)
+   {
+    if (!simulation_read_player_motion(stream, transform)) result = 3;
+   }
+   else result = 2;
+  }
+  if (!result && !has_input && !has_transform)
+   result = 3;
+  if (!result)
+  {
+   s_replication_receive_block *block = &blocks[used++];
+   block->index = index;
+   ((s_replication_payload_item *)block->data)[0].size = input ? 0x34 : 0;
+   ((s_replication_payload_item *)block->data)[0].data = input;
+   block->unknown00 = NONE;
+   block->count = 2;
+   ((s_replication_payload_item *)block->data)[0].type = 9;
+   ((s_replication_payload_item *)block->data)[1].type = 10;
+   ((s_replication_payload_item *)block->data)[1].size = transform ? 0x40 : 0;
+   ((s_replication_payload_item *)block->data)[1].data = transform;
+  }
+  else
+  {
+   if (input) { long size; release_input_block(input, &size); }
+   if (transform) { long size; release_input_block(transform, &size); }
+  }
+  if (result)
+   break;
+ }
+ *count = used;
+ return result;
+}
+
+long simulation_entity_get_object(long index);
+
+// Copies a received aim target, with its entity replaced by the object it stands for.
+// @retail 0x82b30
+void simulation_aim_target_to_object(const s_object_relevance_result *source, s_object_relevance_source *result)
+{
+ if (source->first > 0.0f || source->second > 0.0f)
+ {
+  long index = source->object_index;
+  if (index != NONE)
+  {
+   long object = simulation_entity_get_object(index);
+   if (object != NONE)
+   {
+    result->object_index = object;
+    result->identifier = source->identifier;
+    result->first = source->first;
+    result->second = source->second;
+   }
+  }
+ }
+}
+
+
+#include "simulation_view_records.h"
+#include <string.h>
+
+struct s_view_iterator
+{
+ dword mask;
+ long index;
+};
+bool world_next_view(c_simulation_world_state *world, s_view_iterator *iterator, c_simulation_view **view);
+struct s_weapon_activity_result;
+struct s_unit_control_input;
+void simulation_control_to_actor_state(const s_weapon_activity_result *input, s_unit_control_input *state);
+
+// Gets the control state of an actor, newly received or stored, unless it is too old.
+// @retail 0x8b660
+bool __stdcall simulation_world_actor_get_control(s_simulation_world_actor *actor, long *object_index, s_unit_control_input *output)
+{
+ bool result = false;
+ s_simulation_world_actor *const *actor_reference = &actor;
+ c_simulation_view *view = 0;
+ s_view_iterator iterator = { 0xa, 0 };
+ world_next_view((c_simulation_world_state *)(*actor_reference)->unknown08, &iterator, &view);
+ if (view)
+ {
+  c_control_replicator *source = (c_control_replicator *)((byte *)view->data + 0x5098);
+  if (source)
+  {
+   long index = actor->actor_index + 16;
+   dword bit = 1 << index;
+   if (source->mask14 & bit)
+   {
+    s_dword34 activity = source->data18[index];
+    source->mask14 &= ~bit;
+    dword state[0x1f];
+    simulation_control_to_actor_state((const s_weapon_activity_result *)&activity, (s_unit_control_input *)state);
+    memcpy(actor->state, state, sizeof(state));
+    actor->time = g_510c54->game_time;
+   }
+  }
+ }
+ if (actor->time != NONE &&
+  (g_510c54->game_time - actor->time) * g_510c54->rate < g_4ced44)
+ {
+  *object_index = actor->unknown04;
+  memcpy(output, actor->state, sizeof(actor->state));
+  result = true;
+ }
+ return result;
+}

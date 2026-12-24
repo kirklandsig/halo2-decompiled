@@ -1,15 +1,15 @@
 // @flags /O2 /arch:SSE /Gr
 /* INTERFACE_RECTANGLE.CPP: filling a screen rectangle with one colour, as a
-   quad drawn through the screen-space quad drawer (function_52040) */
+   quad drawn through the screen-space quad drawer (interface_quad_draw) */
 
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 #include "camera_storage.h"
 #include "globals.h"
 #include "interface_rectangle.h"
 #include <string.h>
 
-void __stdcall function_52040(void const *request, void const *vertices);
+void __stdcall interface_quad_draw(void const *request, void const *vertices);
 
 extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
@@ -64,7 +64,7 @@ void interface_rectangle_fill(short_rectangle2d const *bounds, dword color)
 		request.transform_scale_x = 1.0f;
 		request.shader_scale_y = 1.0f;
 		request.shader_scale_x = 1.0f;
-		function_52040(&request, vertices);
+		interface_quad_draw(&request, vertices);
 	}
 }
 #pragma function(_ReadWriteBarrier)

@@ -7,8 +7,8 @@
 #include <float.h>
 #include <xmmintrin.h>
 
-struct body_2ea940;
-struct body_2f09b0;
+struct s_havok_child_query_body;
+struct s_havok_sphere_capsule_body;
 
 // a point found between two bodies: its position (w = distance), its normal
 // (pointing from the second body to the first) and the two bodies
@@ -16,8 +16,8 @@ struct lane_b_cd_point
 {
 	__m128 position;
 	__m128 normal;
-	body_2ea940 const *body_a;
-	body_2ea940 const *body_b;
+	s_havok_child_query_body const *body_a;
+	s_havok_child_query_body const *body_b;
 };
 
 // collects pairs of bodies found overlapping (retail table 0x455580)
@@ -30,10 +30,10 @@ public:
 	}
 	lane_b_cd_body_pair_collector() : early_out(false) {}
 	virtual ~lane_b_cd_body_pair_collector() {}
-	virtual void add(body_2ea940 const *a, body_2ea940 const *b) = 0;
-	void add_pair(body_2f09b0 const *a, body_2f09b0 const *b)
+	virtual void add(s_havok_child_query_body const *a, s_havok_child_query_body const *b) = 0;
+	void add_pair(s_havok_sphere_capsule_body const *a, s_havok_sphere_capsule_body const *b)
 	{
-		add((body_2ea940 const *)a, (body_2ea940 const *)b);
+		add((s_havok_child_query_body const *)a, (s_havok_child_query_body const *)b);
 	}
 
 	union { bool early_out; bool field_4; };
@@ -61,7 +61,7 @@ public:
 	lane_b_flip_body_pair_collector(lane_b_cd_body_pair_collector *collector_) : collector(collector_) {}
 	lane_b_flip_body_pair_collector(void *collector_) : collector((lane_b_cd_body_pair_collector *)collector_) {}
 	lane_b_flip_body_pair_collector(long collector_) : collector((lane_b_cd_body_pair_collector *)collector_) {}
-	virtual void add(body_2ea940 const *a, body_2ea940 const *b);
+	virtual void add(s_havok_child_query_body const *a, s_havok_child_query_body const *b);
 
 	lane_b_cd_body_pair_collector *collector;
 };

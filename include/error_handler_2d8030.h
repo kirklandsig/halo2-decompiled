@@ -8,18 +8,18 @@
 #include "stream_holder_2d8e70.h"
 
 // compares two strings ignoring the case of ASCII letters: <0, 0 or >0
-int __cdecl compare_ignoring_case_2d8ce0(char const *left, char const *right);
+int __cdecl havok_string_compare_ignore_case(char const *left, char const *right);
 // formats into `buffer`
-int __cdecl format_2d8cc0(char *buffer, char const *format, ...);
+int __cdecl havok_string_format(char *buffer, char const *format, ...);
 
 // a source location: a file name and a line in it
-struct location_2d8280
+struct s_havok_source_location
 {
 	char const *file;
 	long line;
 };
 
-struct location_count_2d8280
+struct s_havok_location_silence_count
 {
 	char const *file;
 	long line;
@@ -27,43 +27,43 @@ struct location_count_2d8280
 };
 
 // the count kept for each location
-struct location_counts_2d8280
+struct s_havok_silenced_locations
 {
-	ELEMENTS_2D91D0_MEMBERS(location_count_2d8280)
+	ELEMENTS_2D91D0_MEMBERS(s_havok_location_silence_count)
 
-	~location_counts_2d8280()
+	~s_havok_silenced_locations()
 	{
 		if ((capacity_and_flags & 0x80000000) == 0)
 		{
-			g_memory_2d88a0->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(location_count_2d8280), 0x12);
+			g_memory_2d88a0->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(s_havok_location_silence_count), 0x12);
 		}
 	}
 
 	// the count of `location`, or none
-	long *find(location_2d8280 const &location);
+	long *find(s_havok_source_location const &location);
 	// the count of `location`, added (uncounted) when missing
-	long *get(location_2d8280 const &location);
+	long *get(s_havok_source_location const &location);
 	// removes `location`: 0 when it was there, 1 when it was not
-	int remove(location_2d8280 const &location);
+	int remove(s_havok_source_location const &location);
 };
 
-struct id_value_2d8410
+struct s_havok_silenced_report_id
 {
 	long id;
 	long value;
 };
 
 // a value kept for each report id
-struct id_values_2d8410
+struct s_havok_silenced_report_ids
 {
-	ELEMENTS_2D91D0_MEMBERS(id_value_2d8410)
+	ELEMENTS_2D91D0_MEMBERS(s_havok_silenced_report_id)
 
-	~id_values_2d8410()
+	~s_havok_silenced_report_ids()
 	{
 		if ((capacity_and_flags & 0x80000000) == 0)
 		{
-			id_value_2d8410 *owned = data;
-			g_memory_2d88a0->release_block(owned, (capacity_and_flags & 0x7fffffff) * sizeof(id_value_2d8410), 0x12);
+			s_havok_silenced_report_id *owned = data;
+			g_memory_2d88a0->release_block(owned, (capacity_and_flags & 0x7fffffff) * sizeof(s_havok_silenced_report_id), 0x12);
 		}
 	}
 
@@ -87,25 +87,25 @@ struct id_values_2d8410
 // the default error handler (vtable 0x411da4), the class 0x2d8780 constructs.
 // Retail's table repeats 0x2d8640 in slots 6-8 and 0x2d86a0 in slots 9-11:
 // three members with one body each, which the linker folded.
-class error_handler_2d8030 : public c_sized_reference_a9ef0
+class c_havok_default_error_handler : public c_sized_reference_base
 {
 public:
 	REFERENCED_NEW_2D88A0(0x13)
 
 	// both lists start empty, with no storage of their own (defined where the
 	// handler is constructed)
-	error_handler_2d8030();
+	c_havok_default_error_handler();
 
-	location_counts_2d8280 counts;
-	id_values_2d8410 silenced;
+	s_havok_silenced_locations counts;
+	s_havok_silenced_report_ids silenced;
 
 	// reports at three levels, unless silenced
 	virtual void report_2d8030(char const *title, long id, char const *message, char const *file, long line);
-	virtual void report_2d82e0(char const *title, long id, char const *message, char const *file, long line);
+	virtual void havok_error_handler_report_error(char const *title, long id, char const *message, char const *file, long line);
 	virtual void report_2d8330(char const *title, long id, char const *message, char const *file, long line);
 	// switches report `id` on or off
 	virtual void set_enabled(long id, bool enabled);
-	virtual flag_2d8e70 function_2d7fe0(long id);
+	virtual s_havok_boolean_flag havok_error_handler_is_report_enabled(long id);
 	// counts a silenced location up, or down (forgotten at zero)
 	virtual void count_location(char const *file, long line);
 	virtual void count_location_7(char const *file, long line);
@@ -114,14 +114,14 @@ public:
 	virtual void uncount_location_10(char const *file, long line);
 	virtual void uncount_location_11(char const *file, long line);
 	// writes `text` to the reporter's stream
-	virtual void function_2d7fb0(char const *text) const;
+	virtual void havok_error_handler_write_text(char const *text) const;
 	// the name kept for a source file
 	virtual char const *file_name(char const *path) const;
 
 	// whether a report from `file` at `line` with `id` is silenced
-	flag_2d8e70 is_silenced(char const *file, long line, long id);
+	s_havok_boolean_flag is_silenced(char const *file, long line, long id);
 	// writes and shows one report
-	void show(long level, char const *title, long id, char const *message, char const *file, long line, flag_2d8e70 flag);
+	void show(long level, char const *title, long id, char const *message, char const *file, long line, s_havok_boolean_flag flag);
 };
 
 #endif

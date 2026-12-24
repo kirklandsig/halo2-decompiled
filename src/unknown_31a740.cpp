@@ -1,6 +1,0 @@
-// @flags /O2 /GL-
-// Havok (third-party physics library): the destructor of an object that adds
-// nothing to destroy to the reference-counted base (0x31a710 calls it).
-#include "lane_a_motion_leaves.h"
-
-// @retail 0x31a740 destructor class_31a6b0

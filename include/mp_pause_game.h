@@ -4,7 +4,7 @@
    (src/mp_pause_game.cpp) reads */
 
 #include <stddef.h>
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 /* the network session's data (network_session_interface_get_data_4db0) as
    the pause menu reads it: the change teams item shows when flag6 and either

@@ -5,7 +5,7 @@
 // helpers that reallocate them.
 #include "reference_counted_2d88a0.h"
 
-struct array_2d91d0
+struct s_havok_growable_array
 {
 	void *data;
 	long size;
@@ -13,11 +13,11 @@ struct array_2d91d0
 };
 
 // copies `count` bytes
-void __cdecl function_2d8db0(void *destination, void const *source, long count);
+void __cdecl havok_memory_copy_bytes(void *destination, void const *source, long count);
 // reallocates the array with room for `capacity` elements
-void __cdecl function_2d9160(void *array, long capacity, long element_size);
+void __cdecl havok_array_set_capacity(void *array, long capacity, long element_size);
 // doubles the array's capacity (to 1 when it was 0)
-void __cdecl function_2d91d0(void *array, long element_size);
+void __cdecl havok_array_double_capacity(void *array, long element_size);
 
 // the members of the same array with elements of type `type`, and its inline
 // operations (macros, not a template: the build instantiates templates where
@@ -34,7 +34,7 @@ void __cdecl function_2d91d0(void *array, long element_size);
 	{ \
 		if (size == (capacity_and_flags & 0x7fffffff)) \
 		{ \
-			function_2d91d0(this, sizeof(type)); \
+			havok_array_double_capacity(this, sizeof(type)); \
 		} \
 		return data[size++]; \
 	} \
@@ -44,7 +44,7 @@ void __cdecl function_2d91d0(void *array, long element_size);
 	{ \
 		if (size == (capacity_and_flags & 0x7fffffff)) \
 		{ \
-			function_2d91d0(this, sizeof(type)); \
+			havok_array_double_capacity(this, sizeof(type)); \
 		} \
 		data[size] = value; \
 		size++; \
@@ -56,7 +56,7 @@ void __cdecl function_2d91d0(void *array, long element_size);
 		if (capacity < count) \
 		{ \
 			capacity *= 2; \
-			function_2d9160(this, count >= capacity ? count : capacity, sizeof(type)); \
+			havok_array_set_capacity(this, count >= capacity ? count : capacity, sizeof(type)); \
 		} \
 	} \
 	__forceinline void resize(long count) \
@@ -83,7 +83,7 @@ void __cdecl function_2d91d0(void *array, long element_size);
 		{ \
 			if (size == (capacity_and_flags & 0x7fffffff)) \
 			{ \
-				function_2d91d0(this, sizeof(type)); \
+				havok_array_double_capacity(this, sizeof(type)); \
 			} \
 			data[size] = value; \
 			size++; \

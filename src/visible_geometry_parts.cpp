@@ -1,0 +1,246 @@
+// @flags /O2 /arch:SSE /Gr
+/* VISIBLE_GEOMETRY_PARTS.CPP: marking the visible parts of the listed entries (built
+   with SSE, apart from its neighbours in render_visibility_lists.cpp) */
+
+#include "cluster_mask_storage.h"
+#include "material_records_storage.h"
+#include "target_cache_storage.h"
+#include "shader_storage.h"
+#include "projection_storage.h"
+#include "view_context_storage.h"
+#include "base_definitions.h"
+#include "visibility_storage.h"
+#include "camera_storage.h"
+#include "frame_storage.h"
+#include "reset_storage.h"
+#include "globals.h"
+#include "visible_geometry_frustums.h"
+#include "index_cache_storage.h"
+#include "physical_memory.h"
+#include <string.h>
+#include <xtl.h>
+#include "render_view_records.h"
+
+
+
+
+struct s_word_bit_iterator
+{
+	short count;
+	short index;
+	dword remaining;
+	dword const *words;
+};
+
+struct s_render_part_context;
+bool visible_part_get_sort_info(short index, byte *out, short part, short transform_index);
+void render_queue_add_visible_part(long index, long part_index, long group, byte weight,
+    s_render_part_context const *context, long material_override, bool force,
+    dword and_mask, dword or_mask);
+
+template<long N> struct s_visibility_query_storage
+{
+    s_visibility_query_list list;
+    dword indices[N];
+};
+
+transform4x3f *object_nodes_get(long object_index, long *node_count);
+point3f *matrix4x3_unapply_point(transform4x3f const *matrix, point3f const *point, point3f *out);
+int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
+struct s_visibility_sphere_query
+{
+    point3f center;
+    real radius;
+};
+void __cdecl havok_tree_collect_in_sphere(void *data, s_visibility_sphere_query const *query,
+    s_visibility_query_list *second, s_visibility_query_list *first);
+
+bool word_bit_iterator_next(s_word_bit_iterator *iterator, long *out);
+void __stdcall visible_entry_mark_parts_in_frustums(short entry_index, short section_index);
+void visible_geometry_mark_subparts(short index, bool ranges, s_geometry_visibility_list const *first, s_geometry_visibility_list const *second);
+void visible_entry_mark_parts_in_sphere(short entry_index, point3f const *center, real radius);
+
+// Marks the visible parts of each listed entry, by the light's sphere or by the frustums of its sections.
+// @retail 0x44720
+void visible_entries_mark_parts(void)
+{
+    s_visible_geometry_pass *state = g_4c0b78.state;
+    long end = g_4c0b78.previous;
+    if (state->active) end = g_4c0b78.current;
+    end = (word)end;
+    word index = (word)(state->active ? g_4c0b78.previous : 0);
+    while (index < end)
+    {
+        dword entry_flags = g_4ba138[(short)index].unknown00;
+        if (!(entry_flags & 1) && (entry_flags & 0x40))
+        {
+            s_visible_geometry_entry *entry = &g_4ba138[(short)index];
+            if (*(long *)((byte *)state + 0x2a7c) == 1)
+            {
+                point3f center = *(point3f *)((byte *)state + 0x2a68);
+                transform4x3f const *transform = *(transform4x3f **)(entry->unknown10 + 0xc);
+                if (transform)
+                {
+                    if (transform->scale != 0.0f)
+                    {
+                        point3f local;
+                        local.x = center.x - transform->position.x;
+                        local.y = center.y - transform->position.y;
+                        local.z = center.z - transform->position.z;
+                        if (transform->scale != 1.0f)
+                        {
+                            real inverse = 1.0f / transform->scale;
+                            local.x *= inverse; local.y *= inverse; local.z *= inverse;
+                        }
+                        center.x = transform->forward.k * local.z + transform->forward.j * local.y + transform->forward.i * local.x;
+                        center.y = transform->left.k * local.z + transform->left.j * local.y + transform->left.i * local.x;
+                        center.z = transform->up.k * local.z + transform->up.j * local.y + transform->up.i * local.x;
+                    }
+                    else
+                    {
+                        center.x = 0.0f;
+                        center.y = 0.0f;
+                        center.z = 0.0f;
+                    }
+                }
+                visible_entry_mark_parts_in_sphere((short)index, &center, *(real *)((byte *)state + 0x2a74));
+            }
+            else if (entry_flags & 8)
+            {
+                long section = *(short *)(entry->unknown10 + 8);
+                dword const *words = (dword const *)((byte *)g_4c0b78.state + (section + 0xa6) * 16);
+                s_word_bit_iterator iterator = { 4, 0, words[0], words };
+                long visible;
+                while (word_bit_iterator_next(&iterator, &visible))
+                    visible_entry_mark_parts_in_frustums((short)index, (short)visible);
+            }
+            else
+                visible_entry_mark_parts_in_frustums((short)index, *(short *)(entry->unknown10 + 8));
+        }
+        ++index;
+    }
+}
+/* draws the visible parts of the entries a selection mask and level pick */
+// @retail 0x44c90
+void __stdcall visible_entries_queue_parts(long group, dword selection_mask, long level,
+    dword and_mask, dword or_mask, dword fallback_and_mask, dword fallback_or_mask, bool force)
+{
+    long end = (word)(!group ? g_4c0b78.previous : g_4c0b78.current);
+    long begin = !group ? 0 : (word)g_4c0b78.previous;
+    for (long index = begin; index < end; ++index)
+    {
+        dword entry_flags = g_4ba138[(short)index].unknown00;
+        s_visible_geometry_entry *entry = &g_4ba138[(short)index];
+        if (!((entry_flags & selection_mask) & 0x1fffff) ||
+            ((entry->flags >> 4) & 0x1f) != level || !(entry_flags & 1) || entry->unknown10[0xa] <= 0) continue;
+        byte weight = g_4c0b78.weights[index];
+        long transform_index = entry->flags & 0xf;
+        byte material_index = g_4c0b78.material_indices[(short)index];
+        long material = NONE;
+        if (material_index != 0xff)
+            material = g_4c0b78.materials[material_index];
+        byte *geometry = visible_entry_geometry(&g_4ba138[(short)index], entry_flags);
+        if (!geometry) continue;
+        if ((*(byte **)(entry->unknown10))[0x76] == 0xff)
+        {
+            and_mask = fallback_and_mask;
+            or_mask = fallback_or_mask;
+        }
+        for (long part = 0; part < *(long *)geometry; ++part)
+        {
+            byte context[0x2c];
+            if (visible_part_get_sort_info((short)index, context, (short)part, (short)transform_index))
+            {
+                long selected = force || (entry->unknown00 & 0x8000) ? material : NONE;
+                render_queue_add_visible_part(index, part, group, weight, (s_render_part_context *)context,
+                    selected, level != 31, and_mask, or_mask);
+            }
+        }
+    }
+}
+/* marks the parts of an entry within a sphere: through the entry's tree when
+   it has one, otherwise by testing each part's bounding sphere, moving the
+   center into the part's node first */
+// @retail 0x45560
+void visible_entry_mark_parts_in_sphere(short entry_index, point3f const *center, real radius)
+{
+    long index = entry_index;
+    byte *geometry = visible_entry_geometry(&g_4ba138[index], g_4ba138[index].unknown00);
+    s_visible_geometry_entry *entry = &g_4ba138[index];
+    point3f point = *center;
+    if (geometry)
+    {
+        if (*(long *)(geometry + 0x30) > 0)
+        {
+            __declspec(align(16)) s_visibility_query_storage<512> first, second;
+            s_visibility_sphere_query query;
+            second.list.indices = second.indices;
+            second.list.count = 0;
+            second.list.capacity = (long)0x80000200;
+            first.list.indices = first.indices;
+            first.list.count = 0;
+            first.list.capacity = (long)0x80000200;
+            point3f query_center;
+            query_center.x = center->x;
+            query_center.y = center->y;
+            query_center.z = center->z;
+            void *const &tree = *(byte **)(geometry + 0x2c);
+            query.center.x = query_center.x;
+            query.center.y = query_center.y;
+            query.center.z = query_center.z;
+            query.radius = radius;
+            havok_tree_collect_in_sphere(tree, &query, &first.list, &second.list);
+            visible_geometry_mark_subparts((short)index, true, (s_geometry_visibility_list *)&second.list,
+                (s_geometry_visibility_list *)&first.list);
+            release_visibility_list(&first.list);
+            release_visibility_list(&second.list);
+        }
+        else
+        {
+            dword *visible = *(dword **)(entry->unknown10 + 4);
+            long cached_node = NONE;
+            for (long i = 0; i < *(long *)(geometry + 8); ++i)
+            {
+                if (!(visible[i >> 5] & (1 << (i & 31))))
+                {
+                    byte *element = *(byte **)(geometry + 0xc) + i * 8;
+                    bool intersects = true;
+                    if (*(word *)(element + 4) != 0xffff)
+                    {
+                        byte *bound = *(byte **)(geometry + 0x14) + *(word *)(element + 4) * 20;
+                        point3f position = *(point3f *)bound;
+                        long tag = entry->tag;
+                        if (tag != NONE)
+                        {
+                            long object_index = **(long **)entry->unknown10;
+                            /* retail's own code compares the node byte with NONE (`movzx; cmp ecx, -1; je`) */
+                            if (object_index != NONE && bound[0x10] != NONE && bound[0x10] != cached_node)
+                            {
+                                long count = 0;
+                                transform4x3f *nodes = object_nodes_get(object_index, &count);
+                                if (count)
+                                {
+                                    transform4x3f transform;
+                                    byte *definition = g_4e3b44[tag & 0xffff].bytes;
+                                    matrix4x3_concatenate(&nodes[bound[0x10]], (transform4x3f *)(*(byte **)(definition + 0x4c) + bound[0x10] * 0x60 + 0x28), &transform);
+                                    matrix4x3_unapply_point(&transform, center, &point);
+                                    cached_node = bound[0x10];
+                                }
+                            }
+                        }
+                        real combined_radius = *(real *)(bound + 0xc) + radius;
+                        real dx = point.x - position.x;
+                        real dy = point.y - position.y;
+                        real dz = point.z - position.z;
+                        intersects = dx * dx + dy * dy + dz * dz <= combined_radius * combined_radius;
+                    }
+                    if (intersects)
+                    {
+                        entry->unknown00 |= 1;
+                        visible[i >> 5] |= 1 << (i & 31);
+                    }
+                }
+            }
+        }
+    }
+}

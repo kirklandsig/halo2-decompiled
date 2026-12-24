@@ -7,154 +7,154 @@
 // of the shape that wraps it.
 #include <xmmintrin.h>
 
-class collector_2ecc80;
+class c_havok_transform_child_agent;
 
-class pair_agent_2ea410;
+class c_havok_part_agent;
 
 // a part's key, and the agent that runs queries against that part
-struct agent_entry_2ea410
+struct s_havok_part_agent_entry
 {
 	long key;
 	long field_4;
-	pair_agent_2ea410 *agent;
+	c_havok_part_agent *agent;
 };
 
 // the agents of the parts of a pair's container side
-class agent_list_2ea410
+class c_havok_part_agent_list
 {
 public:
 	char unknown0[0xc];
-	agent_entry_2ea410 *entries;
+	s_havok_part_agent_entry *entries;
 	long entry_count;
 };
 
 // runs a query between two sides through the dispatcher's function for
 // their kinds
-typedef pair_agent_2ea410 *(__cdecl *pair_query_2e90f0)(void const *a, void const *b, void const *input, void *collector);
-pair_agent_2ea410 *__cdecl function_2e90f0(void const *a, void const *b, void const *input, void *collector);
+typedef c_havok_part_agent *(__cdecl *pair_query_2e90f0)(void const *a, void const *b, void const *input, void *collector);
+c_havok_part_agent *__cdecl havok_create_pair_agent(void const *a, void const *b, void const *input, void *collector);
 
 // bring the agent list up to date with the parts the sides overlap
-class class_2e96a0
+class c_havok_tree_overlap_updater
 {
 public:
-	void function_2e96a0(void const *a, void const *b, void const *input, pair_query_2e90f0 query);
+	void havok_tree_agent_update_overlaps(void const *a, void const *b, void const *input, pair_query_2e90f0 query);
 };
 
-class class_2e9d90
+class c_havok_tree_swept_updater
 {
 public:
-	void function_2e9d90(void const *a, void const *b, void const *input, pair_query_2e90f0 query);
+	void havok_tree_agent_update_swept_overlaps(void const *a, void const *b, void const *input, pair_query_2e90f0 query);
 };
 
-class class_2eab70
+class c_havok_tree_penetration_query
 {
 public:
-	void function_2eab70(void const *a, void const *b, void const *input, void *collector);
-	void function_2f9d40(void const *a, void const *b, void const *input, void *collector);
-	void function_2fab30(void const *a, void const *b, void const *input, void *collector);
-	void function_2faff0(void const *a, void const *b, void const *input, void *collector);
+	void havok_tree_agent_penetrations(void const *a, void const *b, void const *input, void *collector);
+	void havok_reversed_convex_welder_penetrations(void const *a, void const *b, void const *input, void *collector);
+	void havok_welder_agent_penetrations(void const *a, void const *b, void const *input, void *collector);
+	void havok_reversed_sphere_welder_penetrations(void const *a, void const *b, void const *input, void *collector);
 };
 
-class class_2ea530 : public agent_list_2ea410
+class c_havok_tree_linear_cast : public c_havok_part_agent_list
 {
 public:
-	void function_2ea530(void const *a, void const *b, void const *input, void *collector, void *second_collector);
-	void function_2f9740(void const *a, void const *b, void const *input, void *collector, void *second_collector);
-	void function_2f9f20(void const *a, void const *b, void const *input, void *collector, void *second_collector);
-	void function_2fb790(void const *a, void const *b, void const *input, void *collector, void *second_collector);
+	void havok_tree_agent_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
+	void havok_welder_agent_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
+	void havok_reversed_convex_welder_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
+	void havok_reversed_sphere_welder_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
 };
 
-class class_2ea830 : public agent_list_2ea410
+class c_havok_tree_closest_points : public c_havok_part_agent_list
 {
 public:
-	void function_2ea830(void const *a, void const *b, void const *input, void *collector);
-	void function_2f9dc0(void const *a, void const *b, void const *input, void *collector);
-	void function_2fabb0(void const *a, void const *b, void const *input, void *collector);
-	void function_2fb070(void const *a, void const *b, void const *input, void *collector);
+	void havok_tree_agent_closest_points(void const *a, void const *b, void const *input, void *collector);
+	void havok_reversed_convex_welder_proximity(void const *a, void const *b, void const *input, void *collector);
+	void havok_welder_agent_closest_points(void const *a, void const *b, void const *input, void *collector);
+	void havok_reversed_sphere_welder_proximity(void const *a, void const *b, void const *input, void *collector);
 };
 
-class class_2ecf20
+class c_havok_transform_overlap_view
 {
 public:
 	char field_0[0xc];
-	collector_2ecc80 *collector;
+	c_havok_transform_child_agent *collector;
 
-	void function_2ecf20(void const *a, void const *b, void const *input, void *collector);
-	void function_2ed3a0(void const *a, void const *b, void const *input, void *collector);
+	void havok_transform_agent_penetrations(void const *a, void const *b, void const *input, void *collector);
+	void havok_transform_agent_penetrations_swapped(void const *a, void const *b, void const *input, void *collector);
 };
 
-class class_2f63d0
+class c_havok_capsule_triangle_overlap
 {
 public:
-	void function_2f63d0(void const *a, void const *b, void const *input, void *collector);
+	void havok_capsule_triangle_agent_penetrations(void const *a, void const *b, void const *input, void *collector);
 };
 
 // holds the terms that solve for a point's weights in a triangle's plane
-class class_2f4290
+class c_havok_capsule_capsule_overlap_view
 {
 public:
-	void function_2f4290(void const *a, void const *b, void const *input, void *collector);
+	void havok_capsule_capsule_agent_penetrations(void const *a, void const *b, void const *input, void *collector);
 };
 
-class class_2ed030
+class c_havok_transform_filter_view
 {
 public:
 	char field_0[0xc];
-	collector_2ecc80 *collector;
+	c_havok_transform_child_agent *collector;
 
-	void function_2ed030(void const *a, void const *b, void *collector);
-	void function_2ed4c0(void const *a, void const *b, void *collector);
+	void havok_transform_agent_update_filter(void const *a, void const *b, void *collector);
+	void havok_transform_agent_update_filter_swapped(void const *a, void const *b, void *collector);
 };
 
 // a collector of hits, each a point and a normal, in an array it points to
-struct hit_2f88a0
+struct s_havok_swapped_contact
 {
 	__m128 point;
 	__m128 normal;
 	char unknown20[0x30 - 0x20];
 };
 
-struct hits_2f88a0
+struct s_havok_swapped_contact_array
 {
-	hit_2f88a0 *data;
+	s_havok_swapped_contact *data;
 	int size;
 };
 
-struct hit_collector_2f88a0
+struct s_havok_swapped_contact_collector
 {
-	hits_2f88a0 *hits;
+	s_havok_swapped_contact_array *hits;
 };
 
-class contact_owner_2f7c40;
+class c_havok_multisphere_contact_owner;
 
 // keeps the ids its owner hands out for each sphere of a shape of several, and
 // the terms that solve for a point's weights in a triangle's plane
-class class_2f7c40
+class c_havok_multisphere_update_view
 {
 public:
 	char unknown0[8];
-	contact_owner_2f7c40 *owner;
+	c_havok_multisphere_contact_owner *owner;
 	float terms[4];
 	unsigned short ids[8];
 
-	void function_2f7c40(void const *a, void const *b, void const *input, void *collector);
+	void havok_multisphere_triangle_agent_update(void const *a, void const *b, void const *input, void *collector);
 };
 
-class contact_manager_2f90a0;
+class c_havok_multiray_contact_owner;
 
-struct flag_2f90a0
+struct s_havok_ray_contact_validity
 {
 	char value;
 
-	flag_2f90a0() {}
-	flag_2f90a0(bool state) : value((char)state) {}
+	s_havok_ray_contact_validity() {}
+	s_havok_ray_contact_validity(bool state) : value((char)state) {}
 	__forceinline void operator=(bool state)
 	{
 		value = (char)state;
 	}
-	__forceinline flag_2f90a0 operator==(bool state) const
+	__forceinline s_havok_ray_contact_validity operator==(bool state) const
 	{
-		return flag_2f90a0(value == (char)state);
+		return s_havok_ray_contact_validity(value == (char)state);
 	}
 	__forceinline operator bool() const
 	{
@@ -163,103 +163,103 @@ struct flag_2f90a0
 };
 
 // whether a ray of the pair has a contact point, and its id
-struct contact_entry_2f90a0
+struct s_havok_multiray_contact_entry
 {
-	flag_2f90a0 valid;
+	s_havok_ray_contact_validity valid;
 	char unknown1;
 	unsigned short id;
 };
 
-struct contacts_2f90a0
+struct s_havok_multiray_contact_array
 {
-	contact_entry_2f90a0 *data;
+	s_havok_multiray_contact_entry *data;
 	long size;
 	long capacity;
 
-	__forceinline contact_entry_2f90a0 &operator[](int index)
+	__forceinline s_havok_multiray_contact_entry &operator[](int index)
 	{
 		return data[index];
 	}
 };
 
-typedef char assert_flag_2f90a0[(sizeof(flag_2f90a0) == 1) ? 1 : -1];
-typedef char assert_contact_entry_2f90a0[(sizeof(contact_entry_2f90a0) == 4) ? 1 : -1];
-typedef char assert_contacts_2f90a0[(sizeof(contacts_2f90a0) == 0xc) ? 1 : -1];
+typedef char assert_flag_2f90a0[(sizeof(s_havok_ray_contact_validity) == 1) ? 1 : -1];
+typedef char assert_contact_entry_2f90a0[(sizeof(s_havok_multiray_contact_entry) == 4) ? 1 : -1];
+typedef char assert_contacts_2f90a0[(sizeof(s_havok_multiray_contact_array) == 0xc) ? 1 : -1];
 
-class class_2f90a0
+class c_havok_multiray_update_view
 {
 public:
 	char unknown0[8];
-	contact_manager_2f90a0 *manager;
-	contacts_2f90a0 entries;
-	contact_entry_2f90a0 inline_entries[4];
+	c_havok_multiray_contact_owner *manager;
+	s_havok_multiray_contact_array entries;
+	s_havok_multiray_contact_entry inline_entries[4];
 
-	void function_2f90a0(void const *a, void const *b, void const *input, void *collector);
-	void function_2f94a0(void const *a, void const *b, void const *input, hit_collector_2f88a0 *collector);
+	void havok_multiray_convex_agent_update(void const *a, void const *b, void const *input, void *collector);
+	void havok_convex_multiray_agent_update(void const *a, void const *b, void const *input, s_havok_swapped_contact_collector *collector);
 };
 
-class class_2fb150
+class c_havok_sphere_contact_welder
 {
 public:
-	void function_2fb150(void const *a, void const *b, void const *input, void *collector);
-	void function_2fb910(void const *a, void const *b, void const *input, hit_collector_2f88a0 *collector);
+	void havok_sphere_welder_update_contacts(void const *a, void const *b, void const *input, void *collector);
+	void havok_reversed_sphere_welder_update(void const *a, void const *b, void const *input, s_havok_swapped_contact_collector *collector);
 };
 
-class class_2ece10
+class c_havok_transform_distance_view
 {
 public:
 	char field_0[0xc];
-	collector_2ecc80 *collector;
+	c_havok_transform_child_agent *collector;
 
-	void function_2ece10(void const *a, void const *b, void const *input, void *collector);
-	void function_2ed400(void const *a, void const *b, void const *input, void *collector);
+	void havok_transform_agent_closest_points(void const *a, void const *b, void const *input, void *collector);
+	void havok_transform_agent_closest_points_swapped(void const *a, void const *b, void const *input, void *collector);
 };
 
 
 
-class class_2f1ea0
+class c_havok_sphere_box_closest_view
 {
 public:
-	void function_2f1ea0(void const *a, void const *b, void const *input, void *collector);
+	void havok_sphere_box_agent_closest(void const *a, void const *b, void const *input, void *collector);
 };
 
-class class_2f4f00
+class c_havok_capsule_triangle_distance
 {
 public:
-	void function_2f4f00(void const *a, void const *b, void const *input, void *collector);
+	void havok_capsule_triangle_agent_closest(void const *a, void const *b, void const *input, void *collector);
 };
 
-class class_2ea410 : public agent_list_2ea410
+class c_havok_tree_contact_view : public c_havok_part_agent_list
 {
 public:
-	void function_2ea410(void const *a, void const *b, void const *input, void *collector);
+	void havok_tree_agent_collect_contacts(void const *a, void const *b, void const *input, void *collector);
 };
 
 
 
-class contact_owner_2f1b80;
+class c_havok_sphere_box_contact_owner;
 
-class class_2f1b80
+class c_havok_sphere_box_update
 {
 public:
 	char unknown0[8];
-	contact_owner_2f1b80 *owner;
+	c_havok_sphere_box_contact_owner *owner;
 	unsigned short id;
 
-	void function_2f1b80(void const *a, void const *b, void const *input, void *collector);
+	void havok_sphere_box_agent_update(void const *a, void const *b, void const *input, void *collector);
 };
 
-class class_2f4440
+class c_havok_capsule_triangle_update
 {
 public:
-	void function_2f4440(void const *a, void const *b, void const *input, void *collector);
+	void havok_capsule_triangle_agent_update(void const *a, void const *b, void const *input, void *collector);
 };
 
-class class_2fa2f0
+class c_havok_convex_contact_welder
 {
 public:
-	void function_2fa2f0(void const *a, void const *b, void const *input, void *collector);
-	void function_2faa60(void const *a, void const *b, void const *input, hit_collector_2f88a0 *collector);
+	void havok_convex_welder_update_contacts(void const *a, void const *b, void const *input, void *collector);
+	void havok_reversed_convex_welder_update(void const *a, void const *b, void const *input, s_havok_swapped_contact_collector *collector);
 };
 
 #include "pair_query_2f4380.h"

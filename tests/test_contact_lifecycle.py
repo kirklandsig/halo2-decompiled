@@ -44,7 +44,7 @@ def clobber(machine):
 
 def test_contact_storage_constructor(solver_images):
     retail, compiled, symbols = solver_images
-    target = address(symbols, 'contact_default_31c000::contact_default_31c000')
+    target = address(symbols, 'c_havok_default_contact_constraint::c_havok_default_contact_constraint')
     for seed in range(96):
         data = bytearray(random.Random(seed).randbytes(65536))
         results = []
@@ -52,7 +52,7 @@ def test_contact_storage_constructor(solver_images):
             result = bytearray(execute(uc, 0x31c000 if original else target, data, [], OBJECT))
             assert uc.reg_read(UC_X86_REG_EAX) == OBJECT
             for offset, table in [(0, 0x4153c8), (8, 0x4153b8)]:
-                normalize_table(result, OBJECT - HEAP + offset, original, symbols, 'contact_default_31c000', table)
+                normalize_table(result, OBJECT - HEAP + offset, original, symbols, 'c_havok_default_contact_constraint', table)
             results.append(result)
         assert results[0] == results[1], seed
 
@@ -60,8 +60,8 @@ def test_contact_storage_constructor(solver_images):
 @pytest.mark.parametrize('factory', [False, True])
 def test_contact_manager_construction(solver_images, factory):
     retail, compiled, symbols = solver_images
-    target = address(symbols, 'class_319080::create') if factory else member(symbols, '??0class_318e60@@QAE@PAVc_1d1261@@')
-    register = address(symbols, 'class_30bdc0::function_30bdc0')
+    target = address(symbols, 'c_havok_contact_constraint_factory::create') if factory else member(symbols, '??0c_havok_contact_constraint_manager@@QAE@PAVc_havok_component_removal_view@@')
+    register = address(symbols, 'c_havok_entity_listener_list::havok_entity_add_constraint_listener')
     for seed in range(96):
         data = bytearray(random.Random(seed + 1000).randbytes(65536))
         first, second = [(0, 0), (A, 0), (0, B), (A, B), (A, A), (B, A)][seed % 6]
@@ -102,9 +102,9 @@ def test_contact_manager_construction(solver_images, factory):
                                       data, args, FACTORY if factory else OBJECT,
                                       [(ALLOCATE, allocate), (0x30bdc0 if original else register, registration)]))
             assert uc.reg_read(UC_X86_REG_EAX) == OBJECT
-            normalize_table(result, OBJECT - HEAP, original, symbols, 'class_318e60', 0x415074)
+            normalize_table(result, OBJECT - HEAP, original, symbols, 'c_havok_contact_constraint_manager', 0x415074)
             for offset, table in [(0x10, 0x4153c8), (0x18, 0x4153b8)]:
-                normalize_table(result, OBJECT - HEAP + offset, original, symbols, 'contact_default_31c000', table)
+                normalize_table(result, OBJECT - HEAP + offset, original, symbols, 'c_havok_default_contact_constraint', table)
             results.append((result, calls))
         assert results[0] == results[1], (factory, seed)
         assert len(results[0][1]) == int(factory) + bool(first) + bool(second)
@@ -116,7 +116,7 @@ def test_contact_teardown(solver_images, routine):
     retail_va = {'manager': 0x3190a0, 'delete_manager': 0x319190,
                  'delete_contact': 0x31c0d0, 'adjust_contact': 0x31c0c0}[routine]
     if routine == 'manager':
-        target = address(symbols, 'class_318e60::~class_318e60')
+        target = address(symbols, 'c_havok_contact_constraint_manager::~c_havok_contact_constraint_manager')
     elif routine == 'delete_manager':
         target = member(symbols, '??_Gclass_318e60@@')
     elif routine == 'delete_contact':
@@ -160,7 +160,7 @@ def test_contact_teardown(solver_images, routine):
                 return_from_hook(machine)
 
             hooks = [(RELEASE, release),
-                     (0x30ca30 if original else address(symbols, 'c_1d1261::function_30ca30'), notify),
+                     (0x30ca30 if original else address(symbols, 'c_havok_component_removal_view::havok_world_remove_constraint'), notify),
                      (0x31b9e0 if original else address(symbols, 'lane_a_constraint::~lane_a_constraint'), base_destroy)]
             args = [] if routine == 'manager' else [flags]
             result = bytearray(execute(uc, retail_va if original else target, data, args,
@@ -168,7 +168,7 @@ def test_contact_teardown(solver_images, routine):
             if routine != 'manager':
                 assert uc.reg_read(UC_X86_REG_EAX) == OBJECT
             if is_manager:
-                normalize_table(result, OBJECT - HEAP, original, symbols, 'referenced_2d88a0', 0x452c30)
+                normalize_table(result, OBJECT - HEAP, original, symbols, 'c_havok_referenced_object', 0x452c30)
             results.append((result, calls))
         assert results[0] == results[1], (routine, seed)
         expected_calls = 1 + 3 - (seed & 7).bit_count()
@@ -180,8 +180,8 @@ def test_contact_teardown(solver_images, routine):
 def test_construct_destroy_roundtrip(solver_images):
     """Run the real shared base teardown as well as both entity setters."""
     retail, compiled, symbols = solver_images
-    constructor = member(symbols, '??0class_318e60@@QAE@PAVc_1d1261@@')
-    destructor = address(symbols, 'class_318e60::~class_318e60')
+    constructor = member(symbols, '??0c_havok_contact_constraint_manager@@QAE@PAVc_havok_component_removal_view@@')
+    destructor = address(symbols, 'c_havok_contact_constraint_manager::~c_havok_contact_constraint_manager')
     for seed in range(96):
         data = bytearray(random.Random(seed + 3000).randbytes(65536))
         first, second = [(0, 0), (A, 0), (0, B), (A, B), (A, A), (B, A)][seed % 6]
@@ -205,12 +205,12 @@ def test_construct_destroy_roundtrip(solver_images):
                 clobber(machine)
                 return_from_hook(machine, 4)
 
-            hooks = [(0x30bdc0 if original else address(symbols, 'class_30bdc0::function_30bdc0'), registration),
-                     (0x30bcc0 if original else address(symbols, 'entity_30bcc0::function_30bcc0'), removal)]
+            hooks = [(0x30bdc0 if original else address(symbols, 'c_havok_entity_listener_list::havok_entity_add_constraint_listener'), registration),
+                     (0x30bcc0 if original else address(symbols, 'c_havok_constraint_entity_view::havok_entity_remove_constraint_listener'), removal)]
             constructed = execute(uc, 0x319110 if original else constructor, data,
                                   [WORLD, first, second], OBJECT, hooks)
             result = bytearray(execute(uc, 0x3190a0 if original else destructor, constructed, [], OBJECT, hooks))
-            normalize_table(result, OBJECT - HEAP, original, symbols, 'referenced_2d88a0', 0x452c30)
+            normalize_table(result, OBJECT - HEAP, original, symbols, 'c_havok_referenced_object', 0x452c30)
             normalize_table(result, OBJECT - HEAP + 0x10, original, symbols, 'c_sized_reference', 0x452c30)
             normalize_table(result, OBJECT - HEAP + 0x18, original, symbols, 'lane_a_constraint_interface', 0x415340)
             assert result[A - HEAP + 6:A - HEAP + 8] == data[A - HEAP + 6:A - HEAP + 8]

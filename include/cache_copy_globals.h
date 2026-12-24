@@ -1,11 +1,11 @@
 /* CACHE_COPY_GLOBALS.H: the state of the copy of a map into the cache
-   (0x55b4f0, 0xb40 bytes). Retail holds it as one object: function_2136c0
-   clears it whole, and function_2141f0 keeps its stores in order around the
+   (0x55b4f0, 0xb40 bytes). Retail holds it as one object: cache_files_reset_and_open
+   clears it whole, and cache_copy_advance keeps its stores in order around the
    clears of the header. */
 #ifndef CACHE_COPY_GLOBALS_H
 #define CACHE_COPY_GLOBALS_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <stddef.h>
 #include <xtl.h>
 #include "job_queue.h"

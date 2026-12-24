@@ -5,46 +5,46 @@
 // (constructor 0x30b340).
 #include "reference_holder_30b3a0.h"
 
-struct list_30b340
+struct s_havok_world_object_properties
 {
 	long field_0;
 	void *owner;
-	class_30d130 elements;
+	c_havok_object_property_array elements;
 
-	list_30b340() : field_0(0), owner(0) {}
-	~list_30b340() { elements.release(); }
+	s_havok_world_object_properties() : field_0(0), owner(0) {}
+	~s_havok_world_object_properties() { elements.release(); }
 };
 
 // The value is initialized before the two handle words are cleared.
-struct handle_value_30b340
+struct s_havok_broadphase_type
 {
 	long value;
-	handle_value_30b340(long initial) : value(initial) {}
+	s_havok_broadphase_type(long initial) : value(initial) {}
 };
 
-struct handle_30b340
+struct s_havok_broadphase_record
 {
 	long field_0;
 	long field_4;
-	handle_value_30b340 value;
+	s_havok_broadphase_type value;
 
-	handle_30b340(long initial) : value(initial)
+	s_havok_broadphase_record(long initial) : value(initial)
 	{
 		field_0 = 0;
 		field_4 = 0;
 	}
 };
 
-class class_30b340 : public c_reference_a9f20
+class c_havok_world_object : public c_reference_object
 {
 public:
 	long field_8;
-	body_30b3a0 body;
-	handle_30b340 handle;
-	list_30b340 list;
+	s_havok_collidable_body body;
+	s_havok_broadphase_record handle;
+	s_havok_world_object_properties list;
 
-	class_30b340(referenced_2d88a0 *object_, long value);
-	virtual ~class_30b340();
+	c_havok_world_object(c_havok_referenced_object *object_, long value);
+	virtual ~c_havok_world_object();
 	virtual void *v3();
 };
 

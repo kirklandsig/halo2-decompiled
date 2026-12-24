@@ -5,15 +5,15 @@
 #include "convex_hull_shape.h"
 #include "growable_array_2d91d0.h"
 
-void __cdecl function_1c2560(void *block);
+void __cdecl havok_shape_block_free(void *block);
 
-struct bounds_2fdaa0
+struct s_havok_hull_bounds
 {
 	__m128 lower;
 	__m128 upper;
 };
 
-struct vector_2fdaa0
+struct s_havok_hull_bounds_vector
 {
 	__m128 value;
 
@@ -35,7 +35,7 @@ struct vector_2fdaa0
 };
 
 // four points: their x, their y and their z
-struct block_2fdaa0
+struct s_havok_hull_point_block
 {
 	__m128 x;
 	__m128 y;
@@ -43,16 +43,16 @@ struct block_2fdaa0
 };
 
 // the blocks, with room for three in the object itself
-struct blocks_2fdaa0
+struct s_havok_hull_vertex_array
 {
-	block_2fdaa0 *data;
+	s_havok_hull_point_block *data;
 	long size;
 	union { long capacity_and_flags; unsigned long capacity; };
-	ELEMENTS_2D91D0_OPERATIONS(block_2fdaa0)
-	block_2fdaa0 storage[3];
+	ELEMENTS_2D91D0_OPERATIONS(s_havok_hull_point_block)
+	s_havok_hull_point_block storage[3];
 
-	blocks_2fdaa0() : data(storage), size(0), capacity_and_flags(3 | 0x80000000) {}
-	~blocks_2fdaa0();
+	s_havok_hull_vertex_array() : data(storage), size(0), capacity_and_flags(3 | 0x80000000) {}
+	~s_havok_hull_vertex_array();
 
 	// point i's coordinates in its block (the index taken as unsigned)
 	void set_point(unsigned int i, float const *point)
@@ -64,24 +64,24 @@ struct blocks_2fdaa0
 };
 
 // planes given by their address and count
-struct plane_list_2fdcf0
+struct s_havok_hull_plane_view
 {
 	__m128 const *planes;
 	long count;
 };
 
-struct planes_2fdcf0
+struct s_havok_hull_plane_array
 {
 	__m128 *data;
 	long size;
 	union { unsigned long capacity_and_flags; unsigned long capacity; };
 
-	planes_2fdcf0() : data(0), size(0), capacity_and_flags(0x80000000) {}
-	~planes_2fdcf0();
+	s_havok_hull_plane_array() : data(0), size(0), capacity_and_flags(0x80000000) {}
+	~s_havok_hull_plane_array();
 
 	// a copy of the planes, in storage of exactly that many when there is
 	// not room
-	__forceinline void assign(plane_list_2fdcf0 const &source)
+	__forceinline void assign(s_havok_hull_plane_view const &source)
 	{
 		long const &count = source.count;
 		long capacity = capacity_and_flags & 0x7fffffff;
@@ -111,53 +111,53 @@ class c_allocated_convex_shape : public c_shape_query_base
 {
 public:
 	float radius;
-	explicit c_allocated_convex_shape(radius_info_2de750 const &info)
+	explicit c_allocated_convex_shape(s_havok_rounded_primitive_settings const &info)
 		: c_shape_query_base(info), radius(info.radius) {}
 
 	virtual void *v3();
 	virtual long shape_kind() const { return 1; }
 	virtual float reach(__m128 const &direction) const;
 	virtual void collect_hit(void const *ray, s_shape_query_body const *body, void *collector) const;
-	virtual descriptor_2fd210 get_descriptor() const = 0;
+	virtual s_havok_hull_vertex_layout get_descriptor() const = 0;
 	virtual __m128 *get_vertices(__m128 *out) const = 0;
 	virtual void get_support(__m128 const *direction, __m128 *out) const = 0;
 	virtual void gather(unsigned short const *indices, int count, __m128 *out) const = 0;
-	virtual void get_first_vertex(s_2fd230 *out) const = 0;
+	virtual void get_first_vertex(s_havok_first_shape_vertex *out) const = 0;
 	virtual long vertex_limit() const { return -1; }
 };
 
 struct c_shape_arrays : c_allocated_convex_shape
 {
-	typedef c_allocated_convex_shape radius_shape_2de750;
-	REFERENCED_NEW_WITH_RELEASE(0x22, void, function_1c2560)
-	vector_2fdaa0 half_extents;
-	vector_2fdaa0 centre;
-	blocks_2fdaa0 blocks;
+	typedef c_allocated_convex_shape c_havok_rounded_shape_base;
+	REFERENCED_NEW_WITH_RELEASE(0x22, void, havok_shape_block_free)
+	s_havok_hull_bounds_vector half_extents;
+	s_havok_hull_bounds_vector centre;
+	s_havok_hull_vertex_array blocks;
 	long point_count;
-	planes_2fdcf0 planes;
+	s_havok_hull_plane_array planes;
 
 	c_shape_arrays(void const *source);
-	void function_2fdaa0(float const *points, long stride, long count);
+	void havok_hull_set_vertices(float const *points, long stride, long count);
 	virtual void *v3();
 	virtual long shape_kind() const { return 8; }
-	virtual void get_bounds(void const *transform, float tolerance, bounds_2fbcc0 *out) const;
-	virtual answer_2fbb70 cast_ray(ray_2fbb70 const *ray, hit_2fbb70 *hit) const;
-	virtual descriptor_2fd210 get_descriptor() const;
+	virtual void get_bounds(void const *transform, float tolerance, s_havok_shape_collection_bounds *out) const;
+	virtual c_havok_ray_test_result cast_ray(ray_2fbb70 const *ray, s_havok_collection_ray_hit *hit) const;
+	virtual s_havok_hull_vertex_layout get_descriptor() const;
 	virtual __m128 *get_vertices(__m128 *out) const;
 	virtual void get_support(__m128 const *direction, __m128 *out) const;
 	virtual void gather(unsigned short const *indices, int count, __m128 *out) const;
-	virtual void get_first_vertex(s_2fd230 *out) const;
+	virtual void get_first_vertex(s_havok_first_shape_vertex *out) const;
 };
 
 typedef char assert_allocated_hull_radius[(offsetof(c_shape_arrays, radius) == 0xc) ? 1 : -1];
 typedef char assert_allocated_hull_blocks[(offsetof(c_shape_arrays, blocks) == 0x30) ? 1 : -1];
-typedef char assert_allocated_hull_inline[(offsetof(c_shape_arrays, blocks) + offsetof(blocks_2fdaa0, storage) == 0x40) ? 1 : -1];
+typedef char assert_allocated_hull_inline[(offsetof(c_shape_arrays, blocks) + offsetof(s_havok_hull_vertex_array, storage) == 0x40) ? 1 : -1];
 typedef char assert_allocated_hull_count[(offsetof(c_shape_arrays, point_count) == 0xd0) ? 1 : -1];
 typedef char assert_allocated_hull_planes[(offsetof(c_shape_arrays, planes) == 0xd4) ? 1 : -1];
 typedef char assert_allocated_hull_size[(sizeof(c_shape_arrays) == 0xe0) ? 1 : -1];
 
-typedef char assert_hull_block_stride[sizeof(block_2fdaa0) == 48 ? 1 : -1];
-#include "../src/unknown_316da0.cpp"
-#include "../src/unknown_309960.cpp"
+typedef char assert_hull_block_stride[sizeof(s_havok_hull_point_block) == 48 ? 1 : -1];
+#include "../src/havok_hull_block_release.cpp"
+#include "../src/havok_hull_plane_storage_release.cpp"
 
 #endif

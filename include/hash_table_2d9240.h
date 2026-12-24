@@ -3,33 +3,33 @@
 // Havok (third-party physics library): an open-addressing table of keys
 // followed by their values; an empty key slot holds 0.
 
-struct bool_2d9240
+struct s_havok_hash_index_validity
 {
 	bool value;
 
-	bool_2d9240(bool value_)
+	s_havok_hash_index_validity(bool value_)
 	{
 		value = value_;
 	}
 };
 
-class class_2d9240
+class c_havok_hash_table
 {
 public:
 	unsigned long *slots;
 	long field_4;
 	long mask;
 
-	~class_2d9240();
+	~c_havok_hash_table();
 	unsigned long find(unsigned long key) const;
-	void function_2d93b0(unsigned long hole);
+	void havok_hash_table_remove_slot(unsigned long hole);
 	int first() const;
 	unsigned long word_at(int index) const;
 	void store_word_at(int index, unsigned long value);
 	int next(int index) const;
-	bool_2d9240 is_valid(int index) const;
-	void function_2d92f0(unsigned long key, unsigned long value);
-	void function_2d94d0(int capacity);
+	s_havok_hash_index_validity is_valid(int index) const;
+	void havok_hash_table_insert(unsigned long key, unsigned long value);
+	void havok_hash_table_resize(int capacity);
 };
 
 #endif

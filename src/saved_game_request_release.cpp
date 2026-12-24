@@ -1,0 +1,17 @@
+#include "base_definitions.h"
+
+// @flags /O1 /Gr
+
+void __stdcall user_interface_memory_pool_return_block(void *pointer);
+extern long g_51ea10;
+
+// Frees a nonnull save request from the interface memory pool and decrements the request count.
+// @retail 0x2154b4
+void __stdcall saved_game_request_free(void *pointer)
+{
+	if (pointer)
+	{
+		user_interface_memory_pool_return_block(pointer);
+		g_51ea10--;
+	}
+}

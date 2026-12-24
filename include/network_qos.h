@@ -4,7 +4,7 @@
 #ifndef NETWORK_QOS_H
 #define NETWORK_QOS_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 struct s_qos_result
 {

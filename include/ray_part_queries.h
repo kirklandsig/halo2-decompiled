@@ -1,28 +1,28 @@
 #ifndef RAY_PART_QUERIES_H
 #define RAY_PART_QUERIES_H
 
-struct body_2f89b0;
-class collector_2f89b0;
-class class_2f8970_owner;
-struct s_2f8970_entry;
+struct s_havok_multiray_agent_body;
+class c_havok_multiray_agent_collector;
+class c_havok_multiray_cleanup_owner;
+struct s_havok_multiray_cleanup_entry;
 
-class rays_convex_2f89b0
+class c_havok_multiray_closest_view
 {
 public:
-	void function_2f89b0(body_2f89b0 const *a, body_2f89b0 const *b, void const *input, collector_2f89b0 *collector);
+	void havok_multiray_convex_agent_closest(s_havok_multiray_agent_body const *a, s_havok_multiray_agent_body const *b, void const *input, c_havok_multiray_agent_collector *collector);
 };
 
-class class_2f8970
+class c_havok_multiray_cleanup_view
 {
 public:
 	virtual void slot0(int flags) = 0;
 
 	long field_4;
-	class_2f8970_owner *owner;
-	s_2f8970_entry *entries;
+	c_havok_multiray_cleanup_owner *owner;
+	s_havok_multiray_cleanup_entry *entries;
 	int count;
 
-	void function_2f8970();
+	void havok_multiray_convex_agent_cleanup();
 };
 
 #endif

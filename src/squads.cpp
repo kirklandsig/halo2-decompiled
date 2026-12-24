@@ -2,24 +2,27 @@
 /* SQUADS.CPP: the iterators over the actors of a squad and over the squads
    of a squad group */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "squads.h"
 
+// Starts iterating over actors in a squad or the unassigned list when no squad is specified.
 // @retail 0x204d30
-void function_204d30(s_squad_actor_iterator *iterator, long squad_index)
+void squad_begin_member_walk(s_squad_actor_iterator *iterator, long squad_index)
 {
 	squad_actors_begin(iterator, squad_index);
 }
 
+// Returns the next actor in the list and saves its successor, or returns null at the end.
 // @retail 0x204d70
-s_actor_datum *function_204d70(s_squad_actor_iterator *iterator)
+s_actor_datum *squad_advance_member_cursor(s_squad_actor_iterator *iterator)
 {
 	return squad_actors_next(iterator);
 }
 
+// Starts a squad traversal at the first leaf beneath the given group.
 // @retail 0x204db0
-void function_204db0(s_squad_group_iterator *iterator, long squad_group_index)
+void squad_group_begin_subtree_walk(s_squad_group_iterator *iterator, long squad_group_index)
 {
 	s_squad_group_datum *group = squad_group_get(squad_group_index);
 	iterator->group = group;
@@ -31,8 +34,9 @@ void function_204db0(s_squad_group_iterator *iterator, long squad_group_index)
 	iterator->next_squad_index = iterator->group->first_squad_index;
 }
 
+// Returns the next squad in the group tree, visiting child groups before their parent.
 // @retail 0x204e10
-s_squad_datum *function_204e10(s_squad_group_iterator *iterator)
+s_squad_datum *squad_group_advance_subtree_cursor(s_squad_group_iterator *iterator)
 {
 	while (iterator->group)
 	{

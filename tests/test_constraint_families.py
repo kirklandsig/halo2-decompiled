@@ -108,7 +108,7 @@ def test_joint_builders_against_retail(solver_images, va, name):
 
 def test_velocity_bias_callback_against_retail(solver_images):
     retail, compiled, symbols = solver_images
-    target = address(symbols, 'add_velocity_bias_315440')
+    target = address(symbols, 'havok_contact_apply_velocity_bias')
     for seed in range(64):
         data = bytearray(b'\xcd' * 65536)
         rng = random.Random(seed)
@@ -122,7 +122,7 @@ def test_velocity_bias_callback_against_retail(solver_images):
         assert actual == expected, seed
 
 
-@pytest.mark.parametrize('va,name', [(0x315340, 'function_315340'), (0x3153c0, 'function_3153c0')])
+@pytest.mark.parametrize('va,name', [(0x315340, 'havok_contact_set_mass_scales'), (0x3153c0, 'havok_contact_set_velocity')])
 @pytest.mark.parametrize('precision', [0x7f, 0x27f, 0x37f])
 def test_modifier_installation_against_retail(solver_images, va, name, precision):
     retail, compiled, symbols = solver_images
@@ -178,8 +178,8 @@ def test_modifier_installation_against_retail(solver_images, va, name, precision
         assert len(results[0][1]) == int(seed % 3 != 0)
 
 
-@pytest.mark.parametrize('va,name', [(0x315620, 'contact_sizes_3155f0::build'),
-                                    (0x315740, 'contact_sizes_315720::build')])
+@pytest.mark.parametrize('va,name', [(0x315620, 'c_havok_velocity_bias_contact::build'),
+                                    (0x315740, 'c_havok_mass_scaled_contact::build')])
 @pytest.mark.parametrize('precision', [0x7f, 0x27f, 0x37f])
 def test_contact_modifier_builders_against_retail(solver_images, va, name, precision):
     retail, compiled, symbols = solver_images
@@ -219,13 +219,13 @@ def test_contact_modifier_builders_against_retail(solver_images, va, name, preci
                 machine.reg_write(UC_X86_REG_EAX, JOINT + 0x100 if seed % 2 else 0)
                 return_from_hook(machine)
 
-            hooks = [(0x31bdf0 if original else address(symbols, 'contact_default_31c000::build'), contact_build),
+            hooks = [(0x31bdf0 if original else address(symbols, 'c_havok_default_contact_constraint::build'), contact_build),
                      (0x1cf380 if original else address(symbols, 'havok_entity_property_2003_get'), property_get)]
             result = bytearray(execute(uc, va if original else address(symbols, name), data,
                                        [PAIR, OUTPUT], JOINT, hooks, precision=precision))
             if not original:
                 replacements = {address(symbols, n): r for r, n in [(0x315280, 'lane_a_scale_masses'),
-                               (0x3152f0, 'lane_a_restore_masses'), (0x315440, 'add_velocity_bias_315440')]}
+                               (0x3152f0, 'lane_a_restore_masses'), (0x315440, 'havok_contact_apply_velocity_bias')]}
                 for offset in range(OPS - HEAP, OPS - HEAP + 4096, 4):
                     word, = struct.unpack_from('<I', result, offset)
                     if word in replacements:
@@ -256,7 +256,7 @@ def test_contact_array_destruction_against_retail(solver_images):
                 return_from_hook(machine)
 
             hooks = [(CALLBACK, release), (0x31b9e0 if original else address(symbols, 'lane_a_constraint::~lane_a_constraint'), base_destroy)]
-            output = execute(uc, 0x315510 if original else address(symbols, 'contact_constraint_315510::~contact_constraint_315510'),
+            output = execute(uc, 0x315510 if original else address(symbols, 'c_havok_contact_constraint::~c_havok_contact_constraint'),
                              data, [], JOINT, hooks)
             results.append((output, calls))
         assert results[0] == results[1], seed

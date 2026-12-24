@@ -1,5 +1,5 @@
 /* port/graphics/gamma_test.cpp: the gamma ramp the game sends
-   (function_12a50: one curve for the three colours, sent when a level's fog
+   (frame_apply_parameters: one curve for the three colours, sent when a level's fog
    asks for another gamma than the last) changes the picture that is shown,
    not the back buffer's memory. Three grey bands and a coloured one are
    cleared into each frame; the ramp of gamma 0.9 is set before the second

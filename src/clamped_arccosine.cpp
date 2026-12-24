@@ -1,11 +1,12 @@
 // @flags /O2 /arch:SSE /Gr
 /* CLAMPED_ARCCOSINE.CPP: the arccosine of a cosine pinned to -1..1 (lane D) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <math.h>
 
+// Returns the arccosine of a value pinned to -1..1.
 // @retail 0x50650
-real function_50650(real cosine)
+real arccosine_clamped(real cosine)
 {
 	real value;
 	if (-1.0f > cosine)

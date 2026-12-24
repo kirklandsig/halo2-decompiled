@@ -14,11 +14,11 @@ import build
 import game_build
 from build import file_flags, stub_sources, scan, source_flags
 
-SOURCE = '''#include "unknown_11c920.h"
+SOURCE = '''#include "base_definitions.h"
 #include "crc.h"
 
 // @retail 0x163ba0
-void function_163ba0(
+void crc32_add_bytes(
 	unsigned long *crc_reference,
 	void const *buffer,
 	long buffer_size)
@@ -26,12 +26,12 @@ void function_163ba0(
 }
 
 // @retail 0x163c00
-PRIVATE void function_163c00(unsigned long *crc_table)
+PRIVATE void crc32_build_table(unsigned long *crc_table)
 {
 }
 
 // @retail 0x259d0
-real function_259d0(unsigned long *seed, char const *file, long line, real lower_bound, real upper_bound)
+real random_real_between(unsigned long *seed, char const *file, long line, real lower_bound, real upper_bound)
 {
 	return lower_bound;
 }
@@ -41,9 +41,9 @@ real function_259d0(unsigned long *seed, char const *file, long line, real lower
 def test_scan_reads_markers_and_signatures():
     marked = scan(SOURCE, 'src/crc.cpp')
     assert [(m.retail, m.name, m.returns, m.params) for m in marked] == [
-        (0x163ba0, 'function_163ba0', 'void', ['unsigned long *', 'void const *', 'long']),
-        (0x163c00, 'function_163c00', 'void', ['unsigned long *']),
-        (0x259d0, 'function_259d0', 'real', ['unsigned long *', 'char const *', 'long', 'real', 'real']),
+        (0x163ba0, 'crc32_add_bytes', 'void', ['unsigned long *', 'void const *', 'long']),
+        (0x163c00, 'crc32_build_table', 'void', ['unsigned long *']),
+        (0x259d0, 'random_real_between', 'real', ['unsigned long *', 'char const *', 'long', 'real', 'real']),
     ]
 
 
@@ -60,11 +60,11 @@ def test_tu_includes_the_source_then_turns_inlining_off():
 
 def test_tu_calls_directly_with_volatile_arguments_and_no_prototypes():
     text = tu()
-    assert 'void function_163ba0(unsigned long *, void const *, long);' not in text
-    assert 'function_163ba0(*(unsigned long * volatile *)(standin_crc_arguments + 0), ' in text
+    assert 'void crc32_add_bytes(unsigned long *, void const *, long);' not in text
+    assert 'crc32_add_bytes(*(unsigned long * volatile *)(standin_crc_arguments + 0), ' in text
     assert 'static real volatile standin_crc_result_2;' in text
-    assert 'standin_crc_result_2 = function_259d0(' in text
-    assert '&function_163ba0' not in text  # never through a pointer
+    assert 'standin_crc_result_2 = random_real_between(' in text
+    assert '&crc32_add_bytes' not in text  # never through a pointer
 
 
 MEMBERS = '''
@@ -310,7 +310,7 @@ def test_flags_line_after_the_first_thirty_lines_is_ignored():
     assert file_flags(text, 'new.cpp', CONFIG) == ['/O2', '/Gr']
 
 
-STUBS = '''#include "unknown_11c920.h"
+STUBS = '''#include "base_definitions.h"
 
 // @stub 0x2f0a40
 real hkVector4_length(real const *v)
@@ -372,13 +372,13 @@ def test_vcall_marker_names_the_compilers_thunk_and_gets_no_standin():
 
 def test_adjustor_marker_names_the_compilers_this_adjustor_thunk_and_gets_no_standin():
     text = ('// @retail 0x278b30 adjustor c_object 8' + chr(10) +
-            '// @retail 0x1c58d0 adjustor c_1c3410::function_1c3410 0xc' + chr(10) +
+            '// @retail 0x1c58d0 adjustor c_havok_game_filter_view::havok_game_filter_destroy 0xc' + chr(10) +
             '// @retail 0x1010' + chr(10) + 'void f(long a)' + chr(10) + '{' + chr(10) + '}' + chr(10))
     deleting, method, f = scan(text, 'src/a.cpp')
     assert (deleting.retail, deleting.name, deleting.cls, deleting.kind, deleting.params, deleting.stub) == (
         0x278b30, "c_object::`deleting destructor'`adjustor{0x8}'", 'c_object', 'adjustor', [], False)
     assert (method.name, method.cls, method.kind) == (
-        "c_1c3410::function_1c3410`adjustor{0xc}'", 'c_1c3410', 'adjustor')
+        "c_havok_game_filter_view::havok_game_filter_destroy`adjustor{0xc}'", 'c_havok_game_filter_view', 'adjustor')
     tu = build.tu_source('/abs/src/a.cpp', [deleting, method, f], 'a', {'c_object'}, {'c_object'})
     # the class's vtable stand-in emits the thunk; the other stand-ins keep their numbers
     assert 'standin_a_0' not in tu and 'standin_a_1(' not in tu and 'void standin_a_2(void) { f(' in tu
@@ -414,7 +414,7 @@ def test_stub_sources_reads_only_the_stubs_folder(tmp_path):
     (tmp_path / 'src' / 'stubs' / 'havok.cpp').write_text(STUBS)
     (tmp_path / 'src' / 'crc.cpp').write_text(SOURCE)
     assert [m.name for m in stub_sources(str(tmp_path))] == ['hkVector4_length']
-    assert [m.name for m in build.marked_sources(str(tmp_path))][0] == 'function_163ba0'
+    assert [m.name for m in build.marked_sources(str(tmp_path))][0] == 'crc32_add_bytes'
     assert all(not m.stub for m in build.marked_sources(str(tmp_path)))
 
 

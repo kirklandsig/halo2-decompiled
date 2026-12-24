@@ -4,12 +4,12 @@
 #ifndef MAIN_MESSAGES_H
 #define MAIN_MESSAGES_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 
-void function_1a0180(long tag_index, long string_handle, word *buffer);
-void function_24cbee(long player_index, word const *text);
-void __fastcall function_24cdaf(void);
+void localized_text_copy(long tag_index, long string_handle, word *buffer);
+void hud_message_queue_text(long player_index, word const *text);
+void __fastcall hud_messages_clear_all(void);
 
 /* the first local player in use, or NONE */
 static __forceinline long local_player_first_index(void)
@@ -34,8 +34,8 @@ static __forceinline void main_print_message(long local_player_index, long strin
 
 	text[0] = 0;
 	if (g_510c94 && g_510c94->string_list != NONE)
-		function_1a0180(g_510c94->string_list, string_handle, text);
-	function_24cbee(local_player_index, text);
+		localized_text_copy(g_510c94->string_list, string_handle, text);
+	hud_message_queue_text(local_player_index, text);
 }
 
 #endif

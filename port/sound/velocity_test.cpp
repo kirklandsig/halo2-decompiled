@@ -1,11 +1,11 @@
 /* Drive the game's radial velocity calculation and channel pitch writer together. */
-#include "../../src/unknown_124f90.cpp"
+#include "../../src/sound_playback.cpp"
 /* Both sources have a view of a channel's record under one name. */
 #define s_sound_channel s_sound_updated_channel
-#include "../../src/unknown_21fa80.cpp"
+#include "../../src/sound_driver_channel_properties.cpp"
 #undef s_sound_channel
 
-s_4e6380 *g_4e6380;
+s_sound_system_clock_view *g_4e6380;
 
 /* The game's writer gives a running channel its pitch: a format of the game's three, and cents. */
 void program_pitch(LPDIRECTSOUNDSTREAM stream, long format, real cents)
@@ -22,7 +22,7 @@ void program_pitch(LPDIRECTSOUNDSTREAM stream, long format, real cents)
     input.voice_index = NONE;
     input.format = format;
     input.pitch = cents;
-    function_21fa80(0, &input, NULL, false);
+    sound_driver_channel_update(0, &input, NULL, false);
     g_51ebe4 = saved_driver;
 }
 
@@ -36,9 +36,9 @@ void program_velocity(LPDIRECTSOUNDSTREAM stream, real source_speed, real listen
     s_sound_position point = {};
     point.position.x = 10;
     point.velocity.i = source_speed;
-    s_4e6380 *saved = g_4e6380;
-    g_4e6380 = (s_4e6380 *)&system;
-    real cents = function_12a9d0(0, &point);
+    s_sound_system_clock_view *saved = g_4e6380;
+    g_4e6380 = (s_sound_system_clock_view *)&system;
+    real cents = sound_listener_get_doppler_pitch(0, &point);
     g_4e6380 = saved;
 
     /* A running channel with current routing only needs its new pitch. */

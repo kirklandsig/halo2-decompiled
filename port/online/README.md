@@ -131,7 +131,7 @@ before changing an answer.
 - The calls that start the three services fail if they are reached.
 - The game asks for random bytes even offline, for session ids. They come
   from a generator of the stand-ins' own, so the game's random sequence is
-  left alone, and are never all zero, since `function_07ad50` asks again
+  left alone, and are never all zero, since `transport_get_random_identifier` asks again
   while they are.
 - No socket is opened and every socket call fails, as "host unreachable"
   and never as "try again". The byte-order calls really swap the bytes.
@@ -249,7 +249,7 @@ the game sends them with its own datagrams about 12 times a second.
 - *Voice mail* records into the game's buffer as a RIFF file of the port's
   own format, and plays it back. Another format does not play.
 - *The processing modes* are not told apart. The game itself drops the
-  frames of a port that is off (`function_53a20`).
+  frames of a port that is off (`voice_send_local_chat_data`).
 - *The voice mask* of the player's profile changes what the microphone
   sends, in talk and in voice mail: the pitch is halved and a third of the
   voice is breath, by the numbers of the game's own table (`g_43fe48`). How
@@ -397,17 +397,17 @@ These are the game's, in its own code, and the port changes none of them:
 
 | What | Limit | Where |
 | --- | --- | --- |
-| A copy that looks for games asks | every 1.5 seconds | `function_b2ea0` |
-| A game it has not heard from leaves its list | after 2 seconds | `function_b2ea0` |
+| A copy that looks for games asks | every 1.5 seconds | `system_link_search_update` |
+| A game it has not heard from leaves its list | after 2 seconds | `system_link_search_update` |
 | A join: the channel to the host | within 8 seconds | the network configuration's `value1458` |
 | A join: the membership, from the channel on | within 8 seconds, asked for again every second | `value145c`, `value1454` |
 | The host gives up a channel that does not come about | after 2 seconds | the connection settings |
-| The host puts a joining machine out that has not finished | 6 seconds after its first request | `value1468`, `function_5c720` |
+| The host puts a joining machine out that has not finished | 6 seconds after its first request | `value1468`, `network_session_admit_machine` |
 | A silent machine leaves the session | after about 22 seconds | |
 | A new host leads, when the host went without a word | about 40 seconds after it went | |
 | The longest datagram | 1,304 bytes | `network_link_send_packet` |
-| Voice in a map | to players within 9.5 of the talker | `function_57080` |
-| Voice by radio, in a team game with white held | to the talker's team, however far, for 10 seconds at a time | `function_57620`, `function_57360` |
+| Voice in a map | to players within 9.5 of the talker | `voice_player_settings_update_proximity` |
+| Voice by radio, in a team game with white held | to the talker's team, however far, for 10 seconds at a time | `voice_observer_update_talk_button`, `voice_observer_update_local_talkers` |
 
 **A join takes frames.** It is six datagrams that go back and forth, and
 each waits for the next frame of the copy that reads it. A copy that draws
@@ -436,11 +436,11 @@ one more when the main menu's Xbox Live item is chosen:
 
 | When | The call | From | The answer |
 | --- | --- | --- | --- |
-| the first frame | the start-up | `function_8d840` | it succeeds and the transport starts |
+| the first frame | the start-up | `transport_start_network_libraries` | it succeeds and the transport starts |
 | START on the title | the accepted invitation | `online_get_accepted_game_invite`, 0x6d210 | none, so the first user picks a profile |
 | the profile taken | the list of accounts | `online_get_users`, 0x6c800 | the port's accounts, if any |
 | the main menu's Xbox Live item | the same | the same | the same |
-| an account chosen | the sign-in | `function_6c8b0`, from `sign_in_live`, 0x24b824 | a task that ends without a service |
+| an account chosen | the sign-in | `online_logon_add_user`, from `sign_in_live`, 0x24b824 | a task that ends without a service |
 
 The sign-in ends at the network problems dialog, with the focus on Cancel.
 Cancel gives the title again. Start Troubleshooter leaves for the
@@ -455,7 +455,7 @@ that gamepad.
 **A profile that remembers an account** is signed in at once by A, when
 the console's automatic sign-in is on (`HALO2_PORT_AUTO_LOGON=1`) and the
 account is among the port's. The game tries that once a run
-(`function_24ab0c` sets `g_51ec90`, which nothing clears). After Cancel the
+(`online_find_automatic_signin_user` sets `g_51ec90`, which nothing clears). After Cancel the
 same profile gives the list of accounts, and "Don't sign in" there makes
 the profile forget its account.
 
@@ -463,7 +463,7 @@ the profile forget its account.
 
 The global preferences hold each gamepad's last profile and the record of
 which maps the cache's slots hold. They reach the drive only from the main
-loop's `function_121120`, and only while `g_510819` is set, which happens
+loop's `global_preferences_write_if_changed`, and only while `g_510819` is set, which happens
 when a main menu item is chosen. A run that ends before that leaves the
 preferences the game wrote at its start, and the next start copies the
 maps into the cache again. A run made to seed others must choose a main
@@ -489,7 +489,7 @@ when it is at least that copy's:
 
 So the lobby's map waits for both shared maps, as on a console. A copy that
 starts with another run's cache needs its slots 0 to 3 and
-`z/preferences.dat`: at start-up `function_2136c0` deletes every slot when
+`z/preferences.dat`: at start-up `cache_files_reset_and_open` deletes every slot when
 the preferences' language or build is not the game's.
 
 ## A system link game, as far as it goes
@@ -507,7 +507,7 @@ which the port's loader reads in place from the player's own executable
 
 What stopped such a game, by the numbers that other notes use:
 
-- **6. The physics library's start-up values.** `function_31c7d0` reads
+- **6. The physics library's start-up values.** `havok_solver_startup` reads
   data that the source leaves out on purpose. Without `HALO2_PORT_XBE` a
   copy faults there on a map's first tick. `port/link/README.md` numbers
   this stop 9.
@@ -518,7 +518,7 @@ What stopped such a game, by the numbers that other notes use:
   "has not moved" in place of the game's, and at the top of a jump two looks
   0.2 seconds apart can find it in the same place. The tests step forward
   and back after each jump, as a thumb would.
-- **10. A shape in a buffer that is not aligned.** `function_3009e0` builds
+- **10. A shape in a buffer that is not aligned.** `havok_tree_walk_ray_cells` builds
   a leaf's shape in `char buffer[0x100]` and the leaf's code reads it with
   moves that need a 16-byte boundary (`movaps`), on the vehicles' ray tests.
   The port's compiler owes a `char` array no alignment. The runtime makes
@@ -537,14 +537,14 @@ A client's machine owns its own player's movement. When a test moves that
 player on the host, the host keeps the move only when the new place is more
 than 2 from where the client has it (5 for a vehicle), and the client
 follows only when it is more than 3 away (8 for a vehicle;
-`function_a9f70`). So a test's move must be longer than 3 to hold on both.
+`simulation_object_choose_correction`). So a test's move must be longer than 3 to hold on both.
 
 ### The end of a game
 
-- **The host ends it** from its pause list (`function_19a1bd`), after a
+- **The host ends it** from its pause list (`session_party_request_game_end`), after a
   dialog that asks. Every copy then shows the results, the main menu's map
   is loaded again, and the members stay. B on the results takes everybody
-  back to the lobby when the host presses it (`function_19a942`); any other
+  back to the lobby when the host presses it (`session_party_return_to_lobby`); any other
   copy is asked whether to leave.
 - **It ends by itself** at its time limit or score to win. The lobby's own
   game has 8 minutes and 25 points. The clock is the game's tick count, so
@@ -563,7 +563,7 @@ follows only when it is more than 3 away (8 for a vehicle;
 - **A machine that comes late** joins a game that runs, and gets the world
   as it is. It counts its ticks from 0.
 - **A betrayed player who presses X while dead** asks the game to boot the
-  machine that killed it (`function_14d3a0`), and a host can boot itself so.
+  machine that killed it (`players_update_spawns_and_actions`), and a host can boot itself so.
   The tests press X only while their player lives.
 
 ## The networks people have at home
@@ -622,7 +622,7 @@ takes one signed-in player and no more. They sign out before their machine
 leaves. In the lobby START on another gamepad opens a list of profiles: the
 saved ones nobody on that machine plays, and the game's own "Default",
 which serves any number of players. A profile cannot be made there
-(`function_24a190`, 0x24a190). Of players with the same name the later ones
+(`profile_list_rebuild`, 0x24a190). Of players with the same name the later ones
 get other names from the game.
 
 `menu_run.py` plays the same house from the title as people would: the
@@ -831,7 +831,7 @@ has its own player's walk. A `stop:` line says where a copy stopped.
 
 For a seat (`--actions 3`) the host puts each player beside a vehicle of
 its own, at a place where the game's own test would offer a seat
-(`function_c6fb0` and `function_c92c0`: a marker of the seat in reach, faced,
+(`vehicle_seat_is_in_reach` and `vehicle_seat_can_take_unit`: a marker of the seat in reach, faced,
 and with a clear line), not in a place that kills and not within 2 of
 another player. A copy's miss counts only when its player lived, had no
 seat, stood by a free vehicle and held X.

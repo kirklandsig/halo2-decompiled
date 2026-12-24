@@ -3,7 +3,7 @@
 #ifndef MATRIX_TRANSFORM_H
 #define MATRIX_TRANSFORM_H
 
-#include "unknown_0259d0.h"
+#include "real_math_types.h"
 
 /* the vector rotated by the matrix's forward, left and up axes (no translation) */
 inline void matrix_transform_vector(transform4x3f const *matrix, vector3f const *vector, vector3f *result)
@@ -48,7 +48,7 @@ static inline void matrix_transform_plane(transform4x3f const *matrix, plane3f c
 }
 
 /* the vector rotated by the matrix's axes into out (which may be the vector itself) */
-__forceinline vector3f *function_2477b1(matrix3x3 const *matrix, vector3f const *vector, vector3f *out)
+__forceinline vector3f *matrix3x3_rotate_vector(matrix3x3 const *matrix, vector3f const *vector, vector3f *out)
 {
 	vector3f copy;
 	if (vector == out)

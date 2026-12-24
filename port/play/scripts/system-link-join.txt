@@ -6,14 +6,14 @@
 # starts the game. The same build and settings as the host's, with a port
 # base of its own (README.md, "System link with two copies"). The list of
 # games found has the new-game entry first and every game found after it
-# (function_252ed8), so one move down focuses the hosting copy's game. Timing
+# (network_squad_browser_rebuild_items), so one move down focuses the hosting copy's game. Timing
 # and d-pad presses as system-link-host.txt to the list; the join waits until
 # the hosting copy's lobby has had time to answer the list's search. The list
 # draws several frames a second and wraps round, so a d-pad press there spans
 # several reads and can move twice, back to the first entry; its
 # move is a push of the left stick for under 250 ms instead: the menus move on
 # the read where the stick crosses its threshold and again only once 250 ms
-# of the menus' clock have passed (function_190a3d).
+# of the menus' clock have passed (controller_send_direction_event).
 20    press start-button 4    # title screen: start
 45    press a-button 4        # choose profile: A on the new profile (the first entry)
 70    press start-button 4    # profile name keyboard: start (ends it with the offered name)

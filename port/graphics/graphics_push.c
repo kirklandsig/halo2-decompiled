@@ -19,19 +19,19 @@
 #include "graphics.h"
 
 /* the device pointer: the game reads the push pointer +0 and the limit +4
-   and the flag word +8 through it (function_1ef70, function_1ed70,
-   function_015d00, unknown_020560.cpp's visibility tests); NULL until the
+   and the flag word +8 through it (immediate_primitive_end, immediate_draw_line_strip,
+   push_buffer_reserve, render_filters_and_visibility.cpp's visibility tests); NULL until the
    device is created */
 void *D3D__pDevice;
 
 /* the segment size the game reads back when it asks for space itself
-   (function_015d00 and unknown_020560.cpp halve it for the fallback);
+   (push_buffer_reserve and render_filters_and_visibility.cpp halve it for the fallback);
    set by Direct3D_SetPushBufferSize, 0x8000 before that (the value
-   function_12560 passes) */
+   render_device_initialize passes) */
 DWORD port_push_segment_size = 0x8000;
 
-/* the buffer's size before Direct3D_SetPushBufferSize: function_12560's
-   0x100000 (function_12490 creates the first device before that call) */
+/* the buffer's size before Direct3D_SetPushBufferSize: render_device_initialize's
+   0x100000 (render_device_create_basic creates the first device before that call) */
 #define PORT_PUSH_DEFAULT_SIZE 0x100000u
 
 /* ---- the buffer ---- */
@@ -97,7 +97,7 @@ DWORD *port_push_reserve(DWORD words)
 	return device->push;
 }
 
-/* Direct3D_SetPushBufferSize(size, segment size): function_12560, once,
+/* Direct3D_SetPushBufferSize(size, segment size): render_device_initialize, once,
    with 0x100000 and 0x8000 before it creates the device. The game reads
    the segment size back (D3D::CDevice::m_PushSegmentSize) and needs
    nothing else; the buffer of the next device created gets the size. */
@@ -109,7 +109,7 @@ void WINAPI port_Direct3D_SetPushBufferSize(DWORD size, DWORD segment_size)
 		port_push_segment_size = segment_size;
 }
 
-/* D3DDevice_MakeSpace(): function_1ef70 and function_1ed70 call it when
+/* D3DDevice_MakeSpace(): immediate_primitive_end and immediate_draw_line_strip call it when
    the push pointer has reached the limit, write two words at the pointer
    it returns and store the pointer past them back into the device. So it
    returns room for at least a segment's words. */
@@ -126,7 +126,7 @@ DWORD *WINAPI port_D3DDevice_MakeSpace(void)
 	return room;
 }
 
-/* D3D::MakeRequestedSpace(fallback size, requested size): function_015d00
+/* D3D::MakeRequestedSpace(fallback size, requested size): push_buffer_reserve
    (requested = count * 4 + 0x208 bytes, count < 0x800, the fallback half
    a segment or more) and the visibility tests (half a segment and a
    segment) write at the pointer it returns and store the pointer past
@@ -144,7 +144,7 @@ DWORD volatile *__stdcall port_MakeRequestedSpace(DWORD fallback_size, DWORD req
 	return room;
 }
 
-/* D3DDevice_BeginPush(count): function_4b220 asks for count words (fewer
+/* D3DDevice_BeginPush(count): push_buffer_draw_vertices asks for count words (fewer
    than 2048: the begin, the primitive, the inline array's method word,
    its words and the end), writes them at the pointer it returns and hands
    back the pointer past them with D3DDevice_EndPush. */
@@ -162,7 +162,7 @@ DWORD *WINAPI port_D3DDevice_BeginPush(DWORD count)
 }
 
 /* D3DDevice_EndPush(pointer): the pointer past the words written since
-   D3DDevice_BeginPush (function_4b220; function_23ed30 after its own
+   D3DDevice_BeginPush (push_buffer_draw_vertices; effect_sprite_draw_quad after its own
    space check). */
 PORT_GFX_EXPORT(D3DDevice_EndPush, "_D3DDevice_EndPush@4");
 void WINAPI port_D3DDevice_EndPush(DWORD *push)
@@ -174,7 +174,7 @@ void WINAPI port_D3DDevice_EndPush(DWORD *push)
 	port_push_run();
 }
 
-/* D3D::SetFence(flags): function_1ef70 asks for one (flags 1) when the
+/* D3D::SetFence(flags): immediate_primitive_end asks for one (flags 1) when the
    device's flag word had 0x1000 set; no caller reads the result. A fence
    is a number that grows by one each time. */
 DWORD __stdcall port_SetFence(DWORD flags)
@@ -183,7 +183,7 @@ DWORD __stdcall port_SetFence(DWORD flags)
 	return ++port_graphics.fence;
 }
 
-/* D3D::CDevice::LazySetStateVB(0): function_015d00 calls it through the
+/* D3D::CDevice::LazySetStateVB(0): push_buffer_reserve calls it through the
    device pointer before it writes vertices, so the device sends the
    states set since the last draw. A device that executes nothing has
    none to send. */
@@ -210,15 +210,15 @@ void WINAPI port_D3DDevice_IsBusy(void)
 	port_memory_changes();   /* round 357 (graphics.h) */
 }
 
-/* D3DDevice_FlushVertexCache(): function_439d0 calls it before it hands
+/* D3DDevice_FlushVertexCache(): decal_vertex_cache_get_vertices calls it before it hands
    out vertex memory it will overwrite; nothing to flush. */
 PORT_GFX_EXPORT(D3DDevice_FlushVertexCache, "_D3DDevice_FlushVertexCache@0");
 void WINAPI port_D3DDevice_FlushVertexCache(void)
 {
 }
 
-/* D3DDevice_InsertCallback(type, callback, context): function_245c0
-   queues function_24970 (a C call that reads the histogram texture back,
+/* D3DDevice_InsertCallback(type, callback, context): exposure_update
+   queues exposure_histogram_read_back (a C call that reads the histogram texture back,
    with the floating-point state saved as in an interrupt's deferred call)
    to run when the graphics unit reaches that point of the push buffer.
    This device has reached it at once, so the callback runs now, on the

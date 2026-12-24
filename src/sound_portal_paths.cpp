@@ -1,8 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 #include "bit_vector.h"
-#include "unknown_21e230.h"
+#include "sound_mixbins.h"
 #include <float.h>
 #include <math.h>
 #include <string.h>
@@ -68,12 +68,12 @@ struct s_portal_path_bsp
 };
 
 struct s_structure_bsp_view;
-struct s_14b240_owner;
+struct s_structure_bsp_planes_view;
 struct s_bsp3d_disk;
-real function_249d60(s_structure_bsp_view *bsp, long cluster_a, long cluster_b);
-real function_14b240(s_14b240_owner const *owner, s_bsp3d_disk const *disk, point3f const *point);
-long function_2197f0(real gain);
-long __stdcall function_18ae50(long a, long b, real const *values);
+real sound_cluster_pair_distance(s_structure_bsp_view *bsp, long cluster_a, long cluster_b);
+real structure_portal_distance_to_point(s_structure_bsp_planes_view const *owner, s_bsp3d_disk const *disk, point3f const *point);
+long sound_gain_to_decibels(real gain);
+long __stdcall sound_path_is_farther(long a, long b, real const *values);
 typedef bool (__stdcall *t_portal_path_compare)(long, long, void const *);
 #include "array_sort.h"
 
@@ -139,7 +139,7 @@ __forceinline long portal_path_curve_gain(long curve, s_decibels lower, s_decibe
 			fraction = (real)sqrt(t);
 		else
 			fraction = 1.0f - (real)sqrt(1.0f - t);
-		result = function_2197f0((upper_gain - lower_gain) * fraction + lower_gain);
+		result = sound_gain_to_decibels((upper_gain - lower_gain) * fraction + lower_gain);
 		break;
 	}
 	case 1:
@@ -147,7 +147,7 @@ __forceinline long portal_path_curve_gain(long curve, s_decibels lower, s_decibe
 		real lower_gain = portal_path_linear_gain(lower);
 		real upper_gain = portal_path_linear_gain(upper);
 
-		result = function_2197f0((upper_gain - lower_gain) * t + lower_gain);
+		result = sound_gain_to_decibels((upper_gain - lower_gain) * t + lower_gain);
 		break;
 	}
 	case 3:
@@ -157,7 +157,7 @@ __forceinline long portal_path_curve_gain(long curve, s_decibels lower, s_decibe
 		real fraction = t * t * 3.0f - t * t * t * 2.0f;
 
 		fraction = portal_path_pin(fraction);
-		result = function_2197f0((upper_gain - lower_gain) * fraction + lower_gain);
+		result = sound_gain_to_decibels((upper_gain - lower_gain) * fraction + lower_gain);
 		break;
 	}
 	}
@@ -176,8 +176,9 @@ __forceinline long portal_path_gain(real distance, real range)
 	return portal_path_scaled_gain(3, s_decibels(0ul), portal_path_fraction(range, 0.0f, distance, false));
 }
 
+// Finds the nearest path to each ambient loop in range and lists them by distance with optional gains.
 // @retail 0x18d730
-void __stdcall function_18d730(s_portal_path_bsp *bsp, long cluster_index, point3f const *point,
+void __stdcall sound_portal_find_ambient_paths(s_portal_path_bsp *bsp, long cluster_index, point3f const *point,
 	real maximum_range, long *indices, long *gains, long *portals, long *clusters, long *count)
 {
 	dword valid[2];
@@ -205,8 +206,8 @@ void __stdcall function_18d730(s_portal_path_bsp *bsp, long cluster_index, point
 		s_portal_path_cluster *other = &bsp->clusters[other_index];
 		if (!(portal->flags & 8) && !(portal->flags & 0x20) && other->sound_index != cluster->sound_index)
 		{
-			real travel = function_249d60((s_structure_bsp_view *)bsp, cluster_index, other_index);
-			real distance = function_14b240((s_14b240_owner *)bsp, (s_bsp3d_disk *)portal, point) + travel;
+			real travel = sound_cluster_pair_distance((s_structure_bsp_view *)bsp, cluster_index, other_index);
+			real distance = structure_portal_distance_to_point((s_structure_bsp_planes_view *)bsp, (s_bsp3d_disk *)portal, point) + travel;
 			if (nearest_distance >= distance && cluster->sound_index != NONE)
 			{
 				nearest_portals[cluster->sound_index] = portal_index;
@@ -238,7 +239,7 @@ void __stdcall function_18d730(s_portal_path_bsp *bsp, long cluster_index, point
 			distances[i] = FLT_MAX;
 	}
 	c_array_sorter sorter;
-	sorter.sort_4byte(order, bsp->sound_count, (t_portal_path_compare)function_18ae50, distances);
+	sorter.sort_4byte(order, bsp->sound_count, (t_portal_path_compare)sound_path_is_farther, distances);
 	if (count)
 		*count = 0;
 	for (long i = 0, limit = bsp->sound_count < 64 ? bsp->sound_count : 64; i < limit; i++)
@@ -279,8 +280,9 @@ void __stdcall function_18d730(s_portal_path_bsp *bsp, long cluster_index, point
 	}
 }
 
+// Finds up to two environments in range by portal distance and optionally returns their gains and clusters.
 // @retail 0x18dc90
-void __stdcall function_18dc90(s_portal_path_bsp *bsp, long cluster_index, point3f const *point,
+void __stdcall sound_portal_find_environment_paths(s_portal_path_bsp *bsp, long cluster_index, point3f const *point,
 	real maximum_range, long *indices, long *gains, long *portals, long *clusters, long *count)
 {
 	dword valid[2];
@@ -308,8 +310,8 @@ void __stdcall function_18dc90(s_portal_path_bsp *bsp, long cluster_index, point
 		s_portal_path_cluster *other = &bsp->clusters[other_index];
 		if (!(portal->flags & 8) && !(portal->flags & 0x20) && other->environment_index != cluster->environment_index)
 		{
-			real travel = function_249d60((s_structure_bsp_view *)bsp, cluster_index, other_index);
-			real distance = function_14b240((s_14b240_owner *)bsp, (s_bsp3d_disk *)portal, point) + travel;
+			real travel = sound_cluster_pair_distance((s_structure_bsp_view *)bsp, cluster_index, other_index);
+			real distance = structure_portal_distance_to_point((s_structure_bsp_planes_view *)bsp, (s_bsp3d_disk *)portal, point) + travel;
 			if (nearest_distance >= distance && cluster->environment_index != NONE)
 			{
 				nearest_portals[cluster->environment_index] = portal_index;
@@ -341,7 +343,7 @@ void __stdcall function_18dc90(s_portal_path_bsp *bsp, long cluster_index, point
 			distances[i] = FLT_MAX;
 	}
 	c_array_sorter sorter;
-	sorter.sort_4byte(order, bsp->environment_count, (t_portal_path_compare)function_18ae50, distances);
+	sorter.sort_4byte(order, bsp->environment_count, (t_portal_path_compare)sound_path_is_farther, distances);
 	if (count)
 		*count = 0;
 	for (long i = 0, limit = bsp->environment_count < 2 ? bsp->environment_count : 2; i < limit; i++)

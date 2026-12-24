@@ -54,9 +54,9 @@ struct s_sound_emitter_type_definition
 	byte unknown8c[0xc8 - 0x8c];
 };
 
-void __stdcall function_72c70(dword value);
-struct s_object_type_definition_0bb760;
-extern s_object_type_definition_0bb760 g_4678e8;
+void __stdcall callback_ignore_argument(dword value);
+struct s_object_base_type_definition;
+extern s_object_base_type_definition g_4678e8;
 extern s_sound_emitter_type_definition g_4680b8;
 #define g_sound_emitter_type_definition g_4680b8
 
@@ -67,6 +67,6 @@ s_sound_emitter_type_definition g_4680b8 =
 	sound_emitter_create,
 	sound_emitter_place,
 	{ NULL },
-	function_72c70,
+	callback_ignore_argument,
 	{ &g_4678e8, &g_sound_emitter_type_definition }
 };

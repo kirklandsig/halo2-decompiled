@@ -1,0 +1,158 @@
+// @flags /O1 /Oi /Gr
+/* SESSION_JOIN_STATUS_SCREEN.CPP: two screens of the network code (vtables 0x45a250 and
+   0x45a2c0) */
+
+#include <string.h>
+#include "base_definitions.h"
+#include "screen_widgets.h"
+#include "ui_widget_base.h"
+#include "dialog_screens.h"
+
+long session_join_get_result(void);
+word player_slots_signed_in_mask(void);
+void network_session_manager_check_joining_leader(void);
+bool network_session_manager_is_joining(void);
+bool widget_is_transitioning(c_widget *widget);
+
+
+c_ui_screen *__stdcall session_join_status_screen_load(s_screen_parameters *parameters);
+
+/* the screen of vtable 0x45a250 (screen 0xcc), shown while the network
+   session is lost */
+class c_session_join_status_screen : public c_ui_screen
+{
+public:
+	c_session_join_status_screen(long a, long b, word user_flags);
+
+	virtual void v3();
+	/* folded with dialog_callback_accept (network_session_screens.cpp) */
+	virtual bool v10(s_widget_event *event) { return true; }
+	virtual void v18(void *parameters);
+	virtual screen_load_proc get_load_proc();
+};
+
+long ui_definition_get_screen_tag(long screen_id);
+
+/* builds the screen from its definition (the same body as
+   c_session_joining_screen's, which it folds onto) */
+void c_session_join_status_screen::v18(void *parameters)
+{
+	volatile long definition_index = ui_definition_get_screen_tag(screen_id);
+	s_screen_layout layout =
+	{
+		0,
+		1,
+		{
+			{ 0, 0, 0, 0 }
+		}
+	};
+
+	build(&layout);
+	c_ui_widget::v1();
+}
+
+// @retail 0x24f8c0
+screen_load_proc c_session_join_status_screen::get_load_proc()
+{
+	return session_join_status_screen_load;
+}
+
+// Creates the join status screen and initializes it with the supplied screen parameters.
+// @retail 0x24f8c6
+c_ui_screen *__stdcall session_join_status_screen_load(s_screen_parameters *parameters)
+{
+	c_session_join_status_screen *screen = new c_session_join_status_screen(parameters->a, parameters->b, parameters->user_flags);
+
+	screen->m6c = true;
+	screen->screen_queue_in_window(parameters);
+	return screen;
+}
+
+// Blocks input while joining a network session and shows the dialog for the join result.
+// @retail 0x24f902
+c_session_join_status_screen::c_session_join_status_screen(long a, long b, word user_flags) :
+	c_ui_screen(0xcc, a, b, user_flags)
+{
+}
+
+/* shows the error of the session, if any, and leaves the screen once the
+   session no longer joins */
+// @retail 0x24f927
+void c_session_join_status_screen::v3()
+{
+	if (!widget_is_transitioning((c_widget *)this))
+	{
+		long string_handle = NONE;
+		bool leave = false;
+
+		switch (session_join_get_result())
+		{
+		case 0:
+		case 1:
+			break;
+		case 2:
+			string_handle = 0x3d;
+			break;
+		case 3:
+			leave = true;
+			break;
+		case 4:
+			string_handle = 0x3e;
+			leave = true;
+			break;
+		case 5:
+			string_handle = 0x3f;
+			leave = true;
+			break;
+		case 6:
+			string_handle = 0x40;
+			leave = true;
+			break;
+		case 7:
+			string_handle = 0x41;
+			leave = true;
+			break;
+		case 8:
+			string_handle = 0x42;
+			leave = true;
+			break;
+		case 9:
+			string_handle = 0x43;
+			leave = true;
+			break;
+		case 10:
+			string_handle = 0x45;
+			leave = true;
+			break;
+		default:
+			string_handle = 0x44;
+			leave = true;
+			break;
+		}
+
+		if (string_handle != NONE)
+			dialog_ok_show(1, string_handle, 4, player_slots_signed_in_mask(), 0, 0);
+		if (leave)
+			network_session_manager_check_joining_leader();
+		if (!network_session_manager_is_joining())
+			start_animation(3);
+	}
+
+	((c_widget *)this)->widget_update_tree();
+}
+
+/* opens the screen */
+// @retail 0x24f9d4
+void session_join_status_screen_open()
+{
+	s_screen_parameters parameters;
+
+	parameters.field_c = 0;
+	parameters.type = 0;
+	parameters.user_flags = 0;
+	parameters.a = 3;
+	parameters.b = 4;
+	memset(parameters.id, NONE, sizeof(parameters.id));
+	parameters.load = session_join_status_screen_load;
+	session_join_status_screen_load(&parameters);
+}

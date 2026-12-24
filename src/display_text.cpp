@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* DISPLAY_TEXT.CPP: the fade-in of the text 0x13cf00 shows */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "display_text.h"
 #include <math.h>
 

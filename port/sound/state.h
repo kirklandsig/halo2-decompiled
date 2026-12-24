@@ -195,7 +195,7 @@ struct IDirectSoundStream {
     struct sound_glide glide;
 };
 
-/* function_191420 expects fifteen maps. function_21f960 adds a 16-bit
+/* sound_effects_create_input_voices expects fifteen maps. sound_driver_apply_effect_blocks adds a 16-bit
    byte offset to a 16-bit byte length before checking a map's word count. */
 enum { effect_count = 15, state_bytes = 2 * 65536 };
 struct sound_image {

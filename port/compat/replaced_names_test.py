@@ -22,7 +22,7 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-WRITER = "?function_2cb510@@YGJPAEPAJPBEJJP6GPAXPAXJJ@ZP6GX33@Z3@Z"
+WRITER = "?zlib_pack_buffer@@YGJPAEPAJPBEJJP6GPAXPAXJJ@ZP6GX33@Z3@Z"
 STAND_IN = r"""
 /* the library folder's writer, and the two calls only the game's body makes */
 long __attribute__((stdcall)) writer(unsigned char *, long *, unsigned char const *, long, long, void *, void *, void *)
@@ -59,7 +59,7 @@ def main():
     with tempfile.TemporaryDirectory() as folder:
         game, stand, image = folder + "/game.o", folder + "/stand.o", folder + "/image"
         open(folder + "/stand.c", "w").write(STAND_IN)
-        steps = (results.game_command(probe, "src/unknown_2cb510.cpp", folder) + ["-O2", "-c", "-o", game],
+        steps = (results.game_command(probe, "src/zlib_deflate_block.cpp", folder) + ["-O2", "-c", "-o", game],
                  ["clang", "--target=i686-linux-gnu", "-w", "-c", folder + "/stand.c", "-o", stand],
                  ["clang", "--target=i686-linux-gnu", "-no-pie", "-Wl,--allow-multiple-definition",
                   "-Wl,--unresolved-symbols=ignore-all", game, stand, "-o", image])

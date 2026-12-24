@@ -1,0 +1,141 @@
+// @flags /O2 /GL- /GX
+// Havok (third-party physics library): the three-axis sweep (axis_sweep_2e1090.h)
+// reporting the pairs a batch of boxes starts or stops, from each box's lower x
+// endpoint: the endpoints are sorted, then a sweep along x keeps the boxes whose
+// x intervals are open, and each box meets the open ones and those that start
+// inside its own interval (src/havok_sweep_batches.cpp calls it).
+#include "sweep_batches_2e50d0.h"
+#include "sweep_search_2e1090.h"
+
+// sorts the entries from low to high (both included) by key (src/havok_sweep_queries.cpp)
+void __cdecl havok_sweep_sort_start_slots(s_havok_sweep_sort_entry *entries, int low, int high, c_havok_sweep_endpoint_search order);
+
+// the long after the last one, the array grown first when full
+__forceinline void append_2e2f70(s_havok_long_array &array, long value)
+{
+	if (array.size == (long)(array.capacity_and_flags & 0x7fffffff))
+	{
+		havok_array_double_capacity(&array, sizeof(long));
+	}
+	array.data[array.size] = value;
+	array.size++;
+}
+
+// where the cell's list holds the box, or -1
+__forceinline long find_box_2e2f70(s_havok_sweep_grid_cell const *cell, unsigned short id)
+{
+	for (long index = 0; index < cell->boxes.size; index++)
+	{
+		if (cell->boxes.data[index] == id)
+		{
+			return index;
+		}
+	}
+	return -1;
+}
+
+// one pair the boxes make: two boxes go to `pairs`; a box and a grid cell put
+// the box into the cell's list, or take it out when the pairs stop
+__forceinline void report_pair_2e2f70(c_havok_axis_sweep *sweep, s_havok_sweep_overlap_pair &pair, long other, unsigned short id,
+	pairs_2e1090 *pairs, s_havok_sweep_pair_change change)
+{
+	if ((other & 1) == 0)
+	{
+		pair.second = other;
+		pairs->append(pair);
+	}
+	else
+	{
+		s_havok_sweep_grid_cell *cell = (s_havok_sweep_grid_cell *)((char *)sweep->cells + (other & ~1));
+		if (change.starting)
+		{
+			cell->boxes.append(id);
+		}
+		else
+		{
+			cell->boxes.remove_at(find_box_2e2f70(cell, id));
+		}
+	}
+}
+
+// Passes along x once and reports the pairs that a batch of boxes starts or stops.
+// @retail 0x2e2f70
+void c_havok_sweep_batches::havok_sweep_report_batch_pairs(s_havok_sweep_endpoint *endpoints, long count, pairs_2e1090 *pairs,
+	s_havok_sweep_pair_change change)
+{
+	c_havok_sweep_endpoint_search order = {};
+	if (count > 1)
+	{
+		long const last = count - 1;
+		havok_sweep_sort_start_slots((s_havok_sweep_sort_entry *)endpoints, 0, last, order);
+	}
+	s_havok_stack_long_array open(0x100);
+	long cursor = 1;
+	for (long remaining = count; remaining > 0; remaining--)
+	{
+		long const id = endpoints->id;
+		s_havok_sweep_box const &box = elements.data[id];
+		s_havok_sweep_endpoint own = axes[0].data[box.slots[4]];
+		// the endpoints before the box's own: lower ends open, upper ends close
+		if (cursor != box.slots[4])
+		{
+			do
+			{
+				s_havok_sweep_endpoint entry = axes[0].data[cursor];
+				if ((entry.value & 1) == 0)
+				{
+					entry.value |= 2;
+					append_2e2f70(open, *(long *)&entry);
+				}
+				else
+				{
+					long *found = open.data;
+					while (((s_havok_sweep_endpoint *)found)->id != entry.id)
+					{
+						found++;
+					}
+					long const index = found - open.data;
+					open.size--;
+					open.data[index] = open.data[open.size];
+				}
+				cursor++;
+			} while (cursor != box.slots[4]);
+		}
+		s_havok_sweep_overlap_pair pair;
+		pair.first = (long *)box.owner;
+		// the open boxes the box meets on y and z
+		long const open_count = open.size;
+		for (long i = 0; i < open_count; i++)
+		{
+			s_havok_sweep_endpoint const &entry = *(s_havok_sweep_endpoint const *)&open.data[i];
+			if (entry.value & 2)
+			{
+				s_havok_sweep_box const &other = elements.data[entry.id];
+				unsigned long apart;
+				apart_yz_2e1090(box, other, apart);
+				if (!apart)
+				{
+					report_pair_2e2f70(this, pair, elements.data[entry.id].owner, id, pairs, change);
+				}
+			}
+		}
+		// the boxes that start inside the box's x interval
+		for (long k = ++cursor; k < box.slots[5]; k++)
+		{
+			s_havok_sweep_endpoint const &entry = axes[0].data[k];
+			if ((entry.value & 1) == 0)
+			{
+				s_havok_sweep_box const &other = elements.data[entry.id];
+				unsigned long apart;
+				apart_yz_2e1090(box, other, apart);
+				if (!apart)
+				{
+					report_pair_2e2f70(this, pair, elements.data[entry.id].owner, id, pairs, change);
+				}
+			}
+		}
+		own.value &= ~2;
+		append_2e2f70(open, *(long *)&own);
+		endpoints++;
+	}
+}

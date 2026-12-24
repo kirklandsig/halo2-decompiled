@@ -41,7 +41,7 @@ uint64_t sound_now(void)
     return (uint64_t)time.tv_sec * 1000000000 + time.tv_nsec;
 }
 
-/* function_21e410 places the extra word only after a compressed format. */
+/* sound_driver_get_stream_format places the extra word only after a compressed format. */
 void sound_copy_format(struct sound_format *out, const WAVEFORMATEX *wave)
 {
     memset(out, 0, sizeof(*out));
@@ -100,7 +100,7 @@ void sound_set_volume(struct voice_settings *voice, LONG volume)
     sound_unlock();
 }
 
-/* function_21fa80 reads an inline count and pairs in a 0x5c byte record. */
+/* sound_driver_channel_update reads an inline count and pairs in a 0x5c byte record. */
 void sound_voice_properties(const struct voice_settings *voice, DSVOICEPROPS *properties)
 {
     sound_lock();

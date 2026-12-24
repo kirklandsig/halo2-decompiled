@@ -2,12 +2,12 @@
 
    A handle is the runtime's own: an index into a table, as a small
    pointer-sized value that is never NULL and never INVALID_HANDLE_VALUE
-   (-1), the two values the game tests for failure (function_136970 for a
-   file, function_137000 for a search, async.cpp keeps mutexes and
+   (-1), the two values the game tests for failure (file_ref_open for a
+   file, file_search_next for a search, async.cpp keeps mutexes and
    semaphores without testing them). The game closes files and searches
-   alike with CloseHandle (function_136fc0 closes a search handle with it),
+   alike with CloseHandle (file_search_end closes a search handle with it),
    so one table holds every kind, and each entry carries its own close
-   routine. unknown_01cf50.cpp also closes four handles at shutdown that no
+   routine. render_device.cpp also closes four handles at shutdown that no
    game code sets (NULL): CloseHandle fails on them, as on any bad handle.
 
    A call on an object holds it (port_handle_hold) until it is done with it
@@ -193,8 +193,8 @@ BOOL port_handle_close_kind(HANDLE handle, enum port_handle_kind kind)
 	return port_handle_free(handle, kind);
 }
 
-/* nonzero when the handle was closed (files.cpp's function_136bb0 and the
-   copy in unknown_08ca00.cpp test it) */
+/* nonzero when the handle was closed (files.cpp's file_ref_close and the
+   copy in online_daily_message.cpp test it) */
 PORT_EXPORT(CloseHandle, "_CloseHandle@4");
 BOOL WINAPI port_CloseHandle(HANDLE object)
 {

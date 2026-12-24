@@ -1,13 +1,13 @@
 /* SLOT_OWNER.H: the elements (0x888 bytes) of the actor slot-owner data array
    g_4f55f0, as seen by actor_behavior.cpp (the slots and their entries),
-   unknown_1f8640.cpp (the owner state) and unknown_26e370.cpp (the joint
+   actor_path_planning.cpp (the owner state) and ai_joint_behaviors.cpp (the joint
    invitations). Only the fields they touch are
    named. */
 
 #ifndef SLOT_OWNER_H
 #define SLOT_OWNER_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 struct s_slot
 {
@@ -29,7 +29,7 @@ struct s_slot_entry
 	short priority;
 };
 
-/* an invitation to join a joint behavior (unknown_26e370.cpp) */
+/* an invitation to join a joint behavior (ai_joint_behaviors.cpp) */
 struct s_joint_invitation
 {
 	short type;

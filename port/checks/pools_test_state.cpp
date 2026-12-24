@@ -1,29 +1,29 @@
 /* port/checks/pools_test_state.cpp: for port/checks/test.py, stand-ins in a
    file of their own, as the game's are, for the game's taking of the game
-   state's memory (game_state_cache_allocate, src/unknown_214f10.cpp) and
+   state's memory (game_state_cache_allocate, src/game_state_cache.cpp) and
    for its three writes of the whole state: to the disk
    (game_state_cache_write, the same file), to a saved game
-   (function_1241b0, src/unknown_123b30.cpp) and packed for a player who
-   joins (function_1995a0). Each write copies every byte of the test's
+   (game_state_save_to_profile, src/game_state_memory.cpp) and packed for a player who
+   joins (zlib_block_compress). Each write copies every byte of the test's
    state, the free records with the others. And the four globals the game's
-   caches keep their memory's address in (src/unknown_12c0d0.cpp,
-   src/unknown_12d9f0.cpp, src/animation_cache.cpp, src/unknown_218850.cpp),
-   which checks.c reads, and the font pixels' (src/unknown_1406b0.cpp).
+   caches keep their memory's address in (src/texture_cache_bitmaps.cpp,
+   src/geometry_cache_memory.cpp, src/animation_cache.cpp, src/sound_cache.cpp),
+   which checks.c reads, and the font pixels' (src/font_character_loading.cpp).
 
    Further, as short as they can be and with the game's names: where an
-   entry of the decals' vertices lies (function_439d0,
-   src/unknown_03f2b0.cpp), a message that gives its block of the
-   interface's heap back by itself (function_08fa30,
-   src/online_messages.cpp), an object given back (function_bc300,
-   src/unknown_0bbf40.cpp), and a level and a structure of it loaded and
-   given up (src/unknown_122870.cpp). */
+   entry of the decals' vertices lies (decal_vertex_cache_get_vertices,
+   src/render_visibility_lists.cpp), a message that gives its block of the
+   interface's heap back by itself (online_message_block_free,
+   src/online_messages.cpp), an object given back (object_free,
+   src/object_memory_and_update.cpp), and a level and a structure of it loaded and
+   given up (src/map_tags_and_load_progress.cpp). */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "data_array.h"
 #include "globals.h"
 #include "loop_allocator.h"
 #include "physical_memory.h"
-#include "unknown_122870.h"
+#include "map_tags_and_load_progress.h"
 #include <string.h>
 
 extern "C" char *__cdecl port_checks_test_state(long *size);
@@ -44,13 +44,13 @@ void game_state_cache_write(short slot)
 
 struct s_saved_game_read;
 
-void function_1241b0(s_saved_game_read *read)
+void game_state_save_to_profile(s_saved_game_read *read)
 {
 	(void)read;
 	port_checks_test_keep();
 }
 
-bool function_1995a0(const byte *source, dword source_size, byte *destination, long *packed_size, dword capacity,
+bool zlib_block_compress(const byte *source, dword source_size, byte *destination, long *packed_size, dword capacity,
 	long level)
 {
 	long size;
@@ -84,7 +84,7 @@ static void block_taken_out(s_loop_allocator *loop, void *bytes)
 s_physical_object *port_checks_test_decals;
 byte *port_checks_test_decal_piece;
 
-void *function_439d0(long index)
+void *decal_vertex_cache_get_vertices(long index)
 {
 	s_physical_object *manager = port_checks_test_decals;
 
@@ -95,12 +95,12 @@ void *function_439d0(long index)
 struct s_state_block;
 s_loop_allocator *port_checks_test_heap;
 
-void function_08fa30(s_state_block *block)
+void online_message_block_free(s_state_block *block)
 {
 	block_taken_out(port_checks_test_heap, block);
 }
 
-void __stdcall function_bc300(long object_index)
+void __stdcall object_free(long object_index)
 {
 	block_taken_out(port_checks_test_heap, ((void **)(g_4e0300->data + (object_index & 0xffff) * 12))[2]);
 	record_pool_release(g_4e0300, object_index);

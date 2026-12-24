@@ -1,0 +1,32 @@
+#ifndef __UNKNOWN_1E46C0_H__
+#define __UNKNOWN_1E46C0_H__
+
+/* AI_ACTOR_TRAVERSAL.H: iterating the actors (g_4f55f0); actor_iterator_advance is
+   0x1e46c0 (actors.cpp), actor_iterator_initialize is inlined everywhere */
+
+#include "base_definitions.h"
+#include "data_array.h"
+#include "globals.h"
+
+struct s_actor_iterator
+{
+	void *actor;
+	s_record_pool_iterator iterator;
+	bool active_only;
+	long actor_index;
+};
+
+static inline void actor_iterator_initialize(s_actor_iterator *iterator, bool active_only)
+{
+	if (g_4f55d0->active)
+	{
+		iterator->iterator.data = g_4f55f0;
+		iterator->iterator.index = NONE;
+		iterator->iterator.datum_index = NONE;
+		iterator->active_only = active_only;
+	}
+}
+
+void *actor_iterator_advance(s_actor_iterator *iterator);
+
+#endif

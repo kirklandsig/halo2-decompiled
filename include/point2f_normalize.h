@@ -1,13 +1,13 @@
 /* POINT2F_NORMALIZE.H: a planar point scaled, and made unit length through
-   that scale; src/unknown_0a76b0.cpp (0xedff0) and src/unknown_29ab90.cpp
+   that scale; src/unit_actions.cpp (0xedff0) and src/actor_forward_flight.cpp
    (0x29ab90) share them, so they live here. The vector2f pair is in
    vector2f_normalize.h. */
 
 #ifndef POINT2F_NORMALIZE_H
 #define POINT2F_NORMALIZE_H
 
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 #include <math.h>
 
 /* v scaled by s into result (v and result may be the same point): the planar

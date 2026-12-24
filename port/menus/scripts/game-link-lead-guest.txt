@@ -9,7 +9,7 @@
 # s, after the third copy, so this copy's player is the last record and the
 # first entry of the host's squad leader screen, which makes this copy the
 # leader at about 505 s: the lobby's two entries come up on it with the start
-# entry focused (function_250dae), and A there starts the countdown (a leader
+# entry focused (session_lobby_screen_update_leader_buttons), and A there starts the countdown (a leader
 # that does not host asks the host for it). In the game (steps counted from
 # this copy's own level start, each a tap): start and A on the pause screen's
 # first entry (quit): the leader's dialog (0xa1), B closes it; the host quits

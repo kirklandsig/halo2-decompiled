@@ -63,7 +63,7 @@ def test_plain_name():
 def test_plain_name_of_a_this_adjustor_thunk_is_its_members_with_the_offset():
     # VC7.1 gives the thunk its member's name with the access code W (public), O or G and the offset
     assert plain_name('??_Ec_object@@W7AEPAXI@Z') == "c_object::`deleting destructor'`adjustor{0x8}'"
-    assert plain_name('?f@c_1c3410@@WM@AEPAV1@K@Z') == "c_1c3410::f`adjustor{0xc}'"
+    assert plain_name('?f@c_havok_game_filter_view@@WM@AEPAV1@K@Z') == "c_havok_game_filter_view::f`adjustor{0xc}'"
     assert plain_name('?f@c@@GBA@AEXXZ') == "c::f`adjustor{0x10}'"
     assert plain_name('?f@c@@UAEXXZ') == 'c::f'
 

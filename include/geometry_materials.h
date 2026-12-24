@@ -1,10 +1,10 @@
 /* GEOMETRY_MATERIALS.H: a geometry material and the part of its shader tag
-   that function_13da30 (0x13da30) follows to the material's bitmap */
+   that geometry_material_get_bitmap (0x13da30) follows to the material's bitmap */
 #ifndef GEOMETRY_MATERIALS_H
 #define GEOMETRY_MATERIALS_H
 
 #include <stddef.h>
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 /* an element of the shader's bitmap block (12 bytes): a bitmap tag */
 struct s_material_bitmap
@@ -36,12 +36,12 @@ typedef char assert_material_shader_data[(offsetof(s_material_shader, data) == 0
 
 /* a geometry material (0x20 bytes in the arrays its callers index): its
    shader tag. The name stays a placeholder: callers declare
-   function_13da30 with it. */
-struct s_13da30_owner
+   geometry_material_get_bitmap with it. */
+struct s_material_shader_reference
 {
 	byte unknown00[0xc];
 	long shader_tag_index;
 };
-typedef char assert_13da30_owner_shader[(offsetof(s_13da30_owner, shader_tag_index) == 0xc) ? 1 : -1];
+typedef char assert_13da30_owner_shader[(offsetof(s_material_shader_reference, shader_tag_index) == 0xc) ? 1 : -1];
 
 #endif

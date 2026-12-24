@@ -3,11 +3,11 @@
 // Havok (third-party physics library): the three-axis sweep
 // (axis_sweep_2e1090.h) adding and taking out many boxes at once, and the
 // pass that reports the pairs those boxes start or stop
-// (src/unknown_2e50d0.cpp, src/stubs/lane_k1.cpp).
+// (src/havok_sweep_batches.cpp, src/stubs/lane_k1.cpp).
 #include "axis_sweep_2e1090.h"
 
 // a list of owners, each pointing at the word that holds its box's index
-struct owners_2e50d0
+struct s_havok_sweep_owner_array
 {
 	long **data;
 	long size;
@@ -16,21 +16,21 @@ struct owners_2e50d0
 
 // whether the pairs the boxes take part in start (1) or stop (0), passed by
 // value
-struct pair_change_2e2f70
+struct s_havok_sweep_pair_change
 {
 	char starting;
 
-	pair_change_2e2f70(char value) : starting(value) {}
+	s_havok_sweep_pair_change(char value) : starting(value) {}
 };
 
-class sweep_batches_2e50d0 : public class_2e1090
+class c_havok_sweep_batches : public c_havok_axis_sweep
 {
 public:
 	// each box's lower x endpoint (its index and value) against the sweep:
 	// the pairs they make, reported to `pairs`
-	void function_2e2f70(endpoint_2e0f80 *endpoints, long count, pairs_2e1090 *pairs, pair_change_2e2f70 change);
-	void function_2e50d0(owners_2e50d0 const *owners, bounds_array_2e1020 const *bounds, pairs_2e1090 *pairs);
-	void function_2e5590(owners_2e50d0 const *owners, pairs_2e1090 *pairs);
+	void havok_sweep_report_batch_pairs(s_havok_sweep_endpoint *endpoints, long count, pairs_2e1090 *pairs, s_havok_sweep_pair_change change);
+	void havok_sweep_add_box_batch(s_havok_sweep_owner_array const *owners, bounds_array_2e1020 const *bounds, pairs_2e1090 *pairs);
+	void havok_sweep_remove_box_batch(s_havok_sweep_owner_array const *owners, pairs_2e1090 *pairs);
 };
 
 #endif

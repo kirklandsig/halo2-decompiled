@@ -7,7 +7,7 @@
 #ifndef MATCHMAKING_HOPPER_H
 #define MATCHMAKING_HOPPER_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <stddef.h>
 
 enum
@@ -53,7 +53,7 @@ struct s_matchmaking_hopper_teams
 };
 
 /* the tag keeps the name the other sources declare these functions with
-   (unknown_1932c0.cpp and its callers); s_matchmaking_hopper is its name here */
+   (matchmaking_hopper_list.cpp and its callers); s_matchmaking_hopper is its name here */
 struct s_surface_description
 {
 	long type;                     // e_matchmaking_hopper_type
@@ -88,8 +88,8 @@ typedef char assert_matchmaking_hopper_limits[(offsetof(s_matchmaking_hopper, fi
 
 /* the globals at 0x47d8f4: the request for the hopper file
    (include/pending_messages.h, 0x2c-byte prefix) and its capacity. Flag 2 =
-   the hoppers are loaded. The tag is the one unknown_06b590.cpp and
-   unknown_06bff0.cpp declare them with */
+   the hoppers are loaded. The tag is the one online_logon.cpp and
+   online_logon_finish.cpp declare them with */
 struct s_game_variant_globals
 {
 	dword unknown0;
@@ -108,8 +108,8 @@ struct s_game_variant_globals
 extern s_game_variant_globals g_47d8f4;
 extern s_surface_description g_551ae8[16];
 
-s_surface_description *function_192e60(long index);
-bool function_1934f0(s_surface_description *hopper);
+s_surface_description *matchmaking_hopper_get(long index);
+bool matchmaking_hopper_is_valid(s_surface_description *hopper);
 
 static inline bool matchmaking_hoppers_available(void)
 {
@@ -122,14 +122,14 @@ static inline bool matchmaking_hopper_valid(long index)
 
 	if (index >= 0 && index < 16 && matchmaking_hoppers_available())
 	{
-		result = function_1934f0(&g_551ae8[index]);
+		result = matchmaking_hopper_is_valid(&g_551ae8[index]);
 	}
 	return result;
 }
 
 /* the text of 0x192e60: 0x65530, 0x74aa0 (three times), 0x75790 and 0x7e210
    (inside the text of 0x63220) expand this lookup, while all other code calls
-   function_192e60 (src/unknown_192e60.cpp) */
+   matchmaking_hopper_get (src/matchmaking_hopper_get.cpp) */
 static inline s_surface_description *matchmaking_hopper_at(long index)
 {
 	s_surface_description *result = NULL;

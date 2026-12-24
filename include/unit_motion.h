@@ -2,7 +2,7 @@
 
 /* the three-phase motion record the unit turning code plans (0xc7300), evens (0xc75d0)
    and steps (0xc7750) */
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 /* a motion in three phases: an acceleration, a coast and a deceleration */
 struct s_unit_motion
@@ -18,5 +18,5 @@ struct s_unit_motion
 	real s_type_8c87de;
 };
 
-bool function_c7750(s_unit_motion const *motion, real time, real position, real velocity, real *out_velocity,
+bool unit_turn_motion_step(s_unit_motion const *motion, real time, real position, real velocity, real *out_velocity,
 	real *out_position);

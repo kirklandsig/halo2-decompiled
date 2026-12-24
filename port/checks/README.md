@@ -208,8 +208,8 @@ cleared: what differs then was made from whatever the stack held.
 
 What it shows today, the usual build against `-O2`: the first map's opening, 5,732 ticks, is the same on both in every
 table that is the same in two runs of one build. On the second map crates at rest part at the third tick, from one
-cause: `function_2f9e80` (`src/unknown_2f9e80.cpp`) makes a contact block of which it sets two flags and nothing else,
-and `function_2fa2f0` reads the block's distance also for a part that has no contact, to order the contacts and to
+cause: `havok_weld_entry_append` (`src/havok_weld_entry_append.cpp`) makes a contact block of which it sets two flags and nothing else,
+and `havok_convex_welder_update_contacts` reads the block's distance also for a part that has no contact, to order the contacts and to
 choose which kept ones stay. The number is whatever the stack held. Built with that one block cleared, the usual
 program moves the crates as the `-O2` one does. The console's code is the same and reads what its own stack holds
 there, so at no level is the port's answer sure to be the console's; nothing is mended.

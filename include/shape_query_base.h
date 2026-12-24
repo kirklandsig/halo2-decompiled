@@ -3,7 +3,7 @@
 
 #include "counted_shape_collection.h"
 
-struct shape_info_2de750;
+struct s_havok_shape_description_header;
 struct s_shape_query_range
 {
 	long field_0;
@@ -27,13 +27,13 @@ public:
 	explicit c_shape_query_base(tag_storage) : field_8(0) {}
 	explicit c_shape_query_base(word references) : c_a(references) {}
 	c_shape_query_base(word references, long value) : c_a(references), field_8(value) {}
-	explicit c_shape_query_base(shape_info_2de750 const &info);
+	explicit c_shape_query_base(s_havok_shape_description_header const &info);
 
 	virtual void *v3();
 	virtual long shape_kind() const = 0;
-	virtual void get_bounds(void const *transform, float tolerance, bounds_2fbcc0 *out) const = 0;
+	virtual void get_bounds(void const *transform, float tolerance, s_havok_shape_collection_bounds *out) const = 0;
 	virtual float reach(__m128 const &direction) const;
-	virtual answer_2fbb70 cast_ray(ray_2fbb70 const *ray, hit_2fbb70 *hit) const = 0;
+	virtual c_havok_ray_test_result cast_ray(ray_2fbb70 const *ray, s_havok_collection_ray_hit *hit) const = 0;
 	virtual void collect_hit(void const *ray, s_shape_query_body const *body, void *collector) const = 0;
 	static void operator delete(void *block)
 	{

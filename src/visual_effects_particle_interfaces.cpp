@@ -1,14 +1,14 @@
 // @flags /O2 /arch:SSE /Gr
 /* VISUAL_EFFECTS_PARTICLE_INTERFACES.CPP: the interfaces the particle code
    reads particle ('prt3') and particle model ('PRTM') tags through;
-   function_137bd0 picks one by a tag's group and points it at the tag
+   particle_get_tag_interface picks one by a tag's group and points it at the tag
    (g_479868 for particles, g_479874 for particle models). Named to link
    after unknown_*.cpp, which keeps 0x73360 matching. */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "effects.h"
-#include "unknown_224240.h"
+#include "particle_render_passes.h"
 #include "particle_tag_views.h"
 
 class c_particle_definition_interface
@@ -175,7 +175,7 @@ long const *c_particle_model_interface::shader_reference()
 // @retail 0x224d90
 void c_particle_model_interface::render(long particle_system, long particle_location, long c, long d)
 {
-	function_224db0(definition, particle_system, particle_location, c, d);
+	particle_render_model_pass(definition, particle_system, particle_location, c, d);
 }
 
 // @retail 0x2242e0
@@ -299,7 +299,7 @@ long const *c_particle_interface::shader_reference()
 // @retail 0x2242b0
 void c_particle_interface::render(long particle_system, long particle_location, long c, long d)
 {
-	function_2243c0(definition, particle_system, particle_location, tag_index, c, d);
+	particle_render_sprite_pass(definition, particle_system, particle_location, tag_index, c, d);
 }
 
 bool c_particle_interface::v12()

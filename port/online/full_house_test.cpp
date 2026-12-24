@@ -11,7 +11,7 @@
    there (the game's main menu takes one signed-in player and no more,
    c_main_menu_screen::v19 0x230b32); every one of them has a gamepad that walks, jumps, shoots and throws grenades, so players die
    and come back; and somebody leaves, by the call the pause menu's quit
-   (mp_pause_game_quit_confirmed 0x232c9e) and the lobby's (function_199e3c
+   (mp_pause_game_quit_confirmed 0x232c9e) and the lobby's (session_lobby_begin_leave
    0x199e3c) make, as PORT_TEST_SCENE says:
 
      0  nobody: the game goes on to its own end (PORT_TEST_TIME_LIMIT
@@ -52,12 +52,12 @@
 
 #ifdef PORT_ONLINE_NATIVE
 
-void function_199e2e(bool close);
-void function_199e3c(long controller);
-long function_199f34(void);
-void function_190d4b(long index);
+void session_lobby_leave_both(bool close);
+void session_lobby_begin_leave(long controller);
+long session_party_machine_count(void);
+void player_slot_sign_out(long index);
 
-/* what the results screen shows (function_232d77 0x232d77 makes it as the
+/* what the results screen shows (postgame_statistics_build_rows 0x232d77 makes it as the
    game ends; the record it comes from goes when the main menu's map loads) */
 #include "postgame_statistics_storage.h"
 extern long g_51ec08;	/* the players on it */
@@ -104,7 +104,7 @@ static long house_most;			/* the most players with a unit in one frame */
 
 static bool leads(void)
 {
-	c_class_58d20 *s = session();
+	c_network_game_session *s = session();
 	return s && s->state == 5;
 }
 
@@ -212,7 +212,7 @@ static void house_sample(void)
 static bool house_is(long members, long players)
 {
 	unsigned int start = port_link_test_milliseconds();
-	c_class_58d20 *s;
+	c_network_game_session *s;
 	for (;;)
 	{
 		s = session();
@@ -237,12 +237,12 @@ static bool leave_the_house(void)
 	step("leaves");
 	house_pads_still();
 	/* the main menu takes one signed-in player: the others sign out first
-	   (function_190d4b 0x190d4b). In a game the flag says that the player
+	   (player_slot_sign_out 0x190d4b). In a game the flag says that the player
 	   meant to leave: without it the game would show that the connection
 	   was lost, and wait for a press */
 	for (long i = 1; i < locals; i++)
-		function_190d4b(i);
-	function_199e3c(0);
+		player_slot_sign_out(i);
+	session_lobby_begin_leave(0);
 	if (g_527330.state == 3)
 		g_4ee4e0 = true;
 	unsigned int start = port_link_test_milliseconds();
@@ -263,21 +263,21 @@ static bool leave_the_house(void)
 static long try_to_join(unsigned int *found, unsigned int *took)
 {
 	*took = 0;
-	function_199b33(false);
+	session_search_menu_open(false);
 	long index = NONE;
 	unsigned int start = port_link_test_milliseconds();
 	while (index == NONE && port_link_test_milliseconds() - start < 15000)
 	{
 		frame();
 		pace();
-		index = function_199b6a(NONE);
+		index = session_search_menu_next(NONE);
 	}
 	*found = port_link_test_milliseconds() - start;
 	if (index == NONE)
 		return NONE;
 	start = port_link_test_milliseconds();
 	s_session_state_joining_view *joining = (s_session_state_joining_view *)&g_527330.state_joining;
-	function_199c47(index);
+	session_search_menu_join(index);
 	while (joining->unknown104 == 0 && port_link_test_milliseconds() - start < 20000)
 	{
 		frame();
@@ -338,7 +338,7 @@ static void join_again_and_again(unsigned int milliseconds)
 			if (took > longest)
 				longest = took;
 			frames(500, NULL);
-			function_199e2e(function_199f34() <= 1);
+			session_lobby_leave_both(session_party_machine_count() <= 1);
 		}
 		if (!on_its_own(20000))
 			stuck++;
@@ -384,7 +384,7 @@ static void play_the_house(unsigned int milliseconds)
 		if (port_link_test_milliseconds() - shown >= 10000)
 		{
 			shown = port_link_test_milliseconds();
-			c_class_58d20 *s = session();
+			c_network_game_session *s = session();
 			printf("%splaying for %u s: members %ld, players %ld, with a unit at once %ld at most, game time %ld\n", who,
 				(shown - start) / 1000, s ? s->member_count : -1L, s ? s->player_count : -1L, house_most,
 				g_510c54 ? g_510c54->game_time : -1L);
@@ -469,12 +469,12 @@ static bool start_the_game(long map_id, const char *map_path)
 	step("the leader: the map, the variant and the countdown");
 	bool ok = network_session_interface_set_value4d08(NONE, map_id, map_path);
 	static s_game_variant variant;
-	function_19d220(&variant, 0);
+	game_variant_initialize_defaults(&variant, 0);
 	long limit = port_link_test_setting_number("PORT_TEST_TIME_LIMIT", -1);
 	if (limit >= 0)
 		variant.unknown54 = limit;
 	printf("%sthe game's time limit: %ld s\n", who, (long)variant.unknown54);
-	ok = function_64060(&variant) && ok;
+	ok = network_session_interface_set_variant(&variant) && ok;
 	frames(1000, NULL);
 	ok = network_session_interface_start_countdown(0, true, 5, 0) && ok;
 	check(ok, "the session takes the map, the variant and the countdown");
@@ -490,7 +490,7 @@ static void end_the_house(const char *directory, long members, long players, boo
 	else if (leads())
 	{
 		step("the leader ends the game");
-		check(function_19a1bd(), "the leader ends the game as its pause menu does (function_19a1bd 0x19a1bd)");
+		check(session_party_request_game_end(), "the leader ends the game as its pause menu does (session_party_request_game_end 0x19a1bd)");
 	}
 	unsigned int start = port_link_test_milliseconds();
 	while (port_link_test_milliseconds() - start < 90000 && !(g_527330.state != 3 && menu_is_loaded()))
@@ -506,8 +506,8 @@ static void end_the_house(const char *directory, long members, long players, boo
 	write_results(directory);
 	if (leads())
 	{
-		step("the leader: back to the lobby (function_19a942 0x19a942)");
-		function_19a942();
+		step("the leader: back to the lobby (session_party_return_to_lobby 0x19a942)");
+		session_party_return_to_lobby();
 	}
 	start = port_link_test_milliseconds();
 	while (g_527330.state != 1 && port_link_test_milliseconds() - start < 30000)
@@ -543,7 +543,7 @@ static void sleep_and_wake(const char *directory)
 	start = port_link_test_milliseconds();
 	while (port_link_test_milliseconds() - start < 30000)
 	{
-		c_class_58d20 *s = session();
+		c_network_game_session *s = session();
 		if (!s || s->state != state || g_527330.state != owner || s->member_count != count)
 		{
 			state = s ? s->state : -1;

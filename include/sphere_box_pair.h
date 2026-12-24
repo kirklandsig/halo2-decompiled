@@ -3,54 +3,54 @@
 #include "single_contact_pair.h"
 #include "pair_agents_2eab70.h"
 
-struct body_2f23c0;
-class collector_2f23c0;
-class agent_2f2500
+struct s_havok_sphere_box_body;
+class c_havok_sphere_box_overlap_collector;
+class c_havok_sphere_box_overlap
 {
 public:
-	void function_2f2500(body_2f23c0 const *a, body_2f23c0 const *b, void const *input, collector_2f23c0 *collector);
-	void function_2f2520(body_2f23c0 const *a, body_2f23c0 const *b, void const *input, long value);
+	void havok_sphere_box_agent_penetrations(s_havok_sphere_box_body const *a, s_havok_sphere_box_body const *b, void const *input, c_havok_sphere_box_overlap_collector *collector);
+	void havok_box_sphere_agent_penetrations(s_havok_sphere_box_body const *a, s_havok_sphere_box_body const *b, void const *input, long value);
 };
 
-class indexed_2f1b20 : public c_single_contact_pair
+class c_havok_sphere_box_agent : public c_single_contact_pair
 {
 public:
 	short index;
-	explicit indexed_2f1b20(long value) : c_single_contact_pair(value), index(-1) {}
+	explicit c_havok_sphere_box_agent(long value) : c_single_contact_pair(value), index(-1) {}
 	virtual void get_penetrations(void const *a, void const *b, void const *input, void *collector)
 	{
-		((agent_2f2500 *)this)->function_2f2500((body_2f23c0 const *)a, (body_2f23c0 const *)b, input, (collector_2f23c0 *)collector);
+		((c_havok_sphere_box_overlap *)this)->havok_sphere_box_agent_penetrations((s_havok_sphere_box_body const *)a, (s_havok_sphere_box_body const *)b, input, (c_havok_sphere_box_overlap_collector *)collector);
 	}
 	virtual void get_closest_points(void const *a, void const *b, void const *input, void *collector)
 	{
-		((class_2f1ea0 *)this)->function_2f1ea0(a, b, input, collector);
+		((c_havok_sphere_box_closest_view *)this)->havok_sphere_box_agent_closest(a, b, input, collector);
 	}
-	virtual void process_contacts(void const *a, void const *b, void const *input, hit_collector_2f88a0 *collector)
+	virtual void process_contacts(void const *a, void const *b, void const *input, s_havok_swapped_contact_collector *collector)
 	{
-		((class_2f1b80 *)this)->function_2f1b80(a, b, input, collector);
+		((c_havok_sphere_box_update *)this)->havok_sphere_box_agent_update(a, b, input, collector);
 	}
 
 protected:
-	void function_2f1ea0(void const *a, void const *b, void const *input, void *collector)
+	void havok_sphere_box_agent_closest(void const *a, void const *b, void const *input, void *collector)
 	{
-		indexed_2f1b20::get_closest_points(a, b, input, collector);
+		c_havok_sphere_box_agent::get_closest_points(a, b, input, collector);
 	}
-	void function_2f1b80(void const *a, void const *b, void const *input, hit_collector_2f88a0 *collector)
+	void havok_sphere_box_agent_update(void const *a, void const *b, void const *input, s_havok_swapped_contact_collector *collector)
 	{
-		indexed_2f1b20::process_contacts(a, b, input, collector);
+		c_havok_sphere_box_agent::process_contacts(a, b, input, collector);
 	}
 };
 
-class indexed_2f1b50 : public indexed_2f1b20
+class c_havok_box_sphere_agent : public c_havok_sphere_box_agent
 {
 public:
-	explicit indexed_2f1b50(long value) : indexed_2f1b20(value) {}
+	explicit c_havok_box_sphere_agent(long value) : c_havok_sphere_box_agent(value) {}
 	virtual void get_penetrations(void const *a, void const *b, void const *input, void *collector)
 	{
-		((agent_2f2500 *)this)->function_2f2520((body_2f23c0 const *)a, (body_2f23c0 const *)b, input, (long)collector);
+		((c_havok_sphere_box_overlap *)this)->havok_box_sphere_agent_penetrations((s_havok_sphere_box_body const *)a, (s_havok_sphere_box_body const *)b, input, (long)collector);
 	}
 	virtual void get_closest_points(void const *a, void const *b, void const *input, void *collector);
-	virtual void process_contacts(void const *a, void const *b, void const *input, hit_collector_2f88a0 *collector);
+	virtual void process_contacts(void const *a, void const *b, void const *input, s_havok_swapped_contact_collector *collector);
 };
 
 #endif

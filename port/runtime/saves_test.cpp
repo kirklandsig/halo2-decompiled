@@ -4,7 +4,7 @@
 
    The test makes the campaign's save and the player's profile with the
    game's own steps (signed_file_write_work and saved_game_file_write,
-   unknown_2accd0.cpp). The linker's --wrap puts the functions below in place
+   saved_game_file_tasks.cpp). The linker's --wrap puts the functions below in place
    of the host's calls that the runtime makes, so that they can be counted,
    made to fail, or be where the program ends at once, as by a kill.
    HALO2_PORT_TEST_MODE says what is done; saves_test.py starts the program

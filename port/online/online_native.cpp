@@ -23,11 +23,11 @@
    (transport_security_create_key 0x7a8a0, transport_security_register_key
    0x7a920), turns a peer's console address and key into the address it
    sends to (transport_security_get_address 0x7adf0), asks for a connection
-   to that address before using it (function_07acc0 0x7acc0), and turns the
+   to that address before using it (transport_security_connect 0x7acc0), and turns the
    address a packet came from back into the peer's console address and key
-   (function_07ab60 0x7ab60). The game takes only an address whose first
-   byte is 0 as a peer's (function_07aec0 0x7aec0), and treats 127.0.0.1
-   as its own (function_59e50 0x59e50 joins nothing there; function_0785d0
+   (transport_security_resolve_address 0x7ab60). The game takes only an address whose first
+   byte is 0 as a peer's (transport_address_to_secure_xnet_ip 0x7aec0), and treats 127.0.0.1
+   as its own (network_session_join 0x59e50 joins nothing there; network_observer_answer_connect_request
    0x785d0 refuses a request from it). So the port hands out its own
    secure addresses, 0.x.y.z, one for each peer it knows (an
    "association": the peer's console address and the key it was made
@@ -114,7 +114,7 @@ int port_address_out(const port_net_address *plain, struct sockaddr *address, in
    0xb4da0), always at SOL_SOCKET and as one 4-byte number; 0 for the two
    the host is not asked for: SO_LINGER, which no caller sets or reads, and
    0x4001, which has no host counterpart and whose one caller
-   (function_b51b0 0xb51b0) ignores the result */
+   (transport_endpoint_begin_connection 0xb51b0) ignores the result */
 int port_option(int level, int name)
 {
 	if (level != SOL_SOCKET)
@@ -129,7 +129,7 @@ int port_option(int level, int name)
 	}
 }
 
-/* The key registry. function_8d840 0x8d840 asks the console's library for
+/* The key registry. transport_start_network_libraries 0x8d840 asks the console's library for
    8 keys (cfgKeyRegMax), and the game's own registry (g_4cf7d4) has 8
    entries, each released (XNetUnregisterKey) before it is reused or
    cleared. Two of the game's entries may hold the same key identifier
@@ -139,7 +139,7 @@ int port_option(int level, int name)
    key is not registered here is dropped. All callers run on the game's
    main loop. */
 const int port_key_room = 8;            /* at most 8: port_association keeps a bit for each */
-const int port_key_default = 8;            /* function_8d840's cfgKeyRegMax */
+const int port_key_default = 8;            /* transport_start_network_libraries's cfgKeyRegMax */
 int port_key_capacity = port_key_default;
 
 struct port_key
@@ -171,8 +171,8 @@ port_key *port_find_key(const XNKID *kid)
 	return NULL;
 }
 
-/* the state that lets a peer's request through (function_0785d0 0x785d0;
-   function_07acf0 0x7acf0 hands the game 0 to 3 as they come); any other
+/* the state that lets a peer's request through (network_observer_answer_connect_request 0x785d0;
+   transport_security_get_connect_status 0x7acf0 hands the game 0 to 3 as they come); any other
    value is "not connected" to it */
 const DWORD port_connected = 2;
 const DWORD port_not_connected = 0;
@@ -211,7 +211,7 @@ typedef char port_xnaddr_size[sizeof(XNADDR) == 0x24 ? 1 : -1];
    so that a peer reaches the game's ports at the right host ports, abEnet
    (+0xa) is the machine's name (port_net_own), and abOnline (+0x10) begins
    with the machine's addresses on its other cards, up to four, zeros for
-   none. abEnet is the game's own name for the machine (function_07ae70
+   none. abEnet is the game's own name for the machine (transport_store_hardware_address
    0x7ae70 keeps it; the game builds identifiers from it and finds itself
    in session lists by it), so it must differ between any two copies of
    the port that can reach each other. Returns false (and a zero address)
@@ -263,7 +263,7 @@ DWORD port_loopback(void)
    One for each peer the port knows: the peer's console address, the key
    it was last used with, and the secure address the game sees for it,
    0.x.y.z with x.y.z a counter that never hands out 0 or one in use, and
-   comes back to an old one only after 16 million others. function_8d840 asks the console's library for 40
+   comes back to an old one only after 16 million others. transport_start_network_libraries asks the console's library for 40
    (cfgSecRegMax). An association goes when the last registered key it was
    used under is released, or at XNetCleanup.
 
@@ -294,7 +294,7 @@ DWORD port_loopback(void)
    is unanswered), hand it to the same machine when it joins again
    (0x76aa0), and the join would end without an answer. */
 const int port_association_room = 64;
-const int port_association_default = 40;   /* function_8d840's cfgSecRegMax */
+const int port_association_default = 40;   /* transport_start_network_libraries's cfgSecRegMax */
 const unsigned port_association_idle = 60000;     /* milliseconds */
 const unsigned port_association_silence = 2000;   /* milliseconds */
 const unsigned port_association_parting = 2000;   /* milliseconds */
@@ -328,7 +328,7 @@ struct port_parting
 port_parting port_partings[port_association_room];
 
 /* whether an address (as the game stores it) is one of the port's secure
-   ones: first byte 0, not all zero (function_07aec0's and function_7af40
+   ones: first byte 0, not all zero (transport_address_to_secure_xnet_ip's and transport_address_is_set
    0x7af40's tests) */
 bool port_is_secure(DWORD address)
 {
@@ -807,8 +807,8 @@ port_look *port_look_at(long s)
 
 /* ---- broadcasts ---- */
 
-/* the game's broadcast address, 255.255.255.255: function_b2ea0 0xb2ea0
-   writes 0xffffffff and function_093fa0 0x93fa0 NONE, the same bytes */
+/* the game's broadcast address, 255.255.255.255: system_link_search_update 0xb2ea0
+   writes 0xffffffff and network_message_handler_answer_search 0x93fa0 NONE, the same bytes */
 bool port_is_broadcast(const port_net_address *plain)
 {
 	static const unsigned char all[4] = { 0xff, 0xff, 0xff, 0xff };
@@ -843,9 +843,9 @@ bool port_allowed(port_allowance *allowance, unsigned most, unsigned time)
 }
 
 /* The host broadcasts an answer of about 1 KB to every search it reads
-   (function_093fa0 0x93fa0), and one datagram has room for 99 searches,
+   (network_message_handler_answer_search 0x93fa0), and one datagram has room for 99 searches,
    so a stranger could fill the whole network with answers. A searching
-   machine asks every 1.5 seconds (function_b2ea0 0xb2ea0): 20 answers a
+   machine asks every 1.5 seconds (system_link_search_update 0xb2ea0): 20 answers a
    second are enough for twice as many as a session holds. */
 const unsigned port_broadcast_most = 32;
 const unsigned port_broadcast_time = 50;
@@ -896,23 +896,23 @@ int port_send_broadcast(int s, port_net_frame *frame, const char *buffer, int le
 }
 
 /* ---- sockets ------------------------------------------------------------
-   The callers (unknown_0b4da0.cpp, transport.cpp, include/unknown_0b4da0.h):
-   - function_8d840 0x8d840 starts the sockets with WSAStartup(2.0) and
+   The callers (network_socket.cpp, transport.cpp, include/network_socket.h):
+   - transport_start_network_libraries 0x8d840 starts the sockets with WSAStartup(2.0) and
      goes on only on 0; it reads nothing back.
-   - function_b53e0 0xb53e0 asks for three kinds: datagrams over UDP,
+   - transport_endpoint_open_for_type 0xb53e0 asks for three kinds: datagrams over UDP,
      datagrams over the console's voice-and-data protocol (plain UDP here),
      and TCP streams, for IPv4 (AF_INET) or IPv6 (0x17); it keeps -1 as
      "no socket".
    - Every call fails with -1 (send and receive calls too) and the reason
      comes from WSAGetLastError: WSAEWOULDBLOCK means try again
-     (function_b4fa0, function_b5060: -2), and also a connection still
-     being made (function_b51b0 then waits for it); WSAEHOSTUNREACH means
-     no route (function_b5000, function_b5110: -1); anything else is -3.
+     (transport_endpoint_receive, transport_endpoint_receive_from: -2), and also a connection still
+     being made (transport_endpoint_begin_connection then waits for it); WSAEHOSTUNREACH means
+     no route (transport_endpoint_send, transport_endpoint_send_to: -1); anything else is -3.
      The other reasons are the host's own error numbers, which can equal
      neither.
-   - transport_endpoint_set_nonblocking (include/unknown_0b4da0.h) passes
+   - transport_endpoint_set_nonblocking (include/network_socket.h) passes
      FIONBIO and 1; network_link_open_endpoint 0x92ae0 needs SO_BROADCAST
-     to be set; function_b53e0 reads SO_RCVBUF and only tests it for 0.
+     to be set; transport_endpoint_open_for_type reads SO_RCVBUF and only tests it for 0.
    - The flags of every send and receive are 0, and shutdown's argument is
      2 (both directions); nothing else is asked, so nothing else is taken.
    - transport_endpoint_test_connection 0xb52b0 looks without waiting
@@ -969,13 +969,13 @@ namespace
    A port of the game's that the host will not give (another copy with the
    same base has it, or another program): network_link_open 0x92bf0 closes
    the ports it had and leaves the link closed until the transport starts
-   anew (function_08e090 0x8e090), and the game shows nothing but an empty
+   anew (network_link_on_transport_startup 0x8e090), and the game shows nothing but an empty
    list. So the link reads as down while the port is taken, as with no
    cable: the game says so in its menus, and starts its transport, and
    with it the link, once the port is free. The port is tried again every
    port_taken_again milliseconds. The first look after the failure still
    says up: the game may have started its transport before its first look
-   (function_8d690 0x8d690), and it stops only what it has seen up. */
+   (transport_layer_create 0x8d690), and it stops only what it has seen up. */
 const unsigned port_taken_again = 1000;
 port_net_address port_taken;               /* family 0: none is */
 bool port_taken_shown;
@@ -1017,7 +1017,7 @@ bool port_is_taken(void)
    (network_link_open_endpoint 0x92ae0: ports 1000, 1001, 1005 and 1006);
    the host port is the game's plus the base. A port the host will not
    give fails as the host says, and the port prints it
-   (port_net_report_bind): the game reads no reason (function_b4ed0
+   (port_net_report_bind): the game reads no reason (transport_endpoint_open_at_local_address
    0xb4ed0). */
 int __stdcall bind(long s, const struct sockaddr *address, int length)
 {
@@ -1038,7 +1038,7 @@ int __stdcall bind(long s, const struct sockaddr *address, int length)
 	return -1;
 }
 
-/* streams (function_b51b0 0xb51b0) carry no header and take the port as
+/* streams (transport_endpoint_begin_connection 0xb51b0) carry no header and take the port as
    it is; a peer's secure address goes to the peer's host address, and an
    unknown one has no route */
 int __stdcall connect(long s, const struct sockaddr *address, int length)
@@ -1079,9 +1079,9 @@ int __stdcall recv(long s, char *buffer, int length, int flags)
    console address. To a peer's secure address (first byte 0): the ways to
    the peer (port_ways) and its ports, the header marked secure with the
    association's key; an unknown secure address has no route
-   (WSAEHOSTUNREACH: function_b5110 0xb5110 gives -1). To the broadcast
-   address 255.255.255.255 (the system link query of function_b2ea0
-   0xb2ea0 and the answer of function_093fa0 0x93fa0, both on the game's
+   (WSAEHOSTUNREACH: transport_endpoint_send_to 0xb5110 gives -1). To the broadcast
+   address 255.255.255.255 (the system link query of system_link_search_update
+   0xb2ea0 and the answer of network_message_handler_answer_search 0x93fa0, both on the game's
    port 1001): to everybody (port_everybody), marked plain; it succeeds
    when one of them is sent. To any other address (a host address
    or 127.0.0.1): as it is, with this machine's base, marked plain. */
@@ -1135,7 +1135,7 @@ int __stdcall sendto(long s, const char *buffer, int length, int flags, const st
 	return sent;
 }
 
-/* function_b5060 0xb5060 passes a 0x1c-byte buffer and its size, and
+/* transport_endpoint_receive_from 0xb5060 passes a 0x1c-byte buffer and its size, and
    reads the size back to tell IPv4 (0x10) from IPv6 (0x1c). Dropped are:
    a datagram without the port's header; one with nothing after it (the
    game sends none, network_link_send_packet 0x932f0, and one read as 0
@@ -1150,7 +1150,7 @@ int __stdcall sendto(long s, const char *buffer, int length, int flags, const st
    port_look_at says enough was read at once). The sender's port is
    given less the sender's base. A secure datagram's sender is given as
    the sender's secure address here, made if there was none
-   (function_07ab60 0x7ab60 then finds its console address and key); a
+   (transport_security_resolve_address 0x7ab60 then finds its console address and key); a
    plain one's as its host address. */
 int __stdcall recvfrom(long s, char *buffer, int length, int flags, struct sockaddr *from, int *from_length)
 {
@@ -1491,13 +1491,13 @@ int __stdcall XNetUnregisterKey(const XNKID *kid)
 }
 
 /* ---- connections --------------------------------------------------------
-   function_07acc0 0x7acc0 asks for a connection to a peer's secure address
+   transport_security_connect 0x7acc0 asks for a connection to a peer's secure address
    and goes on only on 0; network_observer_channel_forget_address 0x784a0
    makes the same call when it forgets an address and ignores the result.
    The port's associations need nothing set up: a peer's secure address is
    connected as long as its association is there, and so is 127.0.0.1, the
    machine itself. Any other address cannot be connected, and its status
-   is 0 (function_0785d0 0x785d0 lets a request through only on 2). */
+   is 0 (network_observer_answer_connect_request 0x785d0 lets a request through only on 2). */
 
 namespace
 {
@@ -1527,19 +1527,19 @@ DWORD __stdcall XNetGetConnectStatus(IN_ADDR address)
    The callers (network_qos.cpp, and the users named in xtl_net.h):
    - network_session_set_key 0x5fb00 starts listening under a session's key
      (flag 1) and network_session_release_key 0x5fb60 stops (0x10), reading
-     neither result. function_731d0 0x731d0 starts (1, and goes on only on
+     neither result. session_listing_update_probe_reply 0x731d0 starts (1, and goes on only on
      0), then hands over the data to answer with (5: up to 0x3fc bytes, its
-     buffer, which is also function_8d840's cfgQosDataLimitDiv4 of 0xff
+     buffer, which is also transport_start_network_libraries's cfgQosDataLimitDiv4 of 0xff
      times 4) and the rate (9), so 4 marks the data and 8 the rate.
    - qos_lookup 0x7b4c0 probes up to 64 machines (console address, key
      identifier, key): 8 probes each for a channel's machine
      (network_observer_channel_probe 0x77480), none for a session's data
-     (function_06f4b0 0x6f4b0); it keeps the result only on 0. The game then
+     (session_state_joining_update_lookup 0x6f4b0); it keeps the result only on 0. The game then
      reads the result itself, with no call: the count still pending
      (qos_is_complete 0x7b6c0), then each target's flags, probe counts,
      round trips, rates and data (qos_target_status 0x7b720,
      qos_target_result 0x7b7b0). It never waits for one without a limit of
-     its own except function_06f4b0, which waits for the pending count to
+     its own except session_state_joining_update_lookup, which waits for the pending count to
      reach 0, so every target must complete. qos_release 0x7b650 releases
      a result and forgets it on 0.
    Natively the port answers probes itself: one host socket per process,
@@ -1559,7 +1559,7 @@ DWORD __stdcall XNetGetConnectStatus(IN_ADDR address)
    until the machine has answered with it, or that it has none. A target
    completes when every probe is answered, or port_qos_wait after the
    lookup, contacted or not, and its result is right as far as it goes
-   before that: function_b3200 0xb3200 reads one at the first answer and
+   before that: online_search_update 0xb3200 reads one at the first answer and
    again at the end. A probe's round trip is from its own sending to the
    frame its answer is read in, so it includes up to a frame at each end
    (the one user of the median, function_64480, clamps it to 50 to 2000
@@ -1574,7 +1574,7 @@ namespace
 
 const unsigned port_qos_game_port = 1002;
 const DWORD port_qos_data_room = 0xff * 4;     /* the most cfgQosDataLimitDiv4 can ask for */
-DWORD port_qos_data_limit = 0xff * 4;          /* function_8d840's 0xff, times 4 */
+DWORD port_qos_data_limit = 0xff * 4;          /* transport_start_network_libraries's 0xff, times 4 */
 const unsigned port_qos_wait = 2000;           /* milliseconds a target has to answer */
 const unsigned port_qos_send_time = 800;       /* over which a lookup's probes go out */
 const unsigned port_qos_ask_time = 250;        /* from one question for the data alone to the next */
@@ -1583,7 +1583,7 @@ const DWORD port_qos_listen_rate = 8;
 const int port_qos_probe_room = 16;
 const int port_qos_reads = 1024;               /* datagrams read in one look */
 const int port_qos_target_room = 64;           /* qos_lookup's most */
-const int port_qos_lookup_room = 32;           /* the game's handle pool (function_07b3e0 0x7b3e0) */
+const int port_qos_lookup_room = 32;           /* the game's handle pool (qos_attempts_initialize 0x7b3e0) */
 
 struct port_listener
 {
@@ -2077,21 +2077,21 @@ int __stdcall XNetQosLookup(DWORD count, const XNADDR **addresses, const XNKID *
 }
 
 /* The online service's probe. qos_service_lookup 0x7b5e0 is its one
-   caller, and function_2bb04e 0x2bb04e is that one's: while a Live
+   caller, and online_logon_update_qos_probe 0x2bb04e is that one's: while a Live
    sign-in task's status is 1 (connected) and the game's handle (g_475338)
    is NONE, it starts the probe, and it reports the task as still running
    until the probe has no target pending (qos_is_complete 0x7b6c0). The
    port has no online service, so nothing can answer the probe. A failed
-   call would leave the handle at NONE, and function_2bb04e would start
+   call would leave the handle at NONE, and online_logon_update_qos_probe would start
    the probe again the next frame, every frame: nothing in the game counts
    the tries or limits their time, so the sign-in screen would wait for
    good. So the port answers the way a probe that
    reached no one ends: a result for one target, complete and not
    contacted, nothing pending. The game then counts the probe as done,
    finds no measurement in it (qos_target_result 0x7b7b0 needs the
-   contacted flag, so function_2bb0e9 0x2bb0e9 passes nothing on and asks
+   contacted flag, so online_logon_finish_qos_probe 0x2bb0e9 passes nothing on and asks
    for no NAT type) and releases it (XNetQosRelease below); the sign-in
-   task's own status and users decide the rest (function_24b869
+   task's own status and users decide the rest (player_slot_on_logon_update
    0x24b869). One call a sign-in. No sign-in in the port reaches status 1
    today (the sign-in task below ends in status 4; offline none starts),
    so the game does not call this yet; online_native_test.cpp checks the
@@ -2150,9 +2150,9 @@ int __stdcall XNetQosRelease(XNQOS *qos)
 
 /* ---- start-up and the link ----------------------------------------------
    The callers (transport.cpp):
-   - transport_update 0x8d7e0 (and function_8d690 0x8d690 at start-up)
+   - transport_update 0x8d7e0 (and transport_layer_create 0x8d690 at start-up)
      polls XNetGetEthernetLinkStatus every frame and tests only bit 0
-     (XNET_ETHERNET_LINK_ACTIVE). When it comes on, function_8d840 0x8d840
+     (XNET_ETHERNET_LINK_ACTIVE). When it comes on, transport_start_network_libraries 0x8d840
      calls XNetStartup with its parameters (12 bytes), WSAStartup(2.0) and
      XOnlineStartup with a zeroed dword, in that order, and starts the
      transport only when all three return 0; it cleans up what started
@@ -2198,7 +2198,7 @@ int __stdcall XNetStartup(const XNetStartupParams *parameters)
 }
 
 /* XNetCleanup also completes every QoS result still pending (the game has
-   released them all by then, function_07b430 0x7b430) and closes the QoS
+   released them all by then, qos_attempts_release_all 0x7b430) and closes the QoS
    socket */
 int __stdcall XNetCleanup(void)
 {
@@ -2230,9 +2230,9 @@ DWORD __stdcall XNetGetEthernetLinkStatus(void)
 
 /* The online service's start-up and clean-up (xonline.h): the service has
    nothing to start natively, so XOnlineStartup returns S_OK and
-   function_8d840 can start the transport. Every call past it still
+   transport_start_network_libraries can start the transport. Every call past it still
    answers offline (online_offline.cpp): sign-in fails, and the game frees
-   the sign-in task (function_6c8b0 0x6c8b0). Both go to the online
+   the sign-in task (online_logon_add_user 0x6c8b0). Both go to the online
    service trace (online_host.h, PORT_ONLINE_TRACE) as the stand-ins'
    recorded calls do. */
 namespace
@@ -2262,23 +2262,23 @@ HRESULT __stdcall XOnlineCleanup(void)
    accounts starts a task that ends as an attempt to reach a service that
    does not answer ends, and nobody is ever signed in.
    - XOnlineGetUsers (online_get_users 0x6c800, from the gamertag select
-     screen 0x24ae45 and function_24ab0c 0x24ab0c, each with an array of 16
+     screen 0x24ae45 and online_find_automatic_signin_user 0x24ab0c, each with an array of 16
      users): S_OK and the accounts, each a user record with its gamertag at
-     +0xc, an id that is not 0 (xuid_valid, src/unknown_24b5bc.cpp: the
+     +0xc, an id that is not 0 (xuid_valid, src/player_slot_sign_in.cpp: the
      slot profile signs in to the service only with one), no guest number
      and no options (no pass code: online_user_requires_passcode 0x6c830)
      and S_OK at +0x6c. The id is the gamertag's own hash, so an account
      keeps its id from run to run. With no accounts: S_OK and 0.
-   - XOnlineLogon (function_6c8b0 0x6c8b0, from the slot profile's
+   - XOnlineLogon (online_logon_add_user 0x6c8b0, from the slot profile's
      sign_in_live 0x24b824, with four users, the signing-in one at its
      controller's place): when one of the four is an account of this
      machine's (its id and gamertag), S_OK and a sign-in task, which
-     function_6c8b0 keeps as g_467214 (type 0) and the online task screen
-     (function_1487c3 0x1487c3) waits for. Otherwise (no accounts, or a
+     online_logon_add_user keeps as g_467214 (type 0) and the online task screen
+     (online_task_screen_open 0x1487c3) waits for. Otherwise (no accounts, or a
      user the machine does not have) the offline answer: a failure and no
      task, so sign_in_live runs sign_in_failed 0x24ba33 at once.
-   - The task, each frame (function_6b4a0 0x6b4a0 -> function_6c560 ->
-     function_6c2a0 0x6c2a0): XOnlineTaskContinue (online_task_continue
+   - The task, each frame (online_tasks_update 0x6b4a0 -> online_task_update_by_type ->
+     online_logon_task_update 0x6c2a0): XOnlineTaskContinue (online_task_continue
      0x6c670; its result is not read for a sign-in task), then
      XOnlineLogonTaskGetResults (online_task_get_logon_status 0x6cd50).
      For PORT_LOGON_ATTEMPT_MS after XOnlineLogon the task runs: both give
@@ -2286,14 +2286,14 @@ HRESULT __stdcall XOnlineCleanup(void)
      status 0: still going, and the screen keeps waiting). The first
      XOnlineTaskContinue after that ends it with
      XONLINE_E_LOGON_CANNOT_ACCESS_SERVICE, which both then give: status 4.
-     function_6c2a0 marks the task finished and failed with that status
+     online_logon_task_update marks the task finished and failed with that status
      (online_task_logon_failed), the screen's wait ends
-     (function_2bb04e 0x2bb04e: not status 1, so no service lookup), and
-     its callback function_24b869 0x24b869 runs sign_in_failed: the profile
+     (online_logon_update_qos_probe 0x2bb04e: not status 1, so no service lookup), and
+     its callback player_slot_on_logon_update 0x24b869 runs sign_in_failed: the profile
      stays off the service. A status of 1 (connected) is never given, so
      the service lookup, XOnlineGetLogonUsers' users and everything behind
      online_logon_connected() stay as they are offline.
-   - XOnlineTaskClose (function_6b640 0x6b640, as the game frees the task
+   - XOnlineTaskClose (online_task_close 0x6b640, as the game frees the task
      slot): frees the sign-in task. Any other handle (none ever starts)
      gets S_OK and XOnlineTaskContinue's offline failure. */
 
@@ -2440,20 +2440,20 @@ HRESULT __stdcall XOnlineTaskClose(XONLINETASK_HANDLE task)
 }
 
 /* ---- addresses ----------------------------------------------------------
-   - function_07a9b0 0x7a9b0 asks for the title address until it gets one
+   - transport_title_address_update 0x7a9b0 asks for the title address until it gets one
      (0 is "pending", 1 "none"), keeps it whole (g_4cf793) and, when the
      result has any of the bits 0x1c, keeps its host address byte-swapped
-     as the transport's own address; function_07ae70 0x7ae70 keeps abEnet.
+     as the transport's own address; transport_store_hardware_address 0x7ae70 keeps abEnet.
      The port's title address is its own console address (port_own_address)
      with XNET_GET_XNADDR_STATIC (0x1c, the union the game tests), or none.
    - transport_security_get_address 0x7adf0 turns a peer's console address
-     and a registered key into the address it sends to, and function_59e50
+     and a registered key into the address it sends to, and network_session_join
      0x59e50 takes 127.0.0.1 from it as its own session: the machine's own
      console address gives 127.0.0.1, any other gives the peer's secure
      address (its association, made if there is none, now under this key).
      It fails for a key not registered, an address that names no one
      machine (port_is_machine), and when there is no room for another peer.
-   - function_07ab60 0x7ab60 turns a sender's secure address back into the
+   - transport_security_resolve_address 0x7ab60 turns a sender's secure address back into the
      console address and key identifier (then looks for that key in the
      game's registry, and compares the console address whole with the one
      the peer's channel holds): the association's. It fails, clearing
@@ -2518,7 +2518,7 @@ int __stdcall XNetInAddrToXnAddr(IN_ADDR address, XNADDR *result, XNKID *kid)
 
    The game creates one engine (voice_xhv_create 0x55810) once the sound
    layer has its effects image, and from then on runs it every frame
-   (voice_do_work 0x53580, from the voice update function_53610 0x53610).
+   (voice_do_work 0x53580, from the voice update voice_run_frame 0x53610).
    Natively the engine keeps what the game tells it and makes the game's
    callbacks; the headset itself is the host side's (online_host.h). What
    the callers named here need, and get:
@@ -2527,7 +2527,7 @@ int __stdcall XNetInAddrToXnAddr(IN_ADDR address, XNADDR *result, XNKID *kid)
      once into communicator_present; a later change comes through the
      game's CommunicatorStatusUpdate callback, 0x555b0, made from DoWork).
      The game then marks its player as one that can talk
-     (voice_port_can_talk 0x536b0, function_541a0 0x541a0) and publishes
+     (voice_port_can_talk 0x536b0, voice_update_local_talker 0x541a0) and publishes
      that with the player's properties; without a headset nothing below
      happens, as offline.
    - Every other machine then registers that player as a remote talker
@@ -2541,18 +2541,18 @@ int __stdcall XNetInAddrToXnAddr(IN_ADDR address, XNADDR *result, XNKID *kid)
      LocalChatDataReady (0x555f0) a frame, 10 bytes each: the game takes no
      other size (voice_channels_add_packet 0x56130). The game routes it to
      the members its player talks to and queues it on the player's channel
-     (function_53a20 0x53a20); its own network sends it. At most
+     (voice_send_local_chat_data 0x53a20); its own network sends it. At most
      port_voice_frames_a_call frames go in one DoWork, since the game's
      queue for a channel holds 15 between two sends and empties itself at
      the 16th (voice_channel_add_packet 0x55b40).
    - The 10 bytes are the engine's own: the game copies them whole and
      sends nothing with them that counts (a packet holds, for each frame,
      one byte of the game's, a two-byte mask on the way to the host, and
-     the 10 bytes: function_55c40 0x55c40). The first byte is the engine's
+     the 10 bytes: voice_channel_write_entries 0x55c40). The first byte is the engine's
      running number for the port (it wraps at 256); the other nine are the
      headset's (PORT_VOICE_HEADSET_SIZE).
    - The far end's game hands each frame to SubmitIncomingVoicePacket
-     (voice_xhv_submit_packet 0x553b0, from function_55e10 0x55e10), only
+     (voice_xhv_submit_packet 0x553b0, from voice_channel_read_entries 0x55e10), only
      for a registered talker. The engine passes the headset's nine bytes
      on in the talker's order and succeeds; for an unknown talker or
      another size it fails, which the game only notes.
@@ -2576,11 +2576,11 @@ int __stdcall XNetInAddrToXnAddr(IN_ADDR address, XNADDR *result, XNKID *kid)
      sends a listener only the frames meant for it, in a game only while
      the listener is in reach, so the numbers jump.
    - IsTalking (voice_xhv_is_talking 0x551c0, behind the game's talker
-     marks, function_53750 0x53750) is true while a talker's last frame
+     marks, voice_player_is_speaking 0x53750) is true while a talker's last frame
      came no more than port_voice_talking_milliseconds ago.
    - The speakers are port 4: the game turns a talker on them
      with playback priority 0 and off with -1, and gives the talker's mix
-     bins for them (function_57eb0 0x57eb0, function_58590 0x58590). The
+     bins for them (voice_talker_apply_routes 0x57eb0, voice_talker_set_speaker_mix 0x58590). The
      engine passes both to the host side (port_voice_speakers_enable,
      port_voice_speakers_route), which feeds every frame of speech it is
      handed (port_voice_play) to the sound device's voice source; that
@@ -2591,7 +2591,7 @@ int __stdcall XNetInAddrToXnAddr(IN_ADDR address, XNADDR *result, XNKID *kid)
      with four that only stand for them (src/view_limits.cpp). So the
      engine reads nothing behind a mode: it keeps every one as given,
      succeeds, and leaves the decision to the game, which drops a port's
-     frames itself when the port is off or not allowed (function_53a20
+     frames itself when the port is off or not allowed (voice_send_local_chat_data
      tests the player's flags before it routes).
    - Voice mail, for the voice message screen (record 0x2c9532,
      stop_recording 0x2c95ac, play 0x2c961d). VoiceMailRecord takes the
@@ -3107,8 +3107,8 @@ HRESULT __stdcall XHVEngine::SetVoiceMask(DWORD port, const XHV_VOICE_MASK *mask
 }
 
 /* the speakers are port 4 (PORT_VOICE_SPEAKERS): the game gives a
-   talker's mix bins for them (function_57eb0 0x57eb0, function_58590
-   0x58590, function_583c0), and the host side passes them on to the
+   talker's mix bins for them (voice_talker_apply_routes 0x57eb0, voice_talker_set_speaker_mix
+   0x58590, voice_talker_set_headset_listeners), and the host side passes them on to the
    sound device's voice source; a headset's port has no bins of its own.
    The talker is the id's low dword, the player's index (voice_xuid) */
 HRESULT __stdcall XHVEngine::SetMixBinMapping(XUID xuid, DWORD port, const void *bins)

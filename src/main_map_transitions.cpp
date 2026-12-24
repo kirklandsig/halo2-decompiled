@@ -1,0 +1,206 @@
+#include "base_definitions.h"
+#include "globals.h"
+#include "main_globals.h"
+#include <string.h>
+// @flags /O2 /Ob1 /arch:SSE /Gr
+
+struct s_session_options;
+struct s_saved_game_header;
+struct s_game_options;
+struct s_game_options_map_path;
+struct s_campaign_start_options_view;
+struct s_map_start_options_view
+{
+    long field_0;
+    byte field_4[0x120 - 4];
+    short field_120;
+    byte field_122[0x264 - 0x122];
+    long field_264;
+    byte field_268[0x1118 - 0x268];
+};
+struct s_map_restart_options
+{
+    union
+    {
+        s_map_start_options_view field_0;
+        double field_8;
+    };
+};
+struct s_simulation_map_start_view
+{
+    byte field_0[0x2f];
+    bool field_2f;
+};
+extern bool g_4ed39c;
+extern bool g_4ed39d;
+extern bool g_4ed39e;
+extern long g_4ed294;
+extern long g_51ea10;
+extern s_game_options g_4ed3a8;
+long g_4ed3a4;
+bool g_55e757;
+
+void main_unload_current_map(void);
+void main_map_enter_unloaded_state(void);
+void game_memory_switch_stage(s_saved_game_header const *arg_0);
+void main_menu_build_game_options(s_game_options *arg_0, long arg_1);
+void main_request_map_unload(void);
+bool main_play_intro_movie(void);
+bool window_manager_has_listed_dialog(void);
+void players_prepare_for_map_reset(void);
+bool __stdcall structure_change(short arg_0, bool arg_1);
+void game_bsp_end(void);
+void game_map_end(void);
+void __stdcall game_map_begin(s_game_options const *arg_0);
+void game_add_from_options(void);
+void object_placement_spawn_map_objects(bool arg_0);
+void lights_create_from_scenario(long arg_0);
+void game_engine_start_game(void);
+void game_launch_file_wake_script(void);
+void squad_spawn_on_map_start(void);
+bool main_load_from_options(s_game_options_map_path const *arg_0);
+void __stdcall campaign_on_map_started(s_campaign_start_options_view const *arg_0);
+void __stdcall window_manager_open_initial_screen(long arg_0);
+void main_recover_from_map_failure(void);
+bool __stdcall main_change_map(s_session_options const *arg_0);
+
+// Creates map objects, lights and players, activates the starting BSP and runs startup scripts.
+// @retail 0x18f000
+bool main_start_loaded_map(s_map_start_options_view const *arg_0)
+{
+    bool local_0 = false;
+    game_map_begin((s_game_options const *)arg_0);
+    object_placement_spawn_map_objects(false);
+    lights_create_from_scenario(g_4e6948->state);
+    game_add_from_options();
+    short local_1 = arg_0->field_120;
+    if (structure_change(local_1, true))
+    {
+        g_4e6948->flag1120 = true;
+        if (g_4cf770 && !((s_simulation_map_start_view *)g_4cf77c)->field_2f)
+            ((s_simulation_map_start_view *)g_4cf77c)->field_2f = true;
+        game_engine_start_game();
+        game_launch_file_wake_script();
+        long local_2 = g_4e6948->mode;
+        long local_3 = g_4e6948->state;
+        if (local_2 != 4 && (local_3 == 1 || local_3 == 2))
+            squad_spawn_on_map_start();
+        local_0 = true;
+    }
+    else
+        game_map_end();
+    return local_0;
+}
+
+#pragma inline_depth(0)
+// Tries to load the main menu after map startup fails and requests an unload if recovery also fails.
+// @retail 0x18efa0
+void main_recover_from_map_failure(void)
+{
+    s_map_start_options_view local_0;
+    main_unload_current_map();
+    if (!g_55e757)
+    {
+        g_55e757 = true;
+        main_menu_build_game_options((s_game_options *)&local_0, 0);
+        main_change_map((s_session_options *)&local_0);
+        g_55e757 = false;
+    }
+    else
+    {
+        main_map_enter_unloaded_state();
+        main_request_map_unload();
+    }
+}
+#pragma inline_depth(255)
+
+#pragma inline_depth(0)
+// Ends the current game, loads and starts the requested map or unloads it if no options were given.
+// @retail 0x18e8b0
+bool __stdcall main_change_map(s_session_options const *arg_0)
+{
+    bool local_0 = false;
+    s_session_options const *const *local_9 = &arg_0;
+    main_unload_current_map();
+    s_session_options const *local_1 = *(s_session_options const *volatile *)local_9;
+    main_globals.switch_structure_bsp = false;
+    main_globals.reset_map = false;
+    main_globals.unknown6f = false;
+    main_globals.unknown72 = false;
+    main_globals.save_map = false;
+    main_globals.quit_game = false;
+    game_memory_switch_stage((s_saved_game_header const *)local_1);
+    if (!local_1)
+    {
+        main_map_enter_unloaded_state();
+        local_0 = true;
+        goto local_2;
+    }
+    memset(g_4e61dc, 0, 0x120);
+    if (main_load_from_options((s_game_options_map_path const *)local_1) && main_start_loaded_map((s_map_start_options_view const *)local_1))
+    {
+        if (((s_map_start_options_view const *)local_1)->field_0 == 1)
+            campaign_on_map_started((s_campaign_start_options_view const *)local_1);
+        else if (((s_map_start_options_view const *)local_1)->field_0 == 3 && !main_play_intro_movie())
+            window_manager_open_initial_screen(((s_map_start_options_view const *)local_1)->field_264);
+        local_0 = true;
+        goto local_2;
+    }
+    else
+        main_recover_from_map_failure();
+local_2:
+    return local_0;
+}
+#pragma inline_depth(255)
+
+// Restarts the map with its current game options and attempts recovery if startup fails.
+// @retail 0x18e700
+void main_restart_current_map(void)
+{
+    s_map_restart_options local_0;
+    g_4ed39c = true;
+    players_prepare_for_map_reset();
+    local_0.field_0 = *(s_map_start_options_view *)((byte *)g_4e6948 + 8);
+    if (local_0.field_0.field_120 == g_4686c4)
+        game_bsp_end();
+    else
+        structure_change(NONE, true);
+    game_map_end();
+    memset(g_4e61dc, 0, 0x120);
+    bool local_1 = main_start_loaded_map(&local_0.field_0);
+    g_4ed39c = false;
+    if (!local_1)
+        main_recover_from_map_failure();
+}
+
+// Carries out a pending map change or unload once dialogs and any blocking storage requests clear.
+// @retail 0x18e810
+void main_perform_pending_map_change(void)
+{
+    bool local_0 = g_4ed39d;
+    if (g_4ed39d && !g_4ed39e && g_51ea10 > 0)
+        local_0 = false;
+    if (!window_manager_has_listed_dialog() && local_0)
+    {
+        if (g_4ed39e)
+        {
+            if (g_4ed294 != 5)
+            {
+                main_unload_current_map();
+                main_globals.switch_structure_bsp = false;
+                main_globals.reset_map = false;
+                main_globals.unknown6f = false;
+                main_globals.unknown72 = false;
+                main_globals.save_map = false;
+                main_globals.quit_game = false;
+                game_memory_switch_stage(NULL);
+                main_map_enter_unloaded_state();
+            }
+        }
+        else
+            main_change_map((s_session_options const *)&g_4ed3a8);
+        g_4ed39d = false;
+        g_4ed39e = false;
+        g_4ed3a4 = 0;
+    }
+}

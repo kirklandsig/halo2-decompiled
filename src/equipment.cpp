@@ -2,7 +2,7 @@
 /* EQUIPMENT.CPP: equipment placement and pickup sounds.
    See docs/equipment.md for the original-object mapping. */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
 
@@ -57,15 +57,16 @@ struct s_equipment_definition_view
 #define EQUIPMENT_GET(index) (((s_equipment_header_view *)g_4e0300->data)[(index) & 0xffff].object)
 #define EQUIPMENT_DEFINITION_GET(index) ((s_equipment_definition_view *)g_4e3b44[(index) & 0xffff].bytes)
 
-void __stdcall function_b9b90(long object_index, bool disable);
-long function_1896c0(real scale, long tag_index);
+void __stdcall object_set_physics_at_rest(long object_index, bool disable);
+long sound_play_nonspatial(real scale, long tag_index);
 
+// Sets rest, acceleration, cleanup and shadow flags and raises equipment slightly unless placed at rest.
 // @retail 0xf8090
-void __stdcall function_f8090(long equipment_index, s_scenario_equipment_view *placement)
+void __stdcall equipment_apply_scenario_placement(long equipment_index, s_scenario_equipment_view *placement)
 {
 	s_equipment_object_view *equipment = EQUIPMENT_GET(equipment_index);
 
-	function_b9b90(equipment_index, TEST_FIELD_BIT(placement->flags.created_at_rest));
+	object_set_physics_at_rest(equipment_index, TEST_FIELD_BIT(placement->flags.created_at_rest));
 	dword *flags = &equipment->object_flag_bits;
 	*flags |= 0x8000;
 	equipment->object_flag_bits |= 0x10000;
@@ -79,23 +80,25 @@ void __stdcall function_f8090(long equipment_index, s_scenario_equipment_view *p
 		equipment->field_x86bef3 += 0.05f;
 }
 
+// Looks up the pickup sound through a live equipment object and plays it if present.
 // @retail 0xf8110
-void function_f8110(long equipment_index)
+void equipment_play_object_pickup_sound(long equipment_index)
 {
 	s_equipment_object_view *equipment = EQUIPMENT_GET(equipment_index);
 	s_equipment_definition_view *definition = EQUIPMENT_DEFINITION_GET(equipment->definition_index);
 
 	if (definition->pickup_sound_index != NONE)
-		function_1896c0(1.0f, definition->pickup_sound_index);
+		sound_play_nonspatial(1.0f, definition->pickup_sound_index);
 }
 
+// Plays the pickup sound directly from the supplied equipment definition if it has one.
 // @retail 0xf8160
-void function_f8160(long equipment_definition_index)
+void equipment_play_tag_pickup_sound(long equipment_definition_index)
 {
 	s_equipment_definition_view *definition = EQUIPMENT_DEFINITION_GET(equipment_definition_index);
 
 	if (definition->pickup_sound_index != NONE)
-		function_1896c0(1.0f, definition->pickup_sound_index);
+		sound_play_nonspatial(1.0f, definition->pickup_sound_index);
 }
 
 /* The actual equipment type definition at 0x467d98: callbacks through its
@@ -116,8 +119,8 @@ struct s_equipment_type_definition_view
 	byte unknown90[0xc8 - 0x90];
 };
 
-struct s_object_type_definition_0bb760;
-extern s_object_type_definition_0bb760 g_4678e8;
+struct s_object_base_type_definition;
+extern s_object_base_type_definition g_4678e8;
 struct s_item_type_definition;
 extern s_item_type_definition g_467c08;
 extern s_equipment_type_definition_view g_467d98;
@@ -126,7 +129,7 @@ s_equipment_type_definition_view g_467d98 =
 {
 	"equipment", 'eqip', 0x184, 0x80, 0x88, 0x38,
 	{ NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL },
-	function_f8090,
+	equipment_apply_scenario_placement,
 	{ NULL },
 	{ &g_4678e8, &g_467c08, &g_467d98 }
 };

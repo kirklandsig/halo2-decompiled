@@ -1,23 +1,23 @@
 // @flags /O2 /arch:SSE /Gr
 /* ACTORS_SSE.CPP: the actor functions built with SSE code (the rest are in
    src/actors.cpp): moving an actor's locations into the current structure
-   bsp, and the actor helpers the ai script functions (unknown_272b70.cpp)
+   bsp, and the actor helpers the ai script functions (ai_script_commands.cpp)
    call */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "squads.h"
 #include "ai_actor.h"
 #include "props.h"
 
-void function_1e23c0(long actor_index);
-void function_1e22d0(long actor_index, bool conditional);
-bool function_1e13f0(long actor_index);
-void function_26dc20(long actor_index);
-void function_11bed0(s_location *location, point3f const *point);
+void actor_clear_bsp_locations(long actor_index);
+void actor_release_position_claims(long actor_index, bool conditional);
+bool actor_can_activate(long actor_index);
+void dynamic_firing_points_detach_actor(long actor_index);
+void location_find_for_position(s_location *location, point3f const *point);
 struct s_bsp3d;
 extern s_bsp3d *g_4e033c;
-long function_14a280(s_bsp3d *bsp, long index, point3f *point);
+long bsp3d_find_leaf(s_bsp3d *bsp, long index, point3f *point);
 
 /* the leaves of the structure bsp (g_4e0348) */
 struct s_actor_bsp_leaf
@@ -34,26 +34,26 @@ struct s_actor_structure_bsp
 };
 
 /* moves the actor into the current structure bsp (g_4686c4): drops its
-   location record, and when function_1e13f0 succeeds recomputes the
+   location record, and when actor_can_activate succeeds recomputes the
    location of the actor and of each prop it knows from a point a tenth of a
    unit along g_4687b0 from their positions, and resets the tracked props'
-   views; returns function_1e13f0's result */
+   views; returns actor_can_activate's result */
 // @retail 0x1e1500
 bool actor_update_bsp_locations(long actor_index)
 {
  const long *index_reference = &actor_index;
  s_actor_datum *actor = actor_datum_get(*index_reference);
- function_1e23c0(*index_reference);
- function_1e22d0(*index_reference, false);
+ actor_clear_bsp_locations(*index_reference);
+ actor_release_position_claims(*index_reference, false);
  s_actor_datum *state = actor_datum_get(*index_reference);
  if (state->location_record_owner_index != NONE)
  {
   if (state->location_record_index != NONE)
-   function_26dc20(*index_reference);
+   dynamic_firing_points_detach_actor(*index_reference);
   state->location_record_owner_index = NONE;
   state->location_record_update_count = 0;
  }
- bool result = function_1e13f0(*index_reference);
+ bool result = actor_can_activate(*index_reference);
  bool const *result_reference = &result;
  if (*result_reference)
  {
@@ -62,7 +62,7 @@ bool actor_update_bsp_locations(long actor_index)
   point.x = actor->position.x + g_4687b0->i * 0.1f;
   point.y = actor->position.y + g_4687b0->j * 0.1f;
   point.z = actor->position.z + g_4687b0->k * 0.1f;
-  function_11bed0(&actor->location, &point);
+  location_find_for_position(&actor->location, &point);
   long prop_index = actor_get(*index_reference)->first_prop_index;
   struct prop_step
   {
@@ -78,11 +78,11 @@ bool actor_update_bsp_locations(long actor_index)
   s_prop_node_view *prop;
   while ((prop = prop_step::next(&prop_index)) != NULL)
   {
-   s_type_5cfb45 *known_prop = function_25d690((s_prop_datum *)prop);
-   s_type_f95cd3 *view = NULL;
+   s_actor_object_observation *known_prop = prop_state_get_from_ref((s_prop_datum *)prop);
+   s_prop_tracking_view *view = NULL;
    if (prop->view_index != NONE)
    {
-    s_type_e5ff81 *tracking = tracking_get(prop->view_index);
+    s_prop_tracking *tracking = tracking_get(prop->view_index);
     if (tracking) view = &tracking->view;
    }
    point.x = known_prop->position.x + g_4687b0->i * 0.1f;
@@ -95,7 +95,7 @@ bool actor_update_bsp_locations(long actor_index)
    }
    else
    {
-    long leaf = function_14a280(g_4e033c, 0, &point);
+    long leaf = bsp3d_find_leaf(g_4e033c, 0, &point);
     known_prop->location.leaf_index = leaf;
     known_prop->location.cluster_index = leaf != NONE ? ((s_actor_structure_bsp *)g_4e0348)->leaves[leaf].cluster_index : NONE;
    }
@@ -143,17 +143,17 @@ inline s_actor_unit *actor_unit_get(long object_index)
 }
 
 short actor_behavior_find_level(long owner_index, short type);
-void function_b7360(long object_index);
-void function_b58c0(long index, dword mask);
-void function_d0e00(long unit_index, real rate);
-void __stdcall function_1e1a00(long index, bool value);
+void object_wake_with_parents(long object_index);
+void simulation_entity_mark_changed(long index, dword mask);
+void unit_end_active_camouflage(long unit_index, real rate);
+void __stdcall actor_release_and_unlink(long index, bool value);
 void swarm_creatures_set_object_flag(long perception_index, bool flag);
-void function_203360(long squad_index);
+void squad_update_statistics(long squad_index);
 
 /* whether the active actor, at state level 3 or more and within its first
    20 seconds of state ticks, has no behavior at level 0x38 */
 // @retail 0x1e1de0
-bool function_1e1de0(long actor_index)
+bool actor_is_engaged_in_combat(long actor_index)
 {
 	s_actor_datum *actor = actor_datum_get(actor_index);
 	bool result = true;
@@ -171,9 +171,9 @@ bool function_1e1de0(long actor_index)
 }
 
 /* flags the actor's swarm creature, or its unit (0x40 or 0x20 at +0x10a),
-   then unless keep is set calls function_1e1a00 and updates its squad */
+   then unless keep is set calls actor_release_and_unlink and updates its squad */
 // @retail 0x1e2a00
-void function_1e2a00(long actor_index, bool flag, bool keep)
+void actor_request_death(long actor_index, bool flag, bool keep)
 {
 	s_actor_datum *actor = actor_datum_get(actor_index);
 	long squad_index = actor->squad_index;
@@ -190,14 +190,14 @@ void function_1e2a00(long actor_index, bool flag, bool keep)
 			unit->flags10a |= 0x40;
 		else
 			unit->flags10a |= 0x20;
-		function_b7360(actor->unit_index);
+		object_wake_with_parents(actor->unit_index);
 	}
 
 	if (!keep)
 	{
-		function_1e1a00(actor_index, 1);
+		actor_release_and_unlink(actor_index, 1);
 		if (squad_index != NONE)
-			function_203360(squad_index);
+			squad_update_statistics(squad_index);
 	}
 }
 
@@ -209,10 +209,10 @@ static __forceinline s_actor_unit *actor_unit_get_from_headers(long object_index
 }
 
 /* with flag set marks the actor's unit (+0x134 bit 8, 0.25 at +0x2b8, its
-   +0xd4 object's 0x800000 bit), else calls function_d0e00 at rate 1;
+   +0xd4 object's 0x800000 bit), else calls unit_end_active_camouflage at rate 1;
    false when it has no unit */
 // @retail 0x1e32e0
-bool function_1e32e0(long actor_index, bool flag)
+bool actor_toggle_unit_cloaking(long actor_index, bool flag)
 {
 	s_actor_datum volatile const *actor = actor_datum_get(actor_index);
 	long unit_index = actor->unit_index;
@@ -226,11 +226,11 @@ bool function_1e32e0(long actor_index, bool flag)
 			unit->flags134 |= 8;
 			unit->value2b8 = 0.25f;
 			if (actor_unit_get_from_headers(unit_index)->index0d4 != NONE)
-				function_b58c0(actor_unit_get_from_headers(unit_index)->index0d4, 0x800000);
+				simulation_entity_mark_changed(actor_unit_get_from_headers(unit_index)->index0d4, 0x800000);
 		}
 		else
 		{
-			function_d0e00(unit_index, 1.0f);
+			unit_end_active_camouflage(unit_index, 1.0f);
 		}
 		result = true;
 	}

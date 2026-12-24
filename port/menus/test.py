@@ -391,7 +391,7 @@ def lobby_problems(steps, game_start=False):
     (line, why). A lobby (screen 0xe) opens with its first entry, the
     game's start, focused. Its two entries are buttons side by side
     (c_session_lobby_screen::handle_lobby_choice: entry 0 starts the
-    countdown, entry 1 opens the squad settings; c_class_19b8b1::v10 moves
+    countdown, entry 1 opens the squad settings; c_menu_push_button::v10 moves
     the focus with up and down only when the definition allows it, and
     here a down does not move), so A or
     start there comes only right after one d-pad right on the freshly
@@ -401,7 +401,7 @@ def lobby_problems(steps, game_start=False):
     or a game type's variant picked closed them (the same),
     and never after B closed them (focus not read). X on the lobby is
     refused wherever its focus is: it sets the session's countdown
-    (c_session_lobby_screen::v10, function_19a7e9:
+    (c_session_lobby_screen::v10, session_lobby_interrupt_countdown:
     network_session_interface_start_countdown; for the host with its start
     word false, which stops a running one), which no script
     needs. The squad settings (0x17) list a custom
@@ -413,12 +413,12 @@ def lobby_problems(steps, game_start=False):
 
     Another gamepad: the lobby takes the A of a controller that
     is not signed in as its sign-in (c_session_lobby_screen::v10 opens its
-    profile choice, function_1905bf; the lobby's list starts nothing for a
+    profile choice, player_slot_open_profile_screen; the lobby's list starts nothing for a
     controller not signed in, handle_lobby_choice), so a second pad's A or
     start there is allowed while that pad is signed out and changes nothing
     of the first player's focus. A pad other than the first counts as
     signed in from its first press on a profile choice (0xa) or name
-    keyboard (0xa7) until its B on the lobby (function_2511b6 signs it out
+    keyboard (0xa7) until its B on the lobby (session_lobby_back_pressed signs it out
     when more than one is signed in) or its A on a sign-out dialog (0x7)
     after its own move there to the sign-out choice; a signed-in second
     pad's A or start on the lobby is refused, and its d-pad move or B there
@@ -490,7 +490,7 @@ def lobby_problems(steps, game_start=False):
                 lobby = "not known"
         elif screen == 0xde and button == "b-button" and squad_downs is not None:
             # B on the lobby's game options opens the squad settings afresh
-            # (c_screen_45d140::v10: function_2bbacb), focus on the first
+            # (c_variant_category_options_screen::v10: squad_settings_screen_load), focus on the first
             squad_downs = 0
         elif screen == 0xce and button == "a-button" and squad_downs is not None:
             # a map picked closes the maps and the squad settings back to
@@ -795,7 +795,7 @@ def lead_and_two_player_games_keep_their_order():
     before the first player's (which then leaves alone).
     The host's choice of the copy that takes its part is checked in the
     source: more peers reached first, then fewer players on the machine
-    (function_619b0), so a one-player guest comes before this copy."""
+    (network_session_member_is_better_host), so a one-player guest comes before this copy."""
     paths = dict((os.path.basename(p)[:-4], p) for p in scripts())
     pair = ("game-link-two-player-host", "game-link-two-player-guest")
     threes = [("game-link-lead-host", "game-link-lead-guest", "game-link-lead-third"),
@@ -812,7 +812,7 @@ def lead_and_two_player_games_keep_their_order():
             assert menus.GAME_START in menus.script_settings(paths[n])[0], n
     # the squad leader list's order, from the game source: the players
     # gathered by record, then added from the last one down
-    with open(os.path.join(ROOT, "src", "unknown_2b116a.cpp")) as f:
+    with open(os.path.join(ROOT, "src", "settings_and_options_screens.cpp")) as f:
         source = f.read()
     m = re.search(r"void c_potential_squad_leader_player_list::fill\(\)\s*\{(.*?)\n\}", source, re.S)
     assert m and "players[count++] = i;" in m.group(1) and "while (--count >= 0)" in m.group(1), \
@@ -825,9 +825,9 @@ def lead_and_two_player_games_keep_their_order():
 
     # the host's choice of its successor, from the game source: the count
     # of peers reached, then the fewer players
-    with open(os.path.join(ROOT, "src", "unknown_0619b0.cpp")) as f:
+    with open(os.path.join(ROOT, "src", "network_session_host_choice.cpp")) as f:
         source = f.read()
-    m = re.search(r"\nbool function_619b0\(.*?\n\{(.*?)\n\}", source, re.S)
+    m = re.search(r"\nbool network_session_member_is_better_host\(.*?\n\{(.*?)\n\}", source, re.S)
     assert m, "the host candidates' comparison is not where it was"
     order = [m.group(1).find(words) for words in (
         "if (first_bits > second_bits)", "result = true;", "else if (first_bits < second_bits)",
@@ -953,7 +953,7 @@ def handed_on_lead_and_two_player_leaders_quit_keep_their_order():
     after the second join at least and its A there makes the second copy
     the leader; 25 s after that at least the second copy opens its own (B on
     its lobby: a leader with one player and more than two players in the
-    session, function_2511b6), moves down once and takes the second entry
+    session, session_lobby_back_pressed), moves down once and takes the second entry
     (the host's player: its list is the other copies' players, the last
     record first), which asks the host to lead again; the host's second B
     comes 25 s after that at least, its A gives the lead to the second copy
@@ -992,8 +992,8 @@ def handed_on_lead_and_two_player_leaders_quit_keep_their_order():
     alone, and a leader that does not host sends one
     (network_session_handle_delegate_leader, network_session_delegate_leader);
     the lobby's B opens the squad leader screen for a leader with one
-    player when the session has more than two players (function_2511b6,
-    function_2512f8); and a quit takes only the asking player out while its
+    player when the session has more than two players (session_lobby_back_pressed,
+    session_lobby_leader_ask_to_leave); and a quit takes only the asking player out while its
     copy has more than one player and more than one controller signed in
     (mp_pause_game_quit_confirmed)."""
     paths = dict((os.path.basename(p)[:-4], p) for p in scripts())
@@ -1011,7 +1011,7 @@ def handed_on_lead_and_two_player_leaders_quit_keep_their_order():
             assert menus.GAME_START in menus.script_settings(paths[n])[0], n
 
     # the game source's three rules
-    with open(os.path.join(ROOT, "src", "unknown_059ad0.cpp")) as f:
+    with open(os.path.join(ROOT, "src", "network_session_host_and_peers.cpp")) as f:
         source = f.read()
     m = re.search(r"\nbool __stdcall network_session_handle_delegate_leader\(.*?\n\{(.*?)\n\}", source, re.S)
     assert m and "member_index == session->value50 && member_index != session->current_member" in m.group(1), \
@@ -1020,20 +1020,20 @@ def handed_on_lead_and_two_player_leaders_quit_keep_their_order():
     assert m and m.group(1).find("session->value50 = member_index;") < m.group(1).find(
         "network_session_send_to_host(session, _network_message_type_delegate_leader") and \
         "session->value50 = member_index;" in m.group(1), "a leader that does not host sends no request"
-    with open(os.path.join(ROOT, "src", "unknown_250155.cpp")) as f:
+    with open(os.path.join(ROOT, "src", "network_session_screens.cpp")) as f:
         source = f.read()
-    m = re.search(r"\nvoid function_2511b6\(long controller\)\s*\{(.*?)\n\}", source, re.S)
-    assert m and re.search(r"if \(function_592f0\(\)\)\s*\{\s*function_2512f8\(controller, players == 2\);",
+    m = re.search(r"\nvoid session_lobby_back_pressed\(long controller\)\s*\{(.*?)\n\}", source, re.S)
+    assert m and re.search(r"if \(network_session_manager_is_leader\(\)\)\s*\{\s*session_lobby_leader_ask_to_leave\(controller, players == 2\);",
                            m.group(1)), "the lobby's B does not open the squad leader screen for a leader"
-    m = re.search(r"\nvoid function_2512f8\(long controller, bool choice\)\s*\{(.*?)\n\}", source, re.S)
+    m = re.search(r"\nvoid session_lobby_leader_ask_to_leave\(long controller, bool choice\)\s*\{(.*?)\n\}", source, re.S)
     assert m and m.group(1).find("dialog_choice_show(") < m.group(1).find("window_manager_open_channel_3_screen(") \
         and "dialog_choice_show(" in m.group(1), "two players in the session do not get the leave choice"
     with open(os.path.join(ROOT, "src", "mp_pause_game.cpp")) as f:
         source = f.read()
     m = re.search(r"\nbool __stdcall mp_pause_game_quit_confirmed\(long controller_index\)\s*\{(.*?)\n\}", source, re.S)
-    assert m and "(alone || function_1900be() == 1)" in m.group(1) and \
-        m.group(1).find("function_199e3c(controller_index);") < m.group(1).find("profile->sign_out();") and \
-        "function_199e3c(controller_index);" in m.group(1), "a quit does not sign only the asking player out"
+    assert m and "(alone || player_slots_count_online_accounts() == 1)" in m.group(1) and \
+        m.group(1).find("session_lobby_begin_leave(controller_index);") < m.group(1).find("profile->sign_out();") and \
+        "session_lobby_begin_leave(controller_index);" in m.group(1), "a quit does not sign only the asking player out"
 
     # the lead handed on by a guest
     host, second, third = (paths[n] for n in lead_on)
@@ -1169,20 +1169,20 @@ def second_games_from_one_lobby():
     the source: B on the post-game statistics takes the session back to
     the lobby only on the copy that leads, and gives every other copy the
     leave choice (c_postgame_statistics_screen::handle_back,
-    function_19a942)."""
+    session_party_return_to_lobby)."""
     paths = dict((os.path.basename(p)[:-4], p) for p in scripts())
     for name in ("game-split-screen-again", "game-link-again-host", "game-link-again-guest"):
         assert name in paths, "%s.txt is not a script here" % name
-    with open(os.path.join(ROOT, "src", "unknown_232d43.cpp")) as f:
+    with open(os.path.join(ROOT, "src", "postgame_statistics.cpp")) as f:
         source = f.read()
     m = re.search(r"\nbool c_postgame_statistics_screen::handle_back\(.*?\n\{(.*?)\n\}", source, re.S)
-    assert m and "bool leaving = function_592f0();" in m.group(1) and re.search(
-        r"else if \(leaving\)\s*\{\s*function_19a942\(\);\s*\}\s*else\s*\{\s*dialog_choice_show\(3, 0x98,", m.group(1)), \
+    assert m and "bool leaving = network_session_manager_is_leader();" in m.group(1) and re.search(
+        r"else if \(leaving\)\s*\{\s*session_party_return_to_lobby\(\);\s*\}\s*else\s*\{\s*dialog_choice_show\(3, 0x98,", m.group(1)), \
         "the post-game statistics' B is not the leader's way back alone"
-    with open(os.path.join(ROOT, "src", "unknown_19987f.cpp")) as f:
+    with open(os.path.join(ROOT, "src", "session_lobby.cpp")) as f:
         source = f.read()
-    m = re.search(r"\nvoid function_19a942\(void\)\s*\{(.*?)\n\}", source, re.S)
-    assert m and re.search(r"if \(function_592f0\(\)\)\s*network_session_manager_set_mode\(\);", m.group(1)), \
+    m = re.search(r"\nvoid session_party_return_to_lobby\(void\)\s*\{(.*?)\n\}", source, re.S)
+    assert m and re.search(r"if \(network_session_manager_is_leader\(\)\)\s*network_session_manager_set_mode\(\);", m.group(1)), \
         "the way back to the lobby is not the leader's"
 
     def again(path):
@@ -1324,10 +1324,10 @@ def a_lobby_back_from_a_game_takes_a_guest_or_a_new_type():
     lobby's two entries are the leader's (handle_lobby_choice), and the
     pause list has change teams fourth, only when the variant allows it."""
     paths = dict((os.path.basename(p)[:-4], p) for p in scripts())
-    with open(os.path.join(ROOT, "src", "unknown_250155.cpp")) as f:
+    with open(os.path.join(ROOT, "src", "network_session_screens.cpp")) as f:
         source = f.read()
     m = re.search(r"\nvoid c_session_lobby_screen::handle_lobby_choice\(.*?\n\{(.*?)\n\}", source, re.S)
-    assert m and re.search(r"signed_in\) && function_592f0\(\)\)", m.group(1)), "the lobby's entries are not the leader's"
+    assert m and re.search(r"signed_in\) && network_session_manager_is_leader\(\)\)", m.group(1)), "the lobby's entries are not the leader's"
     with open(os.path.join(ROOT, "src", "mp_pause_game.cpp")) as f:
         source = f.read()
     m = re.search(r"\nc_mp_pause_game_list::c_mp_pause_game_list\(.*?\n\{(.*?)\n\}", source, re.S)
@@ -1458,11 +1458,11 @@ def screen_names_from_source():
     want = {6: "c_main_menu_screen", 9: "c_press_start_screen", 0x13: "c_settings_screen",
             0x1e: "c_4way_signin_screen", 7: "c_dialog_choice_screen", 8: "c_dialog_ok_screen",
             0xa7: "c_virtual_keyboard_screen"}
-    # the profile settings screens on c_screen_45d2b8 (a base that passes
+    # the profile settings screens on c_profile_setting_screen (a base that passes
     # the id on), the emblem screens' ids from emblem_screen_id(mode), and
     # the controller settings' pages
-    want.update({0x32: "c_screen_45d398", 0x34: "c_screen_45d408", 0x31: "c_screen_45d328",
-                 0xe9: "c_screen_45d328", 0x29: "c_thumbstick_settings_screen", 0x28: "c_button_settings_screen",
+    want.update({0x32: "c_player_color_screen", 0x34: "c_player_model_screen", 0x31: "c_player_emblem_screen",
+                 0xe9: "c_player_emblem_screen", 0x29: "c_thumbstick_settings_screen", 0x28: "c_button_settings_screen",
                  0x2a: "c_look_sensitivity_settings_screen", 0x2b: "c_invert_look_settings_screen",
                  0x2c: "c_auto_level_settings_screen", 0xb7: "c_vibration_settings_screen",
                  0x19: "c_squad_privacy_screen", 0xce: "c_custom_game_maps_screen",
@@ -1493,26 +1493,26 @@ def window_offsets_in_the_consoles_layout():
     clang = shutil.which("clang++")
     if not clang:
         raise Skip("no clang++")
-    lines = ['#include "unknown_234c64.h"', '#include "unknown_19b510.h"', '#include "unknown_1248b0.h"']
+    lines = ['#include "window_channels.h"', '#include "dialog_screens.h"', '#include "input_gamepads.h"']
     for i, (window, off) in enumerate(menus.WINDOWS):
         lines.append("typedef char w%d[(offsetof(c_window_manager, %s) + offsetof(c_window_channel, current) == "
                      "0x%x) ? 1 : -1];" % (i, MEMBERS[window], off))
-    lines.append("typedef char s0[(offsetof(c_class_1473c9, screen_id) == 0x%x) ? 1 : -1];" % menus.SCREEN_ID)
+    lines.append("typedef char s0[(offsetof(c_ui_screen, screen_id) == 0x%x) ? 1 : -1];" % menus.SCREEN_ID)
     lines.append("typedef char d0[(offsetof(c_dialog_screen, dialog_id) == 0x%x) ? 1 : -1];" % menus.DIALOG_ID)
     lines.append("typedef char i0[(offsetof(s_input_globals, gamepad_states) == 0x%x) ? 1 : -1];" % menus.INPUT_STATES)
-    lines.append("typedef char i1[(sizeof(s_type_ff3a2a) == 0x%x) ? 1 : -1];" % menus.INPUT_STATE_SIZE)
-    lines.append("typedef char i2[(offsetof(s_type_ff3a2a, analog_button_frames_down) == 0x%x) ? 1 : -1];"
+    lines.append("typedef char i1[(sizeof(s_input_controller_sample) == 0x%x) ? 1 : -1];" % menus.INPUT_STATE_SIZE)
+    lines.append("typedef char i2[(offsetof(s_input_controller_sample, analog_button_frames_down) == 0x%x) ? 1 : -1];"
                  % menus.ANALOG_FRAMES)
-    lines.append("typedef char i3[(offsetof(s_type_ff3a2a, button_frames_down) == 0x%x) ? 1 : -1];"
+    lines.append("typedef char i3[(offsetof(s_input_controller_sample, button_frames_down) == 0x%x) ? 1 : -1];"
                  % menus.BUTTON_FRAMES)
     # the row with the focus (read_focus): the widget, the list, the item and
     # the record pool
     lines += ['#include "data_array.h"', '#include "screen_widgets.h"']
     for i, (record, field, off) in enumerate((
             ("c_window_channel", "focus", menus.WINDOW_FOCUS + 0x8), ("c_window_channel", "current", 0x8),
-            ("c_class_1a2c81", "type", menus.WIDGET_TYPE), ("c_class_1a2c81", "parent", menus.WIDGET_PARENT),
-            ("c_class_1a2c81", "child", menus.WIDGET_CHILD), ("c_class_1a2c81", "next", menus.WIDGET_NEXT),
-            ("c_class_1474e8", "data", menus.LIST_DATA), ("c_class_14750b", "value70", menus.ITEM_DATUM),
+            ("c_ui_widget", "type", menus.WIDGET_TYPE), ("c_ui_widget", "parent", menus.WIDGET_PARENT),
+            ("c_ui_widget", "child", menus.WIDGET_CHILD), ("c_ui_widget", "next", menus.WIDGET_NEXT),
+            ("c_ui_item_list", "data", menus.LIST_DATA), ("c_ui_list_entry", "value70", menus.ITEM_DATUM),
             ("s_record_pool", "maximum_count", menus.POOL_MAXIMUM), ("s_record_pool", "size", menus.POOL_SIZE),
             ("s_record_pool", "high_water_index", menus.POOL_HIGH_WATER), ("s_record_pool", "data", menus.POOL_DATA),
             ("s_record_pool", "bitmap", menus.POOL_BITMAP))):
@@ -1531,12 +1531,12 @@ def window_offsets_in_the_consoles_layout():
 
 @check
 def read_buttons_follow_the_games_order():
-    """The counts the runner reads are the ones function_124c00 keeps for
+    """The counts the runner reads are the ones input_read_gamepads keeps for
     the buttons the scripts press: analog button j from the pad's analog
     byte g_440c38[j], digital button j from the mask g_440c40[j]; the
     runtime's names put A, B, X, Y first among the analog buttons and the
     d-pad up, down, left, right, start and back at bits 0x01 to 0x20."""
-    with open(os.path.join(ROOT, "src", "unknown_1248b0.cpp")) as f:
+    with open(os.path.join(ROOT, "src", "input_gamepads.cpp")) as f:
         text = f.read()
     import re
     analog = [int(x, 0) for x in re.search(r"g_440c38\[[^]]*\]\s*=\s*\{([^}]*)\}", text).group(1).split(",")]
@@ -2243,7 +2243,7 @@ STAND_IN = textwrap.dedent('''\
                "size": "40 x 25"}]
     rep = {"settings": {}, "frames": frames, "summary": {"gamepad": pad, "reached": {"frames": 200,
            "frames_last_changed": 59.0, "seconds": 60.0}, "stop": {"signal": 11, "at": {"text":
-           "function_252a67+0x10 (src/unknown_2523e3.cpp)"}, "what": "a fault", "chain": [{"text": "x+0x1"}]}}}
+           "signin_screen_join_pressed+0x10 (src/signin_screen.cpp)"}, "what": "a fault", "chain": [{"text": "x+0x1"}]}}}
     with open(os.path.join(d, "report.json"), "w") as f:
         json.dump(rep, f)
 ''')
@@ -2283,7 +2283,7 @@ def runner_table_from_a_stand_in_run():
         assert rows[1]["frame"]["number"] == 150 and rows[1]["frame"]["crc"] == "0badf00d", rows[1]
         assert rows[2]["frame"]["number"] == 170, rows[2]
         assert [o["top"] for o in data["screens"]] == [9, 6, 0x13, 8], data["screens"]
-        assert data["stop"].startswith("signal 11 at function_252a67+0x10"), data["stop"]
+        assert data["stop"].startswith("signal 11 at signin_screen_join_pressed+0x10"), data["stop"]
         assert data["settings"]["seconds"] == 60.0, data["settings"]
         with open(os.path.join(mout, "summary.txt")) as f:
             summary = f.read()
@@ -2990,14 +2990,14 @@ def session_offsets_in_the_consoles_layout():
     clang = shutil.which("clang++")
     if not clang:
         raise Skip("no clang++")
-    lines = ['#include "unknown_058ee0.h"', '#include "unknown_059ad0.h"',
+    lines = ['#include "party_and_match_sessions.h"', '#include "network_session_records.h"',
              "typedef char m0[(offsetof(s_session_states, initialized) == 0x%x) ? 1 : -1];" % menus.MANAGER_INITIALIZED,
              "typedef char m1[(offsetof(s_session_states, state) == 0x%x) ? 1 : -1];" % menus.MANAGER_STATE,
              "typedef char m2[(offsetof(s_session_states, session_a) == 0x%x) ? 1 : -1];" % menus.MANAGER_SESSION,
-             "typedef char s0[(offsetof(c_class_58d20, state) == 0x%x) ? 1 : -1];" % menus.SESSION_STATE,
-             "typedef char s1[(offsetof(c_class_58d20, flag49a8) == 0x%x) ? 1 : -1];" % menus.SESSION_COUNTDOWN,
-             "typedef char s2[(offsetof(c_class_58d20, member_count) == 0x%x) ? 1 : -1];" % menus.SESSION_MEMBERS,
-             "typedef char s3[(offsetof(c_class_58d20, player_count) == 0x%x) ? 1 : -1];" % menus.SESSION_PLAYERS,
+             "typedef char s0[(offsetof(c_network_game_session, state) == 0x%x) ? 1 : -1];" % menus.SESSION_STATE,
+             "typedef char s1[(offsetof(c_network_game_session, flag49a8) == 0x%x) ? 1 : -1];" % menus.SESSION_COUNTDOWN,
+             "typedef char s2[(offsetof(c_network_game_session, member_count) == 0x%x) ? 1 : -1];" % menus.SESSION_MEMBERS,
+             "typedef char s3[(offsetof(c_network_game_session, player_count) == 0x%x) ? 1 : -1];" % menus.SESSION_PLAYERS,
              # the player slots
              '#include "player_slots.h"',
              "typedef char p0[(sizeof(s_player_slot_view) == 0x%x) ? 1 : -1];" % menus.SLOT_SIZE,
@@ -3038,10 +3038,10 @@ def team_offsets_in_the_consoles_layout():
     clang = shutil.which("clang++")
     if not clang:
         raise Skip("no clang++")
-    lines = ['#include "unknown_058ee0.h"', '#include "unknown_059ad0.h"', '#include "player_slots.h"',
-             '#include "unknown_19d220.h"', '#include "globals.h"', '#include "saved_game_storage.h"',
+    lines = ['#include "party_and_match_sessions.h"', '#include "network_session_records.h"', '#include "player_slots.h"',
+             '#include "game_variant_validation.h"', '#include "globals.h"', '#include "saved_game_storage.h"',
              '#include "mp_pause_game.h"',
-             "typedef char v0[(offsetof(c_class_58d20, data4db0) == 0x%x) ? 1 : -1];" % menus.SESSION_VARIANT,
+             "typedef char v0[(offsetof(c_network_game_session, data4db0) == 0x%x) ? 1 : -1];" % menus.SESSION_VARIANT,
              "typedef char v1[(offsetof(s_game_variant, field_xcb8724) == 0x%x) ? 1 : -1];" % menus.VARIANT_ENGINE,
              "typedef char v2[(offsetof(s_game_variant, flags48) == 0x%x) ? 1 : -1];" % menus.VARIANT_FLAGS,
              # the pause list's view of the session's data: the same flags word
@@ -3096,17 +3096,17 @@ def team_bits_from_the_source():
     body = body[:body.index("\n}")]
     assert re.search(r"\(TEST_FIELD_BIT\(session->flag0\)\s*\|\|\s*TEST_FIELD_BIT\(session->flag5\)\)\s*&&\s*"
                      r"TEST_FIELD_BIT\(session->flag6\)", body), body
-    with open(os.path.join(ROOT, "src", "unknown_236ae6.cpp")) as f:
+    with open(os.path.join(ROOT, "src", "game_variant_fields.cpp")) as f:
         settings = f.read()
     table = settings[settings.index("g_470828[0x70] ="):]
-    table = re.findall(r"function_\w+|\b0\b", table[table.index("{"):table.index("};")])
+    table = re.findall(r"\b[a-z_]\w+|\b0\b", table[table.index("{"):table.index("};")])
     for index, want in ((0x16, 6), (0xd, 5)):
         name = table[index]
         # the definition, after the table (the forward declarations come first)
         body = settings[settings.index("void __stdcall %s(" % name, settings.index("g_470828[0x70] =")):]
         body = body[:body.index("\n}")]
         assert "*offset = 0x%x;" % menus.VARIANT_FLAGS in body and "param->i = %d;" % want in body, (index, body)
-    with open(os.path.join(ROOT, "include", "unknown_19d220.h")) as f:
+    with open(os.path.join(ROOT, "include", "game_variant_validation.h")) as f:
         defaults = f.read()
     assert "result.flags48 = (result.flags48 & 0xffff8f9b) | 0xf9a;" in defaults
     assert 0xffff8f9b & 0x60 == 0 and 0xf9a & 0x60 == 0
@@ -3125,11 +3125,11 @@ def session_player_records_in_the_consoles_layout():
     clang = shutil.which("clang++")
     if not clang:
         raise Skip("no clang++")
-    lines = ['#include "unknown_058ee0.h"', '#include "unknown_059ad0.h"',
-             "typedef char r0[(offsetof(c_class_58d20, player_mask) == 0x%x) ? 1 : -1];" % menus.SESSION_PLAYER_MASK,
-             "typedef char r1[(offsetof(c_class_58d20, players) == 0x%x) ? 1 : -1];" % menus.SESSION_PLAYER_RECORDS,
+    lines = ['#include "party_and_match_sessions.h"', '#include "network_session_records.h"',
+             "typedef char r0[(offsetof(c_network_game_session, player_mask) == 0x%x) ? 1 : -1];" % menus.SESSION_PLAYER_MASK,
+             "typedef char r1[(offsetof(c_network_game_session, players) == 0x%x) ? 1 : -1];" % menus.SESSION_PLAYER_RECORDS,
              "typedef char r2[(sizeof(s_network_session_player) == 0x%x) ? 1 : -1];" % menus.PLAYER_RECORD_SIZE,
-             "typedef char r3[(sizeof(((c_class_58d20 *)0)->players) == %d * sizeof(s_network_session_player)) "
+             "typedef char r3[(sizeof(((c_network_game_session *)0)->players) == %d * sizeof(s_network_session_player)) "
              "? 1 : -1];" % menus.PLAYER_RECORD_COUNT,
              "typedef char r4[(offsetof(s_network_session_player, member_index) == 0x%x) ? 1 : -1];" %
              menus.PLAYER_RECORD_MEMBER,
@@ -3143,12 +3143,12 @@ def session_player_records_in_the_consoles_layout():
              "typedef char r9[(offsetof(s_player_properties, team) == 0x%x) ? 1 : -1];" % menus.PROPERTIES_TEAM,
              "typedef char ra[(offsetof(s_player_properties, unknown7d) == 0x%x) ? 1 : -1];" %
              menus.PROPERTIES_HANDICAP,
-             "typedef char rb[(offsetof(c_class_58d20, member_index) == 0x%x) ? 1 : -1];" % menus.SESSION_HOST_MEMBER,
-             "typedef char rc[(offsetof(c_class_58d20, current_member) == 0x%x) ? 1 : -1];" %
+             "typedef char rb[(offsetof(c_network_game_session, member_index) == 0x%x) ? 1 : -1];" % menus.SESSION_HOST_MEMBER,
+             "typedef char rc[(offsetof(c_network_game_session, current_member) == 0x%x) ? 1 : -1];" %
              menus.SESSION_OWN_MEMBER,
-             "typedef char rf[(offsetof(c_class_58d20, value50) == 0x%x) ? 1 : -1];" % menus.SESSION_LEADER_MEMBER,
+             "typedef char rf[(offsetof(c_network_game_session, value50) == 0x%x) ? 1 : -1];" % menus.SESSION_LEADER_MEMBER,
              # the variant the settings edit, in the window manager
-             '#include "unknown_234c64.h"',
+             '#include "window_channels.h"',
              "typedef char rd[(offsetof(c_window_manager, edited_variant) == 0x%x) ? 1 : -1];" %
              menus.EDITED_VARIANT,
              "typedef char re[(offsetof(s_game_variant, flags48) == 0x%x) ? 1 : -1];" % menus.VARIANT_FLAGS]
@@ -3162,14 +3162,14 @@ def session_player_records_in_the_consoles_layout():
                "-include", "port/compat/msvc.h", "-Iport/compat", "-Iport/platform", "-Iinclude", src]
         p = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
         assert p.returncode == 0, p.stderr[-2000:]
-    with open(os.path.join(ROOT, "src", "unknown_059ad0.cpp")) as f:
+    with open(os.path.join(ROOT, "src", "network_session_host_and_peers.cpp")) as f:
         session = f.read()
     # the leader: the pause list's end game asks whether this
     # copy's member is the leader's, and removing the leader's member makes
     # member 0 the leader
-    with open(os.path.join(ROOT, "src", "unknown_059670.cpp")) as f:
+    with open(os.path.join(ROOT, "src", "network_session_leader_query.cpp")) as f:
         leader = f.read()
-    end_game = leader[leader.index("function_592f1("):]
+    end_game = leader[leader.index("network_session_is_led_locally("):]
     assert "arg_0->current_member == arg_0->value50" in end_game[:end_game.index("\n}")], end_game[:400]
     assert "if (session->value50 == member_index)\n\t\tsession->value50 = 0;" in session
     asked = session[session.index("bool network_session_player_set_properties("):]
@@ -3187,32 +3187,32 @@ def session_player_records_in_the_consoles_layout():
     assert "network_session_add_local_player(session, session->current_member, slot, identity);" in session
     assert ("network_session_send_to_member(session, session->member_index, 2, "
             "_network_message_type_leave_session,") in session
-    took = session[session.index("void __stdcall function_061570("):]
+    took = session[session.index("void __stdcall network_session_become_host("):]
     took = took[:took.index("\n}")]
     assert "long previous_host = session->member_index;" in took and \
         "session->member_index = session->current_member;" in took, took
     # the slot's handicap and team go into the record the player's copy sends
-    with open(os.path.join(ROOT, "src", "unknown_190001.cpp")) as f:
+    with open(os.path.join(ROOT, "src", "player_slot_state.cpp")) as f:
         record = f.read()
-    body = record[record.index("void function_18fd94("):]
+    body = record[record.index("void player_slot_get_session_record("):]
     body = body[:body.index("\n}")]
     assert "record->value7d = (char)controller->unknown200;" in body and \
         "team = controller->unknown1fc;" in body, body
     # the host's rule for the team it sets in a custom game
-    with open(os.path.join(ROOT, "src", "unknown_054fe0.cpp")) as f:
+    with open(os.path.join(ROOT, "src", "session_local_users.cpp")) as f:
         host = f.read()
     body = host[host.index("void network_session_interface_update_player_properties("):]
     body = body[:body.index("\n}")]
     assert re.search(r"if \(team == NONE\)\s*properties\.team = team;\s*else if \(parameters\[0x48\] & 1\)", body), body
     assert "properties.team = (char)i;" in body and "team_value > 7" in body, body
     # the rule that ends a team game: the teams with an active player are
-    # counted, one a team (function_158c00), and fewer than two ends it
-    with open(os.path.join(ROOT, "src", "unknown_157450.cpp")) as f:
+    # counted, one a team (game_engine_count_teams_still_in_play), and fewer than two ends it
+    with open(os.path.join(ROOT, "src", "game_engine_shared_rules.cpp")) as f:
         engine = f.read()
-    body = engine[engine.index("void function_158c00("):]
+    body = engine[engine.index("void game_engine_count_teams_still_in_play("):]
     body = body[:body.index("\n}")]
     assert re.search(r"if \(!\(field_c_2 & bit\)\)\s*\{\s*field_c_2 \|= bit;\s*active_counted\+\+;", body), body
-    body = engine[engine.index("bool function_158d20("):]
+    body = engine[engine.index("bool game_engine_find_last_side_in_play("):]
     body = body[:body.index("\n}")]
     assert "result = active_count < 2;" in body, body
 
@@ -4171,8 +4171,8 @@ GAME_START_C = textwrap.dedent('''\
 # a stand-in game for the gate: its window manager shows the main menu, and
 # its input globals count a d-pad up press down one a frame (a frame every
 # 0.3 s) while its own clock says the press is down (from 1 s, for the
-# hold given), as function_124c00 does; it writes the most frames counted
-# and the moves the menu would make (function_1907bf at slow frames)
+# hold given), as input_read_gamepads does; it writes the most frames counted
+# and the moves the menu would make (controller_button_is_repeating at slow frames)
 GATE_GAME_C = textwrap.dedent("""\
     /* a stand-in game for port/menus/test.py's gate check */
     #include <stdio.h>
@@ -5704,8 +5704,8 @@ def the_settings_readings_are_where_the_source_keeps_them():
         with open(os.path.join(ROOT, *parts)) as f:
             return f.read()
     fields = {}
-    text = read("src", "unknown_236ae6.cpp")
-    for m in re.finditer(r"void __stdcall (function_\w+)\(long \*type, long \*offset, field_param \*param\)\s*"
+    text = read("src", "game_variant_fields.cpp")
+    for m in re.finditer(r"void __stdcall (\w+)\(long \*type, long \*offset, field_param \*param\)\s*"
                          r"\{\s*\*type = (\d+);\s*\*offset = (0x[0-9a-f]+);\s*param->(?:r = 1\.0f|i = (\d+));", text):
         kind = {"0": "bit", "1": "bit", "2": "byte", "3": "byte", "4": "word", "5": "long"}[m.group(2)]
         fields[m.group(1)] = (kind, int(m.group(3), 16)) + ((int(m.group(4)),) if m.group(4) else ())
@@ -5717,8 +5717,8 @@ def the_settings_readings_are_where_the_source_keeps_them():
             setting, fields.get(table[setting]), field)
     offered = set(measuring.EVERY).union(*measuring.OFFERED.values())
     assert len(offered) == 92 and offered <= set(measuring.FIELDS), len(offered)
-    text = read("src", "unknown_190001.cpp")
-    made = text[text.index("\nvoid function_190c34("):]
+    text = read("src", "player_slot_state.cpp")
+    made = text[text.index("\nvoid player_slot_apply_gamepad_settings("):]
     made = made[:made.index("\n}")]
     for name, speeds in (("horizontal", measuring.SPEEDS_ACROSS), ("vertical", measuring.SPEEDS_UP)):
         listed = re.search(r"look_sensitivity_%s = (g_\w+)\[" % name, made).group(1)
@@ -5743,15 +5743,15 @@ def the_settings_readings_are_where_the_source_keeps_them():
              ("offsetof(s_player_profile_settings, unknown150)", m.OFFLINE_AT),
              ("offsetof(s_player_profile_settings, subtitles)", m.SUBTITLES_AT),
              ("sizeof(s_player_profile_settings)", m.PROFILE_SIZE),
-             ("offsetof(s_unknown_185ab0, entries)", m.CONTROL_FIRST),
-             ("sizeof(s_unknown_185ab0_entry)", m.CONTROL_SIZE),
-             ("offsetof(s_unknown_185ab0_entry, yaw)", m.CONTROL_ANGLES),
+             ("offsetof(s_player_control_globals_view, entries)", m.CONTROL_FIRST),
+             ("sizeof(s_player_control_view)", m.CONTROL_SIZE),
+             ("offsetof(s_player_control_view, yaw)", m.CONTROL_ANGLES),
              ("offsetof(s_input_globals, rumble)", m.RUMBLE_AT),
              ("offsetof(s_record_pool, maximum_count)", m.POOL_COUNT), ("offsetof(s_record_pool, data)", m.POOL_DATA),
              ("sizeof(s_object_header_view)", m.HEADER_SIZE),
              ("offsetof(c_window_manager, edited_variant)", m.EDITED_AT),
              ("offsetof(s_game_variant, flags48)", m.FIELDS[0xb][1])]
-    lines = ['#include "%s.h"' % h for h in ("unknown_11c920", "globals", "screen_widgets", "unknown_234c64",
+    lines = ['#include "%s.h"' % h for h in ("base_definitions", "globals", "screen_widgets", "window_channels",
                                                 "data_array", "slot_handler")]
     lines += ["typedef char h%d[(%s == 0x%x) ? 1 : -1];" % (i, what, at) for i, (what, at) in enumerate(holds)]
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
@@ -6054,12 +6054,12 @@ def a_value_no_menu_offers_is_put_into_the_variant():
 
 @check
 def every_value_put_into_a_variant_is_one_the_game_keeps():
-    """The game checks a variant as it saves and loads it (function_19d650) and puts its own defaults in place of one with
+    """The game checks a variant as it saves and loads it (game_variant_validate_or_reset) and puts its own defaults in place of one with
     a value out of range. So each {variant puts} in a script gives a setting its type has, and a value in that range."""
-    with open(os.path.join(ROOT, "src", "unknown_19d220.cpp")) as f:
+    with open(os.path.join(ROOT, "src", "game_variant_validation.cpp")) as f:
         text = f.read()
     number = lambda word: int(word, 0)
-    body = text[text.index("\nbool function_19d650("):]
+    body = text[text.index("\nbool game_variant_validate_or_reset("):]
     body = body[:body.index("\n}")]
     ranges, engines = {}, {"": None, "ball.": (3,), "territories.": (8,), "flag.": (9,)}
     pinned = r"(?:pin_value\(&|PIN\()%s(\w+\.)?unknown([0-9a-f]+), (\w+), (\w+)\)"
@@ -6108,13 +6108,13 @@ def the_games_readings_are_where_the_source_keeps_them():
     choices, starts = g.weapon_choices(ROOT), g.start_choices(ROOT)
     assert sorted(choices) == list(range(1, 19)) and choices[1] == -1, choices
     assert sorted(starts) == list(range(3, 21)) and sorted(starts.values()) == list(range(18)), starts
-    with open(os.path.join(ROOT, "src", "unknown_157450.cpp")) as f:
+    with open(os.path.join(ROOT, "src", "game_engine_shared_rules.cpp")) as f:
         text = f.read()
 
     def function(name):
         body = text[text.index("\n%s" % name):]
         return body[:body.index("\n}")]
-    shield = function("real function_1588b0(")
+    shield = function("real game_engine_get_maximum_shield(")
     shield = shield[shield.index("else\n\t\t{\n\t\t\tswitch (engine_options()->value1c4)"):]
     scales = [float(x) for x in re.findall(r"result \*?= ([\d.]+)f;", shield)]
     assert scales == [g.SHIELDS[n] for n in range(3)] + [g.HANDICAPS[n] for n in range(4)], scales
@@ -6123,7 +6123,7 @@ def the_games_readings_are_where_the_source_keeps_them():
         raise Skip("no clang++")
     page = "c_postgame_statistics_screen"
     records = {
-        "unknown_157450": [
+        "game_engine_shared_rules": [
             ("offsetof(s_game_options_view, state)", g.STATE_AT), ("offsetof(s_game_options_view, difficulty)", g.DIFFICULTY),
             ("offsetof(s_game_options_view, name)", g.MAP_NAME),
             ("offsetof(s_game_options_view, s230)", g.measuring.VARIANT_AT + g.measuring.FIELDS[0x28][1]),
@@ -6136,19 +6136,19 @@ def the_games_readings_are_where_the_source_keeps_them():
             ("offsetof(s_engine_player, team)", g.PLAYER_TEAM), ("offsetof(s_engine_player, value_c1)", g.PLAYER_HANDICAP),
             ("offsetof(s_engine_player, value164)", g.PLAYER_WAIT), ("offsetof(s_engine_player, value1ac)", g.PLAYER_LIVES),
             ("sizeof(s_engine_player)", g.PLAYER_SIZE), ("offsetof(s_multiplayer_globals_blocks, count)", g.WEAPONS_LISTED)],
-        "unknown_232d43": [("offsetof(%s, tab_bar.focused)" % page, g.PAGE_AT)] + [
+        "postgame_statistics": [("offsetof(%s, tab_bar.focused)" % page, g.PAGE_AT)] + [
             ("offsetof(%s, tab%d)" % (page, i + 1), at) for i, at in enumerate(g.PAGES)],
-        "unknown_2bd0b0": [("offsetof(s_state_2bd0, hill_index)", g.HILL_AT), ("offsetof(s_state_2bd0, time_to_move)", g.HILL_AT + 4)],
-        "unknown_2bd960": [("offsetof(s_state_2bf, w110)", g.TERRITORIES_AT), ("offsetof(s_state_2bf, w114)", g.TERRITORIES_AT + 4)],
-        "unknown_157450": [("offsetof(s_multiplayer_globals_data, objects7c)", g.EXTRAS[0]),
+        "hill_game_engine": [("offsetof(s_hill_move_state, hill_index)", g.HILL_AT), ("offsetof(s_hill_move_state, time_to_move)", g.HILL_AT + 4)],
+        "hill_and_territories": [("offsetof(s_territories_state, w110)", g.TERRITORIES_AT), ("offsetof(s_territories_state, w114)", g.TERRITORIES_AT + 4)],
+        "game_engine_shared_rules": [("offsetof(s_multiplayer_globals_data, objects7c)", g.EXTRAS[0]),
                            ("offsetof(s_multiplayer_globals_data, objects84)", g.EXTRAS[1])],
-        "unknown_139296": [("sizeof(s_4e69d0)", g.HUD_SIZE)],
-        "unknown_15e410": [("offsetof(s_team_globals, team_count)", g.THINGS), ("offsetof(s_team_globals, teams)", g.THINGS + 4),
+        "new_hud_state_and_layouts": [("sizeof(s_new_hud_drawn_status)", g.HUD_SIZE)],
+        "game_engine_team_lookup": [("offsetof(s_team_globals, team_count)", g.THINGS), ("offsetof(s_team_globals, teams)", g.THINGS + 4),
                            ("sizeof(s_team_entry)", g.THING_SIZE)],
-        "unknown_13bf00": [("offsetof(s_unknown_13bf00, unknown18)", g.LINE_AT), ("offsetof(s_draw_string_globals, color)", 16),
+        "cutscene_state": [("offsetof(s_cutscene_globals, unknown18)", g.LINE_AT), ("offsetof(s_draw_string_globals, color)", 16),
                            ("offsetof(s_draw_string_globals, justification)", 12), ("offsetof(s_draw_string_globals, shadow)", g.TEXT_SIZE)],
         "weapons": [("offsetof(s_weapon, magazines) + 6", g.ROUNDS_AT), ("sizeof(s_weapon_magazine)", 0x10)],
-        "unknown_123b30": [("offsetof(s_game_state_globals, flag2)", g.STORE_SAVED), ("offsetof(s_game_state_globals, time)", g.STORE_TIME)],
+        "game_state_memory": [("offsetof(s_game_state_globals, flag2)", g.STORE_SAVED), ("offsetof(s_game_state_globals, time)", g.STORE_TIME)],
     }
     assert g.THINGS + 4 + g.THINGS_MOST * g.THING_SIZE <= g.GLOBALS_SIZE
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
@@ -6550,15 +6550,15 @@ def a_scenes_lines_are_held_to_the_profiles():
     """{campaign subtitles} on a made-up scene: lines are spoken, and drawn or not; one signed in player who wants them is
     enough, and the automatic choice goes by the languages."""
     g, m = playing, measuring
-    with open(os.path.join(ROOT, "src", "unknown_13cf00.cpp")) as f:
+    with open(os.path.join(ROOT, "src", "cutscene_draw.cpp")) as f:
         code = f.read()
     colour = [float(x) for x in re.findall(r"= (0\.\d+|1\.0)f;\s*local_13\.green = (0\.\d+)f;\s*local_13\.blue = (1\.0)f;", code)[0]]
-    with open(os.path.join(ROOT, "src", "unknown_13e8a0.cpp")) as f:
+    with open(os.path.join(ROOT, "src", "text_layout.cpp")) as f:
         most = float(re.search(r"#define k_maximum_text_brightness (0\.\d+)f", f.read()).group(1))
-    assert min(colour) > most       # (then function_13ec70 darkens it to that)
+    assert min(colour) > most       # (then text_set_color darkens it to that)
     colour = [x * most / min(colour) for x in colour]
     assert "(byte *)g_510c50 + 0x%x;" % g.LINE_AT in code
-    with open(os.path.join(ROOT, "src", "unknown_185be0.cpp")) as f:
+    with open(os.path.join(ROOT, "src", "player_control_gamepad_input.cpp")) as f:
         assert "((byte *)g_510c50)[%d]" % g.SCENE_AT in f.read()
 
     def said(choices, drawn, language=0, spoken=0, lines=(5, 6, 7)):

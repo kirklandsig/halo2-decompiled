@@ -6,7 +6,7 @@
    re-reads the enable byte after a store into the counters, which MSVC does
    only when the two are one object. g_game_results is that object, and the
    old names of its pieces (g_510ca0, g_510cb0 and the others,
-   docs/unknown_510cb0.md) are macros over its fields. g_511000 is the one
+   docs/object_at_510cb0.md) are macros over its fields. g_511000 is the one
    piece of the record that is not a macro in the check build: it keeps
    its own symbol there, because folding it into the object loses 0x196470
    (retail reaches its player records through a symbol that starts between

@@ -7,7 +7,7 @@ against what the game's own code says after each step.
 
 starts port/play/run.py with those words (they need --drive) and puts this file between the run and the level driver
 (port/play/drive.py, or --driver): the driver plays, this file looks on. It reads the game's record of its last save
-(src/unknown_123b30.cpp) beside the game's time and writes a line for each thing that touches the progress, with the
+(src/game_state_memory.cpp) beside the game's time and writes a line for each thing that touches the progress, with the
 word FAULT where the game did not do what its code says:
 
 - a save (0x123e20) keeps the game time it is made at;
@@ -37,7 +37,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import evening                                                                                              # noqa: E402
 
-STORE = "g_allocator_storage"               # its first part is the game's s_game_state_globals (include/unknown_123b30.h)
+STORE = "g_allocator_storage"               # its first part is the game's s_game_state_globals (include/game_state_memory.h)
 STORE_SAVED, STORE_SLOT, STORE_TIME = 0x2, 0x4, 0x2518
 NO_UNIT = (None, 0xffffffff, -1)            # the driver's watch of the first player's unit, while there is none
 CAMPAIGN, MENU = evening.CAMPAIGN, evening.MENU

@@ -5,7 +5,7 @@
 #ifndef FLAGS_WRITER_H
 #define FLAGS_WRITER_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "bitstream.h"
 
 struct s_flags_writer

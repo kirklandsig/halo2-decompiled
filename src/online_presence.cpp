@@ -2,13 +2,13 @@
 /* ONLINE_PRESENCE.CPP: the Live presence task (online task type 33): the
    users it watches and the state they publish (lane D) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xtl.h>
 #include <xonline.h>
 #include <string.h>
 #include "online_tasks.h"
 #include "globals.h"
-#include "unknown_0662e0.h"
+#include "network_configuration_records.h"
 #include <wchar.h>
 #include "online_presence_cache.h"
 
@@ -19,11 +19,12 @@ static inline dword presence_cache_time(void)
 
 void online_teams_enumerate_get_results(long task_index, DWORD *count, XUID *teams);
 void online_team_get_details(long task_index, XUID const *team, XONLINE_TEAM *details);
-long function_abc70(long controller_index, XUID const *xuid);
+long online_teams_enumerate(long controller_index, XUID const *xuid);
 long player_slot_find_signed_in(long mode);
 
+// Stores the team name that the running task found, then starts a task for the next user that waits for one.
 // @retail 0x8bf70
-void function_8bf70(s_presence_name_cache *cache)
+void presence_name_cache_update(s_presence_name_cache *cache)
 {
 	if (cache->task_index != NONE)
 	{
@@ -55,7 +56,7 @@ void function_8bf70(s_presence_name_cache *cache)
 			cache->pending->time = presence_cache_time();
 			cache->pending->state = 3;
 			cache->pending = 0;
-			function_6b640(cache->task_index);
+			online_task_close(cache->task_index);
 			cache->task_index = NONE;
 			break;
 		}
@@ -66,7 +67,7 @@ void function_8bf70(s_presence_name_cache *cache)
 			cache->pending->time = presence_cache_time();
 			cache->pending->state = 3;
 			cache->pending = 0;
-			function_6b640(cache->task_index);
+			online_task_close(cache->task_index);
 			cache->task_index = NONE;
 			break;
 		}
@@ -81,7 +82,7 @@ void function_8bf70(s_presence_name_cache *cache)
 			{
 				if (cache->entries[i].state == 1)
 				{
-					cache->task_index = function_abc70(controller, &cache->entries[i].user);
+					cache->task_index = online_teams_enumerate(controller, &cache->entries[i].user);
 					if (cache->task_index != NONE)
 					{
 						cache->pending = &cache->entries[i];
@@ -94,8 +95,9 @@ void function_8bf70(s_presence_name_cache *cache)
 	}
 }
 
+// Finds the team name and id of a user in the cache, or asks for them if they are missing or too old.
 // @retail 0x8c150
-bool __stdcall function_8c150(void *cache, long allow_stale, unsigned __int64 *user_id,
+bool __stdcall presence_name_cache_find_team(void *cache, long allow_stale, unsigned __int64 *user_id,
 	void *name, unsigned __int64 *team_id)
 {
 	s_presence_name_cache_entry *entries = (s_presence_name_cache_entry *)cache;
@@ -190,7 +192,7 @@ long online_presence_task_new(DWORD controller_index)
 
 	if (task_index != NONE)
 	{
-		s_type_9df9da *task = online_task_try_get(task_index);
+		s_online_operation_record *task = online_task_try_get(task_index);
 		if (task)
 		{
 			if (SUCCEEDED(XOnlinePresenceInit(controller_index, NULL, (PXONLINETASK_HANDLE)&task->handle)))
@@ -201,7 +203,7 @@ long online_presence_task_new(DWORD controller_index)
 			}
 			else
 			{
-				function_6b640(task_index);
+				online_task_close(task_index);
 				task_index = NONE;
 			}
 		}
@@ -209,23 +211,23 @@ long online_presence_task_new(DWORD controller_index)
 	return task_index;
 }
 
-PRIVATE __forceinline s_type_9df9da *function_8c3a4(long arg_0, s_record_pool *arg_1)
+PRIVATE __forceinline s_online_operation_record *online_task_get_from_pool(long arg_0, s_record_pool *arg_1)
 {
- s_type_9df9da *local_0 = 0;
+ s_online_operation_record *local_0 = 0;
  long local_1 = arg_0 & 0xffff;
  if (local_1 < arg_1->high_water_index)
  {
   byte *local_2 = arg_1->data + arg_1->size * local_1;
   short local_3 = *(short *)local_2;
-  if (local_3 != 0 && local_3 == (arg_0 >> 16)) local_0 = (s_type_9df9da *)local_2;
+  if (local_3 != 0 && local_3 == (arg_0 >> 16)) local_0 = (s_online_operation_record *)local_2;
  }
  return local_0;
 }
 // @retail 0x8c3a0
 void online_presence_add(long task_index, DWORD group_id, DWORD user_count, XUID *users)
 {
-	s_type_9df9da *task = 0;
-	if (task_index != NONE) task = function_8c3a4(task_index, g_4cf78c);
+	s_online_operation_record *task = 0;
+	if (task_index != NONE) task = online_task_get_from_pool(task_index, g_4cf78c);
 
 	if (task && online_logon_connected())
 		XOnlinePresenceAdd((XONLINETASK_HANDLE)task->handle, group_id, user_count, users);
@@ -234,7 +236,7 @@ void online_presence_add(long task_index, DWORD group_id, DWORD user_count, XUID
 // @retail 0x8c410
 void online_presence_submit(long task_index)
 {
-	s_type_9df9da *task = online_task_try_get(task_index);
+	s_online_operation_record *task = online_task_try_get(task_index);
 
 	if (task && online_logon_connected())
 		XOnlinePresenceSubmit((XONLINETASK_HANDLE)task->handle);
@@ -243,7 +245,7 @@ void online_presence_submit(long task_index)
 // @retail 0x8c470
 void online_presence_get_latest(long task_index, DWORD group_id, DWORD count, XONLINE_PRESENCE *presences)
 {
-	s_type_9df9da *task = online_task_try_get(task_index);
+	s_online_operation_record *task = online_task_try_get(task_index);
 
 	memset(presences, 0, count * sizeof(XONLINE_PRESENCE));
 	if (task && online_logon_connected())
@@ -266,7 +268,7 @@ bool online_title_is_this_title(DWORD title_id)
 // @retail 0x8c550
 void online_presence_task_clear(long task_index)
 {
-	s_type_9df9da *task = online_task_try_get(task_index);
+	s_online_operation_record *task = online_task_try_get(task_index);
 
 	if (task && online_logon_connected())
 		XOnlinePresenceClear((XONLINETASK_HANDLE)task->handle);

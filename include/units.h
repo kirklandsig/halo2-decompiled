@@ -33,7 +33,7 @@ struct s_unit_seat_definition
 };
 typedef char assert_unit_seat_definition_size[(sizeof(s_unit_seat_definition) == 0xb0) ? 1 : -1];
 
-/* the seats function_c8a40 lists: an object, one of its seats and the
+/* the seats unit_collect_seats lists: an object, one of its seats and the
    seat's definition */
 struct s_object_seat
 {
@@ -44,9 +44,9 @@ struct s_object_seat
 };
 
 /* lists the seats of an object and of the units riding it */
-void __stdcall function_c8a40(long object_index, s_object_seat *seats, short *count, short maximum_count);
+void __stdcall unit_collect_seats(long object_index, s_object_seat *seats, short *count, short maximum_count);
 /* whether the unit may take the seat of the object */
-bool function_c8200(long unit_index, long object_index, short seat_index);
-long function_c8f60(long unit_index, short seat_index);
+bool unit_is_seat_compatible(long unit_index, long object_index, short seat_index);
+long unit_seat_find_seated_child(long unit_index, short seat_index);
 
 #endif

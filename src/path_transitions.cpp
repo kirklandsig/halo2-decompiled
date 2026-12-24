@@ -1,19 +1,19 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_0259a0.h"
-#include "unknown_20fe20.h"
+#include "actor_shared_records.h"
+#include "path_point_positions.h"
 #include "normalize3d.h"
 #include "dot_product_jki.h"
 #include <float.h>
 
-real function_30bf0(vector3f *v);
-long function_1e4a50(long index);
-bool function_10f9b0(long unit_index, long mode, long set, long flags, transform4x3f *matrix, bool any_weapon);
-void function_141590(transform4x3f const *in, transform4x3f *out);
-void function_1420f0(transform4x3f *out, point3f const *position, vector3f const *forward, vector3f const *up);
-int __fastcall function_142a60(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
-bool function_fa1a0(real speed, real gravity_scale, point3f const *origin, point3f const *target,
+real vector3f_normalize_get_length(vector3f *v);
+long character_movement_settings_get(long index);
+bool unit_animation_get_start_matrix(long unit_index, long mode, long set, long flags, transform4x3f *matrix, bool any_weapon);
+void matrix4x3_invert(transform4x3f const *in, transform4x3f *out);
+void matrix4x3_from_position_and_axes(transform4x3f *out, point3f const *position, vector3f const *forward, vector3f const *up);
+int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
+bool projectile_solve_ballistic_arc(real speed, real gravity_scale, point3f const *origin, point3f const *target,
     real *minimum_speed, real const *time_scale, real const *forced_speed, bool high_arc,
     vector3f *direction, real *speed_out, real *time_out, real *distance, real *vertical_speed, real *horizontal_speed);
 
@@ -58,11 +58,12 @@ struct s_transition_path_block
    local. */
 struct s_transition_collision
 {
-    s_collision_result_1697c0 prefix;
+    s_collision_test_result prefix;
 };
 
+// Checks the drop limit and launch trajectory for a jump and its optional second pair of endpoints.
 // @retail 0x26f150
-bool function_26f150(short type, point3f const *start, point3f const *alternate_start,
+bool path_is_jump_feasible(short type, point3f const *start, point3f const *alternate_start,
     point3f const *end, point3f const *alternate_end)
 {
     real speed = 0.f;
@@ -80,16 +81,17 @@ bool function_26f150(short type, point3f const *start, point3f const *alternate_
             return false;
     }
     vector3f direction;
-    bool result = function_fa1a0(speed, 1.f, start, end, NULL, NULL, NULL, true,
+    bool result = projectile_solve_ballistic_arc(speed, 1.f, start, end, NULL, NULL, NULL, true,
         &direction, NULL, NULL, NULL, NULL, NULL);
     if (result && alternate_start && alternate_end)
-        result = function_fa1a0(speed, 1.f, alternate_start, alternate_end, NULL, NULL, NULL,
+        result = projectile_solve_ballistic_arc(speed, 1.f, alternate_start, alternate_end, NULL, NULL, NULL,
             true, &direction, NULL, NULL, NULL, NULL, NULL);
     return result;
 }
 
+// Returns the configured launch speed for a jump type, or zero if unavailable.
 // @retail 0x26f290
-real function_26f290(short type)
+real path_get_jump_speed(short type)
 {
     real result = 0.f;
     s_transition_globals *globals = (s_transition_globals *)g_4e034c;
@@ -98,8 +100,9 @@ real function_26f290(short type)
     return result;
 }
 
+// Tests whether the height change falls within the limits of an enabled climb type.
 // @retail 0x26f2d0
-bool function_26f2d0(point3f const *start, point3f const *end, s_path_settings const *settings)
+bool path_can_climb_height(point3f const *start, point3f const *end, s_path_settings const *settings)
 {
     bool result = false;
     long flags = ((dword)settings->unknown04 >> 10) & 6;
@@ -117,8 +120,9 @@ bool function_26f2d0(point3f const *start, point3f const *end, s_path_settings c
     return result;
 }
 
+// Tests whether the height change falls within the limits of an enabled vault type.
 // @retail 0x26f360
-bool function_26f360(point3f const *start, point3f const *end, s_path_settings const *settings)
+bool path_can_vault_height(point3f const *start, point3f const *end, s_path_settings const *settings)
 {
     bool result = false;
     long flags = settings->unknown04 & 3;
@@ -136,8 +140,9 @@ bool function_26f360(point3f const *start, point3f const *end, s_path_settings c
     return result;
 }
 
+// Checks whether the marker forward axis points almost straight up.
 // @retail 0x26f8f0
-bool function_26f8f0(s_object_marker const *marker)
+bool path_marker_is_upright(s_object_marker const *marker)
 {
     bool result = false;
     if (g_4687b0->k * marker->matrix.forward.k + g_4687b0->j * marker->matrix.forward.j +
@@ -146,38 +151,41 @@ bool function_26f8f0(s_object_marker const *marker)
     return result;
 }
 
+// Collects the enabled vault markers on an object up to the supplied capacity.
 // @retail 0x26f930
-short function_26f930(long object_index, s_object_marker *markers, short capacity, word flags)
+short path_collect_vault_markers(long object_index, s_object_marker *markers, short capacity, word flags)
 {
     short count = 0;
     if (flags & 1)
-        count = function_b8d30(object_index, 0x0f000526, markers, capacity, false);
+        count = object_find_markers(object_index, 0x0f000526, markers, capacity, false);
     if (count < capacity && (flags & 2))
-        count += function_b8d30(object_index, 0x11000527, markers + count, capacity - count, false);
+        count += object_find_markers(object_index, 0x11000527, markers + count, capacity - count, false);
     return count;
 }
 
+// Collects up to three enabled kinds of leap markers on an object without exceeding capacity.
 // @retail 0x26fbf0
-short function_26fbf0(long object_index, s_object_marker *markers, short capacity, word flags)
+short path_collect_leap_markers(long object_index, s_object_marker *markers, short capacity, word flags)
 {
     short count = 0;
     if (flags & 0x20)
-        count = function_b8d30(object_index, 0x0f00052a, markers, capacity, false);
+        count = object_find_markers(object_index, 0x0f00052a, markers, capacity, false);
     if (count < capacity && (flags & 0x40))
-        count += function_b8d30(object_index, 0x1100052b, markers + count, capacity - count, false);
+        count += object_find_markers(object_index, 0x1100052b, markers + count, capacity - count, false);
     if (count < capacity && (flags & 0x80))
-        count += function_b8d30(object_index, 0x1000052c, markers + count, capacity - count, false);
+        count += object_find_markers(object_index, 0x1000052c, markers + count, capacity - count, false);
     return count;
 }
 
+// Collects the enabled climb markers on an object up to the supplied capacity.
 // @retail 0x26fe20
-short function_26fe20(long object_index, s_object_marker *markers, short capacity, word flags)
+short path_collect_climb_markers(long object_index, s_object_marker *markers, short capacity, word flags)
 {
     short count = 0;
     if (flags & 0x800)
-        count = function_b8d30(object_index, 0x1100052f, markers, capacity, false);
+        count = object_find_markers(object_index, 0x1100052f, markers, capacity, false);
     if (count < capacity && (flags & 0x1000))
-        count += function_b8d30(object_index, 0x10000530, markers + count, capacity - count, false);
+        count += object_find_markers(object_index, 0x10000530, markers + count, capacity - count, false);
     return count;
 }
 
@@ -189,8 +197,9 @@ static inline void point_along_vector(point3f const *point, vector3f const *vect
     result->z = vector->k * t + point->z;
 }
 
+// Projects a position onto the marker segment, keeping the requested end margins when space permits.
 // @retail 0x270130
-bool function_270130(s_object_marker const *marker, point3f const *position, real margin, point3f *out)
+bool path_project_onto_marker(s_object_marker const *marker, point3f const *position, real margin, point3f *out)
 {
     if (marker->unknown6c > 0.f)
     {
@@ -216,18 +225,19 @@ bool function_270130(s_object_marker const *marker, point3f const *position, rea
     return true;
 }
 
+// Chooses the nearest upright leap marker by its origin and optionally projects the actor onto its span.
 // @retail 0x26fc80
-bool function_26fc80(long actor_index, long object_index, real distance, void *path, point3f *point)
+bool path_choose_leap_marker(long actor_index, long object_index, real distance, void *path, point3f *point)
 {
     bool result = false;
     s_actor_view *actor = actor_get(actor_index);
-    s_transition_character *character = (s_transition_character *)function_1e4a50(actor->unknown054);
+    s_transition_character *character = (s_transition_character *)character_movement_settings_get(actor->unknown054);
     if (character)
     {
         s_object_marker markers[32];
         real best_distance = FLT_MAX;
         short best = NONE;
-        short count = function_26fbf0(object_index, markers, 32, character->marker_flags);
+        short count = path_collect_leap_markers(object_index, markers, 32, character->marker_flags);
         for (short i = 0; i < count; i++)
         {
             s_object_marker *marker = &markers[i];
@@ -244,7 +254,7 @@ bool function_26fc80(long actor_index, long object_index, real distance, void *p
         {
             s_object_marker *out = (s_object_marker *)path;
             *out = markers[best];
-            if (point && !function_270130(out, &actor->position, distance, point))
+            if (point && !path_project_onto_marker(out, &actor->position, distance, point))
                 *point = out->matrix.position;
             result = true;
         }
@@ -300,18 +310,19 @@ static __forceinline real distance_squared_segment_bx(point3f const *start, vect
     return squared_distance;
 }
 
+// Chooses the upright climb marker whose segment is closest to the actor and optionally returns a point.
 // @retail 0x26fe90
-bool function_26fe90(long actor_index, long object_index, real distance, s_object_marker *out, point3f *point)
+bool path_choose_climb_marker(long actor_index, long object_index, real distance, s_object_marker *out, point3f *point)
 {
     bool result = false;
     s_actor_view *actor = actor_get(actor_index);
-    s_transition_character *character = (s_transition_character *)function_1e4a50(actor->unknown054);
+    s_transition_character *character = (s_transition_character *)character_movement_settings_get(actor->unknown054);
     if (character)
     {
         s_object_marker markers[32];
         real best_distance = FLT_MAX;
         short best = NONE;
-        short count = function_26fe20(object_index, markers, 32, character->marker_flags);
+        short count = path_collect_climb_markers(object_index, markers, 32, character->marker_flags);
         for (short i = 0; i < count; i++)
         {
             if (dot3f(&markers[i].matrix.forward, g_4687b0) > 0.95f)
@@ -329,7 +340,7 @@ bool function_26fe90(long actor_index, long object_index, real distance, s_objec
         if (best != NONE)
         {
             *out = markers[best];
-            if (point && !function_270130(out, &actor->position, distance, point))
+            if (point && !path_project_onto_marker(out, &actor->position, distance, point))
                 *point = out->matrix.position;
             result = true;
         }
@@ -337,25 +348,26 @@ bool function_26fe90(long actor_index, long object_index, real distance, s_objec
     return result;
 }
 
+// Selects an upright vault marker by distance and approach alignment and returns the projected point.
 // @retail 0x26f990
-bool function_26f990(long actor_index, long object_index, real distance, s_object_marker *out, point3f *point)
+bool path_choose_vault_marker(long actor_index, long object_index, real distance, s_object_marker *out, point3f *point)
 {
     bool result = false;
     s_actor_view *actor = actor_get(actor_index);
-    s_transition_character *character = (s_transition_character *)function_1e4a50(actor->unknown054);
+    s_transition_character *character = (s_transition_character *)character_movement_settings_get(actor->unknown054);
     if (character)
     {
         s_object_marker markers[32];
         short best = NONE;
         real best_distance = FLT_MAX;
         point3f best_point;
-        short count = function_26f930(object_index, markers, 32, character->marker_flags);
+        short count = path_collect_vault_markers(object_index, markers, 32, character->marker_flags);
         for (short i = 0; i < count; i++)
         {
             if (dot3f(&markers[i].matrix.forward, g_4687b0) > 0.95f)
             {
                 point3f candidate;
-                function_270130(&markers[i], &actor->position, distance, &candidate);
+                path_project_onto_marker(&markers[i], &actor->position, distance, &candidate);
                 vector3f delta;
                 vector3d_from_points3d(&candidate, &actor->position, &delta);
                 real length = normalize3d(&delta);
@@ -379,36 +391,38 @@ bool function_26f990(long actor_index, long object_index, real distance, s_objec
     return result;
 }
 
+// Combines the requested position and facing with the unit animation start transform.
 // @retail 0x270240
-bool function_270240(long object_index, long mode, long set, point3f const *position,
+bool path_build_animation_start_transform(long object_index, long mode, long set, point3f const *position,
     vector3f const *forward, transform4x3f *out)
 {
     bool result = false;
     /* Keep both matrix inputs in one scratch object: the existing matrix
        multiply uses register-only inline assembly to read its inputs. */
     struct { transform4x3f local, world; } matrices;
-    if (function_10f9b0(object_index, mode, set, 3, &matrices.local, false))
+    if (unit_animation_get_start_matrix(object_index, mode, set, 3, &matrices.local, false))
     {
-        function_1420f0(&matrices.world, position, forward, g_4687b0);
-        function_142a60(&matrices.world, &matrices.local, out);
+        matrix4x3_from_position_and_axes(&matrices.world, position, forward, g_4687b0);
+        matrix4x3_concatenate(&matrices.world, &matrices.local, out);
         result = true;
     }
     return result;
 }
 
+// Aligns two animation starts and optionally returns the resulting position, facing and ground sector.
 // @retail 0x2702a0
-bool function_2702a0(long actor_index, long mode, long set, long target_mode, long target_set,
+bool path_align_animation_starts(long actor_index, long mode, long set, long target_mode, long target_set,
     point3f const *position, vector3f const *forward, point3f *out_position,
     long *location, vector3f *out_forward, long *node_index)
 {
     bool result = false;
     s_actor_view *actor = actor_get(actor_index);
     struct { transform4x3f local, inverse, source; } matrices;
-    if (function_270240(actor->unknown018, mode, set, position, forward, &matrices.source) &&
-        function_10f9b0(actor->unknown018, target_mode, target_set, 3, &matrices.local, false))
+    if (path_build_animation_start_transform(actor->unknown018, mode, set, position, forward, &matrices.source) &&
+        unit_animation_get_start_matrix(actor->unknown018, target_mode, target_set, 3, &matrices.local, false))
     {
-        function_141590(&matrices.local, &matrices.inverse);
-        function_142a60(&matrices.source, &matrices.inverse, &matrices.local);
+        matrix4x3_invert(&matrices.local, &matrices.inverse);
+        matrix4x3_concatenate(&matrices.source, &matrices.inverse, &matrices.local);
         if (out_position) *out_position = matrices.local.position;
         if (out_forward) *out_forward = matrices.local.forward;
         if (location || node_index)
@@ -418,7 +432,7 @@ bool function_2702a0(long actor_index, long mode, long set, long target_mode, lo
             if (block->count > 0) data = block->data;
             s_transition_collision collision;
             collision.prefix.unknown24 = NONE;
-            long node = function_26d100(g_4687b0, &matrices.local.position, location, &collision.prefix);
+            long node = path_probe_ground_along_axis(g_4687b0, &matrices.local.position, location, &collision.prefix);
             if (node_index) *node_index = node;
         }
         result = true;
@@ -426,8 +440,9 @@ bool function_2702a0(long actor_index, long mode, long set, long target_mode, lo
     return result;
 }
 
+// Finds the animation start pose and optional ground location, using the input pose if no actor is given.
 // @retail 0x270400
-bool function_270400(long actor_index, long mode, long set, point3f const *position,
+bool path_get_animation_start_location(long actor_index, long mode, long set, point3f const *position,
     vector3f const *forward, point3f *out_position, long *location, vector3f *out_forward, long *node_index)
 {
     /* retail keeps position on the stack */
@@ -437,7 +452,7 @@ bool function_270400(long actor_index, long mode, long set, point3f const *posit
     if (actor_index != NONE)
     {
         s_actor_view *actor = actor_get(actor_index);
-        if (function_270240(actor->unknown018, mode, set, *position_reference, forward, &matrix))
+        if (path_build_animation_start_transform(actor->unknown018, mode, set, *position_reference, forward, &matrix))
         {
             if (out_position) *out_position = matrix.position;
             if (out_forward) *out_forward = matrix.forward;
@@ -448,7 +463,7 @@ bool function_270400(long actor_index, long mode, long set, point3f const *posit
                 if (block->count > 0) data = block->data;
                 s_transition_collision collision;
                 collision.prefix.unknown24 = NONE;
-                long node = function_26d100(g_4687b0, &matrix.position, location, &collision.prefix);
+                long node = path_probe_ground_along_axis(g_4687b0, &matrix.position, location, &collision.prefix);
                 if (node_index) *node_index = node;
             }
             result = true;
@@ -465,7 +480,7 @@ bool function_270400(long actor_index, long mode, long set, point3f const *posit
             if (block->count > 0) data = block->data;
             s_transition_collision collision;
             collision.prefix.unknown24 = NONE;
-            long node = function_26d100(g_4687b0, *position_reference, location, &collision.prefix);
+            long node = path_probe_ground_along_axis(g_4687b0, *position_reference, location, &collision.prefix);
             if (node_index) *node_index = node;
         }
         result = true;
@@ -476,13 +491,13 @@ bool function_270400(long actor_index, long mode, long set, point3f const *posit
 // The parameters are declared with the stack ones in retail's push order and the register ones (entry in EDI,
 // pathfinding in EAX, surface_index in ECX) in the order retail's caller sets them up, last to first.
 // @retail 0x26f3f0
-bool function_26f3f0(long actor_index, s_type_c3b527 const *entry, s_type_f17a25 *state,
-    s_pathfinding_data *pathfinding, long surface_index, s_type_c3b527 const *parent_point, long parent_node_index,
-    long *parent_node_index_out, s_type_c3b527 *out, long *out_node_index)
+bool path_build_transition_endpoints(long actor_index, s_path_node_position const *entry, s_path_search_state *state,
+    s_pathfinding_data *pathfinding, long surface_index, s_path_node_position const *parent_point, long parent_node_index,
+    long *parent_node_index_out, s_path_node_position *out, long *out_node_index)
 {
     /* The existing caller's declaration uses const, but retail writes this
        node field: 0x270ffb passes its mutable node +0x18 in EDI. */
-    s_type_c3b527 *start_out = const_cast<s_type_c3b527 *>(entry);
+    s_path_node_position *start_out = const_cast<s_path_node_position *>(entry);
     s_transition_surface *surface = (s_transition_surface *)&pathfinding->surfaces[surface_index];
     bool volatile result = false;
     switch (surface->type)
@@ -498,11 +513,11 @@ bool function_26f3f0(long actor_index, s_type_c3b527 const *entry, s_type_f17a25
             point3f const *d = &pathfinding->vertices[surface->vertices[3]];
             vector3f first, second;
             vector3d_from_points3d(a, b, &first);
-            real first_length = function_30bf0(&first);
+            real first_length = vector3f_normalize_get_length(&first);
             if (first_length > 0.f)
             {
                 vector3d_from_points3d(c, d, &second);
-                real second_length = function_30bf0(&second);
+                real second_length = vector3f_normalize_get_length(&second);
                 if (second_length > 0.f)
                 {
                     real projected = dot3f_jki((vector3f const *)&parent_point->point, &first);
@@ -542,7 +557,7 @@ bool function_26f3f0(long actor_index, s_type_c3b527 const *entry, s_type_f17a25
             point3f const *position = &pathfinding->vertices[surface->vertices[2]];
             vector3f direction = *(vector3f const *)&pathfinding->vertices[surface->vertices[3]];
             vector3f_scale(&direction, -1.f, &direction);
-            if (actor_index != NONE && function_270400(actor_index, 0x05000534, 0x05000049,
+            if (actor_index != NONE && path_get_animation_start_location(actor_index, 0x05000534, 0x05000049,
                 position, &direction, NULL, (long *)start_out, NULL, parent_node_index_out))
             {
                 out->point = *position;
@@ -567,11 +582,11 @@ bool function_26f3f0(long actor_index, s_type_c3b527 const *entry, s_type_f17a25
             out->point = *position;
             out->output_index = parent_point->output_index;
             *out_node_index = parent_node_index;
-            if (!function_270400(actor_index, 0x050000cb, 0x060000cc, position,
+            if (!path_get_animation_start_location(actor_index, 0x050000cb, 0x060000cc, position,
                 (vector3f const *)direction_point, NULL, (long *)start_out, NULL, parent_node_index_out))
             {
                 s_path_trace_result trace;
-                function_26c590((s_pathfinding_data *)state->pathfinding, position, parent_node_index, NONE,
+                path_trace_sectors((s_pathfinding_data *)state->pathfinding, position, parent_node_index, NONE,
                     (vector3f const *)direction_point, 0.2f, NULL, &trace);
                 start_out->point = trace.point;
                 start_out->output_index = parent_point->output_index;

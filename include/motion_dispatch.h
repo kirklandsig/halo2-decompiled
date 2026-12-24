@@ -2,7 +2,7 @@
 #define MOTION_DISPATCH_H
 #include "derived_311920.h"
 
-struct matrix_319df0
+struct s_havok_solver_axes
 {
 	__m128 rows[3];
 
@@ -29,7 +29,7 @@ struct lane_a_motion_output
 			__m128 angular_velocity;
 			__m128 inverse_inertia;
 			__m128 centre;
-			matrix_319df0 axes;
+			s_havok_solver_axes axes;
 		};
 	};
 	float &component(long row, long lane) { return rows[row].m128_f32[lane]; }

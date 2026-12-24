@@ -68,7 +68,7 @@
 #define PORT_DRIVES_IN_USE_STATUS 2
 
 /* the game's copies of the maps and the size each file is given
-   (g_448f98 and cache_file_path_from_slot, src/unknown_214c30.cpp) */
+   (g_448f98 and cache_file_path_from_slot, src/cache_file_slots.cpp) */
 static const struct
 {
 	char drive;
@@ -395,8 +395,8 @@ static void port_look_at_room(void)
 }
 
 /* The game counts a save's size in blocks of this many bytes, and refuses a
-   new save when there are as many as it can list (function_215c00,
-   src/unknown_215b40.cpp). */
+   new save when there are as many as it can list (saved_game_file_allocate_disk_slot,
+   src/saved_game_catalog.cpp). */
 #define PORT_BLOCK_SIZE 0x4000u
 
 /* The game's page about a disk with too little room has two choices, and the
@@ -629,11 +629,11 @@ static void port_look_at_drives(int make)
 
    The game shows the opening film in one of two places. Where the menu's
    map has no copy yet, the film plays while the map is copied, and the map
-   is opened when the copy is there and the film is over (function_163890,
+   is opened when the copy is there and the film is over (map_request_and_wait,
    src/loading.cpp): the three seconds the game keeps the menu black, its
    fade and the start of its music all come after the film. Where a copy is
    there, the map is opened first and the film in front of it
-   (main_play_intro_movie, src/unknown_12be90.cpp): the menu fades in and
+   (main_play_intro_movie, src/main_requests.cpp): the menu fades in and
    its music plays unseen behind the film. A console shows the first of
    these at every start, so its second utility drive, where this copy is,
    has none by then.
@@ -652,7 +652,7 @@ static void port_menu_copy_remove(void)
 	if (port_host_path(PORT_MENU_COPY, host_path, sizeof(host_path)) != 0 || unlink(host_path) == 0 || errno == ENOENT)
 		return;
 	/* another program holds the file: cut to nothing, which the game takes
-	   for no copy (function_213970, src/unknown_213760.cpp) */
+	   for no copy (cache_files_open_slots, src/disc_error_overlay.cpp) */
 	file = open(host_path, O_WRONLY | O_TRUNC | O_CLOEXEC);
 	if (file >= 0)
 		close(file);

@@ -1,6 +1,6 @@
 # port/menus/scripts/variant-vehicles-half.txt: a scripted gamepad
 # (port/runtime's format) for the vehicles that come back in half the time. The
-# game's code knows that value of setting 0x4b (function_15ae70), but the menu
+# game's code knows that value of setting 0x4b (game_engine_update_map_items), but the menu
 # lists three only, the map's own time, twice as long and never, and none of the
 # built-in variants has it. So a variant of the first game type gets one of the
 # menu's values, and {variant puts 4b-2} (settings.py) puts the fourth in its
@@ -9,7 +9,7 @@
 # split screen game on two maps which begin with some of their places empty.
 # {variant places NAME} watches those and says after how many seconds each wait
 # ran out. The map names no vehicle for these places, so none comes: the game
-# places nothing and begins the wait again (function_15aad0), after half of the
+# places nothing and begins the wait again (game_engine_create_map_item), after half of the
 # map's time if the setting works. Each step's comment names the screen the
 # press is meant for and, in brackets, the screen id the game source gives it,
 # with the row in focus (port/menus/README.md). Needs the player's executable

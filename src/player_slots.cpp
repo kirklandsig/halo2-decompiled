@@ -8,8 +8,8 @@
 #include <string.h>
 #include <new>
 
-/* the controller's online user is a guest (unknown_190001.cpp) */
-bool function_1900a5(long index);
+/* the controller's online user is a guest (player_slot_state.cpp) */
+bool player_slot_is_guest(long index);
 
 static inline s_player_slot_view *player_slots(void)
 {
@@ -104,7 +104,7 @@ short player_slot_count_signed_in_non_guests(void)
 
 	do
 	{
-		if (TEST_FIELD_BIT(player_slots()[index].signed_in) && !function_1900a5(index))
+		if (TEST_FIELD_BIT(player_slots()[index].signed_in) && !player_slot_is_guest(index))
 		{
 			count++;
 		}
@@ -125,7 +125,7 @@ long player_slot_find_signed_in(long mode)
 		bool guest = false;
 		if (mode == 1)
 		{
-			guest = function_1900a5(index);
+			guest = player_slot_is_guest(index);
 		}
 		if (TEST_FIELD_BIT(player_slots()[index].signed_in) && !guest)
 		{
@@ -147,7 +147,7 @@ long player_slot_find_online_user(XONLINE_USER *users)
 
 	do
 	{
-		if (users[index].xuid.qwUserID != 0 && users[index].szGamertag[0] && SUCCEEDED(users[index].hr) && !function_1900a5(index))
+		if (users[index].xuid.qwUserID != 0 && users[index].szGamertag[0] && SUCCEEDED(users[index].hr) && !player_slot_is_guest(index))
 		{
 			result = index;
 			break;
@@ -252,7 +252,7 @@ long player_slot_get_team(long index)
 
 /* copies the slot's online user */
 // @retail 0x18ff47
-void function_18ff47(long player, dword *out)
+void player_slot_get_online_user(long player, dword *out)
 {
 	s_player_slot_view *slot = &player_slots()[player];
 	*(XONLINE_USER *)out = slot->user;
@@ -287,7 +287,7 @@ bool player_slot_get_identity(long index, s_player_identity *identity)
 
 /* copies the slot's online status (zeros when it has no identity) */
 // @retail 0x18ffc3
-bool function_18ffc3(long index, s_player_slot_blockb82 *block)
+bool player_slot_get_online_status(long index, s_player_slot_blockb82 *block)
 {
 	s_player_slot_view *slot = &player_slots()[index];
 	bool valid = slot->identity.xuid != 0;
@@ -303,15 +303,15 @@ bool function_18ffc3(long index, s_player_slot_blockb82 *block)
 	return valid;
 }
 
-struct s_type_fb9815;
-inline void machine_identifier_build(s_type_fb9815 *identifier, long index);
+struct s_local_user_identifier;
+inline void machine_identifier_build(s_local_user_identifier *identifier, long index);
 /* adds a network session interface user with this xuid; its index */
-long __stdcall function_64610(dword *xuid);
-void function_2172a0(long handle);
-void function_190c34(long index);
-void function_190eb3(long index);
-void function_53810(long voice_mask, long controller_index);
-void function_54fc0(long controller_index, long voice_through_tv);
+long __stdcall network_session_interface_allocate_user(dword *xuid);
+void saved_game_forget_profile_index(long handle);
+void player_slot_apply_gamepad_settings(long index);
+void player_slot_update_name(long index);
+void voice_apply_player_voice_mask(long voice_mask, long controller_index);
+void voice_set_port_state(long controller_index, long voice_through_tv);
 
 /* signs the slot in with a profile (adding its session user on first sign
    in), then applies the profile's controller, name and voice settings */
@@ -323,32 +323,32 @@ void __stdcall player_slot_set_profile(long index, s_player_profile_settings *se
 
 	if (!(slot->flags & _player_slot_flag_signed_in))
 	{
-		machine_identifier_build((s_type_fb9815 *)&slot->xuid, index);
-		slot->session_user_index = function_64610((dword *)&slot->xuid);
+		machine_identifier_build((s_local_user_identifier *)&slot->xuid, index);
+		slot->session_user_index = network_session_interface_allocate_user((dword *)&slot->xuid);
 		slot->profile_index = NONE;
 	}
 	if (changed && slot->profile_index != NONE)
 	{
-		function_2172a0(slot->profile_index);
+		saved_game_forget_profile_index(slot->profile_index);
 	}
 	slot->profile = *(s_player_profile *)settings;
 	slot->flags |= _player_slot_flag_signed_in;
 	slot->profile_index = profile_index;
-	function_190c34(index);
-	function_190eb3(index);
+	player_slot_apply_gamepad_settings(index);
+	player_slot_update_name(index);
 	if (changed && slot->profile_index != NONE)
 	{
 		g_55c160_table.count++;
 		g_55c160_table.entries[g_55c160_table.count - 1].file_index = (void *)slot->profile_index;
 	}
-	function_53810(settings->voice_mask, index);
-	function_54fc0(index, settings->voice_through_tv);
+	voice_apply_player_voice_mask(settings->voice_mask, index);
+	voice_set_port_state(index, settings->voice_through_tv);
 }
 
 void saved_game_storage_update();
-long function_2170e0(long file_index);
+long saved_game_refresh_profile_index(long file_index);
 void online_mutelist_reset(long controller_index);
-void function_190d4b(long index);
+void player_slot_sign_out(long index);
 
 /* updates the saved game storage, then the profile file each signed in
    slot holds */
@@ -364,7 +364,7 @@ void player_slots_refresh_profile_indices()
 		{
 			long *profile_index = &slot->profile_index;
 			if (*profile_index != NONE)
-				*profile_index = function_2170e0(*profile_index);
+				*profile_index = saved_game_refresh_profile_index(*profile_index);
 		}
 		index = player_slot_iterate_next(index);
 	} while (index != NONE);
@@ -385,15 +385,15 @@ void player_slots_initialize()
 		slot->live_task = NONE;
 		slot->live_task2 = NONE;
 		online_mutelist_reset(index);
-		function_190d4b(index);
+		player_slot_sign_out(index);
 		index = player_slot_iterate_next(index);
 	} while (index != NONE);
 	g_551ae4 = false;
 }
 
 bool game_loop_running(void);
-/* stores the profile in its file (unknown_2153dd.cpp) */
-void __stdcall function_2153dd(long player, long profile_index, s_player_profile_settings *settings, long flags);
+/* stores the profile in its file (saved_game_profile_writer.cpp) */
+void __stdcall player_game_store_profile(long player, long profile_index, s_player_profile_settings *settings, long flags);
 void __stdcall player_slot_store_profile(long index, s_player_profile_settings *settings, long profile_index);
 
 /* changes the slot's profile: during a game only in the slot, marking it
@@ -426,7 +426,7 @@ void __stdcall player_slot_store_profile(long index, s_player_profile_settings *
 		{
 			player_slot_set_profile(index, settings, profile_index);
 			if (profile_index != NONE)
-				function_2153dd(index, profile_index, settings, 0);
+				player_game_store_profile(index, profile_index, settings, 0);
 			slot->flags &= ~_player_slot_flag_profile_unsaved;
 		}
 	}

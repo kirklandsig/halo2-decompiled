@@ -1,13 +1,13 @@
 /* Exercise the audible voice controls through the game ABI on an exact frame clock. */
 #include "checks.h"
-#include "unknown_21e230.h"
+#include "sound_mixbins.h"
 #include "sound_driver.h"
 
-long function_21e330(real decibels);
+long sound_filter_eq_gain_coefficient(real decibels);
 void program_oscillators(LPDIRECTSOUNDSTREAM, bool, bool, bool);
 void program_envelope(LPDIRECTSOUNDSTREAM, real, real);
 void program_voice_room(LPDIRECTSOUNDBUFFER);
-void function_21ece0(long effect, const s_sound_driver_reverb *room);
+void sound_driver_set_reverb(long effect, const s_sound_driver_reverb *room);
 void program_velocity(LPDIRECTSOUNDSTREAM, real, real, real);
 void program_pitch(LPDIRECTSOUNDSTREAM, long, real);
 static LPDIRECTSOUND device;
@@ -55,11 +55,11 @@ static DSFILTERDESC description(DWORD mode, bool endpoints = false)
 {
     DSFILTERDESC d = {mode, endpoints ? 7ul : 2ul};
     d.adwCoefficients[0] = sound_filter_frequency_coefficient(endpoints ? 10.f : 1200.f);
-    d.adwCoefficients[1] = mode == DSFILTER_MODE_PARAMEQ ? function_21e330(7.5f) :
+    d.adwCoefficients[1] = mode == DSFILTER_MODE_PARAMEQ ? sound_filter_eq_gain_coefficient(7.5f) :
                                 sound_filter_gain_coefficient(endpoints ? 36.f : 0.f);
     d.adwCoefficients[2] = sound_filter_frequency_coefficient(endpoints ? 10000.f : 6000.f);
     d.adwCoefficients[3] = mode == DSFILTER_MODE_DLS2 ? sound_filter_gain_coefficient(3.5f) :
-                                function_21e330(-7.5f);
+                                sound_filter_eq_gain_coefficient(-7.5f);
     return d;
 }
 
@@ -260,14 +260,14 @@ static void reverb()
     room.reflections_delay = .001f;
     room.hf_reference = 5000;
     load_image();
-    function_21ece0(9, &room);
+    sound_driver_set_reverb(9, &room);
     b->Play(0, 0, 0);
     render("early_wet", 96);
 
     load_image();
     room.reflections_delay = 0;
     room.room_hf = -6;
-    function_21ece0(9, &room);
+    sound_driver_set_reverb(9, &room);
     e.lRoom = -600;
     e.lRoomHF = -200;
     e.Occlusion.lHFLevel = -2000;
@@ -283,7 +283,7 @@ static void reverb()
     room.reflections = -100;
     room.reverb = 0;
     room.reverb_delay = .002f;
-    function_21ece0(9, &room);
+    sound_driver_set_reverb(9, &room);
     e.lRoom = e.lRoomHF = e.Occlusion.lHFLevel = 0;
     IDirectSoundBuffer_SetI3DL2Source(b, &e, DS3D_IMMEDIATE);
     IDirectSoundBuffer_SetCurrentPosition(b, 0);
@@ -295,22 +295,22 @@ static void reverb()
     room.density = .4f;
     room.decay_time = .6f;
     room.decay_hf_ratio = .5f;
-    function_21ece0(9, &room);
+    sound_driver_set_reverb(9, &room);
     b->Play(0, 0, 0);
     render("diffuse_tail", 24000);
     room.room = -100;
-    function_21ece0(9, &room);
+    sound_driver_set_reverb(9, &room);
     CHECK(test.room_floor, test_effect(9)->I3DL2Reverb.lRoom == -6400);
     b->Play(0, 0, 1);
     render("room_floor", 5000);
     b->StopEx(0, 0);
     room.room = 0;
-    function_21ece0(9, &room);
+    sound_driver_set_reverb(9, &room);
     render("cleared_tail", 2300);
     b->Play(0, 0, 0);
     render("before_reload", 192);
     load_image();
-    function_21ece0(9, &room);
+    sound_driver_set_reverb(9, &room);
     render("reloaded_tail", 2300);
 
     load_image();
@@ -318,9 +318,9 @@ static void reverb()
     room.reflections = 0;
     room.reverb = -100;
     room.reflections_delay = .001f;
-    function_21ece0(9, &room);
+    sound_driver_set_reverb(9, &room);
     room.reflections_delay = .002f;
-    function_21ece0(8, &room);
+    sound_driver_set_reverb(8, &room);
     LPDIRECTSOUNDBUFFER send = effect_return(25, 10);
     LPDIRECTSOUNDBUFFER left = effect_return(15, 6);
     LPDIRECTSOUNDBUFFER right = effect_return(20, 7);
@@ -345,7 +345,7 @@ static void reverb()
     load_image();
     room.reflections_delay = 0;
     room.room_rolloff = 1;
-    function_21ece0(9, &room);
+    sound_driver_set_reverb(9, &room);
     DSBUFFERDESC desc = buffer_desc(&wave, 0);
     desc.dwFlags = DSBCAPS_CTRL3D;
     device->CreateSoundBuffer(&desc, &b, NULL);
@@ -405,7 +405,7 @@ static void game_environment()
     s_sound_driver_reverb room = {};
     room.reverb = -100;
     room.hf_reference = 5000;
-    function_21ece0(9, &room);
+    sound_driver_set_reverb(9, &room);
     DSBUFFERDESC desc = buffer_desc(NULL, 0);
     desc.dwFlags = DSBCAPS_CTRL3D | DSBCAPS_MIXIN;
     LPDIRECTSOUNDBUFFER b = NULL;

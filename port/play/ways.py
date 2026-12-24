@@ -33,18 +33,18 @@ sys.dont_write_bytecode = True      # (no compiled copies left in the folders it
 import drive          # noqa: E402
 import menu_fight     # noqa: E402
 
-# the map file's header (include/unknown_122870.h, s_cache_header): where the tags are in the file, the size of
+# the map file's header (include/map_tags_and_load_progress.h, s_cache_header): where the tags are in the file, the size of
 # their two parts, and the size of the memory they are read into, the second part at its end
 TAG_PLACE = 0x10
 TAGS_HEADER = 0x20      # the tags' own header; its first word points just past it
 INSTANCE = 16           # a tag's entry: its group, its number, its address, its size
 # the scenario's lists (count, address): the machines, their types, the trigger volumes, the structures
-# (src/unknown_11c1b0.cpp), and the sizes of an entry of each
+# (src/scenario_structure_change.cpp), and the sizes of an entry of each
 MACHINES, MACHINE_SIZE, TYPES, TYPE_SIZE = 0xa8, 0x48, 0xb0, 0x28
 WEAPONS, WEAPON_SIZE = 0x90, 0x54       # (a placed one begins as a machine does: type, script object, flags, place)
 VOLUMES, VOLUME_SIZE = 0x108, 0x44
 STRUCTURES, STRUCTURE_SIZE = 0x210, 0x44
-# a model's nodes: each one's parent, place and turn at rest (src/unknown_0b7740.cpp reads the parents there)
+# a model's nodes: each one's parent, place and turn at rest (src/object_transforms.cpp reads the parents there)
 NODES, NODE_SIZE = 0x78, 0x5c
 # a step this high is walked up (a slope of 45 degrees rises 0.28 from one column to the next across a corner), and
 # what is solid below this height over a floor is taken for the slope's own next column
@@ -116,7 +116,7 @@ class MapFile:
 
     def machine(self, index):
         """(type, script object number, place, turn about the upright, flags) of a placed machine. Flag 1: a door that
-        does not open by itself for a unit (src/unknown_0b9fc0.cpp, machine_place); without a number no script
+        does not open by itself for a unit (src/machine_object_type.cpp, machine_place); without a number no script
         can open it either."""
         a = self.list(self.scenario + MACHINES)[1] + index * MACHINE_SIZE
         kind, name = self.get(a, "<hh")

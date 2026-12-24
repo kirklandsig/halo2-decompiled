@@ -2,46 +2,46 @@
 #define SPHERE_PAIR_2EF970_H
 #include "pair_query_2f4380.h"
 
-struct body_2efc80;
-class collector_2efc80;
-struct body_2ef9a0;
-struct input_2ef9a0;
-class collector_2ef9a0;
-struct body_2efe60;
-struct input_2efe60;
-struct contact_2efe60;
-struct results_2efe60;
+struct s_havok_sphere_overlap_body;
+class c_havok_sphere_overlap_collector;
+struct s_havok_sphere_contact_body;
+struct s_havok_sphere_contact_input;
+class c_havok_sphere_contact_collector;
+struct s_havok_sphere_update_body;
+struct s_havok_sphere_update_input;
+struct s_havok_sphere_kept_contact;
+struct s_havok_sphere_update_results;
 
-class owner_2efe60
+class c_havok_sphere_contact_owner
 {
 public:
 	virtual void slot_0() {}
-	virtual unsigned short add_contact(body_2efe60 const *a, body_2efe60 const *b, input_2efe60 const *input, contact_2efe60 *contact) { return 0; }
+	virtual unsigned short add_contact(s_havok_sphere_update_body const *a, s_havok_sphere_update_body const *b, s_havok_sphere_update_input const *input, s_havok_sphere_kept_contact *contact) { return 0; }
 	virtual void release_id(unsigned short id) {}
 };
 
-class __declspec(novtable) valued_2ef970 : public class_2fec10
+class __declspec(novtable) c_havok_sphere_agent_base : public c_havok_pair_cast_agent
 {
 public:
-	valued_2ef970(long value_) : value(value_) {}
-	union { long value; owner_2efe60 *owner; };
+	c_havok_sphere_agent_base(long value_) : value(value_) {}
+	union { long value; c_havok_sphere_contact_owner *owner; };
 };
 
-class indexed_2ef970 : public valued_2ef970
+class c_havok_sphere_pair_agent : public c_havok_sphere_agent_base
 {
 public:
 	REFERENCED_NEW_2D88A0(0x1a)
 
 	union { short index; unsigned short id; };
 
-	indexed_2ef970(long value_) : valued_2ef970(value_), index(-1) {}
-	virtual void get_penetrations(body_2efc80 const *a, body_2efc80 const *b, void const *input, collector_2efc80 *collector);
-	virtual void get_closest_points(body_2ef9a0 const *a, body_2ef9a0 const *b, input_2ef9a0 const *input, collector_2ef9a0 *collector);
+	c_havok_sphere_pair_agent(long value_) : c_havok_sphere_agent_base(value_), index(-1) {}
+	virtual void get_penetrations(s_havok_sphere_overlap_body const *a, s_havok_sphere_overlap_body const *b, void const *input, c_havok_sphere_overlap_collector *collector);
+	virtual void get_closest_points(s_havok_sphere_contact_body const *a, s_havok_sphere_contact_body const *b, s_havok_sphere_contact_input const *input, c_havok_sphere_contact_collector *collector);
 	virtual void cast_pair(void const *a, void const *b, void const *input, void *collector, void *start)
 	{
-		function_2fec10(a, b, input, collector, start);
+		havok_pair_agent_linear_cast(a, b, input, collector, start);
 	}
-	virtual void process_contacts(body_2efe60 const *a, body_2efe60 const *b, input_2efe60 const *input, results_2efe60 *out);
+	virtual void process_contacts(s_havok_sphere_update_body const *a, s_havok_sphere_update_body const *b, s_havok_sphere_update_input const *input, s_havok_sphere_update_results *out);
 	virtual void cleanup();
 	virtual void is_symmetric(bool *result) { *result = false; }
 	virtual void update_filter(void const *a, void const *b, void const *input) { function_2dae30(a, b, input); }
@@ -51,9 +51,9 @@ public:
 		if (flags & 1)
 			delete this;
 		else
-			this->~indexed_2ef970();
+			this->~c_havok_sphere_pair_agent();
 	}
 };
 
-typedef char assert_sphere_pair_size[(sizeof(indexed_2ef970) == 0x10) ? 1 : -1];
+typedef char assert_sphere_pair_size[(sizeof(c_havok_sphere_pair_agent) == 0x10) ? 1 : -1];
 #endif

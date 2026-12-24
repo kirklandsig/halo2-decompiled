@@ -10,7 +10,7 @@
 # the third type, A, A on its first variant (back to the lobby, whose second
 # entry stays focused). A there opens the squad settings again; two downs reach
 # the game options (0xde: the runner reads their category, which
-# function_2bb978 takes from the session variant's game engine, now the third
+# squad_settings_open_variant_rules takes from the session variant's game engine, now the third
 # type's); the first setting's values (0xdf), one down, A sets it; B opens the
 # squad settings afresh. X there opens the squad privacy (0x19;
 # c_squad_settings_screen::v10, in a system link or online lobby only) in the
@@ -20,7 +20,7 @@
 # screen back). Then B leaves the lobby, B back out of the games list and the
 # sign-in to the main menu, B there (the sign-out dialog) and B again (the
 # profile stays signed in). Never X on the lobby itself: it sets the session's
-# countdown (function_19a7e9). The runner's guard stops the run if the lobby is
+# countdown (session_lobby_interrupt_countdown). The runner's guard stops the run if the lobby is
 # ever asked to start a game (the session's countdown). Times are seconds after
 # the game's input start-up; each step's comment names the screen the press is
 # meant for and, in brackets, the screen id the game source gives it

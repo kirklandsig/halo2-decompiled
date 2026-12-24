@@ -1,0 +1,3077 @@
+// @flags /O2 /Ob1 /arch:SSE /Gr
+#include "orientations_storage.h"
+#include "slot_handler.h"
+static __forceinline long real_to_long(real value);
+/* HAVOK_COMPONENTS.CPP: the havok components (0x1cec30..0x1cffxx): a data
+   array of 0x200 components of 0xa0 bytes, one per object with a Havok
+   rigid body, and the properties the game keeps on the rigid bodies */
+
+#include "base_definitions.h"
+#include "globals.h"
+#include "data_array.h"
+#include "havok_components.h"
+#include <string.h>
+#include <math.h>
+#include <new>
+#include <float.h>
+#include "havok_reference.h"
+#include "map_tags_and_load_progress.h"
+#include "normalize3d.h"
+#include "vector_products.h"
+#include "constraint_helpers_314090.h"
+#include "joint_descriptions_312920.h"
+
+void __cdecl havok_array_double_capacity(void *array, long element_size);
+
+// Adds a joint to the component with its model type and index and no associated impact.
+// @retail 0x1d0150
+void havok_component_add_constraint(s_havok_component *component, s_havok_contact_entities *contact, short a, short b)
+{
+	short const *a_reference = &a;
+	short const *b_reference = &b;
+	s_havok_component_element0c entry;
+	entry.unknown00 = *a_reference;
+	entry.unknown02 = *b_reference;
+	entry.impact_index = NONE;
+	entry.contact = contact;
+	s_havok_array0c *array = &component->unknown7c;
+	if (array->size == (array->capacity_and_flags & 0x7fffffff))
+		havok_array_double_capacity(array, sizeof(entry));
+	s_havok_component_element0c *destination = &array->data[array->size++];
+	*destination = entry;
+}
+
+struct s_component_object_transform_view
+{
+	long definition_index;
+};
+
+struct s_component_transform_header
+{
+	short identifier;
+	byte flags;
+	byte type;
+	byte unknown04[4];
+	s_component_object_transform_view *object;
+};
+
+struct s_component_transform_definition
+{
+	byte unknown00[0x38];
+	long model_index;
+};
+
+struct s_component_transform_model
+{
+	byte unknown00[4];
+	long render_model_index;
+};
+
+struct s_component_transform_node
+{
+	byte unknown00[0x28];
+	transform4x3f transform;
+	byte unknown5c[4];
+};
+
+struct s_component_transform_render_model
+{
+	byte unknown00[0x4c];
+	s_component_transform_node *nodes;
+};
+
+bool __stdcall biped_get_lunge_height_offset(long object_index, real *offset);
+int __fastcall matrix4x3_concatenate(transform4x3f const *a, transform4x3f const *b, transform4x3f *result);
+transform4x3f *object_compute_world_transform(long object_index, transform4x3f *matrix);
+void havok_component_body_to_object(s_havok_component *component, transform4x3f const *matrix, transform4x3f *result);
+
+// Gets the object transform from the main rigid body or falls back to the current object matrix.
+// @retail 0x1d4360
+void havok_component_object_matrix_get(s_havok_component *component, transform4x3f *result)
+{
+	transform4x3f matrix;
+	short index = havok_component_main_rigid_body_index_get(component);
+	if (index != NONE)
+	{
+		component->rigid_body_matrix_get(index, &matrix);
+	}
+	else
+	{
+		object_compute_world_transform(component->object_index, &matrix);
+	}
+	havok_component_body_to_object(component, &matrix, result);
+}
+
+// Converts a body matrix to the object pose, applying a biped height offset or model node transform as needed.
+// @retail 0x1d43d0
+void havok_component_body_to_object(s_havok_component *component, transform4x3f const *matrix, transform4x3f *result)
+{
+	transform4x3f *const *result_reference = &result;
+	result = *result_reference;
+	if (TEST_FIELD_BIT(component->flag9))
+	{
+		*result = *matrix;
+		long object_index = component->object_index;
+		if ((1 << ((s_component_transform_header *)g_4e0300->data)[object_index & 0xffff].type) & 1)
+		{
+			real offset;
+			if (biped_get_lunge_height_offset(object_index, &offset))
+				result->position.z += offset;
+		}
+	}
+	else if (havok_component_main_rigid_body_index_get(component) != NONE)
+	{
+		*result = *matrix;
+		if (component->unknown19 != NONE)
+		{
+			s_component_object_transform_view *object = ((s_component_transform_header *)g_4e0300->data)[component->object_index & 0xffff].object;
+			s_component_transform_definition *definition = (s_component_transform_definition *)g_4e3b44[object->definition_index & 0xffff].bytes;
+			s_component_transform_model *model = (s_component_transform_model *)g_4e3b44[definition->model_index & 0xffff].bytes;
+			s_component_transform_render_model *render_model = (s_component_transform_render_model *)g_4e3b44[model->render_model_index & 0xffff].bytes;
+			matrix4x3_concatenate(result, &render_model->nodes[component->unknown19].transform, result);
+		}
+	}
+	else
+	{
+		*result = *matrix;
+	}
+}
+
+struct s_component_constraint_view
+{
+	short index;
+	byte unknown02[2];
+	long key;
+	long impact_index;
+	long value0c;
+	short material_a;
+	short material_b;
+	long component_b;
+	long object_index;
+	byte unknown1c[0x38 - 0x1c];
+	real impulse;
+	real value3c;
+	real value40;
+	char value44;
+	char unknown45;
+	char unknown46;
+	byte unknown47;
+};
+
+extern long *g_51e9cc;
+
+// Sets the contact ID, body indices, materials and other object and clears the impulse and impact reference.
+// @retail 0x1cf400
+void havok_component_contact_initialize(s_component_constraint_view *entry, short index, long value0c, long key,
+	hkEntity *entity_a, hkEntity *entity_b, long object_index, char value44, real value3c, real value40,
+	short material_a, short material_b)
+{
+	entry->index = index;
+	entry->key = key;
+	entry->impact_index = NONE;
+	entry->value0c = value0c;
+	entry->material_a = material_a;
+	entry->material_b = material_b;
+	entry->component_b = havok_entity_property_get(entity_b, HAVOK_PROPERTY_COMPONENT_INDEX);
+	long owner_index;
+	if (key != NONE)
+	{
+		long mapped_index = NONE;
+		long key_index = key & 0xffff;
+		long type = (dword)key >> 29;
+		if (type == 3 || type == 4)
+			mapped_index = g_51e9cc[key_index];
+		owner_index = mapped_index;
+	}
+	else
+		owner_index = object_index;
+	entry->object_index = owner_index;
+	entry->impulse = 0.0f;
+	entry->value3c = value3c;
+	entry->value40 = value40;
+	entry->value44 = value44;
+	entry->unknown45 = (char)havok_entity_property_get(entity_a, HAVOK_PROPERTY_2002);
+	entry->unknown46 = (char)havok_entity_property_get(entity_b, HAVOK_PROPERTY_2002);
+}
+
+struct s_component_property_view
+{
+	byte unknown00[4];
+	dword flags;
+	byte unknown08[0x1a - 8];
+	byte value1a;
+	byte value1b;
+	bool havok_component_query_phantom_activity(long key, bool *positive, real *value) const;
+};
+
+// Looks up a phantom flag or normalized activity level by key and reports whether the value is positive.
+// @retail 0x1d3550
+bool s_component_property_view::havok_component_query_phantom_activity(long key, bool *positive, real *value) const
+{
+	bool found = true;
+	real result;
+	switch (key)
+	{
+	case 0xa000693:
+		result = (flags & 0x2000) ? 1.0f : 0.0f;
+		*value = result;
+		break;
+	case 0xd000691:
+		result = value1b * (1.0f / 255.0f);
+		*value = result;
+		break;
+	case 0xd000692:
+		result = value1a * (1.0f / 255.0f);
+		*value = result;
+		break;
+	default:
+		found = false;
+		break;
+	}
+	if (found)
+	{
+		*positive = *value > 0.0f;
+	}
+	return found;
+}
+
+// Returns the total bytes and separate counts for contacts, rigid bodies, constraints and phantom overlaps.
+// @retail 0x1d3880
+long havok_component_memory_usage_get(s_havok_component const *component, long *constraints, long *bodies, long *contacts, long *other)
+{
+	*constraints = component->unknown88.size * sizeof(s_havok_component_element48);
+	*contacts = (component->unknown7c.capacity_and_flags & 0x7fffffff) * sizeof(s_havok_component_element0c);
+	s_havok_array08 *local_0 = component->unknown94;
+	long capacity = (long)local_0;
+	if (local_0)
+		capacity = local_0->capacity_and_flags & 0x7fffffff;
+	*other = capacity * sizeof(s_havok_component_element08);
+	*bodies = (component->rigid_bodies.capacity_and_flags & 0x7fffffff) * sizeof(s_havok_component_rigid_body);
+	for (long i = 0; i < component->rigid_bodies.size; i++)
+	{
+		long count = component->rigid_bodies.data[i].node_count;
+		if (count > 4)
+			*bodies += ((count + 3) >> 2) * 4;
+	}
+	long constraints_size = *constraints;
+	long bodies_size = *bodies;
+	long contacts_size = *contacts;
+	long other_size = *other;
+	return constraints_size + bodies_size + contacts_size + other_size;
+}
+
+inline bool havok_entity_property_exists(hkEntity const *entity, dword key)
+{
+	long i;
+
+	for (i = 0; i < entity->m_property_count; i++)
+	{
+		if (entity->m_properties[i].m_key == key)
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+
+// @retail 0x1cec30
+void havok_components_initialize(void)
+{
+	g_51e9b8 = data_new_inlined("havok components", 0x200, sizeof(s_havok_component), 4, g_468758);
+}
+
+// @retail 0x1cf280
+long havok_entity_component_index_get(hkEntity const *entity)
+{
+	return havok_entity_property_get(entity, HAVOK_PROPERTY_COMPONENT_INDEX);
+}
+
+// @retail 0x1cf2b0
+void havok_entity_component_index_set(hkEntity *entity, long component_index)
+{
+	if (havok_entity_property_exists(entity, HAVOK_PROPERTY_COMPONENT_INDEX))
+	{
+		entity->entity_property_erase(HAVOK_PROPERTY_COMPONENT_INDEX);
+	}
+	entity->entity_property_put(HAVOK_PROPERTY_COMPONENT_INDEX, *(s_havok_property_word const *)&component_index);
+}
+
+// @retail 0x1cf300
+long havok_entity_property_2002_get(hkEntity const *entity)
+{
+	return havok_entity_property_get(entity, HAVOK_PROPERTY_2002);
+}
+
+// @retail 0x1cf330
+void havok_entity_property_2002_set(hkEntity *entity, s_havok_property_word value)
+{
+	if (havok_entity_property_exists(entity, HAVOK_PROPERTY_2002))
+	{
+		entity->entity_property_erase(HAVOK_PROPERTY_2002);
+	}
+	entity->entity_property_put(HAVOK_PROPERTY_2002, value);
+}
+
+// @retail 0x1cf380
+long __cdecl havok_entity_property_2003_get(hkEntity const *entity)
+{
+	return havok_entity_property_get(entity, HAVOK_PROPERTY_2003);
+}
+
+// @retail 0x1cf3b0
+void havok_entity_property_2003_set(hkEntity *entity, long value)
+{
+	if (havok_entity_property_exists(entity, HAVOK_PROPERTY_2003))
+	{
+		entity->entity_property_erase(HAVOK_PROPERTY_2003);
+	}
+	entity->entity_property_put(HAVOK_PROPERTY_2003, *(s_havok_property_word const *)&value);
+}
+
+// @retail 0x1cf950
+void s_havok_component::initialize(long object_index)
+{
+	s_havok_component *component = this;
+
+	component->unknown04 = 0;
+	component->object_index = object_index;
+	component->unknown0c = NONE;
+	component->unknown10 = -real_to_long(g_510c54->field_2_3 * 0.35f);
+	component->unknown18 = NONE;
+	component->unknown19 = NONE;
+	component->unknown20 = NONE;
+	component->unknown14 = 0.0f;
+	component->unknown1a = false;
+	component->unknown1b = false;
+	component->unknown1c = false;
+	s_havok_array60 *bodies = &component->rigid_bodies;
+	bodies->data = NULL;
+	bodies->size = 0;
+	bodies->capacity_and_flags = 0x80000000;
+	s_havok_array0c *contacts = &component->unknown7c;
+	contacts->data = NULL;
+	contacts->size = 0;
+	contacts->capacity_and_flags = 0x80000000;
+	s_havok_array48 *constraints = &component->unknown88;
+	constraints->data = NULL;
+	constraints->size = 0;
+	constraints->capacity_and_flags = 0x80000000;
+	component->unknown94 = NULL;
+	component->rigid_body = NULL;
+	component->unknown9c = 0;
+}
+
+// @retail 0x1cfe30
+void havok_component_unknown10_expire(s_havok_component *component)
+{
+	long game_time = g_510c54->game_time;
+	long ticks = real_to_long(g_510c54->field_2_3 * 0.35f);
+	component->unknown10 = game_time - ticks + 1;
+}
+
+// @retail 0x1cf0b0
+long havok_component_new(long object_index)
+{
+	s_record_pool *components = g_51e9b8;
+	long component_index = record_pool_allocate(components);
+	s_havok_component *component = &((s_havok_component *)components->data)[component_index & 0xffff];
+	if (component)
+	{
+		component->initialize(object_index);
+	}
+	s_havok_object *havok_object = havok_object_get(object_index);
+	if (!TEST_FIELD_BIT(havok_object->havok_flag))
+	{
+		havok_object->havok_flag = 1;
+		(*g_51e9a0)++;
+	}
+	return component_index;
+}
+/* the object, its header and definition as 0x1cf8b0 reads them */
+struct s_havok_vehicle_definition
+{
+	byte unknown000[0x1ec];
+	dword unknown1ec_0 : 19;
+	dword unknown1ec_19 : 1;
+	dword unknown1ec_20 : 12;
+};
+
+struct s_havok_vehicle
+{
+	long definition_index;
+	byte unknown004[0x134 - 0x4];
+	dword unknown134_0 : 1;
+	dword unknown134_1 : 1;
+	dword unknown134_2 : 30;
+	byte unknown138[0x248 - 0x138];
+	long unknown248;
+};
+
+struct s_havok_component_object_header
+{
+	short identifier;
+	byte flags;
+	byte type;
+	byte unknown04[4];
+	s_havok_vehicle *object;
+};
+
+struct s_havok_friction
+{
+	byte unknown00[8];
+	real friction;
+	long unknown0c;
+};
+
+struct s_havok_material
+{
+	byte unknown00[0x3c];
+	real friction;
+	long unknown40;
+};
+
+// @retail 0x1cf8b0
+void havok_component_friction_get(s_havok_friction *result, long component_index, s_havok_material const *material)
+{
+	s_havok_component *component = &((s_havok_component *)g_51e9b8->data)[component_index & 0xffff];
+	s_havok_component_object_header *header = &((s_havok_component_object_header *)g_4e0300->data)[component->object_index & 0xffff];
+	real friction;
+
+	if (((1 << header->type) & 2) && TEST_FIELD_BIT(((s_havok_vehicle_definition *)g_4e3b44[header->object->definition_index & 0xffff].bytes)->unknown1ec_19) &&
+		(header->object->unknown248 != NONE || TEST_FIELD_BIT(header->object->unknown134_1)))
+	{
+		friction = 0.0f;
+	}
+	else
+	{
+		friction = material->friction;
+	}
+	result->friction = friction;
+	result->unknown0c = material->unknown40;
+}
+
+void havok_component_remove_from_world(s_havok_component *component);
+void __stdcall havok_component_release_bodies(s_havok_component *component);
+
+// @retail 0x1cf9f0
+s_havok_component::~s_havok_component()
+{
+	if (unknown04 & 0x20)
+	{
+		havok_component_remove_from_world(this);
+	}
+	havok_component_release_bodies(this);
+	if (unknown94)
+	{
+		delete unknown94;
+		unknown94 = NULL;
+	}
+}
+
+// @retail 0x1cec80
+void havok_components_dispose(void)
+{
+	s_record_pool_iterator iterator;
+
+	iterator.data = g_51e9b8;
+	iterator.index = NONE;
+	iterator.datum_index = NONE;
+	while (data_iterator_next_inlined(&iterator))
+	{
+		havok_component_get(iterator.datum_index)->~s_havok_component();
+	}
+	g_51e9b8->valid = false;
+}
+
+// @retail 0x1cf220
+void havok_component_delete(long component_index)
+{
+	s_havok_component *component = havok_component_get(component_index);
+	long object_index = component->object_index;
+	s_havok_object *object;
+
+	component->~s_havok_component();
+	record_pool_release(g_51e9b8, component_index);
+	object = havok_object_get(object_index);
+	if (TEST_FIELD_BIT(object->havok_flag))
+	{
+		object->havok_flag = 0;
+		(*g_51e9a0)--;
+	}
+}
+
+// @retail 0x1cfac0
+void havok_component_transform_set(s_havok_component *component, transform4x3f const *matrix)
+{
+	hkRigidBody *rigid_body = component->rigid_body;
+
+	if (rigid_body)
+	{
+		hkTransform transform;
+		hkVector4 translation;
+
+		transform.m_rotation.m_col0.set(matrix->forward.i, matrix->forward.j, matrix->forward.k);
+		transform.m_rotation.m_col1.set(matrix->left.i, matrix->left.j, matrix->left.k);
+		transform.m_rotation.m_col2.set(matrix->up.i, matrix->up.j, matrix->up.k);
+		translation.set(matrix->position.x, matrix->position.y, matrix->position.z);
+		transform.m_translation = translation;
+		rigid_body->pose_write(transform);
+	}
+}
+/* the object as havok_component_build_for_object reads it: its type, and what it passes to
+   havok_object_set_velocity */
+struct s_havok_component_owner
+{
+	byte unknown000[0x88];
+	byte unknown088[0x94 - 0x88];
+	byte unknown094[0xaa - 0x94];
+	char type;
+};
+
+struct s_havok_component_owner_header
+{
+	short identifier;
+	byte flag0 : 1;
+	byte flags1 : 7;
+	byte type;
+	byte unknown04[4];
+	s_havok_component_owner *object;
+};
+
+void havok_component_build_crate_bodies(s_havok_component *component);
+void havok_component_build_vehicle_bodies(s_havok_component *component);
+long __stdcall havok_component_build_from_model(s_havok_component *component, bool a, bool b, bool c);
+void havok_component_build_biped_bodies(s_havok_component *component);
+void havok_component_build_creature_body(s_havok_component *component);
+void havok_object_set_velocity(long object_index, void *a, void *b, bool c);
+
+// Builds physics for the object type, applies the object velocities and marks the component ready.
+// @retail 0x1cf120
+void havok_component_build_for_object(long component_index)
+{
+	s_havok_component *component = havok_component_get(component_index);
+	s_havok_component_owner_header *header = &((s_havok_component_owner_header *)g_4e0300->data)[component->object_index & 0xffff];
+	s_havok_component_owner *object = header->object;
+	bool flag = TEST_FIELD_BIT(header->flag0);
+
+	long object_type = object->type;
+	switch (object_type)
+	{
+	case 11:
+		havok_component_build_crate_bodies(component);
+		break;
+	case 0:
+		havok_component_build_biped_bodies(component);
+		break;
+	case 12:
+		havok_component_build_creature_body(component);
+		break;
+	case 7:
+		component->unknown04 |= 0x80;
+		component->unknown1c = havok_component_build_from_model(component, 0, 1, 0);
+		break;
+	case 1:
+		havok_component_build_vehicle_bodies(component);
+		break;
+	default:
+		__assume(0);
+	}
+	havok_object_set_velocity(component->object_index, object->unknown088, object->unknown094, 0);
+	component->unknown04 |= 1;
+	if (flag)
+	{
+		component->unknown04 |= 0x20000;
+	}
+	else
+	{
+		component->unknown04 &= ~0x20000;
+	}
+}
+
+/* the rigid bodies of a component (0x1d0870..0x1d1ca0) */
+
+static inline void make_vector3f(vector3f *vector, real i, real j, real k)
+{
+	vector->i = i;
+	vector->j = j;
+	vector->k = k;
+}
+
+static inline void vector3d_from_havok(vector3f *vector, hkVector4 const *havok)
+{
+	make_vector3f(vector, (*havok)(0), (*havok)(1), (*havok)(2));
+}
+
+static inline void havok_from_vector3d(hkVector4 *havok, vector3f const *vector)
+{
+	havok->set(vector->i, vector->j, vector->k);
+}
+
+static inline void havok_rigid_body_activate(hkRigidBody *rigid_body)
+{
+	if (!rigid_body->body_is_simulating().m_bool && rigid_body->m_simulation_island)
+	{
+		rigid_body->activate();
+	}
+}
+
+// @retail 0x1d08e0
+void s_havok_component::rigid_body_matrix_get(long rigid_body_index, transform4x3f *matrix)
+{
+	hkTransform transform;
+
+	transform.set(havok_component_rigid_body_get(rigid_body_index, this)->m_motion->m_transform);
+
+	if (TEST_FIELD_BIT(transformed))
+	{
+		transform.transform_compose_in_place(this->transform);
+	}
+	matrix->scale = 1.0f;
+	vector3d_from_havok(&matrix->forward, &transform.m_rotation.m_col0);
+	vector3d_from_havok(&matrix->left, &transform.m_rotation.m_col1);
+	vector3d_from_havok(&matrix->up, &transform.m_rotation.m_col2);
+	vector3d_from_havok((vector3f *)&matrix->position, &transform.m_translation);
+}
+
+// @retail 0x1d0870
+void havok_component_rigid_body_position_get(long rigid_body_index, s_havok_component *component, point3f *position)
+{
+	if (TEST_FIELD_BIT(component->transformed))
+	{
+		transform4x3f matrix;
+
+		component->rigid_body_matrix_get(rigid_body_index, &matrix);
+		*position = matrix.position;
+	}
+	else
+	{
+		vector3d_from_havok((vector3f *)position, &havok_component_rigid_body_get(rigid_body_index, component)->m_motion->m_transform.m_translation);
+	}
+}
+
+/* retail inlines the velocity getters into this file's callers */
+static inline void rigid_body_linear_velocity_get(s_havok_component *component, long rigid_body_index, vector3f *velocity)
+{
+	hkRigidBody *rigid_body = havok_component_rigid_body_get(rigid_body_index, component);
+
+	if (!rigid_body->m_fixed)
+	{
+		vector3d_from_havok(velocity, &rigid_body->m_motion->m_linear_velocity);
+	}
+	else
+	{
+		*velocity = *g_4687a4;
+	}
+}
+
+static inline void rigid_body_angular_velocity_get(s_havok_component *component, long rigid_body_index, vector3f *velocity)
+{
+	hkRigidBody *rigid_body = havok_component_rigid_body_get(rigid_body_index, component);
+
+	if (!rigid_body->m_fixed)
+	{
+		vector3d_from_havok(velocity, &rigid_body->m_motion->m_angular_velocity);
+	}
+	else
+	{
+		*velocity = *g_4687a4;
+	}
+}
+
+/* both velocities of one rigid body (the zero vector for a fixed one) */
+static __forceinline void rigid_body_velocities_get(hkRigidBody *rigid_body, vector3f *linear_velocity, vector3f *angular_velocity)
+{
+	if (!rigid_body->m_fixed)
+		vector3d_from_havok(linear_velocity, &rigid_body->m_motion->m_linear_velocity);
+	else
+		*linear_velocity = *g_4687a4;
+	if (!rigid_body->m_fixed)
+		vector3d_from_havok(angular_velocity, &rigid_body->m_motion->m_angular_velocity);
+	else
+		*angular_velocity = *g_4687a4;
+}
+
+// @retail 0x1d09d0
+void havok_component_rigid_body_linear_velocity_get(s_havok_component *component, long rigid_body_index, vector3f *velocity)
+{
+	/* the rigid body read through a pointer to the array at each use keeps
+	   retail's [index + data] addressing with this parameter order */
+	s_havok_array60 const *rigid_bodies = &component->rigid_bodies;
+
+	if (!rigid_bodies->data[rigid_body_index].rigid_body->m_fixed)
+	{
+		vector3d_from_havok(velocity, &rigid_bodies->data[rigid_body_index].rigid_body->m_motion->m_linear_velocity);
+	}
+	else
+	{
+		*velocity = *g_4687a4;
+	}
+}
+
+// @retail 0x1d0ad0
+void havok_component_rigid_body_angular_velocity_get(s_havok_component *component, long rigid_body_index, vector3f *velocity)
+{
+	/* the rigid body read through a pointer to the array at each use keeps
+	   retail's [index + data] addressing with this parameter order */
+	s_havok_array60 const *rigid_bodies = &component->rigid_bodies;
+
+	if (!rigid_bodies->data[rigid_body_index].rigid_body->m_fixed)
+	{
+		vector3d_from_havok(velocity, &rigid_bodies->data[rigid_body_index].rigid_body->m_motion->m_angular_velocity);
+	}
+	else
+	{
+		*velocity = *g_4687a4;
+	}
+}
+
+// @retail 0x1d0a20
+void havok_component_rigid_body_point_velocity_get(vector3f *velocity, long rigid_body_index, s_havok_component *component, point3f const *point)
+{
+    s_havok_component *const *local_0 = &component;
+    s_havok_component *local_1 = *local_0;
+	if (!havok_component_rigid_body_get(rigid_body_index, local_1)->m_fixed)
+	{
+		hkVector4 havok_point;
+		hkVector4 havok_velocity;
+
+		havok_from_vector3d(&havok_point, (vector3f const *)point);
+		havok_component_rigid_body_get(rigid_body_index, local_1)->m_motion->getPointVelocity(havok_point, havok_velocity);
+		vector3d_from_havok(velocity, &havok_velocity);
+	}
+	else
+	{
+		*velocity = *g_4687a4;
+	}
+}
+
+// @retail 0x1d0b20
+void s_havok_component::rigid_body_inertia_get(long rigid_body_index, matrix3x3 *inertia)
+{
+	hkRotation havok_inertia;
+
+	havok_component_rigid_body_get(rigid_body_index, this)->m_motion->getInertiaWorld(havok_inertia);
+	vector3d_from_havok(&inertia->forward, &havok_inertia.m_col0);
+	vector3d_from_havok(&inertia->left, &havok_inertia.m_col1);
+	vector3d_from_havok(&inertia->up, &havok_inertia.m_col2);
+}
+
+#define MAX(a, b) ((a) > (b) ? (a) : (b))
+
+// @retail 0x1d0bb0
+real s_havok_component::rigid_body_mass_get(long rigid_body_index)
+{
+	return MAX(1.0f, havok_component_rigid_body_get(rigid_body_index, this)->m_motion->getMass());
+}
+
+// @retail 0x1d0c00
+inline bool s_havok_component::rigid_body_keyframed(long rigid_body_index)
+{
+	return havok_component_rigid_body_get(rigid_body_index, this)->m_motion->kind_code() == 6;
+}
+
+// @retail 0x1d0dd0
+void havok_component_rigid_body_linear_velocity_set(long rigid_body_index, s_havok_component *component, vector3f const *velocity)
+{
+	hkRigidBody *rigid_body = havok_component_rigid_body_get(rigid_body_index, component);
+
+	if (!rigid_body->m_fixed)
+	{
+		hkVector4 havok_velocity;
+
+		havok_from_vector3d(&havok_velocity, velocity);
+		havok_rigid_body_activate(rigid_body);
+		rigid_body->m_motion->setLinearVelocity(havok_velocity);
+	}
+}
+
+// @retail 0x1d0e50
+void havok_component_rigid_body_angular_velocity_set(long rigid_body_index, s_havok_component *component, vector3f const *velocity)
+{
+	s_havok_component *const *local_0 = &component;
+	component = *local_0;
+	if (!TEST_FIELD_BIT(component->flag1))
+	{
+		hkRigidBody *const *local_1 = &component->rigid_bodies.data[rigid_body_index].rigid_body;
+		hkRigidBody *const *const &kept_slot = local_1;
+		bool fixed = (*kept_slot)->m_fixed;
+		bool const &kept_fixed = fixed;
+		if (!kept_fixed)
+		{
+			hkVector4 havok_velocity;
+			hkRigidBody *rigid_body;
+
+			havok_from_vector3d(&havok_velocity, velocity);
+			rigid_body = *kept_slot;
+			havok_rigid_body_activate(rigid_body);
+			rigid_body->m_motion->setAngularVelocity(havok_velocity);
+		}
+	}
+}
+
+/* a member: its one caller (0x1c4c50) sets up the index (ECX) before the component (EDX), as for a member
+   whose `this` comes first */
+// @retail 0x1d10b0
+void s_havok_component::rigid_body_linear_velocity_add(long rigid_body_index, vector3f const *velocity)
+{
+	hkRigidBody *rigid_body = havok_component_rigid_body_get(rigid_body_index, this);
+	hkVector4 impulse;
+	real mass;
+
+	havok_from_vector3d(&impulse, velocity);
+	mass = rigid_body->m_motion->getMass();
+	__m128 mass4 = _mm_set_ss(mass);
+	impulse.m_quad = _mm_mul_ps(_mm_shuffle_ps(mass4, mass4, 0), impulse.m_quad);
+	havok_rigid_body_activate(rigid_body);
+	rigid_body->m_motion->applyLinearImpulse(impulse);
+}
+
+// @retail 0x1d1c10
+bool havok_component_any_rigid_body_active(s_havok_component *component)
+{
+	bool result = false;
+	long rigid_body_index;
+
+	for (rigid_body_index = 0; rigid_body_index < component->rigid_bodies.size; rigid_body_index++)
+	{
+		if (havok_component_rigid_body_get(rigid_body_index, component)->body_is_simulating().m_bool)
+		{
+			result = true;
+			break;
+		}
+	}
+	return result;
+}
+
+// @retail 0x1d1c60
+void havok_component_rigid_bodies_activate(s_havok_component *component)
+{
+	if (TEST_FIELD_BIT(component->flag5))
+	{
+		long rigid_body_index;
+
+		for (rigid_body_index = 0; rigid_body_index < component->rigid_bodies.size; rigid_body_index++)
+		{
+			havok_component_rigid_body_get(rigid_body_index, component)->activate();
+		}
+	}
+}
+
+// @retail 0x1d1ca0
+bool havok_component_main_rigid_body_movable(s_havok_component *component)
+{
+	long rigid_body_index = havok_component_main_rigid_body_index_get(component);
+	bool result = false;
+
+	if (rigid_body_index != NONE)
+	{
+		result = havok_component_rigid_body_get(rigid_body_index, component)->m_motion->kind_code() != 6 &&
+			!havok_component_rigid_body_get(rigid_body_index, component)->m_fixed;
+	}
+	return result;
+}
+
+/* the motion's transform, unless the body is fixed in a world (an inline of
+   hkRigidBody's, which retail inlines into 0x1d0cf0 once) */
+// @retail 0x1d8e80
+void hkRigidBody::motion_transform_set(hkTransform const &transform)
+{
+	havok_rigid_body_activate(this);
+	if (!m_fixed || !m_world)
+	{
+		m_motion->pose_write(transform);
+	}
+}
+
+void havok_component_remove_from_world(s_havok_component *component);
+void havok_component_add_to_world(s_havok_component *component);
+
+/* Retail passes the transform in EAX, the index in ECX and the component in EBX (a plain `ret`). Link-time code
+   generation gives this function that convention only while no out-of-line function calls it directly: its two
+   callers, 0x1d0c20 and 0x1d5120, reach it through s_havok_component::rigid_body_transform_set, the inline member
+   spelling in include/havok_components.h. With a direct call from either of them the component arrives on the stack. */
+// @retail 0x1d0cf0
+void havok_component_rigid_body_transform_set(long rigid_body_index, s_havok_component *component, hkTransform const *transform)
+{
+	hkTransform local;
+
+	local.set(*transform);
+	if (TEST_FIELD_BIT(component->transformed))
+	{
+		hkTransform inverse;
+
+		inverse.transform_set_to_inverse(component->transform);
+		local.transform_compose_in_place(inverse);
+	}
+	hkRigidBody *body = component->rigid_bodies[rigid_body_index].rigid_body;
+	if (body->m_fixed && TEST_FIELD_BIT(component->flag5))
+	{
+		havok_component_remove_from_world(component);
+		havok_component_rigid_body_get(rigid_body_index, component)->motion_transform_set(local);
+		havok_component_add_to_world(component);
+	}
+	else
+	{
+		body->motion_transform_set(local);
+	}
+}
+
+/* the Havok frame of a game matrix (its scale is not carried) */
+PRIVATE inline void component_matrix_frame(transform4x3f const *matrix, hkTransform *frame)
+{
+	havok_from_vector3d(&frame->m_rotation.m_col0, &matrix->forward);
+	havok_from_vector3d(&frame->m_rotation.m_col1, &matrix->left);
+	havok_from_vector3d(&frame->m_rotation.m_col2, &matrix->up);
+	hkVector4 position;
+	havok_from_vector3d(&position, (vector3f const *)&matrix->position);
+	frame->m_translation = position;
+}
+
+// @retail 0x1d0c20
+void havok_component_rigid_body_matrix_set(long rigid_body_index, s_havok_component *component, transform4x3f const *matrix)
+{
+	hkTransform transform;
+	/* read through its address: retail takes the component on the stack and loads it into EBX at the call */
+	s_havok_component *const *home = &component;
+
+	component_matrix_frame(matrix, &transform);
+	(*home)->rigid_body_transform_set(rigid_body_index, &transform);
+}
+
+/* a member: every retail caller sets up the component (ESI) last, as for a member whose `this` comes first */
+// @retail 0x1d1010
+void s_havok_component::rigid_body_linear_velocity_change(long rigid_body_index, vector3f const *change)
+{
+	vector3f velocity;
+
+	rigid_body_linear_velocity_get(this, rigid_body_index, &velocity);
+	velocity.i += change->i;
+	velocity.j += change->j;
+	velocity.k += change->k;
+	havok_component_rigid_body_linear_velocity_set(rigid_body_index, this, &velocity);
+}
+
+// @retail 0x1d1160
+void havok_component_rigid_body_point_impulse_apply(long rigid_body_index, s_havok_component *component, point3f const *point, vector3f const *velocity)
+{
+	if (TEST_FIELD_BIT(component->flag1))
+	{
+		component->rigid_body_linear_velocity_change(rigid_body_index, velocity);
+	}
+	else
+	{
+		hkRigidBody *rigid_body = havok_component_rigid_body_get(rigid_body_index, component);
+		hkVector4 havok_point;
+		hkVector4 impulse;
+		real mass;
+		__m128 mass4;
+
+		havok_from_vector3d(&havok_point, (vector3f const *)point);
+		/* the change bound by reference: callers then count it as written through (0x1c4c50 reloads
+		   its loop counter, kept beside the change, after this call) */
+		vector3f const &change = *velocity;
+		havok_from_vector3d(&impulse, &change);
+		mass = rigid_body->m_motion->getMass();
+		mass4 = _mm_set_ss(mass);
+		impulse.m_quad = _mm_mul_ps(_mm_shuffle_ps(mass4, mass4, 0), impulse.m_quad);
+		rigid_body->m_motion->applyPointImpulse(impulse, havok_point);
+	}
+}
+
+/* the state of an object's nodes the rigid bodies drive (0x1d1a20 reads it,
+   0x1d1b60 applies it) */
+#define MAXIMUM_HAVOK_NODES 64
+
+struct s_havok_node_states
+{
+	dword valid[MAXIMUM_HAVOK_NODES / 32];
+	transform4x3f matrices[MAXIMUM_HAVOK_NODES];
+	vector3f linear_velocities[MAXIMUM_HAVOK_NODES];
+	vector3f angular_velocities[MAXIMUM_HAVOK_NODES];
+};
+
+// @retail 0x1d1a20
+void havok_component_node_states_get(s_havok_component *component, s_havok_node_states *states)
+{
+	long rigid_body_index;
+
+	memset(states->valid, 0, sizeof(states->valid));
+	for (rigid_body_index = 0; rigid_body_index < component->rigid_bodies.size; rigid_body_index++)
+	{
+		if (component->rigid_bodies.data[rigid_body_index].node_count > 0)
+		{
+			long node_index = component->rigid_bodies.data[rigid_body_index].nodes[0];
+
+			if (node_index >= 0 && node_index < MAXIMUM_HAVOK_NODES)
+			{
+				states->valid[node_index >> 5] |= 1 << (node_index & 0x1f);
+				component->rigid_body_matrix_get(rigid_body_index, &states->matrices[node_index]);
+				rigid_body_linear_velocity_get(component, rigid_body_index, &states->linear_velocities[node_index]);
+				rigid_body_angular_velocity_get(component, rigid_body_index, &states->angular_velocities[node_index]);
+			}
+		}
+	}
+}
+
+// @retail 0x1d1b60
+void havok_component_node_states_set(s_havok_component *component, s_havok_node_states const *states)
+{
+	long rigid_body_index;
+	s_havok_component_rigid_body *bodies;
+
+	for (rigid_body_index = 0; rigid_body_index < component->rigid_bodies.size; rigid_body_index++)
+	{
+		bodies = component->rigid_bodies.data;
+		/* the pointer serves the test only; retail re-reads the array for the node */
+		if (bodies[rigid_body_index].node_count > 0)
+		{
+			long node_index = component->rigid_bodies.data[rigid_body_index].nodes[0];
+
+			if (node_index >= 0 && node_index < MAXIMUM_HAVOK_NODES &&
+				(states->valid[node_index >> 5] & (1 << (node_index & 0x1f))))
+			{
+				havok_component_rigid_body_matrix_set(rigid_body_index, component, &states->matrices[node_index]);
+				havok_component_rigid_body_linear_velocity_set(rigid_body_index, component, &states->linear_velocities[node_index]);
+				havok_component_rigid_body_angular_velocity_set(rigid_body_index, component, &states->angular_velocities[node_index]);
+			}
+		}
+	}
+}
+
+// @retail 0x1cefb0
+void havok_component_rigid_body_state_update(long rigid_body_index, s_havok_component *component)
+{
+	s_havok_component_rigid_body *rigid_body = &component->rigid_bodies.data[rigid_body_index];
+	point3f position;
+	vector3f linear_velocity;
+	vector3f angular_velocity;
+
+	havok_component_rigid_body_position_get(rigid_body_index, component, &position);
+	rigid_body_velocities_get(havok_component_rigid_body_get(rigid_body_index, component), &linear_velocity, &angular_velocity);
+	rigid_body->position = position;
+	rigid_body->linear_velocity = linear_velocity;
+	rigid_body->angular_velocity = angular_velocity;
+}
+
+void __stdcall havok_object_rebuild_component(long object_index, dword flags);
+
+/* puts the component's object back in the motion state its flags ask for */
+// @retail 0x1d2460
+void havok_component_refresh_phantom_bodies(s_havok_component *component)
+{
+	dword flags = component->unknown04;
+
+	if (flags & 0x104000)
+	{
+		if (!(flags & 0x2000))
+		{
+			if ((flags & 0x80000) && !(flags & 0x100000))
+			{
+				havok_object_rebuild_component(component->object_index, 0);
+			}
+		}
+		else if (flags & 0x100000)
+		{
+			havok_object_rebuild_component(component->object_index, 0x2000);
+		}
+	}
+}
+
+
+class c_material_shape;
+void havok_get_contact_material(c_material_shape *shape, hkEntity const *entity,
+	real *friction, real *restitution, short *material);
+
+struct s_component_contact_body
+{
+	c_material_shape *shape;
+	long key;
+	long unknown08;
+	s_component_contact_body *parent;
+	byte unknown10[8];
+	long type;
+	long unknown1c;
+	hkEntity *entity;
+};
+
+struct s_component_contact_pair
+{
+	byte unknown00[8];
+	s_component_contact_body *bodies[2];
+};
+
+// Keeps the larger material-adjusted impact speed until a gap of 0.35 seconds and records the impact time.
+// @retail 0x1cfd10
+void havok_component_record_impact_speed(s_component_contact_pair const *contact, s_havok_component *component, real scale)
+{
+	real friction[2];
+	short material;
+	real restitution;
+	for (long i = 0; i < 2; ++i)
+	{
+		s_component_contact_body *body = i == 0 ? contact->bodies[0] : contact->bodies[1];
+		s_component_contact_body *root = body;
+		while (root->parent)
+			root = root->parent;
+		hkEntity *entity = root->type == 1 ? root->entity : NULL;
+		havok_get_contact_material(body->shape, entity, &restitution, &friction[i], &material);
+	}
+	scale *= (real)sqrt(friction[1] * friction[0]);
+	s_game_time_globals *time = g_510c54;
+	if (!(scale > component->unknown14))
+	{
+		long local_0 = time->game_time;
+		long ticks = real_to_long(time->field_2_3 * 0.35f);
+		if (local_0 - component->unknown10 < ticks)
+			goto done;
+	}
+	component->unknown14 = scale;
+done:
+	component->unknown10 = time->game_time;
+}
+
+
+struct s_component_collision_rule
+{
+	dword flags;
+	char lower;
+	char upper;
+	byte unknown06[0x68 - 6];
+};
+
+struct s_component_collision_shape
+{
+	byte unknown00[8];
+	short rule_index;
+	byte unknown0a[2];
+};
+
+struct s_component_collision_model
+{
+	byte unknown00[0x2c];
+	s_component_collision_rule *rules;
+	byte unknown30[0x14];
+	s_component_collision_shape *shapes;
+};
+
+struct s_component_collision_model_link
+{
+	byte unknown00[0x24];
+	long physics_model_index;
+};
+
+struct s_component_collision_object
+{
+	long definition_index;
+	byte unknown04[0x10a - 4];
+	word flags10a_0 : 2;
+	word flag10a_2 : 1;
+	word flags10a_3 : 13;
+	byte unknown10c[0x13c - 0x10c];
+	long attached_index;
+};
+
+struct s_component_collision_header
+{
+	short identifier;
+	byte flags;
+	byte type;
+	long unknown04;
+	s_component_collision_object *object;
+};
+
+// Checks the body level, object type, attachment and biped state against the phantom rules.
+// @retail 0x1d1d00
+bool havok_phantom_can_accept_object(long other_component_index, long shape_index, long component_index)
+{
+	bool result = false;
+	if (other_component_index != NONE)
+	{
+		s_havok_component *component = havok_component_get(component_index);
+		s_component_collision_object *object = ((s_component_collision_header *)g_4e0300->data)[component->object_index & 0xffff].object;
+		s_component_transform_definition *definition = (s_component_transform_definition *)g_4e3b44[object->definition_index & 0xffff].bytes;
+		s_component_collision_model_link *model = (s_component_collision_model_link *)g_4e3b44[definition->model_index & 0xffff].bytes;
+		s_component_collision_model *physics = (s_component_collision_model *)g_4e3b44[model->physics_model_index & 0xffff].bytes;
+		s_component_collision_rule *rule = &physics->rules[physics->shapes[shape_index].rule_index];
+		s_havok_component *other = havok_component_get(other_component_index);
+		s_component_collision_header *header = &((s_component_collision_header *)g_4e0300->data)[other->object_index & 0xffff];
+		s_component_collision_object *other_object = header->object;
+		long mode = *(char *)&other->unknown1c;
+		long type = header->type;
+		long type_mask = 1 << type;
+		bool attached = (type_mask & 3) && ((s_component_collision_object *)havok_object_get(other->object_index))->attached_index != NONE;
+		bool flagged = (type_mask & 1) && TEST_FIELD_BIT(other_object->flag10a_2);
+		if (mode)
+		{
+			long lower = rule->lower;
+			long pinned = mode < lower ? lower : rule->upper < mode ? rule->upper : mode;
+			if (pinned != mode)
+				goto done;
+		}
+		dword flags = rule->flags;
+		if (attached)
+		{
+			if (flags & 8)
+				goto done;
+		}
+		else if (flags & 16)
+			goto done;
+		if ((flagged && (flags & 0x08000000)) || (flags & (1 << (type + 5))))
+			goto done;
+		result = true;
+	}
+done:
+	return result;
+}
+
+
+void __cdecl havok_array_set_capacity(void *array, long capacity, long element_size);
+
+struct s_component_small_bytes
+{
+	byte *data;
+	long size;
+	dword capacity_and_flags;
+	byte embedded[4];
+
+	s_component_small_bytes()
+	{
+		data = embedded;
+		size = 0;
+		capacity_and_flags = 0x80000004;
+	}
+	void resize(long count)
+	{
+		long capacity = capacity_and_flags & 0x7fffffff;
+		if (capacity < count)
+		{
+			capacity *= 2;
+			havok_array_set_capacity(this, count >= capacity ? count : capacity, 1);
+		}
+		size = count;
+	}
+};
+
+class c_component_body_state
+{
+public:
+	c_component_body_state(hkEntity *body, byte const *values, long count, bool enabled);
+	point3f position;
+	vector3f velocity;
+	vector3f angular_velocity;
+	hkVector4 vector;
+	hkEntity *body;
+	byte active;
+	byte flags;
+	s_component_small_bytes values;
+};
+
+// @retail 0x1d86d0
+c_component_body_state::c_component_body_state(hkEntity *body, byte const *values, long count, bool enabled)
+	: body(body), active(0), flags(0)
+{
+	velocity = *g_4687a4;
+	angular_velocity = *g_4687a4;
+	position = *g_468788;
+	vector.m_quad = _mm_setzero_ps();
+	havok_entity_property_2003_set(body, 0);
+	this->values.resize(count);
+	if (enabled)
+		flags |= 1;
+	else
+		flags &= ~1;
+	for (long i = 0; i < count; ++i)
+		this->values.data[i] = values[i];
+}
+
+
+// Adds a rigid body with its node list, caches its motion and tags it with the component and body indices.
+// @retail 0x1d0080
+void havok_component_rigid_body_add(hkRigidBody *body, s_havok_component *component, byte const *values, long count, bool enabled)
+{
+	s_havok_object *object = havok_object_get(component->object_index);
+	long body_index = component->rigid_bodies.size;
+	s_havok_array60 *array = &component->rigid_bodies;
+	if (array->size == (array->capacity_and_flags & 0x7fffffff))
+		havok_array_double_capacity(array, sizeof(s_havok_component_rigid_body));
+	new (&array->data[array->size++]) c_component_body_state((hkEntity *)body, values, count, enabled);
+	havok_component_rigid_body_state_update(body_index, component);
+	havok_entity_component_index_set((hkEntity *)body, object->havok_component_index);
+	havok_entity_property_2002_set((hkEntity *)body, *(s_havok_property_word const *)&body_index);
+	if (body->m_motion->kind_code() != 7 && body->m_motion->kind_code() != 6)
+		component->unknown04 |= 0x8000;
+}
+
+class c_component_rotation
+{
+public:
+	hkVector4 value;
+	void set(hkRotation const &rotation);
+};
+
+void __cdecl havok_body_set_velocities_to_reach(hkVector4 const *position, c_component_rotation const *rotation, real frequency, hkRigidBody *body);
+
+// Sets linear and angular velocities to reach the target body transform in one tick.
+// @retail 0x1d0ee0
+void havok_component_keyframe_body(long rigid_body_index, s_havok_component *component, transform4x3f const *matrix)
+{
+	hkTransform transform;
+	hkVector4 translation;
+	real frequency = (real)g_510c54->field_2_3;
+	transform.m_rotation.m_col0.set(matrix->forward.i, matrix->forward.j, matrix->forward.k);
+	transform.m_rotation.m_col1.set(matrix->left.i, matrix->left.j, matrix->left.k);
+	transform.m_rotation.m_col2.set(matrix->up.i, matrix->up.j, matrix->up.k);
+	translation.set(matrix->position.x, matrix->position.y, matrix->position.z);
+	transform.m_translation = translation;
+	if (TEST_FIELD_BIT(component->transformed))
+	{
+		hkTransform inverse;
+		inverse.transform_set_to_inverse(component->transform);
+		transform.transform_compose_in_place(inverse);
+	}
+	c_component_rotation rotation;
+	rotation.set(transform.m_rotation);
+	havok_body_set_velocities_to_reach(&transform.m_translation, &rotation, frequency,
+		havok_component_rigid_body_get(rigid_body_index, component));
+}
+
+PRIVATE __forceinline real component_scalar_magnitude(real value)
+{
+	return value >= 0.0f ? value : 0.0f - value;
+}
+
+#define COMPONENT_SCALAR_PIN(value, lower, upper) ((value) < (lower) ? (lower) : (value) > (upper) ? (upper) : (value))
+
+PRIVATE __forceinline real component_acceleration_scale(real target, real acceleration, real exponent)
+{
+	real result;
+	if (exponent > 0.001f)
+		result = (real)pow(component_scalar_magnitude(target), exponent) * acceleration;
+	else
+		result = acceleration;
+	return result;
+}
+
+/* one tick of a component's speed toward a target position: the acceleration (scaled by a power of the distance
+   and, when asked, divided by the mass) is applied until the stopping distance is reached, after which the speed
+   follows sqrt(2 a d); returns the change in speed pinned to one tick's acceleration and stores |velocity / limit|
+   in *ratio */
+// The tick length is read at each use, once in each arm of the mass test and again for the stop distance: retail
+// forms the rate's address in both arms and keeps it (`mulss xmm0, [eax + 4]`, `add eax, 4`, later `[eax]`).
+// @retail 0x1d2280
+real havok_phantom_compute_velocity_change(bool allow_reverse, bool scale_by_mass, real mass, real target, real acceleration,
+	real velocity, real limit, real position, real exponent, bool force_acceleration, real *ratio)
+{
+	real scaled_acceleration = component_acceleration_scale(target, acceleration, exponent);
+	real step;
+	if (scale_by_mass && mass > 0.001f)
+		step = scaled_acceleration / mass * component_time_step();
+	else
+		step = scaled_acceleration * component_time_step();
+	real magnitude = component_scalar_magnitude(step);
+	target -= position;
+	real next_velocity;
+	if (step > 0.001f)
+	{
+		if (force_acceleration)
+			next_velocity = velocity + step;
+		else
+		{
+			real stop_distance = (velocity / step + 1.0f) * (velocity * component_time_step()) * 0.5f;
+			if (target > stop_distance && target > step)
+				next_velocity = velocity + step;
+			else if (target < 0.0f)
+				next_velocity = velocity;
+			else
+				next_velocity = (real)sqrt(2.0f * (step * target));
+		}
+		next_velocity = COMPONENT_SCALAR_PIN(next_velocity, allow_reverse ? -FLT_MAX : velocity, limit);
+	}
+	else
+		next_velocity = COMPONENT_SCALAR_PIN(velocity + step, 0.0f - limit, allow_reverse ? FLT_MAX : velocity);
+	real fraction = component_scalar_magnitude(limit) > 0.001f ? component_scalar_magnitude(velocity / limit) : 0.0f;
+	*ratio = fraction;
+	return COMPONENT_SCALAR_PIN(next_velocity - velocity, 0.0f - magnitude, magnitude);
+}
+
+#undef COMPONENT_SCALAR_PIN
+
+struct s_component_contact_link
+{
+	char shape_index;
+	char body_index;
+	byte count;
+	char kind;
+	long object_index;
+};
+
+struct s_component_linked_object
+{
+	byte unknown00[0x3e4];
+	long linked_object;
+};
+
+// Decrements the overlap count and removes the object and body link when the last contact ends.
+// @retail 0x1d2070
+void havok_component_remove_phantom_overlap(hkEntity const *entity, s_havok_component *component, long component_index, long kind, long shape_index)
+{
+	long other_component = havok_entity_property_get(entity, HAVOK_PROPERTY_COMPONENT_INDEX);
+	long body_index = havok_entity_property_get(entity, HAVOK_PROPERTY_2002);
+	if (other_component != NONE && other_component != component_index && component->unknown94)
+	{
+		s_havok_array08 *array = component->unknown94;
+		long other_object_index = havok_component_get(other_component)->object_index;
+		for (long i = 0; i < array->size; ++i)
+		{
+			s_component_contact_link *link = (s_component_contact_link *)&array->data[i];
+			if (link->object_index == other_object_index && link->kind == kind &&
+				link->body_index == body_index && link->shape_index == shape_index)
+			{
+				if (--link->count == 0)
+				{
+					s_component_collision_object *object = ((s_component_collision_header *)g_4e0300->data)[component->object_index & 0xffff].object;
+					s_component_transform_definition *definition = (s_component_transform_definition *)g_4e3b44[object->definition_index & 0xffff].bytes;
+					s_component_collision_model_link *model = (s_component_collision_model_link *)g_4e3b44[definition->model_index & 0xffff].bytes;
+					s_component_collision_model *physics = (s_component_collision_model *)g_4e3b44[model->physics_model_index & 0xffff].bytes;
+					s_component_collision_rule *rule = &physics->rules[physics->shapes[shape_index].rule_index];
+					array->remove_at(i);
+					if (rule->flags & 0x01000000)
+					{
+						s_component_collision_header *header = &((s_component_collision_header *)g_4e0300->data)[other_object_index & 0xffff];
+						if ((1 << header->type) & 1)
+						{
+							s_component_linked_object *other_object = (s_component_linked_object *)header->object;
+							if (other_object->linked_object == component->object_index)
+								other_object->linked_object = NONE;
+						}
+					}
+				}
+				break;
+			}
+		}
+		if (array->size == 0)
+		{
+			delete component->unknown94;
+			component->unknown94 = NULL;
+		}
+	}
+}
+
+
+class c_contact_link_allocator
+{
+public:
+	virtual void slot0() = 0;
+	virtual void slot1() = 0;
+	virtual void slot2() = 0;
+	virtual void slot3() = 0;
+	virtual void *allocate(long size, long category) = 0;
+};
+
+struct s_contact_link_array : s_havok_array08
+{
+ s_contact_link_array()
+ {
+  data = NULL;
+  size = 0;
+  capacity_and_flags = 0x80000000;
+ }
+ static void *operator new(size_t size)
+ {
+  return ((c_contact_link_allocator *)g_480118)->allocate(size, 0x12);
+ }
+};
+
+// Adds or increments a link to another body when the phantom shape accepts the object.
+// @retail 0x1d1e40
+void havok_component_add_phantom_overlap(long component_index, s_havok_component *component, hkEntity const *entity, long kind, long shape_index)
+{
+	long other_component = havok_entity_property_get(entity, HAVOK_PROPERTY_COMPONENT_INDEX);
+	long body_index = havok_entity_property_get(entity, HAVOK_PROPERTY_2002);
+	if (other_component != NONE && other_component != component_index &&
+		havok_phantom_can_accept_object(other_component, shape_index, component_index))
+	{
+		long other_object_index = havok_component_get(other_component)->object_index;
+		if (!component->unknown94)
+		{
+			component->unknown94 = new s_contact_link_array;
+		}
+		s_havok_array08 *array = component->unknown94;
+		s_component_contact_link *link;
+		for (long i = 0; i < array->size; ++i)
+		{
+			link = (s_component_contact_link *)&array->data[i];
+			if (link->object_index == other_object_index && link->kind == kind &&
+				link->body_index == body_index && link->shape_index == shape_index)
+				goto found;
+		}
+		{
+			s_component_collision_object *object = ((s_component_collision_header *)g_4e0300->data)[component->object_index & 0xffff].object;
+			s_component_transform_definition *definition = (s_component_transform_definition *)g_4e3b44[object->definition_index & 0xffff].bytes;
+			s_component_collision_model_link *model = (s_component_collision_model_link *)g_4e3b44[definition->model_index & 0xffff].bytes;
+			s_component_collision_model *physics = (s_component_collision_model *)g_4e3b44[model->physics_model_index & 0xffff].bytes;
+			s_component_collision_rule *rule = &physics->rules[physics->shapes[shape_index].rule_index];
+			if (array->size == (array->capacity_and_flags & 0x7fffffff))
+				havok_array_double_capacity(array, 8);
+			link = (s_component_contact_link *)&array->data[array->size++];
+			link->kind = (char)kind;
+			link->shape_index = (char)shape_index;
+			link->body_index = (char)body_index;
+			link->count = 0;
+			link->object_index = other_object_index;
+			if (rule->flags & 0x01000000)
+			{
+				s_component_collision_header *header = &((s_component_collision_header *)g_4e0300->data)[other_object_index & 0xffff];
+				if ((1 << header->type) & 1)
+				{
+					s_component_linked_object *other_object = (s_component_linked_object *)header->object;
+					if (other_object->linked_object == NONE)
+						other_object->linked_object = component->object_index;
+				}
+			}
+		}
+found:
+		++link->count;
+	}
+}
+
+
+PRIVATE inline void component_property_replace(hkEntity *entity, dword key, s_havok_property_word value)
+{
+ if (havok_entity_property_exists(entity, key))
+  entity->entity_property_erase(key);
+ entity->entity_property_put(key, value);
+}
+
+/* the size of the loaded cache file, 0 when none is loaded */
+PRIVATE inline long cache_file_size_1d01c0()
+{
+ if (cache_file_globals.loaded)
+  return cache_file_globals.header.unknown1c;
+ return 0;
+}
+
+/* drops a reference to a body and frees it when none are left, unless it sits
+   in the pinned memory range (from 0x80061000 to the end of the loaded cache
+   file's size past it); the size helper is called twice on purpose, since a
+   limit computed once is shared and changes the add/sub spelling of the sum */
+PRIVATE inline void component_body_release(c_havok_reference_counted *body)
+{
+ --body->reference_count;
+ if (body->reference_count == 0)
+ {
+  long value = (long)body;
+  if ((value < (long)0x80061000 ? (long)0x80061000 : value > (long)0x80061000 + cache_file_size_1d01c0() ? (long)0x80061000 + cache_file_size_1d01c0() : value) == value)
+   body->reference_count = 1;
+  else
+   delete body;
+ }
+}
+
+/* frees an hkArray's storage unless the array does not own it */
+PRIVATE inline void nodes_free_1d01c0(s_havok_array *array)
+{
+ if (!(array->capacity_and_flags & 0x80000000))
+  g_480118->allocate((long)array->data, array->capacity_and_flags & 0x7fffffff, 0x12);
+}
+
+// Releases constraints, rigid bodies and node storage and resets the component flags and body indices.
+// @retail 0x1d01c0
+void __stdcall havok_component_release_bodies(s_havok_component *component)
+{
+ for (long i = 0; i < component->unknown7c.size; ++i)
+ {
+  s_havok_component_element0c *entry = &component->unknown7c.data[i];
+  havok_reference_remove((c_havok_reference_counted *)entry->contact);
+  entry->contact = NULL;
+ }
+ for (long i = 0; i < component->rigid_bodies.size; ++i)
+ {
+  s_havok_component_rigid_body *entry = &component->rigid_bodies.data[i];
+  hkRigidBody *body = entry->rigid_body;
+  component_property_replace((hkEntity *)body, HAVOK_PROPERTY_COMPONENT_INDEX, NONE);
+  component_property_replace((hkEntity *)body, HAVOK_PROPERTY_2002, NONE);
+  component_body_release((c_havok_reference_counted *)body);
+  entry->rigid_body = NULL;
+  nodes_free_1d01c0((s_havok_array *)&entry->nodes);
+ }
+ component->unknown04 = 0;
+ component->unknown1c = false;
+ component->unknown18 = (char)0xff;
+ component->unknown19 = (char)0xff;
+ component->rigid_bodies.size = 0;
+ component->unknown7c.size = 0;
+ if (component->rigid_body)
+ {
+  havok_reference_remove((c_havok_reference_counted *)component->rigid_body);
+  component->rigid_body = NULL;
+ }
+ if (component->unknown9c)
+ {
+  havok_reference_remove((c_havok_reference_counted *)component->unknown9c);
+  component->unknown9c = 0;
+ }
+}
+
+
+
+
+struct s_component_node_object
+{
+ long definition_index;
+ byte unknown04[0x116 - 4];
+ short matrices_offset;
+};
+
+struct s_component_node_link
+{
+ byte unknown00[6];
+ short parent;
+ short sibling;
+ short child;
+};
+
+struct s_component_node_physics
+{
+ byte unknown00[0xcc];
+ s_component_node_link *nodes;
+};
+
+struct s_component_node_default
+{
+ byte unknown00[0xc];
+ point3f position;
+ quaternionf rotation;
+ byte unknown28[0x60 - 0x28];
+};
+
+struct s_component_node_render_model
+{
+ byte unknown00[0x4c];
+ s_component_node_default *nodes;
+};
+
+void matrix4x3_invert(transform4x3f const *in, transform4x3f *out);
+matrix3x3 *matrix3x3_from_quaternion(matrix3x3 *out, quaternionf const *rotation);
+void orientation_from_matrix4x3(transform4x3f const *matrix, rigid_transform_scaled *out);
+
+PRIVATE inline transform4x3f *component_node_matrices(long object_index)
+{
+ s_component_node_object *object = (s_component_node_object *)havok_object_get(object_index);
+ return (transform4x3f *)((byte *)object + object->matrices_offset);
+}
+
+// Walks the node tree to recover local poses for moved nodes and restore marked nodes from model defaults.
+// @retail 0x1d3d20 standard
+void s_havok_component::havok_component_rebuild_node_subtree(long node_index, dword *updated, dword const *restore,
+ rigid_transform_scaled *orientations, long unknown)
+{
+ s_havok_component *component = this;
+ s_component_node_object *object = (s_component_node_object *)havok_object_get(component->object_index);
+ s_component_transform_definition *definition = (s_component_transform_definition *)g_4e3b44[object->definition_index & 0xffff].bytes;
+ s_component_transform_model *model = (s_component_transform_model *)g_4e3b44[definition->model_index & 0xffff].bytes;
+ long physics_index = ((s_component_collision_model_link *)model)->physics_model_index;
+ s_component_node_physics *physics = (s_component_node_physics *)g_4e3b44[physics_index & 0xffff].bytes;
+ s_component_node_link *node = &physics->nodes[node_index];
+ short parent = node->parent;
+ s_component_node_render_model *render_model = (s_component_node_render_model *)g_4e3b44[model->render_model_index & 0xffff].bytes;
+ if (parent != NONE)
+ {
+  dword mask = 1 << (node_index & 31);
+  if (updated[node_index >> 5] & mask)
+  {
+   if (orientations)
+   {
+    transform4x3f *matrices = component_node_matrices(component->object_index);
+    s_slot_object_view *anchor_object = object_get(component->object_index);
+    transform4x3f *parent_matrix = (transform4x3f *)((byte *)anchor_object + parent * sizeof(transform4x3f) + anchor_object->node_matrices_offset);
+    transform4x3f inverse;
+    transform4x3f relative;
+    matrix4x3_invert(parent_matrix, &inverse);
+    matrix4x3_concatenate(&inverse, &matrices[(short)node_index], &relative);
+    orientation_from_matrix4x3(&relative, &orientations[node_index]);
+   }
+  }
+  else if (restore[node_index >> 5] & mask)
+  {
+   s_component_node_default *initial = &render_model->nodes[node_index];
+   transform4x3f *matrices = component_node_matrices(component->object_index);
+   transform4x3f *matrix = object_node_matrix(object_get(component->object_index), (short)node_index);
+   matrix3x3_from_quaternion(&matrix->rotation, &initial->rotation);
+   matrix->position.x = 0.0f;
+   matrix->position.y = 0.0f;
+   matrix->position.z = 0.0f;
+   matrix->scale = 1.0f;
+   matrix->position = initial->position;
+   matrix4x3_concatenate(&matrices[parent], matrix, matrix);
+   updated[node_index >> 5] |= mask;
+   if (orientations)
+   {
+    orientations[node_index].rotation = initial->rotation;
+    orientations[node_index].position = initial->position;
+    orientations[node_index].scale = 1.0f;
+   }
+  }
+ }
+ long child = node->child;
+ while (child != NONE)
+ {
+  s_component_node_link *next = &physics->nodes[child];
+  component->havok_component_rebuild_node_subtree(child, updated, restore, orientations, unknown);
+  child = next->sibling;
+ }
+}
+
+class c_extent_shape;
+real __stdcall havok_shape_get_dimensions(c_extent_shape *shape, real *minimum, real *maximum);
+
+// Returns the estimated radius of the collision shape on the selected rigid body.
+// @retail 0x1d1230
+real s_havok_component::havok_component_body_radius_get(long rigid_body_index)
+{
+    real minimum, maximum;
+    hkRigidBody *body = rigid_bodies[rigid_body_index].rigid_body;
+    return havok_shape_get_dimensions(*(c_extent_shape **)((byte *)body + 0xc), &minimum, &maximum);
+}
+
+struct s_component_joint_override
+{
+    short type;
+    short index;
+    long unknown04;
+    real strength;
+};
+
+struct s_component_joint_override_group
+{
+    byte unknown00[8];
+    long count;
+    s_component_joint_override *entries;
+    byte unknown10[8];
+};
+
+struct s_component_joint_angles
+{
+    byte unknown00[0x78];
+    real twist_minimum, twist_maximum;
+    real cone_minimum, cone_maximum;
+    real plane_minimum, plane_maximum;
+    real strength;
+};
+
+struct s_component_joint_hinge
+{
+    byte unknown00[0x78];
+    real strength;
+    real minimum, maximum;
+};
+
+struct s_component_joint_model
+{
+    byte unknown00[0x30];
+    long override_count;
+    s_component_joint_override_group *overrides;
+    byte unknown38[0xbc - 0x38];
+    s_component_joint_angles *angles;
+    byte unknownc0[0xec - 0xc0];
+    s_component_joint_hinge *hinges;
+};
+
+// Scales the angle limits and strength of a ragdoll or limited hinge, honoring model strength overrides.
+// @retail 0x1d35d0
+void havok_component_scale_joint_limits(s_havok_component *component, long constraint_index, real scale)
+{
+    s_havok_component_element0c *constraint = &component->unknown7c.data[constraint_index];
+    s_component_object_transform_view *object = (s_component_object_transform_view *)havok_object_get(component->object_index);
+    s_component_transform_definition *definition = (s_component_transform_definition *)g_4e3b44[object->definition_index & 0xffff].bytes;
+    s_component_collision_model_link *model = (s_component_collision_model_link *)g_4e3b44[definition->model_index & 0xffff].bytes;
+    s_component_joint_model *physics = (s_component_joint_model *)g_4e3b44[model->physics_model_index & 0xffff].bytes;
+    real override_strength = 0.0f;
+    for (long i = 0; i < physics->override_count; ++i)
+    {
+        s_component_joint_override_group *group = &physics->overrides[i];
+        for (long j = 0; j < group->count; ++j)
+        {
+            s_component_joint_override *entry = &group->entries[j];
+            if (entry->type == constraint->unknown00 && entry->index == constraint->unknown02)
+            {
+                override_strength = entry->strength;
+                break;
+            }
+        }
+    }
+    switch (constraint->unknown00)
+    {
+    case 2:
+        {
+            s_component_joint_angles *angles = &physics->angles[constraint->unknown02];
+            real *joint = (real *)constraint->contact;
+            joint[0x8c / 4] = (angles->twist_minimum > angles->twist_maximum ? angles->twist_maximum : angles->twist_minimum) * scale * 0.01745329238474369f;
+            joint[0x90 / 4] = (angles->twist_minimum > angles->twist_maximum ? angles->twist_minimum : angles->twist_maximum) * scale * 0.01745329238474369f;
+            joint[0x84 / 4] = (real)sin((angles->plane_minimum > angles->plane_maximum ? angles->plane_maximum : angles->plane_minimum) * scale * 0.01745329238474369f);
+            joint[0x88 / 4] = (real)sin((angles->plane_minimum > angles->plane_maximum ? angles->plane_minimum : angles->plane_maximum) * scale * 0.01745329238474369f);
+            joint[0x80 / 4] = (real)cos((angles->cone_minimum > angles->cone_maximum ? angles->cone_minimum : angles->cone_maximum) * scale * 0.01745329238474369f);
+            ((lane_a_ragdoll *)joint)->set_strength((override_strength != 0.0f ? override_strength : angles->strength) * scale);
+        }
+        break;
+    case 1:
+        {
+            s_component_joint_hinge *hinge = &physics->hinges[constraint->unknown02];
+            real *joint = (real *)constraint->contact;
+            real strength = override_strength;
+            if (strength == 0.0f)
+                strength = hinge->strength;
+            joint[0xd0 / 4] = strength * scale;
+            real lower = 0.0f - hinge->minimum;
+            real upper = 0.0f - hinge->maximum;
+            joint[0xc8 / 4] = (lower > upper ? upper : lower) * scale * 0.01745329238474369f;
+            lower = 0.0f - hinge->minimum;
+            upper = 0.0f - hinge->maximum;
+            joint[0xcc / 4] = (lower > upper ? lower : upper) * scale * 0.01745329238474369f;
+        }
+        break;
+    }
+}
+
+// Copies the first joint pivot to both outputs or sets both to the origin for unsupported joint types.
+// @retail 0x1cff80
+void havok_constraint_pivots_get(s_havok_component_element0c const *constraint, point3f *pivot_a, point3f *pivot_b)
+{
+    switch (constraint->unknown00)
+    {
+    case 2:
+        {
+            lane_a_ragdoll *joint = (lane_a_ragdoll *)constraint->contact;
+            c_component_joint_snapshot_2 snapshot;
+            joint->export_description(&snapshot);
+            real x = snapshot.pivot_a.m128_f32[0];
+            real y = snapshot.pivot_a.m128_f32[1];
+            real z = snapshot.pivot_a.m128_f32[2];
+            pivot_a->x = x;
+            pivot_a->y = y;
+            pivot_a->z = z;
+            pivot_b->x = x;
+            pivot_b->y = y;
+            pivot_b->z = z;
+        }
+        break;
+    case 1:
+        {
+            lane_a_limited_hinge *joint = (lane_a_limited_hinge *)constraint->contact;
+            c_component_joint_snapshot_1 snapshot;
+            joint->export_description(&snapshot);
+            real x = snapshot.pivot_a.m128_f32[0];
+            real y = snapshot.pivot_a.m128_f32[1];
+            real z = snapshot.pivot_a.m128_f32[2];
+            pivot_a->x = x;
+            pivot_a->y = y;
+            pivot_a->z = z;
+            pivot_b->x = x;
+            pivot_b->y = y;
+            pivot_b->z = z;
+        }
+        break;
+    case 0:
+        {
+            lane_a_hinge *joint = (lane_a_hinge *)constraint->contact;
+            c_component_joint_snapshot_0 snapshot;
+            joint->export_description(&snapshot);
+            real x = snapshot.pivot_a.m128_f32[0];
+            real y = snapshot.pivot_a.m128_f32[1];
+            real z = snapshot.pivot_a.m128_f32[2];
+            pivot_a->x = x;
+            pivot_a->y = y;
+            pivot_a->z = z;
+            pivot_b->x = x;
+            pivot_b->y = y;
+            pivot_b->z = z;
+        }
+        break;
+    case 4:
+        {
+            lane_a_ball_socket *joint = (lane_a_ball_socket *)constraint->contact;
+            c_component_joint_snapshot_4 snapshot;
+            joint->export_description(&snapshot);
+            real x = snapshot.pivot_a.m128_f32[0];
+            real y = snapshot.pivot_a.m128_f32[1];
+            real z = snapshot.pivot_a.m128_f32[2];
+            pivot_a->x = x;
+            pivot_a->y = y;
+            pivot_a->z = z;
+            pivot_b->x = x;
+            pivot_b->y = y;
+            pivot_b->z = z;
+        }
+        break;
+    default:
+        *pivot_a = *g_468788;
+        *pivot_b = *g_468788;
+        break;
+    }
+}
+
+struct s_component_bounds
+{
+    __m128 lower;
+    __m128 upper;
+};
+
+class c_component_bounds_lookup
+{
+public:
+    virtual void slot0() = 0;
+    virtual void slot1() = 0;
+    virtual void slot2() = 0;
+    virtual void slot3() = 0;
+    virtual void slot4() = 0;
+    virtual void slot5() = 0;
+    virtual void slot6() = 0;
+    virtual void slot7() = 0;
+    virtual void bounds(void *handle, s_component_bounds *output) = 0;
+};
+
+struct s_component_bounds_world
+{
+    byte unknown00[0xc4];
+    c_component_bounds_lookup *lookup;
+};
+
+struct s_component_bounds_body
+{
+    byte unknown00[0x80];
+    real padding;
+    byte unknown84[0xc];
+};
+
+struct s_component_bounds_model
+{
+    byte unknown00[0x3c];
+    s_component_bounds_body *bodies;
+};
+
+extern hkWorld *g_51e9a4;
+
+// a vector of four copies of a real
+PRIVATE inline __m128 component_bounds_splat(real value)
+{
+    __m128 const single = _mm_set_ss(value);
+    return _mm_shuffle_ps(single, single, 0);
+}
+
+// Combines padded rigid body bounds into a sphere and reports whether it could be computed.
+// @retail 0x1d44f0
+bool __stdcall havok_component_bounding_sphere_get(s_havok_component *component, point3f *center, real *radius)
+{
+    bool result = false;
+    if (component->rigid_bodies.size > 0 && TEST_FIELD_BIT(component->flag5) && TEST_FIELD_BIT(component->flag11))
+    {
+        s_component_object_transform_view *object = (s_component_object_transform_view *)havok_object_get(component->object_index);
+        byte *definition_bytes = g_4e3b44[object->definition_index & 0xffff].bytes;
+        if (!(definition_bytes[0x1c] & 2))
+        {
+            s_component_transform_definition *definition = (s_component_transform_definition *)definition_bytes;
+            s_component_collision_model_link *model = (s_component_collision_model_link *)g_4e3b44[definition->model_index & 0xffff].bytes;
+            s_component_bounds_model *physics = (s_component_bounds_model *)g_4e3b44[model->physics_model_index & 0xffff].bytes;
+            s_component_bounds combined;
+            for (long i = 0; i < component->rigid_bodies.size; i++)
+            {
+                long node_count = component->rigid_bodies.data[i].node_count;
+                s_havok_component_rigid_body *body = &component->rigid_bodies.data[i];
+                void *shape = (byte *)body->rigid_body + 0xc;
+                real padding = 0.0f;
+                for (long j = 0; j < node_count; j++)
+                {
+                    s_component_bounds_body *node_body = &physics->bodies[body->nodes[j]];
+                    padding = padding > node_body->padding ? padding : node_body->padding;
+                }
+                s_component_bounds bounds;
+                ((s_component_bounds_world *)g_51e9a4)->lookup->bounds(shape ? (byte *)shape + 0x10 : NULL, &bounds);
+                if (padding != 0.0f)
+                {
+                    bounds.lower.m128_f32[0] -= padding;
+                    bounds.upper.m128_f32[0] += padding;
+                    bounds.lower.m128_f32[1] -= padding;
+                    bounds.upper.m128_f32[1] += padding;
+                    bounds.lower.m128_f32[2] -= padding;
+                    bounds.upper.m128_f32[2] += padding;
+                }
+                if (i == 0)
+                {
+                    combined.lower = bounds.lower;
+                    combined.upper = bounds.upper;
+                }
+                else
+                {
+                    combined.lower = _mm_min_ps(combined.lower, bounds.lower);
+                    combined.upper = _mm_max_ps(combined.upper, bounds.upper);
+                }
+            }
+            __m128 middle = _mm_mul_ps(component_bounds_splat(0.5f), _mm_add_ps(combined.lower, combined.upper));
+            __m128 extent = _mm_mul_ps(component_bounds_splat(0.5f), _mm_sub_ps(combined.upper, combined.lower));
+            center->x = middle.m128_f32[0];
+            center->y = middle.m128_f32[1];
+            center->z = middle.m128_f32[2];
+            __m128 square = _mm_mul_ps(extent, extent);
+            __m128 sum = _mm_add_ss(_mm_shuffle_ps(square, square, 0xaa), _mm_add_ss(_mm_shuffle_ps(square, square, 0x55), square));
+            __m128 length = _mm_sqrt_ss(sum);
+            real value;
+            _mm_store_ss(&value, length);
+            *radius = value + 0.001f;
+            result = true;
+        }
+    }
+    return result;
+}
+
+struct s_component_surface
+{
+    byte unknown00[6];
+    short material;
+};
+
+struct s_component_surface_mesh
+{
+    byte unknown00[0x2c];
+    s_component_surface *surfaces;
+};
+
+struct s_slot_entry_list;
+extern s_slot_entry_list *g_4e0340;
+bool structure_get_surface_velocity(long index, vector3f *result);
+
+PRIVATE __forceinline real component_surface_length(vector3f const *v)
+{
+    return (real)sqrt(v->i * v->i + v->j * v->j + v->k * v->k);
+}
+
+/* the word is copied before the search: havok_body_update_surface_velocity then keeps its zero in edi
+   across the erase, as retail does (byte match; the parameter used directly keeps it in ebx) */
+PRIVATE __forceinline void component_surface_property_set(hkEntity *entity, s_havok_property_word property)
+{
+    s_havok_property_word word = property;
+    if (havok_entity_property_exists(entity, HAVOK_PROPERTY_2003))
+        entity->entity_property_erase(HAVOK_PROPERTY_2003);
+    entity->entity_property_put(HAVOK_PROPERTY_2003, word);
+}
+
+/* clears a vector; havok_body_update_surface_velocity stores through this inline function:
+   written in place, its store keeps structure_get_surface_velocity's result pointer off ebx
+   (scores 69 for 0x181db0 and 211 for 0x1d87b0 that way) */
+PRIVATE __forceinline void component_surface_vector_clear(hkVector4 *vector)
+{
+    vector->m_quad = _mm_setzero_ps();
+}
+// Blends velocities from up to three surface materials and checks for support from other contacts.
+// @retail 0x1d87b0
+void __stdcall havok_body_update_surface_velocity(s_havok_component_rigid_body *body, long body_index, s_havok_component *component)
+{
+    long material_count = 0;
+    long other_contacts = 0;
+    vector3f normal = *g_4687a4;
+    long materials[3];
+    long contact_count = component->unknown88.size;
+    for (long i = 0; i < contact_count; ++i)
+    {
+        s_havok_component_element48 *contact = &component->unknown88.data[i];
+        if (contact->rigid_body_index_a == body_index && (((byte *)contact)[0x44] & 0x20) && material_count < 3)
+        {
+            s_component_surface *surface = &((s_component_surface_mesh *)g_4e0340)->surfaces[*(long *)((byte *)contact + 0xc)];
+            bool found = false;
+            for (long j = 0; j < material_count; ++j)
+            {
+                if (surface->material == materials[j])
+                {
+                    found = true;
+                    break;
+                }
+            }
+            if (!found)
+            {
+                vector3f_add(&contact->normal, &normal, &normal);
+                materials[material_count++] = surface->material;
+            }
+        }
+    }
+    if (material_count == 0)
+    {
+        havok_entity_property_2003_set((hkEntity *)body->rigid_body, 0);
+        component_surface_vector_clear(&body->unknown30);
+        body->unknown44 = 0;
+        return;
+    }
+#if GAME_BUILD
+    /* the console holds the root against 0.0001 before it rounds it, and divides by the rounded one:
+       port/README.md, "Host differences" */
+    double unrounded_length = sqrt((double)normal.k * normal.k + (double)normal.j * normal.j +
+                                   (double)normal.i * normal.i);
+    real length = (real)unrounded_length;
+    if (!(fabs(unrounded_length) < 0.0001f))
+#else
+    real length = component_surface_length(&normal);
+    if (!(fabs(length) < 0.0001f))
+#endif
+    {
+        vector3f_scale(&normal, 1.0f / length, &normal);
+    }
+    else
+        normal = *g_4687b0;
+    for (long i = 0; i < contact_count; ++i)
+    {
+        s_havok_component_element48 *contact = &component->unknown88.data[i];
+        if (contact->rigid_body_index_a == body_index && !(((byte *)contact)[0x44] & 0x20) &&
+            dot3f(&contact->normal, &normal) > 0.25f)
+            ++other_contacts;
+    }
+    real speed_sum = 0.0f;
+    vector3f velocity = *g_4687a4;
+    for (long i = 0; i < material_count; ++i)
+    {
+        vector3f local_c7c2ff;
+        if (!structure_get_surface_velocity(materials[i], &local_c7c2ff))
+            local_c7c2ff = *g_4687a4;
+        vector3f_add(&velocity, &local_c7c2ff, &velocity);
+#if GAME_BUILD
+        /* the console adds the root to the sum on the float unit and rounds once: port/README.md, "Host differences" */
+        speed_sum = (real)(sqrt((double)local_c7c2ff.k * local_c7c2ff.k + (double)local_c7c2ff.j * local_c7c2ff.j +
+                                (double)local_c7c2ff.i * local_c7c2ff.i) + speed_sum);
+#else
+        speed_sum += component_surface_length(&local_c7c2ff);
+#endif
+    }
+#if GAME_BUILD
+    {
+        /* the speed's direction the same way: its root is tested before it is rounded */
+        double unrounded_speed = sqrt((double)velocity.k * velocity.k + (double)velocity.j * velocity.j +
+                                      (double)velocity.i * velocity.i);
+        if (!(fabs(unrounded_speed) < 0.0001f))
+            vector3f_scale(&velocity, 1.f / (real)unrounded_speed, &velocity);
+    }
+#else
+    normalize3d(&velocity);
+#endif
+    vector3f const *scaled = vector3f_scale(&velocity,
+        ((bool)((component->unknown04 >> 18) & 1) ? 1.0f : 2.5f) * speed_sum / material_count,
+        &velocity);
+    hkVector4 *result = &body->unknown30;
+    result->set(scaled->i, scaled->j, scaled->k);
+    if (other_contacts == 0)
+    {
+        body->unknown44 = 1;
+        if ((bool)((component->unknown04 >> 18) & 1))
+            component_surface_property_set((hkEntity *)body->rigid_body, s_havok_property_word(0));
+        else
+            component_surface_property_set((hkEntity *)body->rigid_body, s_havok_property_word((long)result));
+    }
+    else
+    {
+        body->unknown44 = 2;
+        component_surface_property_set((hkEntity *)body->rigid_body, s_havok_property_word(0));
+    }
+}
+
+struct s_impact;
+extern s_record_pool *g_51ebfc;
+void impact_release(long impact_index, s_impact *impact);
+
+/* moves the last element into the removed one's place */
+static inline void array_remove_at_1d06c0(s_havok_array48 *array, long index)
+{
+    array->size--;
+    array->data[index] = array->data[array->size];
+}
+
+// Releases the impact, removes the indexed contact and refreshes surface velocity if needed.
+// @retail 0x1d06c0
+void __stdcall havok_contact_remove_by_index(s_havok_component *component, long contact_index)
+{
+    // Retail keeps both arguments on the stack and reuses the index slot.
+    s_havok_component *const *component_reference = &component;
+    long const *index_reference = &contact_index;
+    long removed_index = contact_index;
+    s_havok_component_element48 *contact = &component->unknown88.data[contact_index];
+    bool update_surface = (bool)((((byte *)contact)[0x44] >> 5) & 1);
+    contact_index = contact->rigid_body_index_a;
+    long impact_index = contact->impact_index;
+    if (impact_index != NONE)
+    {
+        impact_release(impact_index, (s_impact *)(g_51ebfc->data + (impact_index & 0xffff) * 0xa0));
+        contact->impact_index = NONE;
+    }
+    array_remove_at_1d06c0(&component->unknown88, removed_index);
+    if (update_surface)
+        havok_body_update_surface_velocity(&component->rigid_bodies.data[contact_index], contact_index, component);
+}
+
+
+// Finds and removes one contact by its ID and the rigid bodies on both sides.
+// @retail 0x1d05d0
+void havok_contact_remove_by_id(hkEntity const *entity_a, hkEntity const *entity_b,
+    s_havok_component *component, short const *contact_id)
+{
+    long component_b = havok_entity_property_get(entity_b, HAVOK_PROPERTY_COMPONENT_INDEX);
+    long body_a = havok_entity_property_get(entity_a, HAVOK_PROPERTY_2002);
+    long body_b = havok_entity_property_get(entity_b, HAVOK_PROPERTY_2002);
+    for (long i = 0; i < component->unknown88.size; i++)
+    {
+        s_havok_component_element48 *contact = &component->unknown88.data[i];
+        if (*(short *)contact == *contact_id && contact->component_b == component_b &&
+            body_a == contact->rigid_body_index_a && body_b == contact->rigid_body_index_b)
+        {
+            havok_contact_remove_by_index(component, i);
+            return;
+        }
+    }
+}
+
+
+// Adds a contact and returns its index or -1, evicting the least upward-facing contact for a full biped list.
+// @retail 0x1d0400
+long __stdcall havok_component_contact_add(s_havok_component *component, short index,
+    void const *contact_data, long key, long value0c, long object_index, char flags,
+    hkEntity *entity_a, hkEntity *entity_b, real value3c, real value40,
+    short material_a, short material_b)
+{
+    void const *const *contact_data_reference = &contact_data;
+    bool room = component->unknown88.size < 28;
+    long result = NONE;
+    if (!room && ((1 << ((s_component_transform_header *)g_4e0300->data)[component->object_index & 0xffff].type) & 1))
+    {
+        real minimum = 3.402823466e+38f;
+        long remove_index = NONE;
+        for (long i = 0; i < component->unknown88.size; i++)
+        {
+            s_havok_component_element48 *contact = &component->unknown88.data[i];
+
+            if (contact->normal.k < minimum)
+            {
+                minimum = contact->normal.k;
+                remove_index = i;
+            }
+        }
+        if (remove_index != NONE)
+        {
+            havok_contact_remove_by_index(component, remove_index);
+            room = true;
+        }
+    }
+    if (room)
+    {
+        result = component->unknown88.size;
+        s_havok_array48 *array = &component->unknown88;
+        long old_size = array->size;
+        long new_size = old_size + 1;
+        long capacity = array->capacity_and_flags & 0x7fffffff;
+        if (capacity < new_size)
+        {
+            capacity *= 2;
+            havok_array_set_capacity(array, new_size >= capacity ? new_size : capacity, 0x48);
+        }
+        s_component_constraint_view *entry = (s_component_constraint_view *)&array->data[old_size];
+        array->size = new_size;
+        if (entry)
+            havok_component_contact_initialize(entry, index, value0c, key, entity_a, entity_b, object_index,
+                flags, value3c, value40, material_a, material_b);
+        if (((byte *)array->data)[result * 0x48 + 0x44] & 0x20)
+        {
+            long body_index = havok_entity_property_get(entity_a, HAVOK_PROPERTY_2002);
+            havok_body_update_surface_velocity(&component->rigid_bodies.data[body_index], body_index, component);
+        }
+    }
+    return result;
+}
+
+
+struct s_component_node_body_link
+{
+    short node;
+    byte unknown02[0x90 - 2];
+};
+
+struct s_component_node_parent
+{
+    byte unknown00[6];
+    short parent;
+    byte unknown08[4];
+};
+
+struct s_component_node_body_model
+{
+    byte unknown00[0x38];
+    long body_count;
+    s_component_node_body_link *bodies;
+    byte unknown40[0xc8 - 0x40];
+    long node_count;
+    s_component_node_parent *nodes;
+};
+
+// Returns the last rigid body index with a nonempty node list, or -1 if none has nodes.
+// @retail 0x1cfe70
+long havok_component_last_mapped_body(s_havok_component *component, long node_index)
+{
+    s_component_transform_definition *definition = (s_component_transform_definition *)g_4e3b44[
+        ((s_component_transform_header *)g_4e0300->data)[component->object_index & 0xffff].object->definition_index & 0xffff].bytes;
+    s_component_collision_model_link *model = (s_component_collision_model_link *)g_4e3b44[definition->model_index & 0xffff].bytes;
+    s_component_node_body_model *physics = (s_component_node_body_model *)g_4e3b44[model->physics_model_index & 0xffff].bytes;
+    long body = NONE;
+    if (node_index < physics->node_count)
+    {
+        long current = node_index;
+        s_component_node_parent *node = &physics->nodes[current];
+        do
+        {
+            for (long i = 0; i < physics->body_count; i++)
+            {
+                if (physics->bodies[i].node == current)
+                {
+                    body = i;
+                    break;
+                }
+            }
+            current = node->parent;
+        } while (node->parent != NONE && body == NONE);
+    }
+    if (body == NONE)
+    {
+        for (long i = 0; i < physics->body_count; i++)
+        {
+            if (physics->bodies[i].node == NONE)
+                break;
+        }
+    }
+    long result = NONE;
+    for (long i = 0; i < component->rigid_bodies.size; i++)
+    {
+        if (component->rigid_bodies.data[i].node_count > 0)
+            result = i;
+    }
+    return result;
+}
+
+
+struct s_component_child_frame
+{
+    byte unknown00[0x10];
+    hkTransform transform;
+};
+
+class c_component_child_frames
+{
+public:
+    virtual void slot00() {}
+    virtual void slot01() {}
+    virtual void slot02() {}
+    virtual void slot03() {}
+    virtual void slot04() {}
+    virtual void slot05() {}
+    virtual void slot06() {}
+    virtual void slot07() {}
+    virtual void slot08() {}
+    virtual void slot09() {}
+    virtual void slot0a() {}
+    virtual void slot0b() {}
+    virtual void slot0c() {}
+    virtual s_component_child_frame *get_frame(long index, void *buffer) { return NULL; }
+};
+
+#include "havok_shape_extents.h"
+
+PRIVATE inline void component_frame_matrix(hkTransform const *frame, transform4x3f *matrix)
+{
+    matrix->scale = 1.0f;
+    vector3d_from_havok(&matrix->forward, &frame->m_rotation.m_col0);
+    vector3d_from_havok(&matrix->left, &frame->m_rotation.m_col1);
+    vector3d_from_havok(&matrix->up, &frame->m_rotation.m_col2);
+    vector3d_from_havok((vector3f *)&matrix->position, &frame->m_translation);
+}
+
+/* the matrix of one child frame of a list shape (the shape builds the frame in the buffer when it keeps none) */
+PRIVATE __forceinline void component_child_frame_matrix(c_component_child_frames *shape, long index, transform4x3f *matrix)
+{
+    hkVector4 buffer[16];
+    s_component_child_frame *frame = shape->get_frame(index, buffer);
+    component_frame_matrix(&frame->transform, matrix);
+}
+
+// The child frame's `hkVector4 buffer[16]` sits in component_child_frame_matrix above, not in this body. Observed in my
+// full build (stand-in image): with the buffer declared here, 0x141f60 stops taking
+// an argument in ebx, through the /Ob1 functions 0x1d3d20 (this file) and 0x142360 (src/matrix4x3.cpp); the earlier
+// full check on #566 listed ten losses (0x141f60, its callers 0x142360, 0x1424f0, 0xbfa40, 0x16c4f0, 0x16c5f0 and
+// functions above those). With the buffer in the inline helper nothing is lost in my build. Retail keeps all three
+// arguments on the stack (ret 0xc) and its callers 0xbc8dc and 0xbd1a7 push them.
+/* views of s_component_node_object and s_component_node_render_model with the fields
+   this function reads named (same layouts) */
+struct s_havok_object_pose_view
+{
+    long definition_index;
+    byte unknown04[0x110 - 4];
+    short unknown110;
+    short orientations_offset;
+    byte unknown114[2];
+    short matrices_offset;
+};
+
+struct s_havok_render_node_table
+{
+    byte unknown00[0x48];
+    long node_count;
+    s_component_node_default *nodes;
+};
+
+/* Moves the component's driven nodes onto their rigid bodies (raised by `offset`), marks
+   them in `updated` and rebuilds the rest of the hierarchy from the moved nodes. */
+// @retail 0x1d3920
+void __stdcall havok_component_update_node_matrices(byte *component_bytes, dword *updated, real offset)
+{
+    /* retail keeps all three arguments on the stack (ret 0xc); its callers push them */
+    byte *const *component_reference = &component_bytes;
+    dword *const *updated_reference = &updated;
+    real const *offset_reference = &offset;
+    s_havok_component *component = (s_havok_component *)*component_reference;
+    if (TEST_FIELD_BIT(component->flag9) || component->rigid_bodies.size <= 0)
+        return;
+    long object_index = component->object_index;
+    s_havok_object_pose_view *object = (s_havok_object_pose_view *)havok_object_get(object_index);
+    s_component_transform_definition *definition = (s_component_transform_definition *)g_4e3b44[object->definition_index & 0xffff].bytes;
+    s_component_transform_model *model = (s_component_transform_model *)g_4e3b44[definition->model_index & 0xffff].bytes;
+    s_component_node_body_model *physics = (s_component_node_body_model *)g_4e3b44[
+        ((s_component_collision_model_link *)model)->physics_model_index & 0xffff].bytes;
+    s_havok_render_node_table *render_model = (s_havok_render_node_table *)g_4e3b44[model->render_model_index & 0xffff].bytes;
+    long unknown = 0;
+    rigid_transform_scaled *orientations = NULL;
+    bool changed = false;
+    dword moved[8] = {};
+    if (((s_havok_object_pose_view *)havok_object_get(object_index))->orientations_offset != NONE)
+    {
+        unknown = (dword)object->unknown110 >> 5;
+        orientations = (rigid_transform_scaled *)((byte *)object + object->orientations_offset);
+    }
+    for (long i = 0; i < component->rigid_bodies.size; i++)
+    {
+        s_component_node_body_link *first = &physics->bodies[component->rigid_bodies.data[i].nodes[0]];
+        if (component->rigid_bodies.data[i].node_count > 0)
+        {
+            for (long j = 0; j < component->rigid_bodies.data[i].node_count; j++)
+            {
+                s_component_node_body_link *link = &physics->bodies[component->rigid_bodies.data[i].nodes[j]];
+                if (link->node == NONE || havok_component_rigid_body_get(i, component)->m_motion->kind_code() == 6)
+                    continue;
+                long node = link->node;
+                if ((*updated_reference)[node >> 5] & (1 << (node & 31)))
+                    continue;
+                /* a node below the body's first node follows that node */
+                long ancestor = link->node;
+                bool below = false;
+                for (; ancestor != NONE; ancestor = physics->nodes[ancestor].parent)
+                {
+                    if (ancestor == first->node)
+                    {
+                        below = true;
+                        break;
+                    }
+                }
+                if (below && link->node != first->node)
+                    continue;
+                long parent = physics->nodes[node].parent;
+                transform4x3f *matrix = &component_node_matrices(component->object_index)[node];
+                component->rigid_body_matrix_get(i, matrix);
+                matrix->position.z += *offset_reference;
+                if (link->node != first->node)
+                {
+                    transform4x3f frame_matrix;
+                    c_component_child_frames *shape = *(c_component_child_frames **)((byte *)component->rigid_bodies.data[i].rigid_body + 0xc);
+                    component_child_frame_matrix(shape, j, &frame_matrix);
+                    matrix4x3_concatenate(matrix, &frame_matrix, matrix);
+                }
+                (*updated_reference)[link->node >> 5] |= 1 << (link->node & 31);
+                changed = true;
+                moved[link->node >> 5] |= 1 << (link->node & 31);
+                while (parent != NONE)
+                {
+                    s_component_node_parent *above = &physics->nodes[parent];
+                    moved[parent >> 5] |= 1 << (parent & 31);
+                    parent = above->parent;
+                }
+            }
+        }
+    }
+    if (changed && render_model->node_count > 0)
+        component->havok_component_rebuild_node_subtree(0, *updated_reference, moved, orientations, unknown);
+}
+
+// The rigid body is read through the component at each use: a local body pointer makes LTCG pass the
+// component in ECX instead of retail's EAX (194). Retail takes the component in EAX and the body index
+// in EDX (0x1d83f7 `mov edi, eax; mov eax, [edi + 8]` reads the component's object index, 0x1d8438
+// `lea edx, [edx + edx*2]` scales the index by the rigid-body stride), so the component comes first:
+// with the index first LTCG swaps the two registers (4). The matrix's position changes no bytes here
+// or in 0x1d7ef0's calls, so it stays last.
+// @retail 0x1d83e0
+void havok_body_relative_node_transform(s_havok_component *component, long body_index, long node_a, long node_b,
+    transform4x3f *matrix)
+{
+    s_component_transform_definition *definition = (s_component_transform_definition *)g_4e3b44[
+        ((s_component_transform_header *)g_4e0300->data)[component->object_index & 0xffff].object->definition_index & 0xffff].bytes;
+    s_component_collision_model_link *model = (s_component_collision_model_link *)g_4e3b44[definition->model_index & 0xffff].bytes;
+    s_component_node_body_model *physics = (s_component_node_body_model *)g_4e3b44[model->physics_model_index & 0xffff].bytes;
+    long child_a = NONE;
+    long child_b = NONE;
+    for (long i = 0; i < component->rigid_bodies.data[body_index].node_count && (child_a == NONE || child_b == NONE); i++)
+    {
+        s_component_node_body_link *link = &physics->bodies[component->rigid_bodies.data[body_index].nodes[i]];
+        if (link->node == node_a && child_a == NONE)
+            child_a = i;
+        if (link->node == node_b && child_b == NONE)
+            child_b = i;
+    }
+    c_component_child_frames *shape = *(c_component_child_frames **)((byte *)component->rigid_bodies.data[body_index].rigid_body + 0xc);
+    hkVector4 buffer_a[16];
+    hkVector4 buffer_b[16];
+    if (child_a == 0)
+    {
+        s_component_child_frame *frame = shape->get_frame(child_b, buffer_a);
+        component_frame_matrix(&frame->transform, matrix);
+    }
+    else if (child_b == 0)
+    {
+        s_component_child_frame *frame = shape->get_frame(child_a, buffer_a);
+        component_frame_matrix(&frame->transform, matrix);
+        matrix4x3_invert(matrix, matrix);
+    }
+    else
+    {
+        s_component_child_frame *frame_a = shape->get_frame(child_a, buffer_a);
+        s_component_child_frame *frame_b = shape->get_frame(child_b, buffer_b);
+        hkTransform inverse;
+        s_extent_transform relative;
+        inverse.transform_set_to_inverse(frame_a->transform);
+        relative.compose((s_extent_transform const *)&frame_b->transform, (s_extent_transform const *)&inverse);
+        component_frame_matrix((hkTransform const *)&relative, matrix);
+    }
+}
+
+
+#include "physics_globals.h"
+#include "vector_products.h"
+
+void object_request_late_update(long object_index);
+void vehicle_scale_impulse(long vehicle_index, vector3f *impulse);
+
+/* caps a vector's length at maximum; true when it was longer */
+PRIVATE __forceinline bool velocity_limit_length(vector3f *v, real maximum)
+{
+    real length_squared = v->k * v->k;
+    length_squared += v->j * v->j;
+    length_squared += v->i * v->i;
+    bool limited = length_squared > maximum * maximum;
+    if (limited)
+        scale_vector_by_double(v, maximum / sqrt(length_squared), v);
+    return limited;
+}
+
+/* caps each rigid body's velocities and adds one step of gravity to the simulating ones */
+// @retail 0x1ced00
+void havok_component_step_velocities(s_havok_component *component)
+{
+    if (TEST_FIELD_BIT(component->flag5) && havok_component_any_rigid_body_active(component))
+    {
+        vector3f change;
+        real dt = g_510c54->rate;
+        real gravity = g_51e9c4->unknown0;
+        change.i = 0.0f;
+        change.j = 0.0f;
+        change.k = 0.0f - dt * gravity;
+        object_request_late_update(component->object_index);
+        if (!TEST_FIELD_BIT(component->flag2) &&
+            ((1 << ((s_component_transform_header *)g_4e0300->data)[component->object_index & 0xffff].type) & 2))
+            vehicle_scale_impulse(component->object_index, &change);
+        for (long i = 0; i < component->rigid_bodies.size; i++)
+        {
+            if (havok_component_rigid_body_get(i, component)->m_motion->kind_code() != 6)
+            {
+                vector3f linear, angular;
+                rigid_body_velocities_get(havok_component_rigid_body_get(i, component), &linear, &angular);
+                if (velocity_limit_length(&linear, 100.0f))
+                    havok_component_rigid_body_linear_velocity_set(i, component, &linear);
+                if (velocity_limit_length(&angular, 50.0f))
+                    havok_component_rigid_body_angular_velocity_set(i, component, &angular);
+            }
+            havok_component_rigid_body_state_update(i, component);
+            if (havok_component_rigid_body_get(i, component)->body_is_simulating().m_bool &&
+                !TEST_FIELD_BIT(component->flag2) &&
+                havok_component_rigid_body_get(i, component)->m_motion->kind_code() != 6 &&
+                !havok_component_rigid_body_get(i, component)->m_fixed)
+                component->rigid_body_linear_velocity_change(i, &change);
+        }
+    }
+}
+
+
+struct s_component_frame_pair
+{
+    long unknown00;
+    short node_a;
+    short node_b;
+    transform4x3f frame_a;
+    transform4x3f frame_b;
+};
+
+struct s_component_frame_owner
+{
+    byte unknown00[0x48];
+    s_component_node_body_model *physics;
+};
+
+struct s_component_frame_map
+{
+    long unknown00;
+    char bodies[256];
+    char fallback;
+};
+
+byte *__fastcall havok_world_get_fixed_body(hkWorld *world);
+
+// Maps joint nodes to bodies and local frames, using the fixed world body when the second node is absent.
+// @retail 0x1d7ef0
+void havok_constraint_resolve_body_frames(hkTransform *frame_a, s_havok_component *component,
+    s_component_frame_owner *owner, s_component_frame_map const *mapping, hkTransform *frame_b,
+    hkRigidBody **body_a, hkRigidBody **body_b, s_component_frame_pair const *pair)
+{
+    long node_a = pair->node_a;
+    long index_a = node_a == NONE ? mapping->fallback : mapping->bodies[node_a];
+    long node_count = component->rigid_bodies.data[index_a].node_count;
+    s_component_node_body_link *first = &owner->physics->bodies[component->rigid_bodies.data[index_a].nodes[0]];
+    long child = 0;
+    for (; child < node_count; child++)
+    {
+        if (owner->physics->bodies[component->rigid_bodies.data[index_a].nodes[child]].node == pair->node_a)
+            break;
+    }
+    if (first->node != pair->node_a)
+    {
+        transform4x3f relative, matrix;
+        havok_body_relative_node_transform(component, index_a, first->node, node_a, &relative);
+        matrix4x3_concatenate(&relative, &pair->frame_a, &matrix);
+        component_matrix_frame(&matrix, frame_a);
+    }
+    else
+        component_matrix_frame(&pair->frame_a, frame_a);
+    *body_a = component->rigid_bodies.data[index_a].rigid_body;
+    long node_b = NONE;
+    long index_b = NONE;
+    if (pair->node_b != NONE)
+    {
+        node_b = pair->node_b;
+        index_b = node_b == NONE ? mapping->fallback : mapping->bodies[node_b];
+    }
+    if (index_b != NONE)
+    {
+        long other_node_count = component->rigid_bodies.data[index_b].node_count;
+        s_component_node_body_link *other_first = &owner->physics->bodies[component->rigid_bodies.data[index_b].nodes[0]];
+        long other_child = 0;
+        for (; other_child < other_node_count; other_child++)
+        {
+            if (owner->physics->bodies[component->rigid_bodies.data[index_b].nodes[other_child]].node == pair->node_b)
+                break;
+        }
+        if (other_first->node != pair->node_b)
+        {
+            transform4x3f relative, matrix;
+            havok_body_relative_node_transform(component, index_b, other_first->node, node_b, &relative);
+            matrix4x3_concatenate(&relative, &pair->frame_b, &matrix);
+            component_matrix_frame(&matrix, frame_b);
+        }
+        else
+            component_matrix_frame(&pair->frame_b, frame_b);
+        *body_b = component->rigid_bodies.data[index_b].rigid_body;
+    }
+    else
+    {
+        ((s_extent_transform *)frame_b)->compose(
+            (s_extent_transform const *)&(*body_a)->m_motion->m_transform,
+            (s_extent_transform const *)frame_a);
+        *body_b = (hkRigidBody *)havok_world_get_fixed_body(g_51e9a4);
+    }
+}
+
+struct s_havok_component_contact_view
+{
+ word field_0;
+ byte field_2[0x1a];
+ point3f field_1c;
+ vector3f field_28;
+ real field_34;
+ real field_38;
+ byte field_3c[8];
+ byte field_44;
+ signed char field_45;
+};
+struct s_havok_contact_geometry
+{
+ hkVector4 field_0;
+ hkVector4 field_10;
+};
+class c_havok_contact_manager_view
+{
+public:
+ virtual void havok_component_update_contact() = 0;
+ virtual void function_1cf521() = 0;
+ virtual void function_1cf522() = 0;
+ virtual void function_1cf523() = 0;
+ virtual void function_1cf524() = 0;
+ virtual s_havok_friction *function_1cf525(word arg_0) = 0;
+ virtual s_havok_contact_geometry *function_1cf526(word arg_0) = 0;
+};
+struct s_scale_definition
+{
+ byte unknown00[0x2c];
+ real scale;
+};
+struct s_scale_owner
+{
+ byte unknown00[0x3c];
+ s_scale_definition *definition;
+ real get_inverse_scale() const;
+};
+struct s_havok_body_motion_control : hkRigidBody
+{
+ void havok_body_set_linear_velocity(hkVector4 const &arg_0);
+ void havok_body_apply_point_impulse(hkVector4 const &arg_0, hkVector4 const &arg_1);
+};
+
+PRIVATE __forceinline __m128 havok_vector_sum_xyz(__m128 arg_0)
+{
+ __m128 local_0 = _mm_add_ss(_mm_shuffle_ps(arg_0, arg_0, 0x55), arg_0);
+ return _mm_add_ss(_mm_shuffle_ps(arg_0, arg_0, 0xaa), local_0);
+}
+
+PRIVATE __forceinline bool havok_component_has_recent_impact(s_havok_component const *arg_0)
+{
+ long local_0 = g_510c54->game_time;
+ return local_0 - arg_0->unknown10 < real_to_long(g_510c54->field_2_3 * 0.35f);
+}
+
+PRIVATE __forceinline void havok_vector_copy_xyz(hkVector4 const *arg_0, real *arg_1)
+{
+ real local_0 = (*arg_0)(0), local_2 = (*arg_0)(2), local_1 = (*arg_0)(1);
+ arg_1[0] = local_0;
+ arg_1[1] = local_1;
+ arg_1[2] = local_2;
+}
+
+struct s_havok_collision_damage_flags
+{
+ word field_0 : 11;
+ word field_1 : 1;
+ word field_2 : 4;
+};
+
+// Updates the contact point, normal and impulse per unit mass and applies friction or moving surface effects.
+// @retail 0x1cf520
+void havok_component_update_contact(s_havok_component_contact_view *arg_1, c_havok_contact_manager_view *arg_0, bool arg_2, bool arg_3, long arg_4, long arg_5)
+{
+ s_havok_contact_geometry *local_0 = arg_0->function_1cf526(arg_1->field_0);
+ s_havok_friction *local_1 = arg_0->function_1cf525(arg_1->field_0);
+ s_havok_component *local_2 = havok_component_get(arg_4);
+ arg_1->field_34 = local_0->field_0(3);
+ havok_vector_copy_xyz(&local_0->field_0, (real *)&arg_1->field_1c);
+ havok_vector_copy_xyz(&local_0->field_10, (real *)&arg_1->field_28);
+ local_2->rigid_bodies.data[arg_5].rigid_body->m_motion->kind_code();
+ hkRigidBody *body = local_2->rigid_bodies.data[arg_5].rigid_body;
+ real local_3 = MAX(1.0f, body->m_motion->getMass());
+ real local_4 = *(real *)local_1 >= 0.0f ? *(real *)local_1 : 0.0f - *(real *)local_1;
+ if (!real_value_is_finite(local_4)) local_4 = 0.0f;
+ arg_1->field_38 = local_4 / local_3;
+ if (arg_3)
+  vector3f_scale(&arg_1->field_28, -1.0f, &arg_1->field_28);
+ else havok_component_friction_get(local_1, arg_4, (s_havok_material *)arg_1);
+ if (arg_1->field_38 > 0.4f || (arg_1->field_44 & 8) || havok_component_has_recent_impact(local_2))
+ {
+  byte *local_5 = *(byte **)(g_4e0300->data + (local_2->object_index & 0xffff) * 12 + 8);
+  s_havok_collision_damage_flags *local_24 = (s_havok_collision_damage_flags *)(local_5 + 0xc0);
+  local_24->field_1 = true;
+ }
+ if (!arg_2 && (arg_1->field_44 & 0x20))
+ {
+  if (local_2->rigid_bodies.data[arg_1->field_45].unknown44 == 2 && !TEST_FIELD_BIT(local_2->flag18))
+  {
+   s_havok_component_rigid_body *local_6 = &local_2->rigid_bodies.data[arg_1->field_45];
+   hkVector4 local_7;
+   vector3f surface;
+ vector3d_from_havok(&surface, &local_6->unknown30);
+ havok_from_vector3d(&local_7, &surface);
+   hkRigidBody *local_9 = local_6->rigid_body;
+   __m128 scale = _mm_set_ss(0.6f);
+   local_7.m_quad = _mm_mul_ps(_mm_shuffle_ps(scale, scale, 0), local_7.m_quad);
+   __m128 local_11 = _mm_mul_ps(local_7.m_quad, local_7.m_quad);
+   real local_12;
+   _mm_store_ss(&local_12, havok_vector_sum_xyz(_mm_mul_ps(local_7.m_quad, local_7.m_quad)));
+   if (local_12 > 0.0000010000001f)
+   {
+    hkVector4 local_13, local_14;
+    local_13.m_quad = local_7.m_quad;
+    local_9->m_motion->getPointVelocity(local_0->field_0, local_14);
+    __m128 local_15 = havok_vector_sum_xyz(local_11);
+    __m128 local_16 = _mm_rsqrt_ss(local_15);
+    __m128 local_17 = _mm_sub_ss(_mm_set_ss(3.0f), _mm_mul_ss(_mm_mul_ss(local_15, local_16), local_16));
+    local_17 = _mm_mul_ss(_mm_mul_ss(_mm_set_ss(0.5f), local_16), local_17);
+    __m128 local_18 = _mm_mul_ps(_mm_shuffle_ps(local_17, local_17, 0), local_7.m_quad);
+    __m128 local_19 = _mm_mul_ps(local_14.m_quad, local_18);
+    real speed;
+    _mm_store_ss(&speed, havok_vector_sum_xyz(local_19));
+    __m128 along = _mm_set_ss(speed);
+    local_13.m_quad = _mm_sub_ps(local_13.m_quad, _mm_mul_ps(_mm_shuffle_ps(along, along, 0), local_18));
+    real local_20 = ((s_scale_owner *)local_9)->get_inverse_scale() * 0.2f;
+    __m128 factor = _mm_set_ss(local_20);
+    local_13.m_quad = _mm_mul_ps(_mm_shuffle_ps(factor, factor, 0), local_13.m_quad);
+    ((s_havok_body_motion_control *)local_9)->havok_body_apply_point_impulse(local_13, local_0->field_0);
+   }
+  }
+ }
+}
+
+
+struct s_havok_contact_point_entry
+{
+ byte field_0[0x20];
+ word field_20;
+ byte field_22[0xe];
+};
+struct s_havok_contact_point_list
+{
+ s_havok_contact_point_entry *field_0;
+ long field_4;
+};
+struct s_havok_contact_body_view
+{
+ void *field_0;
+ byte field_4[0x14];
+ long field_18;
+ long field_1c;
+ void *field_20;
+};
+struct s_havok_contact_update_event
+{
+ c_havok_contact_manager_view *field_0;
+ s_havok_contact_body_view *field_4;
+ void **field_8;
+ s_havok_contact_point_list **field_c;
+ void *field_10;
+};
+
+// Updates stored contacts for a body pair by looking up each point ID in the collision event.
+// @retail 0x1d0770
+void havok_component_refresh_pair_contacts(s_havok_contact_update_event *arg_0, s_havok_component *arg_1, long arg_2,
+ long arg_3, long arg_4, long arg_5)
+{
+ for (long local_0 = 0; local_0 < (*arg_0->field_c)->field_4; ++local_0)
+ {
+  s_havok_contact_point_entry *local_1 = &(*arg_0->field_c)->field_0[local_0];
+  for (long local_2 = 0; local_2 < arg_1->unknown88.size; ++local_2)
+  {
+   byte *local_3 = (byte *)&arg_1->unknown88.data[local_2];
+   if (*(word *)local_3 == local_1->field_20 && *(long *)(local_3 + 0x14) == arg_3 &&
+    arg_4 == *(signed char *)(local_3 + 0x45) && arg_5 == *(signed char *)(local_3 + 0x46) &&
+    arg_0->field_4->field_18 == 1 && arg_0->field_4->field_20)
+   {
+    struct { void *volatile field_0; bool field_4; } local_4;
+    local_4.field_4 = arg_0->field_4->field_20 != arg_0->field_10;
+    if (local_4.field_4) local_4.field_0 = arg_0->field_4->field_0;
+    else local_4.field_0 = *arg_0->field_8;
+    havok_component_update_contact((s_havok_component_contact_view *)local_3, arg_0->field_0, false, local_4.field_4, arg_2, arg_4);
+   }
+  }
+ }
+}
+
+struct s_havok_setup_object_header
+{
+ byte field_0[8];
+ byte *field_8;
+};
+
+// Builds the crate bodies and sets the crate flag for a maximum body level of one or less.
+// @retail 0x1d56a0
+void havok_component_build_crate_bodies(s_havok_component *arg_0)
+{
+ byte *local_0 = ((s_havok_setup_object_header *)g_4e0300->data)[arg_0->object_index & 0xffff].field_8;
+ arg_0->unknown1c = havok_component_build_from_model(arg_0, 0, 0, 1);
+ if (arg_0->unknown1c <= 1)
+  *(dword *)(local_0 + 0x12c) |= 1;
+ else
+  *(dword *)(local_0 + 0x12c) &= ~1;
+}
+
+void __stdcall havok_component_add_character_body(s_havok_component *arg_0, void *arg_1, byte *arg_2,
+ long arg_3, long arg_4, bool arg_5, bool arg_6);
+
+// Builds a creature body using its definition and current physics mode.
+// @retail 0x1d6ca0
+void havok_component_build_creature_body(s_havok_component *arg_0)
+{
+ byte *local_0 = ((s_havok_setup_object_header *)g_4e0300->data)[arg_0->object_index & 0xffff].field_8;
+ havok_component_add_character_body(arg_0, g_4e3b44[*(long *)local_0 & 0xffff].bytes + 0xd4,
+  local_0 + 0x17c, 0xf, 0xf, 0, local_0[0x17c] == 3);
+}
+
+#include "havok_component_query_volumes.h"
+#include "object_queries.h"
+#include "vector_magnitudes.h"
+
+extern hkWorld *g_51e9a4;
+struct s_vehicle_ray;
+bool __stdcall collision_point_is_inside_solid(long arg_0, s_vehicle_ray const *arg_1, long arg_2, long arg_3);
+class c_bounded_query_world
+{
+public:
+	bool havok_bounded_ray_find_nearest(s_vehicle_ray *arg_0, long arg_1);
+};
+void havok_component_body_to_object(s_havok_component *arg_0, transform4x3f const *arg_1, transform4x3f *arg_2);
+void location_find_for_position(s_location *arg_0, point3f const *arg_1);
+
+class c_contact_shape_view
+{
+public:
+ virtual void slot0() = 0;
+ virtual void slot1() = 0;
+ virtual void slot2() = 0;
+ virtual void slot3() = 0;
+ virtual void slot4() = 0;
+ virtual long type() = 0;
+ long unknown04;
+ long metadata;
+};
+struct s_havok_placement_ray
+{
+ point3f field_0;
+ vector3f field_c;
+ real field_18;
+ vector3f field_1c;
+};
+const dword g_455978[81] = {
+ 0x0, 0x0, 0x0, 0x3f800000, 0x0, 0x0, 0x0, 0x0, 0x3f800000,
+ 0x3f3504f3, 0x0, 0x3f3504f3, 0x3f13cd3a, 0x3f13cd3a, 0x3f13cd3a, 0x3f13cd3a, 0xbf13cd3a, 0x3f13cd3a,
+ 0x3f3504f3, 0x3f3504f3, 0x0, 0x3f3504f3, 0xbf3504f3, 0x0, 0x0, 0x3f3504f3, 0x3f3504f3,
+ 0x0, 0xbf3504f3, 0x3f3504f3, 0xbf800000, 0x0, 0x0, 0x0, 0x3f800000, 0x0,
+ 0x0, 0xbf800000, 0x0, 0xbf3504f3, 0xbf3504f3, 0x0, 0xbf3504f3, 0x3f3504f3, 0x0,
+ 0xbf3504f3, 0x0, 0x3f3504f3, 0xbf13cd3a, 0xbf13cd3a, 0x3f13cd3a, 0xbf13cd3a, 0x3f13cd3a, 0x3f13cd3a,
+ 0x0, 0x0, 0xbf800000, 0x3f3504f3, 0x0, 0xbf3504f3, 0xbf3504f3, 0x0, 0xbf3504f3,
+ 0x0, 0x3f3504f3, 0xbf3504f3, 0x0, 0xbf3504f3, 0xbf3504f3, 0x3f13cd3a, 0x3f13cd3a, 0xbf13cd3a,
+ 0x3f13cd3a, 0xbf13cd3a, 0xbf13cd3a, 0xbf13cd3a, 0xbf13cd3a, 0xbf13cd3a, 0xbf13cd3a, 0x3f13cd3a, 0xbf13cd3a
+};
+/* looks for a free spot for the component's shape around arg_3: up to 27 directions (the first 18 without arg_8),
+   each blended outward by arg_6 and placed at radius arg_7, with a ray from the spot and an optional bounds test;
+   the found spot goes to arg_11 and arg_5. It sits beside component_body_release because retail expands that
+   release's range test for the transform volume here, as 0x1d01c0 does. This file's /Ob1 is what retail shows:
+   only `inline` functions are expanded, so the release's range test is inline while 0x11bed0 (`call 0x11bed0` at
+   +0x717) and the second release's 0x279740 (`call 0x279740` at +0x7d1) stay calls */
+// @retail 0x1d48f0
+bool s_havok_component::havok_component_find_clear_position(point3f *arg_11, long arg_1, long arg_2, point3f const *arg_3,
+ vector3f const *arg_4, s_location *arg_5, real arg_6, real arg_7, bool arg_8,
+ point3f const *arg_9, long arg_10)
+{
+ c_contact_query_bounds_volume *local_1 = NULL;
+ long local_2 = NONE;
+ _control87(0x9001f, 0x8001f);
+ _mm_setcsr(_mm_getcsr() | 0x1f80);
+ if (arg_9)
+ {
+  c_contact_query_bounds_info local_3;
+  real local_4 = arg_7 + 0.001f;
+  local_3.lower.set(arg_3->x - local_4, arg_3->y - local_4, arg_3->z - local_4);
+  local_3.upper.set(arg_3->x + local_4, arg_3->y + local_4, arg_3->z + local_4);
+  if (local_3.lower(0) + 0.001f > arg_9->x) local_3.lower(0) = arg_9->x - 0.001f;
+  if (arg_9->x > local_3.upper(0) - 0.001f) local_3.upper(0) = arg_9->x + 0.001f;
+  if (local_3.lower(1) + 0.001f > arg_9->y) local_3.lower(1) = arg_9->y - 0.001f;
+  if (arg_9->y > local_3.upper(1) - 0.001f) local_3.upper(1) = arg_9->y + 0.001f;
+  if (local_3.lower(2) + 0.001f > arg_9->z) local_3.lower(2) = arg_9->z - 0.001f;
+  if (arg_9->z > local_3.upper(2) - 0.001f) local_3.upper(2) = arg_9->z + 0.001f;
+  local_3.filter = ((object_index + 1) << 16) | arg_2;
+  local_1 = new c_contact_query_bounds_volume(&local_3);
+  ((c_contact_query_world *)g_51e9a4)->add(local_1);
+  if (arg_10 != NONE) local_2 = havok_object_get(arg_10)->havok_component_index;
+ }
+ bool local_0 = false;
+ long local_6 = 27 - (arg_8 ? 0 : 9); /* the table's 27 directions, or the first 18 */
+ hkTransform local_7;
+ c_contact_query_transform_volume *local_8;
+ {
+  c_contact_query_transform_info local_9;
+  hkRigidBody *local_10 = havok_component_rigid_body_get(arg_1, this);
+  c_contact_shape_view *local_11 = *(c_contact_shape_view **)((byte *)local_10 + 0xc);
+  if (local_11->type() == 0x17) local_11 = *(c_contact_shape_view **)((byte *)local_11 + 0x30);
+  local_7.set(local_10->m_motion->m_transform);
+  local_9.shape = local_11;
+  local_9.transform.set(local_7);
+  local_9.filter = ((object_index + 1) << 16) | arg_2;
+  local_8 = new c_contact_query_transform_volume(&local_9);
+ }
+ ((c_contact_query_world *)g_51e9a4)->add(local_8);
+ c_contact_presence local_12;
+ for (long local_13 = 0; local_13 < local_6; ++local_13)
+ {
+  vector3f local_14 = ((vector3f const *)g_455978)[local_13];
+  if (arg_6 > 0.0f)
+  {
+   vector3f local_15 = ((vector3f const *)g_455978)[local_13];
+   local_15.k = 0.0f;
+   if (normalize3d(&local_15) == 0.0f) continue;
+   vector3f radial;
+   vector3f_scale(&local_15, arg_6, &radial);
+   real local_18 = (arg_7 - arg_6) / arg_7;
+   vector3f_scale(&local_14, local_18, &local_14);
+   local_14.i += radial.i;
+   local_14.j += radial.j;
+   local_14.k += radial.k;
+  }
+  arg_11->x = local_14.i * arg_7 + arg_3->x;
+  arg_11->y = local_14.j * arg_7 + arg_3->y;
+  arg_11->z = local_14.k * arg_7 + arg_3->z;
+  local_7.m_translation.set(arg_11->x, arg_11->y, arg_11->z);
+  local_12.found = false;
+  ((hkRigidBody *)local_8)->pose_write(local_7);
+  ((c_contact_query_dispatch *)local_8)->query(&local_12);
+  if (local_12.found) continue;
+  point3f local_19 = *arg_11;
+  local_19.x += arg_4->i;
+  local_19.y += arg_4->j;
+  local_19.z += arg_4->k;
+  long ignored_object_index = object_index;
+  if (collision_point_is_inside_solid(0x1480040d, (s_vehicle_ray const *)&local_19, ignored_object_index, NONE)) continue;
+  if (local_1)
+  {
+   s_havok_placement_ray local_20;
+   local_20.field_0 = *arg_9;
+   vector3d_from_points3d(&local_20.field_0, &local_19, &local_20.field_c);
+   if (((c_bounded_query_world *)local_1)->havok_bounded_ray_find_nearest((s_vehicle_ray *)&local_20, local_2) && !local_0) continue;
+  }
+  transform4x3f local_21;
+  transform4x3f local_22;
+  local_21.scale = 1.0f;
+  local_21.forward.i = local_7.m_rotation.m_col0(0);
+  local_21.forward.j = local_7.m_rotation.m_col0(1);
+  local_21.forward.k = local_7.m_rotation.m_col0(2);
+  local_21.left.i = local_7.m_rotation.m_col1(0);
+  local_21.left.j = local_7.m_rotation.m_col1(1);
+  local_21.left.k = local_7.m_rotation.m_col1(2);
+  local_21.up.i = local_7.m_rotation.m_col2(0);
+  local_21.up.j = local_7.m_rotation.m_col2(1);
+  local_21.up.k = local_7.m_rotation.m_col2(2);
+  real_point3d_set(&local_21.position, local_7.m_translation(0), local_7.m_translation(1), local_7.m_translation(2));
+  havok_component_body_to_object(this, &local_21, &local_22);
+  *arg_11 = local_22.position;
+  location_find_for_position(arg_5, arg_11);
+  local_0 = arg_5->cluster_index != NONE;
+  if (local_0) break;
+ }
+ ((c_contact_query_world *)g_51e9a4)->remove(local_8);
+ component_body_release((c_havok_reference_counted *)local_8);
+ if (local_1)
+ {
+  ((c_contact_query_world *)g_51e9a4)->remove(local_1);
+  havok_reference_remove((c_havok_reference_counted *)local_1);
+ }
+ _mm_setcsr(_mm_getcsr() & 0xffffffc0);
+ _clearfp();
+ _control87(0x9001f, 0xfffff);
+ return local_0;
+}

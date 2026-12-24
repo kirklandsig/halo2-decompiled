@@ -52,7 +52,7 @@ static D3DPRESENT_PARAMETERS present_parameters(void)
 /* a vertex program that ends as the game's programs do, with the w each
    corner is given (pixel_test.cpp's own_program_tail: 16 words, four
    instructions): v9 to the colour output (3); the place (v0) into
-   temporary 12; its x, y and z times constant 10 (function_12fa0's scale,
+   temporary 12; its x, y and z times constant 10 (render_view_set_constants's scale,
    register -86) with the reciprocal of its w paired (so in temporary 1);
    then times temporary 1's w plus constant 11 (the centre, register -85)
    into the position, the last instruction */
@@ -122,7 +122,7 @@ static void vertex(float x, float y, float z, float w, DWORD color)
 	D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, (x - 320.5f) * w / 320.0f, (y - 240.5f) * w / -240.0f, z * w, w);
 }
 
-/* a visibility test's start as function_20bb0 writes it: the count cleared
+/* a visibility test's start as visibility_slots_draw writes it: the count cleared
    and turned on by the game's own push words (frames_test.cpp) */
 static void visibility_start(void)
 {
@@ -189,7 +189,7 @@ static char const *pattern_of(DWORD number, DWORD rows[32])
 		return "one bit a row";
 	case 2:
 	{
-		/* some of the 16 pixels of each four by four, as function_1c1b0
+		/* some of the 16 pixels of each four by four, as stipple_patterns_build
 		   makes the game's own */
 		DWORD const kept = next() & 0xffff;
 		for (k = 0; k < 32; k++)

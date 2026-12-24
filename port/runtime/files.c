@@ -4,29 +4,29 @@
    What the callers rely on:
    - CreateFileA returns INVALID_HANDLE_VALUE on failure, and the last error
      then tells file not found (2), path not found (3) and access denied (5)
-     apart (files.cpp's function_136970 switch; function_1368f0 tests the
+     apart (files.cpp's file_ref_open switch; file_ref_exists tests the
      first two after GetFileAttributesA). The game's dispositions are
      CREATE_NEW, CREATE_ALWAYS, OPEN_EXISTING and OPEN_ALWAYS
-     (function_1a0b40's callers, file_copy_open, unknown_2accd0.cpp).
+     (async_open_queue_task's callers, file_copy_open, saved_game_file_tasks.cpp).
    - ReadFile reports the bytes it read and succeeds at the end of a file
      with fewer bytes: file_ref_read sets ERROR_HANDLE_EOF itself when the
      count is short, and adds the count to its position even on failure.
    - SetFilePointer returns the new position (the game compares it with
      the position it asked for) or INVALID_SET_FILE_POINTER; with a high
-     word (unknown_1a08d0.cpp) the position is 64 bits. file_copy_open
+     word (async_file_tasks.cpp) the position is 64 bits. file_copy_open
      reads the last error right after it and goes on only when it is
      ERROR_SUCCESS, so a move that works clears the last error.
    - GetFileSize returns the size or INVALID_FILE_SIZE (file_copy_open).
    - GetFileAttributesA returns 0xFFFFFFFF for a missing name
-     (function_1368f0); the attribute words the game tests are
-     FILE_ATTRIBUTE_DIRECTORY (function_137000) and NORMAL.
+     (file_ref_exists); the attribute words the game tests are
+     FILE_ATTRIBUTE_DIRECTORY (file_search_next) and NORMAL.
    - GetFileAttributesExA fills the last write time and the size
      (file_ref_modified_time, file_ref_size).
    - file_ref_delete sets a file's attributes to NORMAL before deleting it.
-   - A search (function_137000) lists "." and ".." too and skips them;
+   - A search (file_search_next) lists "." and ".." too and skips them;
      FindNextFileA fails with ERROR_NO_MORE_FILES at the end (content_find_next
-     compares 0x12); searches are closed with CloseHandle (function_136fc0).
-   - Free space: unknown_216a50.cpp compares the available bytes with what a
+     compares 0x12); searches are closed with CloseHandle (file_search_end).
+   - Free space: saved_game_storage_blocks.cpp compares the available bytes with what a
      save needs, and rounds a save's size with the cluster size in blocks of
      0x4000. */
 
@@ -57,9 +57,9 @@
 
    The game writes a saved file in place: opened for writing alone, over
    the old one, its body, its signature last, then closed
-   (signed_file_write_work, unknown_2accd0.cpp), on a thread of its own. A
+   (signed_file_write_work, saved_game_file_tasks.cpp), on a thread of its own. A
    new save's folder comes first and its files a moment later
-   (function_215c00, unknown_215b40.cpp). The console never ended a game in
+   (saved_game_file_allocate_disk_slot, saved_game_catalog.cpp). The console never ended a game in
    the middle of that. A player who closes the window does, and the save is
    then neither the old one nor the new: the game's next start finds it
    damaged. So the end of the program waits here:
@@ -189,7 +189,7 @@ struct port_file
 
    The game writes a save over the old one in place: an empty header, the
    body, the header, the signature (signed_file_write_work,
-   unknown_2accd0.cpp). A program that ends in between by a crash, a kill or
+   saved_game_file_tasks.cpp). A program that ends in between by a crash, a kill or
    the PC's power leaves neither the old save nor the new, and the game
    throws away what it finds. Nor does it flush the file, so for half a
    minute after a save that was finished a power cut could leave parts of
@@ -215,7 +215,7 @@ struct port_file
 
    A full disk has no room for a second campaign (4 MB). The game would not
    say that a campaign could not be saved: its screen waits for the save's
-   end and does not ask how it went (function_2155f4). So the save must work
+   end and does not ask how it went (saved_game_batch_on_poll). So the save must work
    there too. PORT_SAVE_ROOM_FILE beside the saves keeps that much room; it
    is given up when a second file finds none, and made again when the old
    save has gone. Without it, as on a disk that was all but full from the
@@ -237,7 +237,7 @@ struct port_file
 #define PORT_SAVE_GATHERED 0x400000 /* the largest file gathered: more than a campaign */
 #define PORT_SAVE_ROOM 0x3ff000 /* a campaign's 0x3fe014 bytes, in whole blocks */
 /* what the game looks for before a player signs in: 281 blocks of 16 KB
-   (minimal_storage_size_in_blocks, unknown_147f6d.cpp). With less it shows a
+   (minimal_storage_size_in_blocks, window_manager.cpp). With less it shows a
    page whose first choice ends the program */
 #define PORT_SAVE_ROOM_WANTED 0x464000
 
@@ -1102,7 +1102,7 @@ DWORD WINAPI port_GetFileSize(HANDLE handle, DWORD *size_high)
 	return (DWORD)(uint64_t)status.st_size;
 }
 
-/* the game flushes a saved file after writing it (unknown_1a08d0.cpp) */
+/* the game flushes a saved file after writing it (async_file_tasks.cpp) */
 PORT_EXPORT(FlushFileBuffers, "_FlushFileBuffers@4");
 void WINAPI port_FlushFileBuffers(HANDLE handle)
 {
@@ -1272,7 +1272,7 @@ BOOL WINAPI port_GetDiskFreeSpaceExA(const char *root, ULARGE_INTEGER *available
 	return TRUE;
 }
 
-/* the port's choice: 0x4000 bytes, the block unit unknown_216a50.cpp counts
+/* the port's choice: 0x4000 bytes, the block unit saved_game_storage_blocks.cpp counts
    a save's size in, so the game's rounding is exact on the host */
 PORT_EXPORT(XGetDiskClusterSize, "_XGetDiskClusterSize@4");
 DWORD WINAPI port_XGetDiskClusterSize(const char *root)
@@ -1282,7 +1282,7 @@ DWORD WINAPI port_XGetDiskClusterSize(const char *root)
 }
 
 /* drives are host folders, made when first used (paths.c): nothing to
-   mount. The game calls it once, before its first file (unknown_01cf50.cpp),
+   mount. The game calls it once, before its first file (render_device.cpp),
    so the folders are looked at here (drives.c) */
 PORT_EXPORT(XMountSecondaryUtilityDrive, "_XMountSecondaryUtilityDrive@0");
 void WINAPI port_XMountSecondaryUtilityDrive(void)

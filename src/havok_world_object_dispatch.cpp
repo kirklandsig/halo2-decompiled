@@ -1,0 +1,126 @@
+// @flags /O2 /GL-
+// Havok (third-party physics library): adding an object to the world by its
+// class: an entity, a phantom, an action, a constraint, or the last kind,
+// passed on with a yes.
+#include "world_3101c0.h"
+#include "eight_values_2d96c0.h"
+
+// whether a class (one of the static class objects) is in an object's chain
+// of classes (src/havok_type_ancestry.cpp)
+struct s_havok_type_check_result
+{
+	bool value;
+
+	s_havok_type_check_result(bool value_)
+	{
+		value = value_;
+	}
+};
+
+class c_havok_type_chain_entry
+{
+public:
+	long field_0;
+	long field_4;
+	long field_8;
+	c_havok_type_chain_entry *next;
+};
+
+class c_havok_typed_object;
+
+class c_havok_type_check : public c_havok_type_chain_entry
+{
+public:
+	s_havok_type_check_result is_in(c_havok_typed_object *owner) const;
+};
+
+// the static class objects: 40-byte descriptors, each linked to its parent's,
+// which is the chain is_in follows
+struct s_havok_rigid_body_class;
+struct s_havok_object_class_descriptor;
+
+struct s_havok_volume_class
+{
+	c_havok_type_descriptor fields;
+};
+
+struct s_havok_constraint_class
+{
+	c_havok_type_descriptor fields;
+};
+
+struct s_havok_action_class
+{
+	c_havok_type_descriptor fields;
+};
+
+struct s_havok_filter_class
+{
+	c_havok_type_descriptor fields;
+};
+
+extern s_havok_rigid_body_class g_480608;
+extern c_havok_type_descriptor g_480120;
+extern s_havok_object_class_descriptor g_480ac8;
+s_havok_volume_class g_480af0 = { c_havok_type_descriptor(0, (long)&g_480ac8, 0, 0x18, 0, 0, 0, 0) }; // verified at 0x379420
+s_havok_constraint_class g_480b90 = { c_havok_type_descriptor(0, (long)&g_480120, 0, 0xc, 0, 0, 0, 0) }; // verified at 0x3794f0
+s_havok_action_class g_480b68 = { c_havok_type_descriptor(0, (long)&g_480120, 0, 4, 0, 0, 0, 0) }; // verified at 0x3794c0
+s_havok_filter_class g_48057c = { c_havok_type_descriptor(0, (long)&g_480120, 0, 1, 0, 0, 0, 0) }; // verified at 0x379030
+
+// the world as the functions this one calls see it
+class c_contact_query_world
+{
+public:
+	void *add(void *volume);
+	void *add(dword address) { return add((void *)address); }
+};
+
+struct s_havok_world_constraint_view
+{
+	void *havok_world_add_constraint(void *arg_0);
+	void *havok_world_add_constraint(dword address) { return havok_world_add_constraint((void *)address); }
+};
+
+class c_havok_world_action;
+
+class c_havok_island_entity_remover
+{
+public:
+	c_havok_world_action *havok_world_add_action(c_havok_world_action *joint);
+};
+
+class c_havok_collision_group_filter;
+
+struct s_havok_world_option
+{
+	byte field_0;
+
+	s_havok_world_option(byte value) : field_0(value) {}
+	s_havok_world_option(s_havok_world_option const &other) : field_0(other.field_0) {}
+};
+
+// @retail 0x3109b0
+void c_havok_world::v4(dword object)
+{
+	c_havok_typed_object *owner = (c_havok_typed_object *)object;
+	if (((c_havok_type_check const *)&g_480608)->is_in(owner).value)
+	{
+		((hkWorld *)this)->entity_world_insert((hkEntity *)object);
+	}
+	else if (((c_havok_type_check const *)&g_480af0)->is_in(owner).value)
+	{
+		((c_contact_query_world *)this)->add(object);
+	}
+	else if (((c_havok_type_check const *)&g_480b90)->is_in(owner).value)
+	{
+		((s_havok_world_constraint_view *)this)->havok_world_add_constraint(object);
+	}
+	else if (((c_havok_type_check const *)&g_480b68)->is_in(owner).value)
+	{
+		((c_havok_island_entity_remover *)this)->havok_world_add_action((c_havok_world_action *)object);
+	}
+	else if (((c_havok_type_check const *)&g_48057c)->is_in(owner).value)
+	{
+		((c_havok_world *)this)->havok_world_set_collision_filter((c_havok_collision_group_filter *)object, s_havok_world_option(1));
+	}
+}

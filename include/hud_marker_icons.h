@@ -1,0 +1,92 @@
+#ifndef HUD_MARKER_ICONS_H
+#define HUD_MARKER_ICONS_H
+
+#include "map_marker_lists.h"
+
+struct s_hud_marker_icon_placement
+{
+	real forward_i, forward_j;
+	point2f position;
+	real size;
+	bool hidden;
+	byte unknown15;
+	bool alternate;
+	bool fading;
+	real fade;
+	real unknown1c;
+	real scale;
+};
+
+struct s_hud_marker_icon_definition
+{
+	long unknown00;
+	long bitmap_index;
+	long unknown08;
+	long shader_index;
+	short sequence_index;
+	short alternate_sequence;
+	short hidden_sequence;
+	short unknown16;
+};
+
+struct s_hud_marker_label_definition
+{
+	long unknown00;
+	long bitmap_index;
+	long unknown08;
+	long shader_index;
+	byte unknown10[0x20 - 0x10];
+	long border_bitmap;
+};
+
+struct s_hud_marker_definitions
+{
+	byte unknown00[0x408];
+	long label_count;
+	s_hud_marker_label_definition *labels;
+	long image_count;
+	s_hud_marker_icon_definition *images;
+};
+
+struct s_hud_marker_sprite
+{
+	byte unknown00[8];
+	box2f bounds;
+	byte unknown18[0x20 - 0x18];
+};
+
+struct s_hud_marker_sequence
+{
+	byte unknown00[0x20];
+	short first_bitmap;
+	byte unknown22[0x34 - 0x22];
+	long sprite_count;
+	s_hud_marker_sprite *sprites;
+};
+
+struct s_hud_marker_bitmap
+{
+	byte unknown00[4];
+	short width, height;
+	byte unknown08[8];
+	short field_10, field_12;
+	byte unknown14[0x74 - 0x14];
+};
+
+struct s_hud_marker_bitmap_group
+{
+	byte unknown00[0x3c];
+	long sequence_count;
+	s_hud_marker_sequence *sequences;
+	long bitmap_count;
+	s_hud_marker_bitmap *bitmaps;
+};
+
+#include "interface_draw_inputs.h"
+
+struct s_float_rect;
+struct s_widget_quad;
+void interface_render_textured_widget(s_widget_quad const *, s_float_rect const *, long, long, long);
+void new_hud_set_colored_player(long);
+
+#endif

@@ -7,7 +7,7 @@
 # and system link to a new game's lobby (as system-link-lobby.txt). One d-pad
 # right reaches the lobby's second entry, which opens the squad settings; two
 # downs reach the game options (0xde, the runner reads their category, which
-# function_2bb978 takes from the session variant's game engine). There: the
+# squad_settings_open_variant_rules takes from the session variant's game engine). There: the
 # first setting's values (0xdf), one down, A sets it (the game options open
 # again); one down to the second setting, its values, one down, A sets it; B
 # opens the squad settings afresh; the game type (0xcf), two downs to the third

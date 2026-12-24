@@ -1,0 +1,132 @@
+// @flags /O1 /Oi /arch:SSE /Gr
+/* NEW_HUD_FRAME.CPP: updates and draws the current user's hud for one
+   frame, and the motion sensor at its screen position */
+
+#include "view_context_storage.h"
+#include "base_definitions.h"
+#include "camera_storage.h"
+#include "globals.h"
+#include "real_math_types.h"
+#include <string.h>
+
+struct s_new_hud_visibility_view;
+extern s_new_hud_visibility_view *g_510c4c;
+
+/* the parts of the new hud's game state (g_510c4c) read here */
+struct s_new_hud_scale_view
+{
+	byte unknown000[0x1bc];
+	dword field_1bc;
+	byte unknown1c0[0x1d8 - 0x1c0];
+	real scale;
+};
+
+/* a user's hud state (0x270 bytes, new_hud_state_and_layouts.cpp) */
+struct s_hud_player_status
+{
+	byte unknown000[0x3c];
+	short field_3c;
+	byte unknown03e[0x270 - 0x3e];
+};
+
+/* as new_hud_state_and_layouts.cpp defines it */
+struct s_new_hud_drawn_status
+{
+	long indices[7];
+	byte unknown1c[0x270 - 0x1c];
+};
+extern s_new_hud_drawn_status g_4e69d0[4];
+
+/* The colors of the nine motion-sensor blip types. */
+extern color3f const g_445320[9] =
+{
+	{ 0.0f, 0.0f, 0.0f },
+	{ 1.0f, 0.5f, 0.0f },
+	{ 1.0f, 1.0f, 0.0f },
+	{ 1.0f, 0.0f, 0.0f },
+	{ 1.0f, 1.0f, 0.0f },
+	{ 1.0f, 0.0f, 0.0f },
+	{ 0.5f, 0.5f, 1.0f },
+	{ 1.0f, 1.0f, 0.3f },
+	{ 1.0f, 0.3f, 0.3f },
+};
+
+/* the motion sensor's screen offset for each screen mode */
+struct s_screen_offset
+{
+	short x;
+	short y;
+};
+
+extern s_screen_offset const g_47ff40[3] = { { 41, -42 }, { 31, -31 }, { 31, -31 } };
+
+bool new_hud_is_shown();
+void new_hud_clear_drawn_status(long index);
+long player_get_index(long local_player_index);
+real game_engine_get_hud_opacity(long local_index);
+void new_hud_set_opacity(long user_index, real value);
+bool __stdcall render_mode_begin_pass(long mode);
+bool game_engine_is_active(void);
+bool game_engine_can_draw_hud(long player_index);
+void hud_player_status_build(byte *arg_1, long arg_2);
+bool new_hud_status_is_loaded(long arg_1, byte *arg_2);
+void new_hud_status_draw(long arg_1, byte *arg_2);
+bool game_engine_player_has_motion_sensor(long player_index);
+long new_hud_get_layout_size(long mode);
+void new_hud_get_anchor_position(long a, point2f *point);
+void motion_sensor_render(long local_player_index, short const *origin);
+void game_engine_render_hud_for_player(long player_index);
+void new_hud_warning_icons_draw(long arg_0);
+void player_hint_draw(long local_player_index);
+void game_engine_render_overlay(void);
+void render_mode_end(void);
+
+#pragma inline_depth(0)
+/* "standard" stops LTCG assuming an 8-aligned entry: it gives retail's frame
+   (0x27c) and late ebx/edi/esi saves, and keeps 0x1917eb matching */
+// @retail 0x13954b standard
+void new_hud_render_current_view(void)
+{
+	if (new_hud_is_shown())
+	{
+		long index = g_4b9ed8;
+		long player = player_get_index(index);
+		new_hud_set_opacity(index, game_engine_get_hud_opacity(index) * ((s_new_hud_scale_view *)g_510c4c)->scale);
+		render_mode_begin_pass(0x18);
+		if (!game_engine_is_active() || game_engine_can_draw_hud(player))
+		{
+			s_hud_player_status hud;
+			hud_player_status_build((byte *)&hud, index);
+			if (new_hud_status_is_loaded(index, (byte *)&hud))
+			{
+				new_hud_status_draw(index, (byte *)&hud);
+				memcpy(&g_4e69d0[index], &hud, sizeof(hud));
+			}
+			else
+			{
+				new_hud_status_draw(index, (byte *)&g_4e69d0[index]);
+			}
+			if (game_engine_player_has_motion_sensor(player) && hud.field_3c == NONE)
+			{
+				long mode = new_hud_get_layout_size(4);
+				point2f point;
+				new_hud_get_anchor_position(2, &point);
+				short origin[2];
+				origin[0] = (short)(long)((real)g_47ff40[mode].x + point.x - (real)g_4b9dd2);
+				origin[1] = (short)(long)((real)g_47ff40[mode].y + point.y - (real)g_4b9dd0);
+				if (index != NONE)
+					motion_sensor_render(index, origin);
+			}
+			game_engine_render_hud_for_player(index);
+			new_hud_warning_icons_draw(index);
+			player_hint_draw(index);
+		}
+		game_engine_render_overlay();
+		render_mode_end();
+		((s_new_hud_scale_view *)g_510c4c)->field_1bc = 0;
+	}
+	else
+	{
+		new_hud_clear_drawn_status(g_4b9ed8);
+	}
+}

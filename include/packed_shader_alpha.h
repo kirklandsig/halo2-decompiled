@@ -1,7 +1,7 @@
 #ifndef PACKED_SHADER_ALPHA_H
 #define PACKED_SHADER_ALPHA_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 /* value * 255 rounded as the x87 does, moved into the alpha byte of a color */
 static inline long packed_shader_alpha(real value)

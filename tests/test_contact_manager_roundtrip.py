@@ -29,11 +29,11 @@ EVENTS = STOP + 0x150, STOP + 0x160, STOP + 0x170
 @pytest.mark.parametrize('precision', [0x7f, 0x27f, 0x37f])
 def test_constructed_contact_manager_interface(solver_images, precision):
     retail, compiled, symbols = solver_images
-    constructor = member(symbols, '??0class_318e60@@QAE@PAVc_1d1261@@')
-    names = {0x30bdc0: 'class_30bdc0::function_30bdc0',
-             0x30bcc0: 'entity_30bcc0::function_30bcc0',
-             0x30d2b0: 's_1d1541::function_30d2b0',
-             0x30ca30: 'c_1d1261::function_30ca30'}
+    constructor = member(symbols, '??0c_havok_contact_constraint_manager@@QAE@PAVc_havok_component_removal_view@@')
+    names = {0x30bdc0: 'c_havok_entity_listener_list::havok_entity_add_constraint_listener',
+             0x30bcc0: 'c_havok_constraint_entity_view::havok_entity_remove_constraint_listener',
+             0x30d2b0: 's_havok_world_constraint_view::havok_world_add_constraint',
+             0x30ca30: 'c_havok_component_removal_view::havok_world_remove_constraint'}
     for seed in range(32):
         data = bytearray(65536)
         put(data, MANAGER + 4, 'H', 0x120)
@@ -154,11 +154,11 @@ def test_constructed_contact_manager_interface(solver_images, precision):
                 nonlocal heap
                 heap = bytearray(execute(uc, entry, heap, args, MANAGER, hooks, precision))
                 normalized = bytearray(heap)
-                tables = [(0, 'class_318e60', 0x415074),
-                          (0x10, 'contact_default_31c000', 0x4153c8),
-                          (0x18, 'contact_default_31c000', 0x4153b8)]
+                tables = [(0, 'c_havok_contact_constraint_manager', 0x415074),
+                          (0x10, 'c_havok_default_contact_constraint', 0x4153c8),
+                          (0x18, 'c_havok_default_contact_constraint', 0x4153b8)]
                 if destroyed:
-                    tables = [(0, 'referenced_2d88a0', 0x452c30), (0x10, 'c_sized_reference', 0x452c30),
+                    tables = [(0, 'c_havok_referenced_object', 0x452c30), (0x10, 'c_sized_reference', 0x452c30),
                               (0x18, 'lane_a_constraint_interface', 0x415340)]
                 for offset, name, table in tables:
                     normalize_table(normalized, MANAGER - HEAP + offset, original, symbols, name, table)

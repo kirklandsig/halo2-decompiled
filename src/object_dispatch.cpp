@@ -8,7 +8,7 @@
    one of them handled it (damage.cpp then skips the object's children). The
    name stays: damage.cpp (a contributor's) calls it */
 // @retail 0x108fd0
-bool function_108fd0(long object_index)
+bool object_dispatch_parent_destroyed(long object_index)
 {
 	s_object_type_definition *definition = OBJECT_TYPE_DEFINITION_FOR(object_index);
 	bool handled = false;

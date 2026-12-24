@@ -37,7 +37,7 @@ struct decoder_methods {
 };
 static const struct decoder_methods methods = {NULL, release, NULL, NULL, process};
 
-/* c_wma_codec::start passes an uninitialized output format. function_21e410
+/* c_wma_codec::start passes an uninitialized output format. sound_driver_get_stream_format
    configures the downstream channel for stereo 44100 Hz, 16-bit PCM. */
 ENTRY(WmaCreateInMemoryDecoder, 20);
 void WINAPI WmaCreateInMemoryDecoder(port_wma_read_callback read, void *context, DWORD value,

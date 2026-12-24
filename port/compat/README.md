@@ -19,12 +19,12 @@ changes:**
 
 | Address | File | With the wide setting |
 |---|---|---|
-| 0x12490 | unknown_01cf50.cpp | tells the display that the 640 by 480 picture is a wide one |
-| 0x2fb70 | unknown_02b400.cpp | the projection's shape times 4/3: the view's height stays, its sides widen. In a cutscene the tangent is also times 3/4: the sides stay, top and bottom are cut |
-| 0x13ccf0 | unknown_13bf00.cpp | leaves out a cutscene's black bars (an eighth of the height each), but not in the menus' scenario |
-| 0x2234e0 | unknown_223240.cpp | two players side by side, not one above the other; never in the menus' scenario |
-| 0x13a690 | unknown_139296.cpp | the HUD of a small window takes the smallest of its three sizes where it would take the middle one (mode 3) |
-| 0x3ca90 | unknown_03bcb0.cpp | the sheet of water reaches half as far again to the sides |
+| 0x12490 | render_device.cpp | tells the display that the 640 by 480 picture is a wide one |
+| 0x2fb70 | view_projection_and_weather.cpp | the projection's shape times 4/3: the view's height stays, its sides widen. In a cutscene the tangent is also times 3/4: the sides stay, top and bottom are cut |
+| 0x13ccf0 | cutscene_state.cpp | leaves out a cutscene's black bars (an eighth of the height each), but not in the menus' scenario |
+| 0x2234e0 | render_frame_views.cpp | two players side by side, not one above the other; never in the menus' scenario |
+| 0x13a690 | new_hud_state_and_layouts.cpp | the HUD of a small window takes the smallest of its three sizes where it would take the middle one (mode 3) |
+| 0x3ca90 | render_queue.cpp | the sheet of water reaches half as far again to the sides |
 
 What is left out of the drawing follows the projection (0x2fd90, 0x441b0, 0x163db0), so the wide setting covers it. **HUD,
 menus, text, screen effects and films are not covered**: they are placed in dots of the 640 by 480 picture and come out a
@@ -44,51 +44,51 @@ covered by the wide setting unless it says so.
 
 | Address | File | What it does | 16:9 | Three times | Wider view |
 |---|---|---|---|---|---|
-| 0x12490 | unknown_01cf50.cpp | makes the device with a picture of 640 by 480 | nothing gets wider | nothing gets larger | - |
-| 0x14600 | unknown_01cf50.cpp | headers that read front, back and depth picture as textures: 640 by 480, 2,560 bytes a row, written as numbers | effects read skewed rows | effects read a ninth of the picture, skewed | - |
-| 0x1df20, 0x1db10, 0x1dc40, 0x1dd60, 0x1de50, 0x1d770 | unknown_01dcc0.cpp | the 27 images drawn into, by number. 1, 18: 640 by 480. 5, 6, 19, 23, 25 to 27: 320 by 240 (glow, blur, distortion). 7, 8: 160 by 120. They share memory by fixed byte places (307,200, 92,160, 524,288, 65,536) | images of the old shape: glow and blur end short or stretch | the same, and glow and distortion a third as fine as the picture | - |
-| the same | unknown_01dcc0.cpp | images with a size of their own: 9: 512 by 512 (shadow); 10 to 12: 128 by 128; 13: 256 by 256 with 3 levels; 15: 64 by 64; 21, 22: 512 by 256 (water's reflection and what is under it) | - | shadows and water look coarse beside the picture | - |
-| 0x14ac0, 0x14b60, 0x14bc0 | unknown_01cf50.cpp | the part of an image drawn into: whole picture 640 by 480, 128 by 128, or the window times `g_4670c8` (1/16 to 1) | the right side stays empty | only the top left ninth is drawn | - |
-| 0x19530 | unknown_01cf50.cpp | an image's size, 640 by 480 when it has none | as 0x14bc0 | as 0x14bc0 | - |
-| 0x13b90 | unknown_01cf50.cpp | copies the picture to image 18 | copy cut off | copy cut off | - |
-| 0x13f10 | unknown_01cf50.cpp | shows the finished picture; can copy it into a bitmap first, no more of it than the bitmap holds | - | - | - |
-| 0x13d80 | unknown_01cf50.cpp | writes a grey image into the picture; not outside 640 by 480 | not drawn at the right | not drawn past 640, 480 | - |
-| 0x22710 | unknown_020560.cpp | whether one player's window covers the whole picture: exactly 640 by 480. 0x13680 asks it before the effects over the whole picture and before the level's own colour filters | answers no: they are left out, as with several players | the same | - |
-| 0x12a50 | unknown_01cf50.cpp | begins a picture; a timed change of its brightness (`g_4e6738`) only with one player in a window of exactly 640 by 480 | the change is not seen | the same | - |
-| 0x12fa0 | unknown_01cf50.cpp | the dots' scale for the vertex programs, by the window; 128 by 128 for the small images | - | - | - |
-| 0x3bd00 | unknown_03bd00.cpp | draws the water's reflection into 512 by 256 with the view's own projection turned over | - | coarse | - |
-| 0x48ee0 | unknown_48ee0.cpp | a shadow's image, 128 to 512 dots by the object's size | - | coarse shadows | - |
+| 0x12490 | render_device.cpp | makes the device with a picture of 640 by 480 | nothing gets wider | nothing gets larger | - |
+| 0x14600 | render_device.cpp | headers that read front, back and depth picture as textures: 640 by 480, 2,560 bytes a row, written as numbers | effects read skewed rows | effects read a ninth of the picture, skewed | - |
+| 0x1df20, 0x1db10, 0x1dc40, 0x1dd60, 0x1de50, 0x1d770 | render_targets.cpp | the 27 images drawn into, by number. 1, 18: 640 by 480. 5, 6, 19, 23, 25 to 27: 320 by 240 (glow, blur, distortion). 7, 8: 160 by 120. They share memory by fixed byte places (307,200, 92,160, 524,288, 65,536) | images of the old shape: glow and blur end short or stretch | the same, and glow and distortion a third as fine as the picture | - |
+| the same | render_targets.cpp | images with a size of their own: 9: 512 by 512 (shadow); 10 to 12: 128 by 128; 13: 256 by 256 with 3 levels; 15: 64 by 64; 21, 22: 512 by 256 (water's reflection and what is under it) | - | shadows and water look coarse beside the picture | - |
+| 0x14ac0, 0x14b60, 0x14bc0 | render_device.cpp | the part of an image drawn into: whole picture 640 by 480, 128 by 128, or the window times `g_4670c8` (1/16 to 1) | the right side stays empty | only the top left ninth is drawn | - |
+| 0x19530 | render_device.cpp | an image's size, 640 by 480 when it has none | as 0x14bc0 | as 0x14bc0 | - |
+| 0x13b90 | render_device.cpp | copies the picture to image 18 | copy cut off | copy cut off | - |
+| 0x13f10 | render_device.cpp | shows the finished picture; can copy it into a bitmap first, no more of it than the bitmap holds | - | - | - |
+| 0x13d80 | render_device.cpp | writes a grey image into the picture; not outside 640 by 480 | not drawn at the right | not drawn past 640, 480 | - |
+| 0x22710 | render_filters_and_visibility.cpp | whether one player's window covers the whole picture: exactly 640 by 480. 0x13680 asks it before the effects over the whole picture and before the level's own colour filters | answers no: they are left out, as with several players | the same | - |
+| 0x12a50 | render_device.cpp | begins a picture; a timed change of its brightness (`g_4e6738`) only with one player in a window of exactly 640 by 480 | the change is not seen | the same | - |
+| 0x12fa0 | render_device.cpp | the dots' scale for the vertex programs, by the window; 128 by 128 for the small images | - | - | - |
+| 0x3bd00 | render_sky_reflection.cpp | draws the water's reflection into 512 by 256 with the view's own projection turned over | - | coarse | - |
+| 0x48ee0 | light_shadow_constants.cpp | a shadow's image, 128 to 512 dots by the object's size | - | coarse shadows | - |
 
 ### Windows, safe area, split screen
 
 | Address | File | What it does | 16:9 | Three times | Wider view |
 |---|---|---|---|---|---|
-| 0x16a30 | unknown_0167a0.cpp | the screen's and the safe area's rectangle from `g_45dd80` (640) and `g_45dd7c` (480): **the one place to change the size for most of the game** | HUD and windows stay left | they stay in the top left ninth | - |
-| 0x12560 | unknown_01cf50.cpp | the safe area's margins: 48 at the sides, 36 above and below; progressive 32 and 24 | margins of a television, more than a monitor needs; fewer change the angle of view (0x2f970) | a third as wide | - |
-| 0x2f600, 0x2f640, 0x2f6b0 | unknown_02b400.cpp, unknown_0167a0.cpp | windows on a grid of halves with a gap of 4 dots | - | thin gap | - |
-| 0x223080 | unknown_223080.cpp | one player's window from grid and layout | - | - | - |
-| 0x2234e0 | unknown_223240.cpp | how two windows lie (covered by the wide setting) | one above the other: each 3.6 to 1 | - | - |
-| 0x2f800 | unknown_02b400.cpp | the angle of a window: times 0.785, 0.5 for one twice as wide as the screen's shape, 0.8 for one half as wide | - (it goes by the grid, not by dots) | - | see "Angle of view" |
-| 0x2f970 | unknown_02b400.cpp | the view's box from window and safe area: **the angle of view counts over the height of the safe area**, and the margins show more. Offsets are parts of 640 and 480 and grow with the picture | - | the view gets a tenth narrower if the margins stay 36 dots; without margins 15 percent | - |
-| 0x13e635 | unknown_13e635.cpp | the lines between the windows: 239 to 241, 319 to 321, up to 640 and 480 | line off the middle, too short | the same | - |
-| 0x2363d4 | unknown_236299.cpp | moves the pause menu into a quarter or half window: it knows them by a width of 320 or a height of 240 | the shift is not made | the same | - |
-| 0x3f660 | unknown_02b400.cpp | a view of 640 by 480 with margins of 48 that finds what has to be loaded ahead | parts at the sides load late | - | parts at the sides load late |
+| 0x16a30 | shader_pass_parameters.cpp | the screen's and the safe area's rectangle from `g_45dd80` (640) and `g_45dd7c` (480): **the one place to change the size for most of the game** | HUD and windows stay left | they stay in the top left ninth | - |
+| 0x12560 | render_device.cpp | the safe area's margins: 48 at the sides, 36 above and below; progressive 32 and 24 | margins of a television, more than a monitor needs; fewer change the angle of view (0x2f970) | a third as wide | - |
+| 0x2f600, 0x2f640, 0x2f6b0 | view_projection_and_weather.cpp, shader_pass_parameters.cpp | windows on a grid of halves with a gap of 4 dots | - | thin gap | - |
+| 0x223080 | loading_text_and_views.cpp | one player's window from grid and layout | - | - | - |
+| 0x2234e0 | render_frame_views.cpp | how two windows lie (covered by the wide setting) | one above the other: each 3.6 to 1 | - | - |
+| 0x2f800 | view_projection_and_weather.cpp | the angle of a window: times 0.785, 0.5 for one twice as wide as the screen's shape, 0.8 for one half as wide | - (it goes by the grid, not by dots) | - | see "Angle of view" |
+| 0x2f970 | view_projection_and_weather.cpp | the view's box from window and safe area: **the angle of view counts over the height of the safe area**, and the margins show more. Offsets are parts of 640 and 480 and grow with the picture | - | the view gets a tenth narrower if the margins stay 36 dots; without margins 15 percent | - |
+| 0x13e635 | interface_quads.cpp | the lines between the windows: 239 to 241, 319 to 321, up to 640 and 480 | line off the middle, too short | the same | - |
+| 0x2363d4 | ui_drawing_and_resources.cpp | moves the pause menu into a quarter or half window: it knows them by a width of 320 or a height of 240 | the shift is not made | the same | - |
+| 0x3f660 | view_projection_and_weather.cpp | a view of 640 by 480 with margins of 48 that finds what has to be loaded ahead | parts at the sides load late | - | parts at the sides load late |
 
 ### Screen effects
 
 | Address | File | What it does | 16:9 | Three times | Wider view |
 |---|---|---|---|---|---|
-| 0x289e0 | unknown_0350e0.cpp | the menus' change of screen, 640 by 480 | stops short at the right | in the top left ninth | - |
-| 0x298f0 | unknown_023540.cpp | corners of an effect over the screen: 640 and 480 times 0 to 1 | the same | the same | - |
-| 0x29b00, 0x2a8d0 | unknown_023540.cpp | effects around the middle at 320, 240 | off the middle | far off | - |
-| 0x2a2f0 | unknown_023540.cpp | five moving strips across 0 to 640 at the height 240 | too short | the same | - |
-| 0x24860 | unknown_023540.cpp | the brightness count's picture of 64 by 48, made from the whole window | - | - | - |
-| 0x34420 | unknown_023540.cpp | an effect's rectangle: the window, or 640 by 480 when it draws into image 18 or 20 | cut off in those two | the same | - |
-| 0x34770, 0x249f0, 0x24ee0 | unknown_023540.cpp | effects over the window's rectangle | - | - | - |
-| 0x29080, 0x29370 | unknown_023540.cpp | blur by steps of whole dots of the small images | - | a third as wide (if the images grow) | - |
-| 0x2b220 | unknown_023540.cpp | the scope's picture around the crosshair's place | - | follows the HUD's class (0x22aa16) | - |
-| 0x1eb00, 0x35b90, 0x36580, 0x37a60, 0x48b00 | unknown_01cf50.cpp, unknown_0350e0.cpp | from dots to the picture by the window's size (fog, screen images, lens flares) | - | flares and images sized in dots get small | - |
-| 0x213484 | unknown_213760.cpp | an image centred on 640 by 480 | off the middle | far off | - |
+| 0x289e0 | render_lights_shadows_sky.cpp | the menus' change of screen, 640 by 480 | stops short at the right | in the top left ninth | - |
+| 0x298f0 | fullscreen_passes.cpp | corners of an effect over the screen: 640 and 480 times 0 to 1 | the same | the same | - |
+| 0x29b00, 0x2a8d0 | fullscreen_passes.cpp | effects around the middle at 320, 240 | off the middle | far off | - |
+| 0x2a2f0 | fullscreen_passes.cpp | five moving strips across 0 to 640 at the height 240 | too short | the same | - |
+| 0x24860 | fullscreen_passes.cpp | the brightness count's picture of 64 by 48, made from the whole window | - | - | - |
+| 0x34420 | fullscreen_passes.cpp | an effect's rectangle: the window, or 640 by 480 when it draws into image 18 or 20 | cut off in those two | the same | - |
+| 0x34770, 0x249f0, 0x24ee0 | fullscreen_passes.cpp | effects over the window's rectangle | - | - | - |
+| 0x29080, 0x29370 | fullscreen_passes.cpp | blur by steps of whole dots of the small images | - | a third as wide (if the images grow) | - |
+| 0x2b220 | fullscreen_passes.cpp | the scope's picture around the crosshair's place | - | follows the HUD's class (0x22aa16) | - |
+| 0x1eb00, 0x35b90, 0x36580, 0x37a60, 0x48b00 | render_device.cpp, render_lights_shadows_sky.cpp | from dots to the picture by the window's size (fog, screen images, lens flares) | - | flares and images sized in dots get small | - |
+| 0x213484 | disc_error_overlay.cpp | an image centred on 640 by 480 | off the middle | far off | - |
 
 ### HUD, text and menus
 
@@ -97,13 +97,13 @@ code's numbers is not enough: a larger or wider picture needs one scale and one 
 
 | Address | File | What it does | 16:9 | Three times | Wider view |
 |---|---|---|---|---|---|
-| 0x1396c7 | unknown_1396c7.cpp | the HUD's anchors: corners of the safe area, middle, crosshair, a followed point | right as soon as the safe area is | - | - |
-| 0x13a690, 0x22aa16 | unknown_139296.cpp, unknown_22aa16.cpp | which of three HUD sizes (window under 640 or 480 dots) and its offsets from the maps | a half window can count as a whole one | a quarter window (960 by 720) counts as a whole screen | - |
+| 0x1396c7 | new_hud_anchors.cpp | the HUD's anchors: corners of the safe area, middle, crosshair, a followed point | right as soon as the safe area is | - | - |
+| 0x13a690, 0x22aa16 | new_hud_state_and_layouts.cpp, new_hud_text_drawing.cpp | which of three HUD sizes (window under 640 or 480 dots) and its offsets from the maps | a half window can count as a whole one | a quarter window (960 by 720) counts as a whole screen | - |
 | 0x24e59f, 0x24e9c7, 0x24ecae, 0x162550 | the files of these names | names and arrows over players: size and distance from the edge in dots, the letters by the number of windows | - | a third as large | nearer the edge, else right |
-| 0x15e530 | unknown_157450.cpp | messages, 300 dots to each side; the font by the number of windows | - | narrow and small | - |
-| 0x1f070, 0x1fa50 | unknown_01cf50.cpp | text: letters dot by dot | - | a third as large | - |
-| 0x235d69, 0x2360c3 | unknown_236299.cpp | a menu's parts in depth, around the middle of the given rectangle | right with the right rectangle | parts a third as far apart | - |
-| 0x14850, 0x1a2823, 0x254200, 0x2548f0 | unknown_01cf50.cpp, unknown_1a1c3e.cpp, unknown_254200.cpp | the motion sensor's image, 64 by 64 | - | coarse | - |
+| 0x15e530 | game_engine_shared_rules.cpp | messages, 300 dots to each side; the font by the number of windows | - | narrow and small | - |
+| 0x1f070, 0x1fa50 | render_device.cpp | text: letters dot by dot | - | a third as large | - |
+| 0x235d69, 0x2360c3 | ui_drawing_and_resources.cpp | a menu's parts in depth, around the middle of the given rectangle | right with the right rectangle | parts a third as far apart | - |
+| 0x14850, 0x1a2823, 0x254200, 0x2548f0 | render_device.cpp, radar_blips.cpp, radar_blip_rendering.cpp | the motion sensor's image, 64 by 64 | - | coarse | - |
 
 ### Angle of view
 
@@ -113,14 +113,14 @@ with the picture's own shape there, the view would lose height in place of gaini
 
 | Address | File | What it does | Wider view |
 |---|---|---|---|
-| 0x187130 | unknown_185b00.cpp | the player's angle: the unit's from the maps, else `g_54e854`; divided by the scope's magnification. **The place for a setting of the player's angle** (before the magnification, so that the scope keeps its own) | - |
-| 0x170fd0 | unknown_170d70.cpp | holds a camera's angle between `g_54e858` and `g_54e85c`; 4:3 as a number | the limit cuts the angle |
-| 0x1726d0, 0x171d90 | unknown_170d70.cpp | the width's angle into the height's, with 4:3 as a number; the angle over `g_54e854`, by which distances count (`g_4b9dcc`) | - |
-| 0x23bd70, 0x23c110, 0x23cbb0, 0x23d260, 0x23d790, 0x23da00, 0x23de50, 0x16c840 | unknown_23bc90.cpp, unknown_23d030.cpp, unknown_23d970.cpp, unknown_16bd10.cpp | the angles of the other cameras (free, following, dead, cutscene) | leave the cutscene's as it is: the scenes are made for it |
-| 0x2f800 | unknown_02b400.cpp | the angle where there is no camera, `g_5234dc` with 3/4 as a number; the windows' factors | - |
-| 0x27aa0, 0x37260 | unknown_02b400.cpp, unknown_0350e0.cpp | layers of weather and fog sized by the angle's tangent | - (they follow) |
-| 0x3ca90 | unknown_03bcb0.cpp | the sheet of water; half the angle counts up to 0.78 (44.7 degrees) | above it the sheet ends inside the picture |
-| 0x4bcc0, 0x4c450 | unknown_4bcc0.cpp, unknown_0350e0.cpp | which model by distance times `g_4b9dcc`, the angle's scale | a wider angle takes coarser models nearer, as it should |
+| 0x187130 | player_control_view.cpp | the player's angle: the unit's from the maps, else `g_54e854`; divided by the scope's magnification. **The place for a setting of the player's angle** (before the magnification, so that the scope keeps its own) | - |
+| 0x170fd0 | camera_observer_motion.cpp | holds a camera's angle between `g_54e858` and `g_54e85c`; 4:3 as a number | the limit cuts the angle |
+| 0x1726d0, 0x171d90 | camera_observer_motion.cpp | the width's angle into the height's, with 4:3 as a number; the angle over `g_54e854`, by which distances count (`g_4b9dcc`) | - |
+| 0x23bd70, 0x23c110, 0x23cbb0, 0x23d260, 0x23d790, 0x23da00, 0x23de50, 0x16c840 | unit_cameras.cpp, camera_free_and_orbit.cpp, camera_director_and_spectator.cpp, cutscene_camera_motion.cpp | the angles of the other cameras (free, following, dead, cutscene) | leave the cutscene's as it is: the scenes are made for it |
+| 0x2f800 | view_projection_and_weather.cpp | the angle where there is no camera, `g_5234dc` with 3/4 as a number; the windows' factors | - |
+| 0x27aa0, 0x37260 | view_projection_and_weather.cpp, render_lights_shadows_sky.cpp | layers of weather and fog sized by the angle's tangent | - (they follow) |
+| 0x3ca90 | render_queue.cpp | the sheet of water; half the angle counts up to 0.78 (44.7 degrees) | above it the sheet ends inside the picture |
+| 0x4bcc0, 0x4c450 | object_render_setup.cpp, render_lights_shadows_sky.cpp | which model by distance times `g_4b9dcc`, the angle's scale | a wider angle takes coarser models nearer, as it should |
 
 The hand and weapon in the player's view go through the same projection, so a wider angle makes them smaller and shows
 where the arms end. They need an angle of their own.
@@ -129,24 +129,24 @@ where the arms end. They need an angle of their own.
 
 | Address | File | What it does | 16:9 | Three times | Wider view |
 |---|---|---|---|---|---|
-| 0x133790, 0x133520 | unknown_133790.cpp, unknown_1321f0.cpp | an object's size in dots, by half the window's height (`g_4b9ed0`). Small scenery comes in between 25 and 32 dots | - | scenery stays to three times the distance: right for the picture, more to draw | scenery goes sooner |
-| 0x4baf0 | unknown_0350e0.cpp | fades objects by distance times the angle's scale | - | they go where they did, and it shows more | they go sooner |
-| 0x1bf50, 0x41490 | unknown_03bcb0.cpp | the shader's detail by size in dots (`g_485b28`). Some callers give 640 for "large": 0xd4cf0, 0x244630, 0x2be670, 0x4b2d0, 0x1bbf0 | - | finer shaders farther away: more to draw | - |
-| 0x2cbf0 | unknown_02cbf0.cpp | keeps the size in dots, a quarter of it, in one byte | - | everything over 1,020 dots counts as equal | - |
-| 0x3dfe0 | unknown_3dfe0.cpp | how often an object's light is made new, by its dots (400, 200, 100, 50, 10) | - | more often: more work | - |
-| 0x391f0 | unknown_02b400.cpp | rain and snow; lines so many dots wide | - | lines a third as wide | - |
-| 0x2c490 | unknown_0350e0.cpp | detail by the number of players, not by the picture | - | - | - |
-| 0x30710 | unknown_030290.cpp | from the world to the window's dots | - | - | - |
+| 0x133790, 0x133520 | visible_object_submit.cpp, visibility_query.cpp | an object's size in dots, by half the window's height (`g_4b9ed0`). Small scenery comes in between 25 and 32 dots | - | scenery stays to three times the distance: right for the picture, more to draw | scenery goes sooner |
+| 0x4baf0 | render_lights_shadows_sky.cpp | fades objects by distance times the angle's scale | - | they go where they did, and it shows more | they go sooner |
+| 0x1bf50, 0x41490 | render_queue.cpp | the shader's detail by size in dots (`g_485b28`). Some callers give 640 for "large": 0xd4cf0, 0x244630, 0x2be670, 0x4b2d0, 0x1bbf0 | - | finer shaders farther away: more to draw | - |
+| 0x2cbf0 | visible_geometry_add.cpp | keeps the size in dots, a quarter of it, in one byte | - | everything over 1,020 dots counts as equal | - |
+| 0x3dfe0 | object_lighting_update.cpp | how often an object's light is made new, by its dots (400, 200, 100, 50, 10) | - | more often: more work | - |
+| 0x391f0 | view_projection_and_weather.cpp | rain and snow; lines so many dots wide | - | lines a third as wide | - |
+| 0x2c490 | render_lights_shadows_sky.cpp | detail by the number of players, not by the picture | - | - | - |
+| 0x30710 | render_light_setup.cpp | from the world to the window's dots | - | - | - |
 
 ## 2. What moves by the update, by the drawn picture, by the clock
 
 ### How the game keeps time
 
-- **The main loop** (0x12b450, unknown_12b450.cpp) makes one picture a turn. 0x12b0e0 (unknown_12b070.cpp) gives the time
+- **The main loop** (0x12b450, main_loop_frame.cpp) makes one picture a turn. 0x12b0e0 (main_frame_timing.cpp) gives the time
   since the last one, counted in the display's refreshes over the display's rate (`g_485ac0`, 60 or 50). In a game it
   waits for at least two refreshes, which is what holds the game to **30 pictures a second**; 0x12b2e0 does the
   waiting. The menus' screens behind the main menu wait for one, so they are drawn up to 60 times a second as they are.
-- **Updates**: 0x146660 (unknown_146240.cpp) turns that time into 30 updates a second. It keeps what is left over for the
+- **Updates**: 0x146660 (game_time_and_random.cpp) turns that time into 30 updates a second. It keeps what is left over for the
   next picture, so a picture has none, one or two; more than two are dropped and the game runs slower than the clock.
   0x137fe0 `game_loop_tick` (game_loop.cpp) is one update.
 - **With 60 pictures** (one refresh in 0x12b0e0) every second picture has no update. Nothing in 0x146660 has to change.
@@ -162,56 +162,56 @@ with it had the thing, and the row is from the source alone.
 
 | Address | File | What steps once a picture | With 60 pictures | Known by |
 |---|---|---|---|---|
-| 0x187510 | unknown_185b00.cpp | the player's view levels itself while walking, by a share of the *update's* length; the up and down limits of a seat move by 0.0123 (0.7 degrees) | levels twice as fast; limits close twice as fast | counted |
-| 0x186ab0 | unknown_186ab0.cpp | counts pictures: how long the zoom button is held (over 15 goes back to the old zoom when let go), and how long the stick is forward before the view levels itself | half as long to hold, half as long to wait | counted |
-| 0x847d0 | unknown_0699a0.cpp | keeps a player's action for the update; the next picture's replaces it | a button let go before the next update is **lost**, and so is the one action that 0x185be0 gives for a single picture (bit 8 of the third word), whenever that picture has no update. Actions must add up until an update has taken them | counted |
-| 0x69040 | unknown_067e10.cpp | hands the players' actions on; a guest in a system link or online game sends them | sent twice as often | counted, a guest's part read |
-| 0x4ac30, from 0x31910 and 0x33400 | unknown_0350e0.cpp | the lights (3) and shadows (4) that a window draws fade in and out in 14 and 20 pictures (steps of 0.01 and 0.005 that add up) | twice as fast | counted |
-| 0x3dfe0, 0x3e4e0, 0x3e5a0 | unknown_3dfe0.cpp, unknown_0350e0.cpp | the light on an object: asked for again after 3 to 60 pictures, then blended by a share a picture | light follows twice as fast, and twice the work | counted |
+| 0x187510 | player_control_view.cpp | the player's view levels itself while walking, by a share of the *update's* length; the up and down limits of a seat move by 0.0123 (0.7 degrees) | levels twice as fast; limits close twice as fast | counted |
+| 0x186ab0 | player_control_action_builder.cpp | counts pictures: how long the zoom button is held (over 15 goes back to the old zoom when let go), and how long the stick is forward before the view levels itself | half as long to hold, half as long to wait | counted |
+| 0x847d0 | simulation_event_queue.cpp | keeps a player's action for the update; the next picture's replaces it | a button let go before the next update is **lost**, and so is the one action that 0x185be0 gives for a single picture (bit 8 of the third word), whenever that picture has no update. Actions must add up until an update has taken them | counted |
+| 0x69040 | simulation_world_and_updates.cpp | hands the players' actions on; a guest in a system link or online game sends them | sent twice as often | counted, a guest's part read |
+| 0x4ac30, from 0x31910 and 0x33400 | render_lights_shadows_sky.cpp | the lights (3) and shadows (4) that a window draws fade in and out in 14 and 20 pictures (steps of 0.01 and 0.005 that add up) | twice as fast | counted |
+| 0x3dfe0, 0x3e4e0, 0x3e5a0 | object_lighting_update.cpp, render_lights_shadows_sky.cpp | the light on an object: asked for again after 3 to 60 pictures, then blended by a share a picture | light follows twice as fast, and twice the work | counted |
 | 0x1168a0, 0x118140, 0x117dd0 | flexible_surface.cpp | **cloth**: the time it is given is not used; one step a picture, its wind too | twice as fast | 0x1168a0 counted, the rest read |
 | 0x1161f0, from 0x1160c0 | flexible_chain.cpp | chains and antennas take the time, but their stiffness is a share a picture | stiffer | read |
-| 0x2118c0, 0x211fd0 | unknown_20fe20.cpp | the wind of a map's areas: a random step a picture, and gusts placed by a count of pictures | gusts twice as fast (smoke, sparks, chains) | 0x2118c0 counted |
-| 0x38450 | unknown_02b400.cpp | rain and snow: fall by the time, but the sideways drift takes a random step a picture | drifts more restlessly | read |
-| 0x28580 | unknown_02b400.cpp | drifting fog: moves by the time, turns by a share a picture | turns twice as fast | counted in the menus |
-| 0x245c0, 0x24c70 | unknown_023540.cpp | the picture's brightness, looked at every 8 pictures and a fifth of each look counts | the eye gets used to light twice as fast | 0x245c0 counted |
-| 0x288e0 | unknown_0350e0.cpp | the menus' change of screen, smoothed by 0.92 a picture | smooths half as long | read |
-| 0x508d0 | unknown_050690.cpp | electric arcs that belong to no object: 1/30 of a second at each drawing | run twice as fast (four times with two windows) | read |
-| 0x24cf66 | unknown_24c7c1.cpp | while the score list is open, messages are kept by adding one update a picture to their time | they get younger, and stay longer afterwards | counted |
-| 0x1479c3 | unknown_147f6d.cpp | the menus' clock adds the picture's time in *whole* milliseconds | loses 0.67 of each 16.67: menus 4 percent slow (1 percent now) | counted |
+| 0x2118c0, 0x211fd0 | vocalization_selection.cpp | the wind of a map's areas: a random step a picture, and gusts placed by a count of pictures | gusts twice as fast (smoke, sparks, chains) | 0x2118c0 counted |
+| 0x38450 | view_projection_and_weather.cpp | rain and snow: fall by the time, but the sideways drift takes a random step a picture | drifts more restlessly | read |
+| 0x28580 | view_projection_and_weather.cpp | drifting fog: moves by the time, turns by a share a picture | turns twice as fast | counted in the menus |
+| 0x245c0, 0x24c70 | fullscreen_passes.cpp | the picture's brightness, looked at every 8 pictures and a fifth of each look counts | the eye gets used to light twice as fast | 0x245c0 counted |
+| 0x288e0 | render_lights_shadows_sky.cpp | the menus' change of screen, smoothed by 0.92 a picture | smooths half as long | read |
+| 0x508d0 | liquid_draw.cpp | electric arcs that belong to no object: 1/30 of a second at each drawing | run twice as fast (four times with two windows) | read |
+| 0x24cf66 | hud_message_display.cpp | while the score list is open, messages are kept by adding one update a picture to their time | they get younger, and stay longer afterwards | counted |
+| 0x1479c3 | window_manager.cpp | the menus' clock adds the picture's time in *whole* milliseconds | loses 0.67 of each 16.67: menus 4 percent slow (1 percent now) | counted |
 
 ### No harm: counts of pictures that only wait or remember
 
 | Address | File | What it counts |
 |---|---|---|
-| 0x206a0, 0x20770, 0x20bb0, 0x3c270 | unknown_020560.cpp | how much of a glare or a light is seen, answered two pictures later: fresher with 60 |
-| 0x2234e0 | unknown_223240.cpp | up to three pictures held back after a jump of the camera, while shapes and textures come in |
-| 0x3ddd0, 0x12dd80, 0x12c5b0, 0x1406b0 | unknown_03d2c0.cpp, unknown_12de70.cpp, xbox_texture_cache_update.cpp, unknown_1406b0.cpp | the age of what the caches hold (lights, shapes, textures, letters) |
-| 0x12c2e0 | unknown_12c0d0.cpp | textures' sharpness when their cache is full, by steps of 0.01 to 0.05: reacts sooner |
-| 0x247140 | unknown_247140.cpp | whether particles were drawn in the last picture |
+| 0x206a0, 0x20770, 0x20bb0, 0x3c270 | render_filters_and_visibility.cpp | how much of a glare or a light is seen, answered two pictures later: fresher with 60 |
+| 0x2234e0 | render_frame_views.cpp | up to three pictures held back after a jump of the camera, while shapes and textures come in |
+| 0x3ddd0, 0x12dd80, 0x12c5b0, 0x1406b0 | object_lighting_cache.cpp, geometry_cache_blocks.cpp, xbox_texture_cache_update.cpp, font_character_loading.cpp | the age of what the caches hold (lights, shapes, textures, letters) |
+| 0x12c2e0 | texture_cache_bitmaps.cpp | textures' sharpness when their cache is full, by steps of 0.01 to 0.05: reacts sooner |
+| 0x247140 | particle_simulation.cpp | whether particles were drawn in the last picture |
 | 0x1160c0 | flexible_chain.cpp | a chain rests when it was not drawn for 5 pictures |
 
 ### Right at any rate: these take the picture's time
 
 | What | Address and file |
 |---|---|
-| **Player's look**: stick, turning speed, aim | 0x1870a0 (unknown_1870a0.cpp), 0x186ab0, 0x185be0 |
-| **Camera** | 0x1554b0 (unknown_155760.cpp) and the camera it calls; 0x16f280 (unknown_16e290.cpp) blends from one to the next |
+| **Player's look**: stick, turning speed, aim | 0x1870a0 (player_control_action_submission.cpp), 0x186ab0, 0x185be0 |
+| **Camera** | 0x1554b0 (camera_modes.cpp) and the camera it calls; 0x16f280 (resource_requests.cpp) blends from one to the next |
 | **Effects**: particles, trails, screen effects, fog and weather's strength | 0x137ed0 (game_loop.cpp) hands the time to 0x176f60, 0x174990, 0x17bc40, 0x39e50, 0x398d0, 0xc3f90 (arcs), `scenario_ramps_update` |
-| **Rumble** | 0x222a70 (unknown_2229d0.cpp) |
+| **Rumble** | 0x222a70 (gamepad_rumble.cpp) |
 | **Menus** | 0x1479c3 and everything that reads `g_54d5b8`; a held direction repeats by milliseconds |
-| **Sound** | 0x125b40 (unknown_124f90.cpp) once a picture, by the clock of its own (`sound_system_update_time`); 0x18c060 with the time |
-| **Films** | 0x155f80 (unknown_01e930.cpp) asks the film whether its next picture is due |
+| **Sound** | 0x125b40 (sound_playback.cpp) once a picture, by the clock of its own (`sound_system_update_time`); 0x18c060 with the time |
+| **Films** | 0x155f80 (movie_player.cpp) asks the film whether its next picture is due |
 
 ### Right in speed, but in 30 steps a second: these need a picture between two updates
 
 | What | Address and file |
 |---|---|
 | Everything in the world: players, vehicles, shots, doors, physics, scripts | `game_loop_tick` (game_loop.cpp) and what it calls |
-| **The arms and weapon** in the player's view | 0x166d75, 0x16760c, 0x168896 (unknown_165ce5.cpp); drawing only takes the last pose (0x168644, 0x165e9f) |
-| **The HUD's** numbers, bars, crosshair and fades | 0x13a838, 0x13b285, 0x13a720, 0x2003dc (unknown_139296.cpp); 0x13c680 (unknown_13bf00.cpp, titles) |
-| The motion sensor | 0x1a22b4 (unknown_1a1c3e.cpp) |
-| Effects' events (what starts when) | 0x1792b0 (unknown_175bd0.cpp) |
-| What is drawn by the time of the last update: the HUD's blinking, marks on walls, a cutscene's camera and names | 0x13ad48 (unknown_139296.cpp), 0x17ccd0 (unknown_17d2a0.cpp), 0x16cfa0 (unknown_16bd10.cpp), 0x159690 (unknown_157450.cpp) |
+| **The arms and weapon** in the player's view | 0x166d75, 0x16760c, 0x168896 (first_person_users.cpp); drawing only takes the last pose (0x168644, 0x165e9f) |
+| **The HUD's** numbers, bars, crosshair and fades | 0x13a838, 0x13b285, 0x13a720, 0x2003dc (new_hud_state_and_layouts.cpp); 0x13c680 (cutscene_state.cpp, titles) |
+| The motion sensor | 0x1a22b4 (radar_blips.cpp) |
+| Effects' events (what starts when) | 0x1792b0 (effect_instances.cpp) |
+| What is drawn by the time of the last update: the HUD's blinking, marks on walls, a cutscene's camera and names | 0x13ad48 (new_hud_state_and_layouts.cpp), 0x17ccd0 (decal_records.cpp), 0x16cfa0 (cutscene_camera_motion.cpp), 0x159690 (game_engine_shared_rules.cpp) |
 
 The camera turns with every picture but takes its place from the player's body, which moves with the update: without places
 between two updates, 60 pictures show a smooth turn and a walk in 30 steps.

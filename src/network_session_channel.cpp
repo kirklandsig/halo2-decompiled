@@ -2,11 +2,11 @@
 /* NETWORK_SESSION_CHANNEL.CPP: the member of a session that a channel belongs to.
    Retail never inlines it, so it has its own /Ob1 file (lane D) */
 
-#include "unknown_11c920.h"
-#include "unknown_059ad0.h"
+#include "base_definitions.h"
+#include "network_session_records.h"
 
 // @retail 0x5f670
-long network_session_find_member_by_channel(c_class_58d20 *session, long channel_index)
+long network_session_find_member_by_channel(c_network_game_session *session, long channel_index)
 {
 	long result = NONE;
 

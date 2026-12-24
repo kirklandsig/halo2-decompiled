@@ -3,7 +3,7 @@
    memory pool): a header, then a pool of blocks kept in address order,
    allocated at the end, at the start or in a gap, and compacted on demand */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "loop_allocator.h"
 #include <xtl.h>
@@ -34,15 +34,16 @@ static inline long loop_block_header_size(s_loop_allocator *loop)
 	return size;
 }
 
-static inline char *function_x91aa57(char *destination, char const *source, dword size)
+static inline char *string_copy_bounded(char *destination, char const *source, dword size)
 {
 	strncpy(destination, source, size);
 	destination[size - 1] = 0;
 	return destination;
 }
 
+// Checks for a campaign stage with online sign-in, which uses a 384 KiB UI memory pool.
 // @retail 0x18eea0
-bool function_18eea0(long stage)
+bool game_stage_is_connected_campaign(long stage)
 {
 	if (stage > 1 && stage <= 3)
 	{
@@ -51,12 +52,13 @@ bool function_18eea0(long stage)
 	return false;
 }
 
+// Initializes an empty named pool with aligned storage following its header.
 // @retail 0x18e250
-void function_18e250(s_loop_allocator *loop, long size, const char *name, c_memory_source *source)
+void loop_allocator_initialize(s_loop_allocator *loop, long size, const char *name, c_memory_source *source)
 {
 	memset(loop, 0, sizeof(*loop));
 	loop->signature = LOOP_SIGNATURE;
-	function_x91aa57(loop->name, name, sizeof(loop->name));
+	string_copy_bounded(loop->name, name, sizeof(loop->name));
 	loop->source = source;
 	loop->base = (byte *)(((dword)loop + sizeof(*loop) + 15) & ~15);
 	loop->size = size;
@@ -68,8 +70,9 @@ void function_18e250(s_loop_allocator *loop, long size, const char *name, c_memo
 	loop->debug_headers = false;
 }
 
+// Allocates and initializes a named loop pool from the supplied or default memory source.
 // @retail 0x18e1f0
-s_loop_allocator *function_18e1f0(long size, c_memory_source *source, const char *name)
+s_loop_allocator *loop_allocator_create(long size, c_memory_source *source, const char *name)
 {
 
 	if (!source)
@@ -81,13 +84,14 @@ s_loop_allocator *function_18e1f0(long size, c_memory_source *source, const char
 	s_loop_allocator *loop = (s_loop_allocator *)source->allocate(allocation_size);
 	if (loop)
 	{
-		function_18e250(loop, size, name, source);
+		loop_allocator_initialize(loop, size, name, source);
 	}
 	return loop;
 }
 
+// Clears the pool header and returns the allocation to its memory source.
 // @retail 0x18e230
-void function_18e230(s_loop_allocator *loop)
+void loop_allocator_destroy(s_loop_allocator *loop)
 {
 	c_memory_source *source = loop->source;
 

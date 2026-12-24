@@ -1,9 +1,9 @@
-#include "unknown_11c920.h"
-#include "unknown_2accd0.h"
+#include "base_definitions.h"
+#include "saved_game_file_tasks.h"
 
-struct s_203780;
+struct s_squad_starting_location;
 struct s_player_profile;
-struct s_20d0c0;
+struct s_vocalization_context;
 
 
 

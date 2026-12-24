@@ -1,0 +1,18 @@
+// @flags /O2 /GL- /GX
+// Havok (third-party physics library): an object placed by a transform, built
+// from a description: its shape, its bounds not yet set, and the transform.
+#include "placed_shape_312800.h"
+#include "havok_components.h"
+
+// Computes bounds for a transformed query shape and updates its overlaps when the placement changes.
+// @retail 0x312800
+c_havok_placed_query_shape::c_havok_placed_query_shape(s_havok_placed_shape_description const *description)
+	: c_havok_overlap_volume((c_havok_referenced_object *)description->field_4, 2)
+{
+	bounds.clear_312800();
+	list.field_0 = description->field_0;
+	s_havok_collidable_body &state = body;
+	state.field_8 = (long)&bounds;
+	field_54 = ((c_havok_query_volume_shape *)((c_havok_world_object *)this)->body.shape)->slot_5();
+	((hkTransform &)transform).set((hkTransform const &)description->transform);
+}

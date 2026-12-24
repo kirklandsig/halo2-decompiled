@@ -1,14 +1,14 @@
 /* NETWORK_SESSION_DESCRIPTION.H: the description of a session that a host
    publishes (0x714 bytes), which search replies and QoS probe data carry,
    and its bit stream encoding (src/network_session_description.cpp). The
-   host fills one in 0x64d70. include/unknown_058ee0.h declares a partial
+   host fills one in 0x64d70. include/party_and_match_sessions.h declares a partial
    view of the same layout under the same name. */
 
 #ifndef NETWORK_SESSION_DESCRIPTION_H
 #define NETWORK_SESSION_DESCRIPTION_H
 
-#include "unknown_11c920.h"
-#include "unknown_07f720.h"
+#include "base_definitions.h"
+#include "player_team_colors.h"
 #include <stddef.h>
 #include <xtl.h>
 

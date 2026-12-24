@@ -453,7 +453,7 @@ static int delete_pool_object(void)
 /* __assume(0) as the game writes it, reached (msvc.h). Microsoft's compiler
    leaves out the test for "none of the cases", so the console runs one of
    them; the port reports the place and goes on with the next statement. The
-   second form is src/unknown_0497a0.cpp's: the default stands before a case
+   second form is src/contrail_rendering.cpp's: the default stands before a case
    and falls into it. */
 extern "C" int __cdecl port_assume_places(void) PORT_RUNTIME(assume_places);
 
@@ -1125,7 +1125,7 @@ int main()
 	}
 	{
 		/* memcpy of a constant size: the compiler's forward copy, which
-		   function_2cb30 relies on to clear an array from its first entry */
+		   visible_geometry_reset relies on to clear an array from its first entry */
 		struct entry { long a, b, c; } entries[8];
 		for (int i = 0; i < 8; i++)
 			entries[i].a = entries[i].b = entries[i].c = i + 1;
@@ -1224,7 +1224,7 @@ int main()
 
 	/* the game's binary file writer tests its FILE * before it closes it
 	   by converting it to an unsigned long and comparing that with 0
-	   (if ((unsigned long)file > 0 && owns_file), unknown_2d7aa0.cpp). The
+	   (if ((unsigned long)file > 0 && owns_file), havok_stdio_writer.cpp). The
 	   comparison is unsigned, so a pointer in the upper half of the address
 	   space, where a 32-bit program's memory can be, still counts as set; a
 	   signed one would leave such a file open. Every compiler reads the

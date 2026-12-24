@@ -1,7 +1,7 @@
 // @flags /O2 /Gr
 /* UNITS.CPP: the seats of units */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "units.h"
 
@@ -65,10 +65,11 @@ struct s_unit_definition
 #define UNIT_OBJECT(index) (UNIT_OBJECT_HEADER(index)->object)
 #define UNIT_DEFINITION(object) ((s_unit_definition *)g_4e3b44[(object)->definition_index & 0xffff].bytes)
 
-bool function_1cb920(void *data, long label);
+bool animation_can_request_mode(void *data, long label);
 
+// Checks the seat index and requires its animation mode unless the rider is a vehicle.
 // @retail 0xc8200
-bool function_c8200(long unit_index, long object_index, short seat_index)
+bool unit_is_seat_compatible(long unit_index, long object_index, short seat_index)
 {
 	s_unit_definition *definition = UNIT_DEFINITION(UNIT_OBJECT(object_index));
 	bool result = false;
@@ -86,7 +87,7 @@ bool function_c8200(long unit_index, long object_index, short seat_index)
 			long label = definition->seats[seat_index].label;
 			byte *data = (byte *)unit + unit->field_x69a903.offset;
 
-			if (function_1cb920(data, label))
+			if (animation_can_request_mode(data, label))
 				result = true;
 		}
 	}
@@ -94,8 +95,9 @@ bool function_c8200(long unit_index, long object_index, short seat_index)
 	return result;
 }
 
+// Lists seats on the object and its attached units up to the supplied limit.
 // @retail 0xc8a40
-void __stdcall function_c8a40(long object_index, s_object_seat *seats, short *count, short maximum_count)
+void __stdcall unit_collect_seats(long object_index, s_object_seat *seats, short *count, short maximum_count)
 {
 	s_unit_object_header *header = UNIT_OBJECT_HEADER(object_index);
 	s_unit_object *object = header->object;
@@ -128,7 +130,7 @@ void __stdcall function_c8a40(long object_index, s_object_seat *seats, short *co
 				s_unit_object *child = UNIT_OBJECT(child_index);
 
 				if (((1 << child->type) & 3) && TEST_FIELD_BIT(child->flag26))
-					function_c8a40(child_index, seats, count, maximum_count);
+					unit_collect_seats(child_index, seats, count, maximum_count);
 
 				child_index = child->next_sibling;
 			}
@@ -136,8 +138,9 @@ void __stdcall function_c8a40(long object_index, s_object_seat *seats, short *co
 	}
 }
 
+// Finds the child unit in the specified seat or returns -1 if it is empty.
 // @retail 0xc8f60
-long function_c8f60(long unit_index, short seat_index)
+long unit_seat_find_seated_child(long unit_index, short seat_index)
 {
 	long child_index = UNIT_OBJECT(unit_index)->first_child;
 
@@ -154,12 +157,12 @@ long function_c8f60(long unit_index, short seat_index)
 	return child_index;
 }
 
-void function_10ccc0(long item_index);
-void __stdcall function_cc810(long vehicle_index);
+void item_update_held_by_player(long item_index);
+void __stdcall vehicle_update_driver_and_gunner(long vehicle_index);
 
 /* whether the unit's object flag 0 is set */
 // @retail 0xcbf40
-bool function_cbf40(long unit_index)
+bool unit_is_active(long unit_index)
 {
 	return (UNIT_OBJECT(unit_index)->flags & FLAG(0)) ? true : false;
 }
@@ -184,7 +187,7 @@ inline void unit_flags_set(dword *flags, long bit, bool value)
    0x130 or 0x13c is set, never while flag10a_2 is set; then updates the
    unit's weapons and the unit (0xcc810) */
 // @retail 0xcbf60 standard
-void __stdcall function_cbf60(long unit_index, bool active)
+void __stdcall unit_set_active(long unit_index, bool active)
 {
 	s_unit_object *unit = UNIT_OBJECT(unit_index);
 	long weapon_index;
@@ -200,8 +203,8 @@ void __stdcall function_cbf60(long unit_index, bool active)
 	for (weapon_index = 0; weapon_index < 4; weapon_index++)
 	{
 		if (unit->weapon_object_indices[weapon_index] != NONE)
-			function_10ccc0(unit->weapon_object_indices[weapon_index]);
+			item_update_held_by_player(unit->weapon_object_indices[weapon_index]);
 	}
 
-	function_cc810(unit_index);
+	vehicle_update_driver_and_gunner(unit_index);
 }

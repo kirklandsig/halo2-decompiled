@@ -6,7 +6,7 @@
 #define SAVED_GAME_STORAGE_H
 
 #include <stddef.h>
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 /* what a saved game file holds; the low nibble of a file index. The values
    index the file-name and type-name tables. */
@@ -106,7 +106,7 @@ typedef char assert_saved_game_storage_cache_copy_buffer[(offsetof(s_saved_game_
 
 /* g_55c160_table: up to 4 files with an entry each (the lock follows the
    fourth entry in the subsystem's state, 0x55c274) */
-struct s_55c164
+struct s_saved_game_cached_profile
 {
 	/* a profile file a slot was signed in with */
 	void *file_index;
@@ -114,15 +114,15 @@ struct s_55c164
 };
 /* the count and the entries are one structure: 0x2172a0 reads the count
    again after copying an entry */
-struct s_55c160
+struct s_saved_game_profile_cache
 {
 	long count;
-	s_55c164 entries[4];
+	s_saved_game_cached_profile entries[4];
 };
-typedef char assert_55c160_size[(sizeof(s_55c160) == 0x114) ? 1 : -1];
+typedef char assert_55c160_size[(sizeof(s_saved_game_profile_cache) == 0x114) ? 1 : -1];
 
 /* a saved-game file lock: free flag, the locked file's index and the owning
-   thread (handed out by address in src/unknown_217370.cpp) */
+   thread (handed out by address in src/saved_game_file_lock.cpp) */
 struct s_saved_game_file_lock
 {
 	bool free;
@@ -153,7 +153,7 @@ struct s_saved_game_storage_globals
 	long unknown128;
 	/* g_55c15c: the generation the next cache gets */
 	long unknown12c;
-	s_55c160 table;
+	s_saved_game_profile_cache table;
 	s_saved_game_file_lock file_lock;
 	/* g_55c280: the language new files' names are in */
 	long language;
@@ -178,12 +178,12 @@ extern s_saved_game_storage_globals g_55c030;
 
 /* written only by the subsystem's initialize (0x215690) and dispose (0x215730),
    which both clear it */
-struct s_51e9f8
+struct s_saved_game_initialization_state
 {
 	dword field_0;
 	bool field_4;
 };
-extern s_51e9f8 g_51e9f8;
+extern s_saved_game_initialization_state g_51e9f8;
 
 inline s_saved_game_storage_cache *saved_game_storage_get_cache(void)
 {
@@ -213,7 +213,7 @@ wchar_t const *saved_game_type_get_playlist_name(long language);
 
 /* writes a file's name: the type's localized name and ": " when the language
    has one, then the display name (0x216da0) */
-bool function_216da0(long type, wchar_t *name, wchar_t const *display_name, long language);
+bool saved_game_format_display_name(long type, wchar_t *name, wchar_t const *display_name, long language);
 
 /* a file name buffer, filled by 0x216da0 (0x215c00, 0x215e60, 0x215f40, 0x216120) */
 struct s_saved_game_name
@@ -222,7 +222,7 @@ struct s_saved_game_name
 
 	bool fill(long type, word const *display_name, long language)
 	{
-		return function_216da0(type, text, display_name, language);
+		return saved_game_format_display_name(type, text, display_name, language);
 	}
 };
 

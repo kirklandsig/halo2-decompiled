@@ -5,11 +5,11 @@
    element: the first, the one the actor's variant picks, or the one keyed
    by a weapon, grenade type or object definition */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "slot_handler.h"
 #include "ai_actor.h"
-#include "unknown_2729b0.h"
+#include "actor_character_variants.h"
 #include "squads.h"
 #include "character_tag_accessors.h"
 
@@ -17,7 +17,7 @@ void *character_grenade_settings_get(long character_index, short grenade_type);
 
 /* the elements of the character's first block (+0x34; its first byte holds flags) */
 // @retail 0x1e4990
-long function_1e4990(long character_index)
+long character_general_settings_get(long character_index)
 {
 	long result = 0;
 	if (character_index != NONE)
@@ -59,7 +59,7 @@ long character_get_difficulty_values(long character_index)
 
 /* the elements of the character's block at +0x3c (read by the damage code) */
 // @retail 0x1e4a10
-long function_1e4a10(long character_index)
+long character_vitality_settings_get(long character_index)
 {
 	long result = 0;
 	if (character_index != NONE)
@@ -80,7 +80,7 @@ long function_1e4a10(long character_index)
 
 /* the elements of the character's block at +0x5c (read by the path transitions) */
 // @retail 0x1e4a50
-long function_1e4a50(long character_index)
+long character_movement_settings_get(long character_index)
 {
 	long result = 0;
 	if (character_index != NONE)
@@ -101,7 +101,7 @@ long function_1e4a50(long character_index)
 
 /* the elements of the character's block at +0xb4 (two durations in seconds) */
 // @retail 0x1e4a90
-long function_1e4a90(long character_index)
+long character_get_player_stare_delays(long character_index)
 {
 	long result = 0;
 	if (character_index != NONE)
@@ -143,7 +143,7 @@ long character_vehicle_settings_get(long character_index)
 
 /* the elements of the character's block at +0xc4 */
 // @retail 0x1e4b10
-long function_1e4b10(long character_index)
+long character_taunt_settings_get(long character_index)
 {
 	long result = 0;
 	if (character_index != NONE)
@@ -165,7 +165,7 @@ long function_1e4b10(long character_index)
 /* the actor's element of its character's variant block 0: the one its
    variant picks (block index 10), else the default one, else the first */
 // @retail 0x1e4b50
-void *function_1e4b50(long actor_index)
+void *actor_get_character_swarm_settings(long actor_index)
 {
 	long character_index = actor_datum_get(actor_index)->character_index;
 	void *result = 0;
@@ -173,7 +173,7 @@ void *function_1e4b50(long actor_index)
 	while (character_index != NONE)
 	{
 		short index = 0;
-		s_character_variant *variant = (s_character_variant *)function_272a00(actor_index);
+		s_character_variant *variant = (s_character_variant *)actor_get_character_variant(actor_index);
 		if (variant)
 		{
 			if (variant->block_indices[10])
@@ -200,7 +200,7 @@ void *function_1e4b50(long actor_index)
 /* the actor's element of its character's variant block 2: the one its
    variant picks (block index 0), else the default one, else the first */
 // @retail 0x1e4be0
-void *function_1e4be0(long actor_index)
+void *actor_get_character_crouch_settings(long actor_index)
 {
 	long character_index = actor_datum_get(actor_index)->character_index;
 	void *result = 0;
@@ -208,7 +208,7 @@ void *function_1e4be0(long actor_index)
 	while (character_index != NONE)
 	{
 		short index = 0;
-		s_character_variant *variant = (s_character_variant *)function_272a00(actor_index);
+		s_character_variant *variant = (s_character_variant *)actor_get_character_variant(actor_index);
 		if (variant)
 		{
 			if (variant->block_indices[0])
@@ -235,7 +235,7 @@ void *function_1e4be0(long actor_index)
 /* the actor's element of its character's variant block 4: the one its
    variant picks (block index 1), else the default one, else the first */
 // @retail 0x1e4c70
-void *function_1e4c70(long actor_index)
+void *actor_get_character_evasion_settings(long actor_index)
 {
 	long character_index = actor_datum_get(actor_index)->character_index;
 	void *result = 0;
@@ -243,7 +243,7 @@ void *function_1e4c70(long actor_index)
 	while (character_index != NONE)
 	{
 		short index = 0;
-		s_character_variant *variant = (s_character_variant *)function_272a00(actor_index);
+		s_character_variant *variant = (s_character_variant *)actor_get_character_variant(actor_index);
 		if (variant)
 		{
 			if (variant->block_indices[1])
@@ -270,7 +270,7 @@ void *function_1e4c70(long actor_index)
 /* the actor's element of its character's variant block 5: the one its
    variant picks (block index 2), else the default one, else the first */
 // @retail 0x1e4d10
-void *function_1e4d10(long actor_index)
+void *actor_get_character_cover_settings(long actor_index)
 {
 	long character_index = actor_datum_get(actor_index)->character_index;
 	void *result = 0;
@@ -278,7 +278,7 @@ void *function_1e4d10(long actor_index)
 	while (character_index != NONE)
 	{
 		short index = 0;
-		s_character_variant *variant = (s_character_variant *)function_272a00(actor_index);
+		s_character_variant *variant = (s_character_variant *)actor_get_character_variant(actor_index);
 		if (variant)
 		{
 			if (variant->block_indices[2])
@@ -305,7 +305,7 @@ void *function_1e4d10(long actor_index)
 /* the actor's element of its character's variant block 7: the one its
    variant picks (block index 3), else the default one, else the first */
 // @retail 0x1e4db0
-void *function_1e4db0(long actor_index)
+void *actor_get_character_tracking_settings(long actor_index)
 {
 	long character_index = actor_datum_get(actor_index)->character_index;
 	void *result = 0;
@@ -313,7 +313,7 @@ void *function_1e4db0(long actor_index)
 	while (character_index != NONE)
 	{
 		short index = 0;
-		s_character_variant *variant = (s_character_variant *)function_272a00(actor_index);
+		s_character_variant *variant = (s_character_variant *)actor_get_character_variant(actor_index);
 		if (variant)
 		{
 			if (variant->block_indices[3])
@@ -340,7 +340,7 @@ void *function_1e4db0(long actor_index)
 /* the actor's element of its character's variant block 8: the one its
    variant picks (block index 4), else the default one, else the first */
 // @retail 0x1e4e50
-void *function_1e4e50(long actor_index)
+void *actor_get_character_search_settings(long actor_index)
 {
 	long character_index = actor_datum_get(actor_index)->character_index;
 	void *result = 0;
@@ -348,7 +348,7 @@ void *function_1e4e50(long actor_index)
 	while (character_index != NONE)
 	{
 		short index = 0;
-		s_character_variant *variant = (s_character_variant *)function_272a00(actor_index);
+		s_character_variant *variant = (s_character_variant *)actor_get_character_variant(actor_index);
 		if (variant)
 		{
 			if (variant->block_indices[4])
@@ -375,7 +375,7 @@ void *function_1e4e50(long actor_index)
 /* the actor's element of its character's variant block 6: the one its
    variant picks (block index 5), else the default one, else the first */
 // @retail 0x1e4ef0
-void *function_1e4ef0(long actor_index)
+void *actor_get_character_retreat_settings(long actor_index)
 {
 	long character_index = actor_datum_get(actor_index)->character_index;
 	void *result = 0;
@@ -383,7 +383,7 @@ void *function_1e4ef0(long actor_index)
 	while (character_index != NONE)
 	{
 		short index = 0;
-		s_character_variant *variant = (s_character_variant *)function_272a00(actor_index);
+		s_character_variant *variant = (s_character_variant *)actor_get_character_variant(actor_index);
 		if (variant)
 		{
 			if (variant->block_indices[5])
@@ -410,7 +410,7 @@ void *function_1e4ef0(long actor_index)
 /* the actor's element of its character's variant block 3: the one its
    variant picks (block index 6), else the default one, else the first */
 // @retail 0x1e4f90
-void *function_1e4f90(long actor_index)
+void *actor_get_character_melee_settings(long actor_index)
 {
 	long character_index = actor_datum_get(actor_index)->character_index;
 	void *result = 0;
@@ -418,7 +418,7 @@ void *function_1e4f90(long actor_index)
 	while (character_index != NONE)
 	{
 		short index = 0;
-		s_character_variant *variant = (s_character_variant *)function_272a00(actor_index);
+		s_character_variant *variant = (s_character_variant *)actor_get_character_variant(actor_index);
 		if (variant)
 		{
 			if (variant->block_indices[6])
@@ -445,7 +445,7 @@ void *function_1e4f90(long actor_index)
 /* the actor's element of its character's variant block 1: the one its
    variant picks (block index 7), else the default one, else the first */
 // @retail 0x1e5030
-void *function_1e5030(long actor_index)
+void *actor_get_character_wait_range(long actor_index)
 {
 	long character_index = actor_datum_get(actor_index)->character_index;
 	void *result = 0;
@@ -453,7 +453,7 @@ void *function_1e5030(long actor_index)
 	while (character_index != NONE)
 	{
 		short index = 0;
-		s_character_variant *variant = (s_character_variant *)function_272a00(actor_index);
+		s_character_variant *variant = (s_character_variant *)actor_get_character_variant(actor_index);
 		if (variant)
 		{
 			if (variant->block_indices[7])
@@ -480,7 +480,7 @@ void *function_1e5030(long actor_index)
 /* the actor's element of its character's variant block 9: the one its
    variant picks (block index 8), else the default one, else the first */
 // @retail 0x1e50c0
-void *function_1e50c0(long actor_index)
+void *actor_get_idle_animation_settings(long actor_index)
 {
 	long character_index = actor_datum_get(actor_index)->character_index;
 	void *result = 0;
@@ -488,7 +488,7 @@ void *function_1e50c0(long actor_index)
 	while (character_index != NONE)
 	{
 		short index = 0;
-		s_character_variant *variant = (s_character_variant *)function_272a00(actor_index);
+		s_character_variant *variant = (s_character_variant *)actor_get_character_variant(actor_index);
 		if (variant)
 		{
 			if (variant->block_indices[8])
@@ -541,19 +541,19 @@ done:
 
 /* the actor's character's properties for the weapon it holds */
 // @retail 0x1e5240
-void *function_1e5240(long actor_index)
+void *actor_get_current_weapon_settings(long actor_index)
 {
 	void *result = NULL;
-	long weapon_index = function_1e1f20(actor_index);
+	long weapon_index = actor_find_active_weapon(actor_index);
 
 	if (weapon_index != NONE)
-		result = function_1e5280(actor_index, ai_object_get(weapon_index)->definition_index);
+		result = actor_get_character_weapon_settings(actor_index, ai_object_get(weapon_index)->definition_index);
 	return result;
 }
 
 /* the actor's character's properties for a weapon tag */
 // @retail 0x1e5280
-void *function_1e5280(long actor_index, long weapon_tag_index)
+void *actor_get_character_weapon_settings(long actor_index, long weapon_tag_index)
 {
 	void *result = NULL;
 	long character_index = actor_datum_get(actor_index)->character_index;
@@ -581,7 +581,7 @@ done:
 
 /* the actor's character's properties for its unit's grenade type */
 // @retail 0x1e5380
-void *function_1e5380(long actor_index)
+void *actor_get_current_grenade_settings(long actor_index)
 {
 	void *result = NULL;
 	s_actor_datum *actor = actor_datum_get(actor_index);
@@ -627,7 +627,7 @@ struct s_actor_looking_properties;
 
 /* a character's looking properties */
 // @retail 0x1e5160
-s_actor_looking_properties *function_1e5160(long character_index)
+s_actor_looking_properties *character_looking_settings_get(long character_index)
 {
 	s_actor_looking_properties *result = NULL;
 	if (character_index != NONE)
@@ -686,7 +686,7 @@ void *actor_get_character_situation_entry(long actor_index)
 /* the actor's character's element for an object definition (the tag index of
    the object's definition) */
 // @retail 0x1e5450
-s_tag_element *function_1e5450(long actor_index, long definition_index)
+s_tag_element *actor_get_character_vehicle_entry(long actor_index, long definition_index)
 {
 	s_tag_element *result = NULL;
 	long character_index = actor_datum_get(actor_index)->character_index;

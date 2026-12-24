@@ -42,7 +42,7 @@ LIBRARIES = ("msvcrt", "ucrtbase")
 ENDS = ("pause", "score", "time")
 # the settings of a game's variant (port/menus/settings.py's numbers): the
 # score to win by the kind of game (the setting's number is the kind's own),
-# and the time limit; with their places in the variant (function_2373be)
+# and the time limit; with their places in the variant (game_variant_set_setting)
 SCORE_AT, TIME_SETTING, TIME_AT, KIND_AT = 0x50, 0xa, 0x54, 0x44
 SCREEN_LOBBY, SCREEN_SQUAD, SCREEN_OPTIONS, SCREEN_VALUES = 0xe, 0x17, 0xde, 0xdf
 SCREEN_MAIN_MENU = 0x6

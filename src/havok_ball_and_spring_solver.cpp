@@ -1,0 +1,38 @@
+// @flags /O2 /GL-
+#include "constraint_builders_314220.h"
+
+// @retail 0x314220
+void lane_a_ball_socket::build(lane_a_solver_input const *input, lane_a_solver_output *output)
+{
+	havok_solver_begin_joint((s_havok_joint_solver_pair const *)input, (s_havok_joint_operation_cursors *)output, (long)results, 8);
+	havok_solver_constrain_local_pivots(
+		(s_havok_joint_body_transform const *)constraint_transform_314220(body_a),
+		(s_havok_joint_body_transform const *)constraint_transform_314220(body_b),
+		&pivot_a, &pivot_b, (s_havok_constraint_row_input const *)input, (s_havok_solver_output_cursors *)output);
+}
+
+// @retail 0x3149e0
+void lane_a_spring::build(lane_a_solver_input const *input, lane_a_solver_output *output)
+{
+	havok_solver_begin_joint((s_havok_joint_solver_pair const *)input, (s_havok_joint_operation_cursors *)output, (long)results, 8);
+	void *second = body_b;
+	s_havok_linear_axis_input row;
+	((c_transformed_point *)&row.point_a)->transform(constraint_transform_314220(body_a), &pivot_a);
+	((c_transformed_point *)&row.point_b)->transform(constraint_transform_314220(second), &pivot_b);
+	__m128 delta = _mm_sub_ps(row.point_a, row.point_b);
+	__m128 squared = _mm_mul_ps(delta, delta);
+	__m128 y = _mm_shuffle_ps(squared, squared, 0x55);
+	y = _mm_add_ss(y, squared);
+	__m128 z = _mm_shuffle_ps(squared, squared, 0xaa);
+	__m128 norm = _mm_add_ss(z, y);
+	__m128 inverse = _mm_rsqrt_ss(norm);
+	__m128 correction = _mm_mul_ss(_mm_mul_ss(norm, inverse), inverse);
+	correction = _mm_sub_ss(_mm_set_ss(3.0f), correction);
+	inverse = _mm_mul_ss(_mm_mul_ss(_mm_set_ss(0.5f), inverse), correction);
+	inverse = _mm_shuffle_ps(inverse, inverse, 0);
+	float distance;
+	_mm_store_ss(&distance, _mm_mul_ss(norm, inverse));
+	row.axis = _mm_mul_ps(inverse, delta);
+	havok_solver_add_linear_correction(&row, (s_havok_constraint_row_input const *)input, (s_havok_solver_output_cursors *)output);
+	havok_solver_set_spring_error(length - distance, (__m128 const *)input, (s_havok_joint_operation_cursors const *)output, 1);
+}

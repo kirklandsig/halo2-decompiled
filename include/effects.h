@@ -1,11 +1,11 @@
 /* EFFECTS.H: the effects, their locations and the particle systems they
-   start (src/unknown_175bd0.cpp, src/unknown_173b90.cpp) */
+   start (src/effect_instances.cpp, src/particle_simulation_and_rendering.cpp) */
 
 #ifndef EFFECTS_H
 #define EFFECTS_H
 
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 #include "data_array.h"
 #include "globals.h"
 #include "object_queries.h"
@@ -304,8 +304,8 @@ struct s_particle_system_datum
 	dword color;
 
 	void set_location(s_location const *location);
-	struct s_effect_particle_system_definition *function_1751d0();
-	void function_175a80(dword color_a, dword color_b, bool multiplied, bool tinted);
+	struct s_effect_particle_system_definition *particle_system_lookup_source_block();
+	void particle_system_set_tint(dword color_a, dword color_b, bool multiplied, bool tinted);
 };
 
 /* the particle locations (g_51ec8c, 0x34 bytes each) */
@@ -352,7 +352,7 @@ static inline byte *record_pool_lookup_checked(s_record_pool *data, long datum_i
 	return result;
 }
 
-/* function_16b790 (0x16b790), which retail inlines into the lifecycle
+/* record_pool_activate (0x16b790), which retail inlines into the lifecycle
    callbacks */
 static inline void data_make_valid_inlined(s_record_pool *data)
 {
@@ -362,7 +362,7 @@ static inline void data_make_valid_inlined(s_record_pool *data)
 
 /* the particle systems' lifecycle steps, which retail inlines into the
    effects' */
-static inline void function_x496c75(void)
+static inline void particle_pools_reset(void)
 {
 	data_make_valid_inlined(g_510c74);
 	data_make_valid_inlined(g_51ec84);
@@ -370,7 +370,7 @@ static inline void function_x496c75(void)
 	data_make_valid_inlined(g_51ec8c);
 }
 
-static inline void function_x3bc618(void)
+static inline void particle_pools_invalidate(void)
 {
 	g_51ec8c->valid = false;
 	g_51ec88->valid = false;
@@ -379,8 +379,8 @@ static inline void function_x3bc618(void)
 }
 
 /* the particle system tags: the objects at 0x479868 and 0x479874 that
-   function_137bd0 (unknown_0e4050.cpp) picks by the group of a tag */
-class c_type_4e7709
+   particle_get_tag_interface (biped_airborne.cpp) picks by the group of a tag */
+class c_particle_tag_interface
 {
 public:
 	virtual void v0() {}
@@ -390,10 +390,10 @@ public:
 	virtual void v4() {}
 	virtual void v5() {}
 	virtual void v6() {}
-	virtual struct s_effect_particle_system_definition *function_1751d0(word index) { return 0; }
+	virtual struct s_effect_particle_system_definition *particle_system_lookup_source_block(word index) { return 0; }
 	virtual void v8() {}
 	virtual void v9() {}
-	virtual long const *function_x947334() { return 0; }
+	virtual long const *particle_get_material_parameters() { return 0; }
 	virtual void render(s_particle_system_datum *system, void *a, void *b, void *c) {}
 	virtual void v12() {}
 	virtual void v13() {}
@@ -406,7 +406,7 @@ public:
 	virtual void initialize(long tag_index) {}
 };
 
-c_type_4e7709 *function_137bd0(long tag_index);
+c_particle_tag_interface *particle_get_tag_interface(long tag_index);
 
 class c_particle_interface;
 class c_particle_model_interface;
@@ -415,18 +415,18 @@ extern c_particle_interface g_479868;
 extern c_particle_model_interface g_479874;
 
 /* the particle system object for a tag's group, pointed at the tag (null for
-   other groups); function_137bd0 is its out-of-line copy */
-inline c_type_4e7709 *particle_object_for_tag(long tag_index)
+   other groups); particle_get_tag_interface is its out-of-line copy */
+inline c_particle_tag_interface *particle_object_for_tag(long tag_index)
 {
-	c_type_4e7709 *result = 0;
+	c_particle_tag_interface *result = 0;
 
 	switch (TAG_GROUP(tag_index))
 	{
 	case 'prt3':
-		result = (c_type_4e7709 *)&g_479868;
+		result = (c_particle_tag_interface *)&g_479868;
 		break;
 	case 'PRTM':
-		result = (c_type_4e7709 *)&g_479874;
+		result = (c_particle_tag_interface *)&g_479874;
 		break;
 	}
 	if (result)
@@ -434,7 +434,7 @@ inline c_type_4e7709 *particle_object_for_tag(long tag_index)
 	return result;
 }
 
-/* what a particle system spawns from (function_178c80) */
+/* what a particle system spawns from (effect_emit_particle_system) */
 struct s_particle_system_spawn
 {
 	real scale;
@@ -442,25 +442,25 @@ struct s_particle_system_spawn
 	long location_index;
 };
 
-/* particles (src/unknown_173b90.cpp) */
-void function_173de0(void);
+/* particles (src/particle_simulation_and_rendering.cpp) */
+void particle_allocate_pools(void);
 void particle_systems_update_locations(void);
-void __stdcall function_174180(long particle_system_index);
+void __stdcall particle_system_destroy_tree(long particle_system_index);
 void particle_system_unlink(s_particle_system_datum *particle_system, long *first_index, long *last_index);
 void particle_system_link(s_particle_system_datum *particle_system, long *first_index, long *last_index);
-long function_173fd0(struct s_effect_particle_system_definition *definition, long effect_index, long tag_index, short definition_index, long event_index);
-void function_175270(s_particle_system_datum *particle_system, s_particle_system_spawn *spawn, transform4x3f const *matrix, bool field_b4);
+long particle_system_create(struct s_effect_particle_system_definition *definition, long effect_index, long tag_index, short definition_index, long event_index);
+void particle_system_emit_at_transform(s_particle_system_datum *particle_system, s_particle_system_spawn *spawn, transform4x3f const *matrix, bool field_b4);
 
-/* effects (src/unknown_175bd0.cpp) */
-void function_1774f0(long effect_index);
+/* effects (src/effect_instances.cpp) */
+void effect_release(long effect_index);
 void effect_remove_event_slot(long effect_index, long value);
 /* retail's callers set up the owner after the scale_b push and ahead of the tag_index push (0xd8cb0, 0xd9110, 0xd6a70),
    and the object ahead of a constant owner (0x1039a0, 0xe7fb0), so the tag comes first and the owner second */
-long function_176780(long tag_index, s_effect_owner const *owner, long object_index, real scale_a, real scale_b, point3f const *origin, vector3f const *direction);
+long effect_start_at_object_position(long tag_index, s_effect_owner const *owner, long object_index, real scale_a, real scale_b, point3f const *origin, vector3f const *direction);
 /* the object-first argument order */
-inline long function_176780(long object_index, s_effect_owner const *owner, real scale_a, long tag_index, real scale_b, point3f const *origin, vector3f const *direction)
+inline long effect_start_at_object_position(long object_index, s_effect_owner const *owner, real scale_a, long tag_index, real scale_b, point3f const *origin, vector3f const *direction)
 {
-	return function_176780(tag_index, owner, object_index, scale_a, scale_b, origin, direction);
+	return effect_start_at_object_position(tag_index, owner, object_index, scale_a, scale_b, origin, direction);
 }
 
 #endif

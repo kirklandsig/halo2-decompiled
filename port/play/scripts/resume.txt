@@ -2,7 +2,7 @@
 # campaign's saved game, for a run that begins from kept saves (run.py --saves-from NAME; port/play/README.md,
 # "Runs from a kept save"). The profile there holds the campaign's state as
 # the player last saved and quit; with one, the campaign screen's first entry
-# goes on from it (src/unknown_2b116a.cpp, the list's item 0).
+# goes on from it (src/settings_and_options_screens.cpp, the list's item 0).
 # The profile list begins on its first entry, which makes a new profile; the
 # kept one is the second. (It begins on the profile last played when the
 # game's preferences on z: name one, so --saves-from deletes a kept cache's.)

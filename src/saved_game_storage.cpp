@@ -3,27 +3,27 @@
    update, reading a file and waiting for it, the save image, the names of
    the files the types are stored in and the types' localized names */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "saved_game_storage.h"
 #include "language.h"
 #include "files.h"
-#include "unknown_2accd0.h"
+#include "saved_game_file_tasks.h"
 #include <string.h>
 #include <xtl.h>
 
-struct s_save_list_2164c0;
-void function_2164c0(long memory_unit, s_save_list_2164c0 *list);
-bool function_2173d0(long file_index, wchar_t const *display_name, void *buffer, dword size, s_saved_game_file_task *task);
-void function_125d60(void);
-bool function_1368f0(s_type_acf665 *file);
-char *function_122810(char *string, const char *suffix);
+struct s_saved_game_directory_list;
+void saved_game_storage_list_files(long memory_unit, s_saved_game_directory_list *list);
+bool saved_game_file_write_async(long file_index, wchar_t const *display_name, void *buffer, dword size, s_saved_game_file_task *task);
+void sound_system_update_while_waiting(void);
+bool file_ref_exists(s_file_path_record *file);
+char *string_append_suffix(char *string, const char *suffix);
 
 /* the subsystem's state, cleared in one go by saved_game_storage_initialize */
 s_saved_game_storage_globals g_55c030;
 
-s_51e9f8 g_51e9f8;
+s_saved_game_initialization_state g_51e9f8;
 
-/* the subsystem's initialize (in the table in src/unknown_157450.cpp,
+/* the subsystem's initialize (in the table in src/game_engine_shared_rules.cpp,
    with 0x215730 as its dispose): makes sure n:\sgf exists and resets the state */
 // The state from 0x55c030 to 0x55c284 is one structure (g_55c030), cleared by retail's single 0x95-dword rep stosd
 // (0x2156a9); its table holds count + 4 entries, so the file lock and the language follow it. The g_51e9f8 pair is
@@ -56,7 +56,7 @@ void saved_game_storage_update(void)
 {
     if (g_55c14d && g_51ea14 && (g_55c150 & 1))
     {
-        function_2164c0(0, (s_save_list_2164c0 *)&saved_game_storage_get_cache()->locations);
+        saved_game_storage_list_files(0, (s_saved_game_directory_list *)&saved_game_storage_get_cache()->locations);
         g_55c150 &= ~1;
     }
 }
@@ -68,14 +68,14 @@ bool saved_game_file_read_synchronous(long file_index, void *buffer, long size, 
 {
     bool succeeded = false;
     s_saved_game_file_task task;
-    if (function_2173d0(file_index, display_name, buffer, size, &task))
+    if (saved_game_file_write_async(file_index, display_name, buffer, size, &task))
     {
         if (!task.done)
         {
             while (!task.done)
             {
                 SwitchToThread();
-                function_125d60();
+                sound_system_update_while_waiting();
             }
         }
         succeeded = task.succeeded;
@@ -90,14 +90,14 @@ bool saved_game_file_read_synchronous(long file_index, void *buffer, long size, 
 bool __stdcall saved_game_storage_ensure_directory(char const *path)
 {
 	bool result = true;
-	s_type_acf665 directory;
+	s_file_path_record directory;
 	memset(&directory, 0, sizeof(directory));
 	directory.signature = FILE_REFERENCE_SIGNATURE;
 	directory.location = NONE;
-	function_137320(directory.path, path);
-	if (!function_1368f0(&directory))
+	file_path_append_name(directory.path, path);
+	if (!file_ref_exists(&directory))
 	{
-		if (!function_1367d0(&directory))
+		if (!file_ref_create_on_disk(&directory))
 			result = false;
 	}
 	return result;
@@ -427,21 +427,21 @@ bool saved_game_file_write_save_image(long type, s_saved_game_file_location *loc
 		path[0] = 0;
 		strncpy(path, location->name, sizeof(path));
 		path[255] = 0;
-		function_122810(path, "SaveImage.xbx");
-		s_type_acf665 file;
+		string_append_suffix(path, "SaveImage.xbx");
+		s_file_path_record file;
 		memset(&file, 0, sizeof(file));
 		file.signature = FILE_REFERENCE_SIGNATURE;
 		file.location = NONE;
 		if (file.flags & 1)
-			function_1373c0(file.path);
-		function_137320(file.path, path);
+			file_path_string_cut_last_part(file.path);
+		file_path_append_name(file.path, path);
 		file.flags |= 1;
 		dword error;
-		if (function_1367d0(&file) &&
-			function_136970(&file, 2, &error) &&
-			function_136d00(&file, sizeof(g_saved_game_image), g_saved_game_image))
+		if (file_ref_create_on_disk(&file) &&
+			file_ref_open(&file, 2, &error) &&
+			file_ref_write(&file, sizeof(g_saved_game_image), g_saved_game_image))
 		{
-			if (function_136bb0(&file))
+			if (file_ref_close(&file))
 			{
 				return true;
 			}

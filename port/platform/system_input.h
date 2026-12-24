@@ -3,9 +3,9 @@
    Part of the platform layer's xtl.h; declarations only.
 
    Field offsets and values were read from the game's own compiled code:
-   function_1248b0 (device table), input_update_device_changes (open,
-   capabilities and their sub-types), function_124c00 (gamepad state) and
-   function_124ee0 (rumble feedback, 0x46 bytes each). */
+   input_open_devices (device table), input_update_device_changes (open,
+   capabilities and their sub-types), input_read_gamepads (gamepad state) and
+   input_send_rumble (rumble feedback, 0x46 bytes each). */
 #ifndef PORT_SYSTEM_INPUT_H
 #define PORT_SYSTEM_INPUT_H
 

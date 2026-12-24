@@ -23,7 +23,7 @@
 
 typedef DWORD D3DCOLOR;
 typedef DWORD D3DFORMAT;         /* the game casts its own dword tables to it */
-typedef DWORD D3DPALETTESIZE;    /* likewise (function_015b10) */
+typedef DWORD D3DPALETTESIZE;    /* likewise (device_palette_new) */
 typedef DWORD D3DCUBEMAP_FACES;  /* likewise (function_1d7d0's face loop) */
 typedef DWORD D3DTEXTUREFILTERTYPE;
 
@@ -31,35 +31,35 @@ typedef DWORD D3DTEXTUREFILTERTYPE;
    state table (or the game's own copy of it, g_4b81fc) ---- */
 typedef enum port_d3drenderstatetype
 {
-	D3DRS_PSFINALCOMBINERCONSTANT0 = 0x2b,  /* function_18ee0 */
-	D3DRS_PSFINALCOMBINERCONSTANT1 = 0x2c,  /* function_18ee0 */
-	D3DRS_ZFUNC = 0x39,                     /* function_391f0 */
-	D3DRS_ALPHAFUNC = 0x3a,                 /* function_391f0 */
-	D3DRS_ALPHABLENDENABLE = 0x3b,          /* function_21a80 */
-	D3DRS_ALPHATESTENABLE = 0x3c,           /* function_391f0 */
-	D3DRS_ALPHAREF = 0x3d,                  /* function_391f0 */
-	D3DRS_SRCBLEND = 0x3e,                  /* function_21a80 */
-	D3DRS_DESTBLEND = 0x3f,                 /* function_21a80 */
-	D3DRS_ZWRITEENABLE = 0x40,              /* function_391f0 */
+	D3DRS_PSFINALCOMBINERCONSTANT0 = 0x2b,  /* shader_submit_changed_pixel_constants */
+	D3DRS_PSFINALCOMBINERCONSTANT1 = 0x2c,  /* shader_submit_changed_pixel_constants */
+	D3DRS_ZFUNC = 0x39,                     /* weather_particles_render */
+	D3DRS_ALPHAFUNC = 0x3a,                 /* weather_particles_render */
+	D3DRS_ALPHABLENDENABLE = 0x3b,          /* render_filter_depth_of_field */
+	D3DRS_ALPHATESTENABLE = 0x3c,           /* weather_particles_render */
+	D3DRS_ALPHAREF = 0x3d,                  /* weather_particles_render */
+	D3DRS_SRCBLEND = 0x3e,                  /* render_filter_depth_of_field */
+	D3DRS_DESTBLEND = 0x3f,                 /* render_filter_depth_of_field */
+	D3DRS_ZWRITEENABLE = 0x40,              /* weather_particles_render */
 	D3DRS_COLORWRITEENABLE = 0x43,
-	D3DRS_STENCILZFAIL = 0x44,              /* function_15370, case 5 */
+	D3DRS_STENCILZFAIL = 0x44,              /* render_state_set_stencil_mode, case 5 */
 	D3DRS_STENCILPASS = 0x45,
 	D3DRS_STENCILFUNC = 0x46,
 	D3DRS_STENCILREF = 0x47,
 	D3DRS_STENCILMASK = 0x48,
 	D3DRS_STENCILWRITEMASK = 0x49,
-	D3DRS_BLENDOP = 0x4a,                   /* function_21a80 */
-	D3DRS_BLENDCOLOR = 0x4b,                /* function_21a80 */
-	D3DRS_POLYGONOFFSETZSLOPESCALE = 0x4d,  /* function_4d9c0: the slope */
-	D3DRS_POLYGONOFFSETZOFFSET = 0x4e,      /* function_4d9c0: the offset */
+	D3DRS_BLENDOP = 0x4a,                   /* render_filter_depth_of_field */
+	D3DRS_BLENDCOLOR = 0x4b,                /* render_filter_depth_of_field */
+	D3DRS_POLYGONOFFSETZSLOPESCALE = 0x4d,  /* visible_part_apply_shader: the slope */
+	D3DRS_POLYGONOFFSETZOFFSET = 0x4e,      /* visible_part_apply_shader: the offset */
 	D3DRS_SOLIDOFFSETENABLE = 0x51,
 	D3DRS_DEPTHCLIPCONTROL = 0x52,
 	D3DRS_STIPPLEENABLE = 0x53,
-	/* function_12560 stores 1, 0 and 1 for these three in this order */
+	/* render_device_initialize stores 1, 0 and 1 for these three in this order */
 	D3DRS_FOGENABLE = 0x5c,
 	D3DRS_LIGHTING = 0x66,
 	D3DRS_SPECULARENABLE = 0x67,
-	/* function_391f0 stores TRUE, TRUE, 0, 0 and the scale for these five;
+	/* weather_particles_render stores TRUE, TRUE, 0, 0 and the scale for these five;
 	   the scale fixes C, and the two pairs follow the source order */
 	D3DRS_POINTSPRITEENABLE = 0x76,
 	D3DRS_POINTSCALEENABLE = 0x77,
@@ -72,8 +72,8 @@ typedef enum port_d3drenderstatetype
 	D3DRS_ZENABLE = 0x8f,
 	D3DRS_STENCILENABLE = 0x90,
 	D3DRS_STENCILFAIL = 0x91,
-	/* function_0222d0 sends 0x92 and 0x96 to the setters that
-	   function_1bbf0 calls for these two */
+	/* device_state_write_cached sends 0x92 and 0x96 to the setters that
+	   shader_pass_set calls for these two */
 	D3DRS_FRONTFACE = 0x92,
 	D3DRS_CULLMODE = 0x93,
 	D3DRS_ZBIAS = 0x95,
@@ -86,8 +86,8 @@ typedef enum port_d3drenderstatetype
 } D3DRENDERSTATETYPE;
 
 /* ---- texture-stage states: the index in each stage's 32-entry row of the
-   device's texture state table (function_189a0 stores each of an entry's
-   fields at its own index; function_3c650 passes the bump matrix) ---- */
+   device's texture state table (shader_state_apply_samplers stores each of an entry's
+   fields at its own index; water_set_ripple_matrices passes the bump matrix) ---- */
 typedef enum port_d3dtexturestagestatetype
 {
 	D3DTSS_ADDRESSU = 0,
@@ -111,7 +111,7 @@ typedef enum port_d3dtexturestagestatetype
 	D3DTSS_COLORKEYCOLOR = 0x1e
 } D3DTEXTURESTAGESTATETYPE;
 
-/* ---- primitive types (function_1ee60's begin values, function_391f0,
+/* ---- primitive types (immediate_primitive_begin's begin values, weather_particles_render,
    and the values pushed for the draw calls) ---- */
 typedef enum port_d3dprimitivetype
 {
@@ -125,33 +125,33 @@ typedef enum port_d3dprimitivetype
 } D3DPRIMITIVETYPE;
 
 /* ---- state values ---- */
-#define D3DBLEND_ONE 1                          /* function_29080 */
-#define D3DBLEND_SRCALPHA 0x302                 /* function_391f0 */
-#define D3DBLEND_INVSRCALPHA 0x303              /* function_391f0 */
-#define D3DBLEND_CONSTANTCOLOR 0x8001           /* function_26520 */
-#define D3DBLEND_CONSTANTALPHA 0x8003           /* function_21a80 */
-#define D3DBLEND_INVCONSTANTALPHA 0x8004        /* function_21a80 */
-#define D3DBLENDOP_ADD 0x8006                   /* function_21a80 */
-#define D3DCMP_EQUAL 0x202                      /* function_15370 */
-#define D3DCMP_LESSEQUAL 0x203                  /* function_391f0 */
-#define D3DCMP_GREATER 0x204                    /* function_34a90: 0x204 when the depth is negative, else 0x203 */
-#define D3DCMP_NOTEQUAL 0x205                   /* function_15370 */
-#define D3DCMP_GREATEREQUAL 0x206               /* function_391f0 */
-#define D3DCMP_ALWAYS 0x207                     /* function_15370 */
-#define D3DSTENCILOP_KEEP 0x1e00                /* function_15370 */
-#define D3DSTENCILOP_REPLACE 0x1e01             /* function_15370 */
-#define D3DCULL_CW 0x900                        /* function_116b00: 0x901 - 1 */
-#define D3DCULL_CCW 0x901                       /* function_116b00 */
-#define D3DTADDRESS_WRAP 1                      /* function_47ea0 */
-#define D3DTADDRESS_CLAMP 3                     /* function_21a80 */
-#define D3DTADDRESS_BORDER 4                    /* function_47ea0 */
-#define D3DTEXF_NONE 0                          /* function_21a80 */
-#define D3DTEXF_POINT 1                         /* function_47ea0 */
-#define D3DTEXF_LINEAR 2                        /* function_47ea0 */
-#define D3DFILL_SOLID 0x1b02                    /* function_3bf20 */
-#define D3DLOCK_NOOVERWRITE 0x20                /* function_1d5e0 */
+#define D3DBLEND_ONE 1                          /* screen_transition_distort_begin */
+#define D3DBLEND_SRCALPHA 0x302                 /* weather_particles_render */
+#define D3DBLEND_INVSRCALPHA 0x303              /* weather_particles_render */
+#define D3DBLEND_CONSTANTCOLOR 0x8001           /* fog_flat_begin */
+#define D3DBLEND_CONSTANTALPHA 0x8003           /* render_filter_depth_of_field */
+#define D3DBLEND_INVCONSTANTALPHA 0x8004        /* render_filter_depth_of_field */
+#define D3DBLENDOP_ADD 0x8006                   /* render_filter_depth_of_field */
+#define D3DCMP_EQUAL 0x202                      /* render_state_set_stencil_mode */
+#define D3DCMP_LESSEQUAL 0x203                  /* weather_particles_render */
+#define D3DCMP_GREATER 0x204                    /* screen_quad_draw_textures: 0x204 when the depth is negative, else 0x203 */
+#define D3DCMP_NOTEQUAL 0x205                   /* render_state_set_stencil_mode */
+#define D3DCMP_GREATEREQUAL 0x206               /* weather_particles_render */
+#define D3DCMP_ALWAYS 0x207                     /* render_state_set_stencil_mode */
+#define D3DSTENCILOP_KEEP 0x1e00                /* render_state_set_stencil_mode */
+#define D3DSTENCILOP_REPLACE 0x1e01             /* render_state_set_stencil_mode */
+#define D3DCULL_CW 0x900                        /* cloth_draw_pass: 0x901 - 1 */
+#define D3DCULL_CCW 0x901                       /* cloth_draw_pass */
+#define D3DTADDRESS_WRAP 1                      /* texture_stage_set_sampler_flags */
+#define D3DTADDRESS_CLAMP 3                     /* render_filter_depth_of_field */
+#define D3DTADDRESS_BORDER 4                    /* texture_stage_set_sampler_flags */
+#define D3DTEXF_NONE 0                          /* render_filter_depth_of_field */
+#define D3DTEXF_POINT 1                         /* texture_stage_set_sampler_flags */
+#define D3DTEXF_LINEAR 2                        /* texture_stage_set_sampler_flags */
+#define D3DFILL_SOLID 0x1b02                    /* water_draw_visibility_quad */
+#define D3DLOCK_NOOVERWRITE 0x20                /* bitmap_lock_pixels */
 
-/* colours: function_24ee0 packs its three arguments as 0xff in the top
+/* colours: exposure_curve_build packs its three arguments as 0xff in the top
    byte, the middle one in bits 8-15 and the outer two in bits 16-23 and
    0-7 (equal there, so which outer one goes high is the port's choice,
    the first here); the four-argument form puts its first in the top byte */
@@ -159,16 +159,16 @@ typedef enum port_d3dprimitivetype
 	((D3DCOLOR)((((DWORD)(a) & 0xff) << 24) | (((DWORD)(r) & 0xff) << 16) | (((DWORD)(g) & 0xff) << 8) | ((DWORD)(b) & 0xff)))
 #define D3DCOLOR_XRGB(r, g, b) D3DCOLOR_ARGB(0xff, r, g, b)
 
-/* vertex data registers: the position is register 0 (function_32ce0 writes
+/* vertex data registers: the position is register 0 (shadow_draw_ground_quad writes
    its data at the same place as register 9's, 9 * 16 lower), and the
-   vertex itself is -1 (function_34770 tests for -1) */
+   vertex itself is -1 (screen_grid_draw tests for -1) */
 #define D3DVSDE_POSITION 0
 #define D3DVSDE_VERTEX (-1)
 
 /* ---- resource headers ---- */
 
 /* a resource: the common word +0, the data address +4 (the game reads a
-   palette's +4 as its colours, function_015c90) and the lock word +8; a
+   palette's +4 as its colours, lightmap_palette_select) and the lock word +8; a
    palette is a bare resource, 0xc bytes (the palette array's stride) */
 struct D3DResource
 {
@@ -187,7 +187,7 @@ struct port_d3dlocked_rect;
 
 #ifdef __cplusplus
 
-/* adds the format +0xc and the size +0x10: 0x14 bytes (function_14600
+/* adds the format +0xc and the size +0x10: 0x14 bytes (frame_buffers_create
    allocates texture headers of 0x14 bytes and fills these five) */
 struct D3DPixelContainer : D3DResource
 {
@@ -201,7 +201,7 @@ struct D3DBaseTexture : D3DPixelContainer
 
 struct D3DTexture : D3DBaseTexture
 {
-	/* the game also locks a texture through itself (function_1568d0) */
+	/* the game also locks a texture through itself (bink_decode_frame) */
 	inline void LockRect(UINT level, struct port_d3dlocked_rect *locked, void const *rectangle, DWORD flags);
 };
 
@@ -213,7 +213,7 @@ struct D3DVolumeTexture : D3DBaseTexture
 {
 };
 
-/* a surface adds its parent +0x14: 0x18 bytes (function_14850 fills all
+/* a surface adds its parent +0x14: 0x18 bytes (small_render_targets_create fills all
    six of g_484f50; the game only ever stores null there) */
 struct D3DSurface : D3DPixelContainer
 {
@@ -245,7 +245,7 @@ typedef struct D3DPalette IDirect3DPalette8;
 typedef struct D3DBaseTexture IDirect3DBaseTexture8;
 
 /* a locked rectangle: the game reads only its bits and its pitch; its
-   inline locks write them through separate pointers, and function_1568d0's
+   inline locks write them through separate pointers, and bink_decode_frame's
    frame keeps the bits word just below the pitch word, the order used here */
 typedef struct port_d3dlocked_rect
 {
@@ -253,7 +253,7 @@ typedef struct port_d3dlocked_rect
 	int Pitch;
 } D3DLOCKED_RECT;
 
-/* ---- the pixel shader definition, 0xf0 bytes: function_3bf20 fills a
+/* ---- the pixel shader definition, 0xf0 bytes: water_draw_visibility_quad fills a
    local one field by field and the game's global one (g_484f68) is that
    long; the offsets are where those stores land (and where the game's
    distinctive constants for each field are stored in g_484f68) ---- */
@@ -267,8 +267,8 @@ typedef struct port_d3dpixelshaderdef
 	DWORD PSAlphaOutputs[8];          /* +0x68 */
 	DWORD PSRGBInputs[8];             /* +0x88 */
 	DWORD PSCompareMode;              /* +0xa8 */
-	DWORD PSFinalCombinerConstant0;   /* +0xac, function_43a40 */
-	DWORD PSFinalCombinerConstant1;   /* +0xb0, function_46ea0 */
+	DWORD PSFinalCombinerConstant0;   /* +0xac, decal_layer_set_render_state */
+	DWORD PSFinalCombinerConstant1;   /* +0xb0, lens_flare_draw_glow */
 	DWORD PSRGBOutputs[8];            /* +0xb4 */
 	DWORD PSCombinerCount;            /* +0xd4 */
 	DWORD PSTextureModes;             /* +0xd8 */
@@ -280,7 +280,7 @@ typedef struct port_d3dpixelshaderdef
 } D3DPIXELSHADERDEF;
 
 /* one combiner stage's four inputs packed a byte each, the first in the top
-   byte: function_3a5c0 stores 0x209140 for (input, 0x20, 0x91, 0x40), the
+   byte: depth_ramp_set_pixel_shader stores 0x209140 for (input, 0x20, 0x91, 0x40), the
    input ORed in above it, as its own hand-packed words beside it do */
 #define PS_COMBINERINPUTS(a, b, c, d) \
 	((DWORD)((((DWORD)(a)) << 24) | (((DWORD)(b)) << 16) | (((DWORD)(c)) << 8) | ((DWORD)(d))))
@@ -377,11 +377,11 @@ struct D3DDevice
 		D3DDevice_SetVertexData4f(index, a, b, c, d);
 	}
 	static void SetVertexDataColor(int index, D3DCOLOR color) { D3DDevice_SetVertexDataColor(index, color); }
-	/* the pixel program (the member form function_52040 ends with,
-	   unknown_01cf50.cpp; function_15180 calls the plain form) */
+	/* the pixel program (the member form interface_quad_draw ends with,
+	   render_device.cpp; combiner_program_set calls the plain form) */
 	static void SetPixelShaderProgram(D3DPIXELSHADERDEF const *program) { D3DDevice_SetPixelShaderProgram(program); }
 	/* defined in graphics_setup.h, beside the calls they forward to (the
-	   game also calls Release through its device pointer, function_12420) */
+	   game also calls Release through its device pointer, render_device_show_blank_frame) */
 	static void GetBackBuffer(int index, DWORD type, struct D3DSurface **out);
 	static void Release();
 };

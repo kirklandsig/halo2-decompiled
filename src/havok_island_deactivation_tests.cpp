@@ -1,0 +1,108 @@
+// @flags /O2 /GL-
+// Havok (third-party physics library): two timers advanced by a step; when
+// one passes its period every entry's listener is asked to act, and the
+// answer says whether all of them did (the first timer also waits for five
+// successful rounds in a row).
+
+struct s_havok_deactivation_vote
+{
+	char value;
+
+	s_havok_deactivation_vote() {}
+	s_havok_deactivation_vote(bool value_) : value((char)value_) {}
+};
+
+struct s_havok_deactivation_entity;
+
+class c_havok_entity_deactivation_tests
+{
+public:
+	virtual void slot_0() {}
+	virtual void slot_1() {}
+	virtual void slot_2() {}
+	virtual void slot_3() {}
+	virtual void slot_4() {}
+	virtual s_havok_deactivation_vote slot_5(s_havok_deactivation_entity *entry) { return s_havok_deactivation_vote(); }
+	virtual s_havok_deactivation_vote slot_6(s_havok_deactivation_entity *entry) { return s_havok_deactivation_vote(); }
+};
+
+struct s_havok_deactivation_entity
+{
+	char unknown0[0x54];
+	c_havok_entity_deactivation_tests *listener;
+};
+
+struct s_havok_deactivation_periods
+{
+	char unknown0[0x30];
+	float period_a;
+	float period_b;
+};
+
+class c_havok_island_deactivation_timers
+{
+public:
+	char unknown0[0x20];
+	s_havok_deactivation_periods const *settings;
+	char unknown24[8];
+	char rounds;
+	char unknown2d[7];
+	float timer_a;
+	float timer_b;
+	s_havok_deactivation_entity **entries;
+	long count;
+
+	s_havok_deactivation_vote havok_island_can_deactivate(float const *step);
+};
+
+// Asks every entity at set intervals whether it is at rest and tells whether the island may sleep.
+// @retail 0x316b30
+s_havok_deactivation_vote c_havok_island_deactivation_timers::havok_island_can_deactivate(float const *step)
+{
+	timer_a += *step;
+	float const b = timer_b + *step;
+	timer_b = b;
+	s_havok_deactivation_periods const *s = settings;
+	bool const a_due = timer_a > s->period_a;
+	bool const b_due = b > s->period_b;
+	if (a_due)
+	{
+		timer_a -= s->period_a;
+		bool all = true;
+		for (long i = 0; i < count; i++)
+		{
+			if (!entries[i]->listener || !entries[i]->listener->slot_5(entries[i]).value)
+			{
+				all = false;
+			}
+		}
+		if (!all)
+		{
+			return false;
+		}
+		if (rounds < 5)
+		{
+			rounds++;
+			return false;
+		}
+		rounds = 0;
+		return true;
+	}
+	if (b_due)
+	{
+		timer_b = b - s->period_b;
+		bool all = true;
+		for (long i = 0; i < count; i++)
+		{
+			if (!entries[i]->listener || !entries[i]->listener->slot_6(entries[i]).value)
+			{
+				all = false;
+			}
+		}
+		if (all)
+		{
+			return true;
+		}
+	}
+	return false;
+}

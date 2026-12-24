@@ -1,5 +1,5 @@
 /* Exercise movie registration and cleanup across the game calling conventions. */
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "checks.h"
 
@@ -16,29 +16,29 @@ void __stdcall function_3e2ff0(void *);
 int __stdcall function_3e2630(void *, unsigned long, unsigned long *, unsigned long);
 int __stdcall function_3e2680(void *, unsigned long, unsigned long *, long *, unsigned long);
 int __stdcall function_3e2830(void *, void *, long, long, long, long, unsigned long);
-void function_155ea0();
-bool function_155f60();
-void function_156560();
-void __stdcall function_155f10(dword);
+void bink_playback_register_memory_callbacks();
+bool bink_playback_has_open_movie();
+void bink_close_movie();
+void __stdcall movie_stop_before_load(dword);
 
 s_bink_globals g_4e9188;
 extern byte g_4e6388;
 static long freed;
-void function_12d520(long block) { freed = block; }
+void texture_cache_take_back_block(long block) { freed = block; }
 static int callbacks;
 static void *__stdcall get_memory(unsigned long) { ++callbacks; return 0; }
 static void __stdcall put_memory(void *) { ++callbacks; }
 
 int main()
 {
-    function_155ea0();
-    CHECK("initialized without a movie", g_4e9188.initialized && !function_155f60());
+    bink_playback_register_memory_callbacks();
+    CHECK("initialized without a movie", g_4e9188.initialized && !bink_playback_has_open_movie());
     CHECK("callbacks taken", BinkSetMemory(get_memory, put_memory) == 0);
     long device = 23;
     function_3e0450((void *)function_3e3c90, &device);
     CHECK("no sound handle", !function_3e3c90(&device) && device == 23);
     g_4e9188.movie = function_3e0af0("test.movie", 0);
-    CHECK("ordinary open fails", !g_4e9188.movie && !function_155f60());
+    CHECK("ordinary open fails", !g_4e9188.movie && !bink_playback_has_open_movie());
     CHECK("large open fails", !function_3e0af0("test.movie", 0x8002000));
     CHECK("empty name fails", !function_3e0af0(0, 0));
     CHECK("wait ends immediately", function_3e2330(0) == 0);
@@ -58,11 +58,11 @@ int main()
     g_4e9188.permanent_memory = pixels;
     g_4e9188.flag1 = true;
     g_4e6388 = 1;
-    function_156560();
+    bink_close_movie();
     CHECK("game releases its reservation", freed == (long)pixels && !g_4e9188.permanent_memory);
     CHECK("game clears playback flags", !g_4e9188.flag1 && !g_4e6388);
     g_4e9188.movie = pixels;
-    function_155f10(0);
+    movie_stop_before_load(0);
     CHECK("lifecycle close clears handle", !g_4e9188.movie);
     CHECK("no callbacks invoked", callbacks == 0);
     CHECK("clear callbacks", BinkSetMemory(0, 0) == 0);

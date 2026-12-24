@@ -4,10 +4,10 @@
 // child shape of a wrapping shape, at the same key and placement, with the
 // wrapping side as its parent; and a collector of the nearest result.
 
-struct input_2ea940;
+struct s_havok_distance_query_input;
 
 // a shape that wraps a child shape
-struct wrapper_2f9950
+struct s_havok_child_shape_wrapper
 {
 	char field_0[0xc];
 	void const *child;
@@ -15,7 +15,7 @@ struct wrapper_2f9950
 
 // The shape and key are copied together while a child keeps its placement
 // and parent unchanged.
-struct geometry_2ea640
+struct s_havok_child_shape_key
 {
 	void const *shape;
 	long key;
@@ -23,14 +23,14 @@ struct geometry_2ea640
 
 // one side of a query: a shape, the key of the part concerned, where it sits,
 // and the side it is a part of
-struct body_2ea940 : geometry_2ea640
+struct s_havok_child_query_body : s_havok_child_shape_key
 {
 	void const *placement;
-	body_2ea940 const *parent;
+	s_havok_child_query_body const *parent;
 
-	body_2ea940() {}
+	s_havok_child_query_body() {}
 	// the wrapped child of a side, in the same place
-	body_2ea940(body_2ea940 const *parent_, void const *placement_, wrapper_2f9950 const *wrapper)
+	s_havok_child_query_body(s_havok_child_query_body const *parent_, void const *placement_, s_havok_child_shape_wrapper const *wrapper)
 	{
 		placement = placement_;
 		parent = parent_;
@@ -40,22 +40,22 @@ struct body_2ea940 : geometry_2ea640
 	}
 };
 
-void __cdecl function_2ea940(body_2ea940 const *a, body_2ea940 const *b, input_2ea940 const *input, void *collector);
+void __cdecl havok_tree_query_closest_points(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_distance_query_input const *input, void *collector);
 
 // a collector that starts with no result: the largest float as its distance
-class nearest_2f9950
+class c_havok_nearest_point_collector
 {
 public:
-	nearest_2f9950() : distance(3.40282347e+38f) {}
-	virtual ~nearest_2f9950() {}
+	c_havok_nearest_point_collector() : distance(3.40282347e+38f) {}
+	virtual ~c_havok_nearest_point_collector() {}
 
 	float distance;
 };
 
-class nearest_value_2f9950 : public nearest_2f9950
+class c_havok_nearest_result_collector : public c_havok_nearest_point_collector
 {
 public:
-	nearest_value_2f9950(long value_) : value(value_) {}
+	c_havok_nearest_result_collector(long value_) : value(value_) {}
 
 	long value;
 };

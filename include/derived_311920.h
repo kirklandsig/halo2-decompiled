@@ -5,8 +5,8 @@
 #include "reference_base_318970.h"
 #include "description_312430.h"
 
-struct s_3114b0;
-void __cdecl function_3114b0(s_3114b0 *object);
+struct s_havok_motion_allocation;
+void __cdecl havok_motion_free_storage(s_havok_motion_allocation *object);
 
 // a class's own operator new: a block from the allocator with the tag 0x29,
 // its size recorded in the object; operator delete gives it back through
@@ -14,7 +14,7 @@ void __cdecl function_3114b0(s_3114b0 *object);
 #define OBJECT_NEW_3114B0_ALLOCATE \
 	static __forceinline void *operator new(unsigned int size) \
 	{ \
-		referenced_2d88a0 *object = (referenced_2d88a0 *)g_memory_2d88a0->allocate_block(size, 0x29); \
+		c_havok_referenced_object *object = (c_havok_referenced_object *)g_memory_2d88a0->allocate_block(size, 0x29); \
 		object->memory_size = (unsigned short)size; \
 		return object; \
 	}
@@ -23,7 +23,7 @@ void __cdecl function_3114b0(s_3114b0 *object);
 	OBJECT_NEW_3114B0_ALLOCATE \
 	static void operator delete(void *object) \
 	{ \
-		function_3114b0((s_3114b0 *)object); \
+		havok_motion_free_storage((s_havok_motion_allocation *)object); \
 	}
 
 struct hkRotation;
@@ -62,20 +62,20 @@ union c_motion_inertia_word
 };
 
 // a rotation matrix set from a quaternion (0x372500)
-struct rotation_372500
+struct s_havok_motion_rotation_matrix
 {
 	__m128 column[3];
 
-	void function_372500(__m128 const *quaternion);
-	void function_372500(c_motion_orientation const *q) { function_372500(&q->value); }
+	void havok_rotation_from_quaternion(__m128 const *quaternion);
+	void havok_rotation_from_quaternion(c_motion_orientation const *q) { havok_rotation_from_quaternion(&q->value); }
 };
 
 // the table and the plain fields come first, so that the table does not take
 // 16 bytes as it would in a class holding vectors itself
-class header_3114d0 : public reference_base_318970
+class c_havok_motion_parameter_base : public c_havok_reference_base
 {
 public:
-	header_3114d0() : reference_base_318970(count_untouched), field_8(0) {}
+	c_havok_motion_parameter_base() : c_havok_reference_base(count_untouched), field_8(0) {}
 
 	long field_8;
 	float field_c;
@@ -93,7 +93,7 @@ public:
 	long field_1c;
 };
 
-struct vector_319cd0
+struct s_havok_motion_velocity_vector
 {
 	__m128 value;
 
@@ -102,14 +102,14 @@ struct vector_319cd0
 	void scale(__m128 const &a) { value = _mm_mul_ps(a, value); }
 };
 
-struct motion_state_319950
+struct s_havok_motion_snapshot
 {
 	__m128 vectors[9];
 };
 
 // the object 0x3114d0 builds, which the first one is built on: a position
 // (a) and a rotation (b) with the transform made from them
-class c_motion_fields : public header_3114d0
+class c_motion_fields : public c_havok_motion_parameter_base
 {
 public:
 	union
@@ -120,19 +120,19 @@ public:
 	};
 	union
 	{
-		motion_state_319950 state;
+		s_havok_motion_snapshot state;
 		__m128 vectors[9];
 		struct
 		{
 			c_motion_orientation rotation;
-			union { __m128 field_40; __m128 sum; vector_319cd0 linear_velocity; vector_319cd0 velocity; };
-			union { __m128 field_50; __m128 scaled_sum; vector_319cd0 angular_velocity; vector_319cd0 turning_velocity; };
+			union { __m128 field_40; __m128 sum; s_havok_motion_velocity_vector linear_velocity; s_havok_motion_velocity_vector velocity; };
+			union { __m128 field_50; __m128 scaled_sum; s_havok_motion_velocity_vector angular_velocity; s_havok_motion_velocity_vector turning_velocity; };
 			union { __m128 field_60; struct { float previous_centre_xyz[3]; float elapsed_6c; }; };
 			union { __m128 field_70; __m128 position; __m128 centre; __m128 mass_centre; c_motion_point point_in_world; };
 			union
 			{
 				c_motion_transform transform;
-				struct { rotation_372500 transform_rotation; __m128 transform_translation; };
+				struct { s_havok_motion_rotation_matrix transform_rotation; __m128 transform_translation; };
 			};
 		};
 	};
@@ -140,8 +140,8 @@ public:
 
 struct lane_a_motion_step;
 struct lane_a_motion_output;
-struct solver_result_31a0d0;
-struct info_319ab0;
+struct s_havok_sphere_solver_result;
+struct s_havok_inverse_inertia_diagonal;
 
 // The 0xc0-byte base built at 0x3114d0 installs the abstract table at 0x414328.
 class c_motion_dispatch : public c_motion_fields
@@ -151,21 +151,21 @@ public:
 
 	static void operator delete(void *object)
 	{
-		g_memory_2d88a0->release_block(object, ((referenced_2d88a0 *)object)->memory_size, 0x29);
+		g_memory_2d88a0->release_block(object, ((c_havok_referenced_object *)object)->memory_size, 0x29);
 	}
 
 	virtual void integrate(lane_a_motion_step const *step) = 0;
 	virtual void apply_accumulated(float const *step, __m128 const *gravity) = 0;
 	virtual void *write_state(lane_a_motion_step const *step, __m128 const *gravity, lane_a_motion_output *out) = 0;
-	virtual void const *read_state(lane_a_motion_step const *step, float scale, solver_result_31a0d0 const *result) = 0;
+	virtual void const *read_state(lane_a_motion_step const *step, float scale, s_havok_sphere_solver_result const *result) = 0;
 	virtual long output_size() = 0;
 	virtual long kind() = 0;
 	virtual void set_mass(float value);
-	virtual void function_319740(float value);
+	virtual void havok_motion_set_inverse_mass(float value);
 	virtual void inertia(__m128 *out) const = 0;
 	virtual void get_inverse_inertia(__m128 *out) const = 0;
 	virtual void set_inertia(float const *rows) = 0;
-	virtual void set_inverse_inertia(info_319ab0 const *info) = 0;
+	virtual void set_inverse_inertia(s_havok_inverse_inertia_diagonal const *info) = 0;
 	virtual void inertia_world(__m128 *out) const = 0;
 	virtual void inverse_inertia_world(__m128 *out) const = 0;
 	virtual void set_local_centre(__m128 const *value);

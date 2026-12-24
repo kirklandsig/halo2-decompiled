@@ -6,10 +6,10 @@
    color from the scenario's color table, which the appearance's colors
    index. Moved here from unknown_1a06a0.cpp and unknown_1a0680.cpp. */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
-#include "unknown_0259d0.h"
-#include "unknown_2accd0.h"
+#include "real_math_types.h"
+#include "saved_game_file_tasks.h"
 #include "player_profile_storage.h"
 #include "bit_vector.h"
 #include <string.h>
@@ -33,12 +33,12 @@ static inline wchar_t *wide_string_copy(wchar_t *destination, wchar_t const *sou
 }
 
 struct s_entry_b;
-s_entry_b *function_19c1f0(long key);
+s_entry_b *level_find_campaign_definition(long key);
 
 /* a color of the scenario's color table, or the default color when the
    index is out of range or no scenario is loaded */
 // @retail 0x1a06a0
-color3f function_1a06a0(long index)
+color3f player_color_from_index(long index)
 {
 	color3f result = *(color3f *)g_468710;
 
@@ -52,7 +52,7 @@ color3f function_1a06a0(long index)
 	return result;
 }
 
-/* the profile's highest key that function_19c1f0 finds, and its index
+/* the profile's highest key that level_find_campaign_definition finds, and its index
    (NONE and 1 when none is found) */
 // @retail 0x1a06f0
 void player_profile_get_highest_key(s_player_profile *profile, long *best_key, long *best_index)
@@ -65,7 +65,7 @@ void player_profile_get_highest_key(s_player_profile *profile, long *best_key, l
 	{
 		long key = profile->keys[i];
 
-		if (key != NONE && function_19c1f0(key) && *best_key <= key)
+		if (key != NONE && level_find_campaign_definition(key) && *best_key <= key)
 		{
 			*best_key = key;
 			*best_index = i;
@@ -75,7 +75,7 @@ void player_profile_get_highest_key(s_player_profile *profile, long *best_key, l
 
 /* clears a profile to the defaults, with no name */
 // @retail 0x1a0750
-void function_1a0750(s_player_profile *profile)
+void player_profile_clear_to_defaults(s_player_profile *profile)
 {
 	memset(profile, 0, sizeof(s_player_profile));
 	*(volatile char *)&profile->appearance.colors[0] = 10;
@@ -126,11 +126,11 @@ void player_profile_initialize(s_player_profile *profile, long type)
 }
 
 /* the saved game files (save_file_group.cpp, not decompiled yet) */
-bool function_2161d0(long file_index, void *buffer, long size);
+bool saved_game_file_read_blocking(long file_index, void *buffer, long size);
 bool saved_game_file_read_synchronous(long file_index, void *buffer, long size, wchar_t *name);
 
 struct s_player_appearance;
-bool function_153750(s_player_appearance *appearance);
+bool player_appearance_is_valid(s_player_appearance *appearance);
 
 /* what the sign-in screens call a player profile */
 struct s_player_profile_settings;
@@ -140,7 +140,7 @@ struct s_player_profile_settings;
 bool player_profile_fetch(long file_index, s_player_profile *profile)
 {
 	s_player_profile file_profile;
-	bool result = function_2161d0(file_index, &file_profile, sizeof(file_profile));
+	bool result = saved_game_file_read_blocking(file_index, &file_profile, sizeof(file_profile));
 
 	if (result)
 		*profile = file_profile;
@@ -148,7 +148,7 @@ bool player_profile_fetch(long file_index, s_player_profile *profile)
 	name[31] = 0;
 	if (profile->value151 >= 3)
 		profile->value151 = 0;
-	if (!function_153750((s_player_appearance *)&profile->appearance))
+	if (!player_appearance_is_valid((s_player_appearance *)&profile->appearance))
 		memset(&profile->appearance, 0, sizeof(profile->appearance));
 	return result;
 }
@@ -182,8 +182,8 @@ bool player_profile_store(long file_index, s_player_profile *profile)
 	}
 }
 
-void __stdcall function_215900(long controller, long type, word *capacity, long *indices, bool include_cached);
-word *function_215b50(long file_index, word *name);
+void __stdcall saved_game_list_by_type(long controller, long type, word *capacity, long *indices, bool include_cached);
+word *saved_game_copy_file_title(long file_index, word *name);
 
 /* finds the profile file whose name matches, ignoring case, and loads it;
    an empty name gives the guest's profile */
@@ -198,10 +198,10 @@ bool player_profile_find_by_name(wchar_t const *name, s_player_profile_settings 
 		*file_index = NONE;
 	if (*name)
 	{
-		function_215900(255, 0, (word *)&count, indices, true);
+		saved_game_list_by_type(255, 0, (word *)&count, indices, true);
 		for (long index = 0; index < (word)count; index++)
 		{
-			wchar_t const *file_name = (wchar_t *)function_215b50(indices[index], (word *)file_name_buffer);
+			wchar_t const *file_name = (wchar_t *)saved_game_copy_file_title(indices[index], (word *)file_name_buffer);
 			if (!_wcsicmp(file_name, name))
 			{
 				result = true;
@@ -224,8 +224,8 @@ bool player_profile_find_by_name(wchar_t const *name, s_player_profile_settings 
 	return result;
 }
 
-long function_215c00(long type, wchar_t const *name);
-void __stdcall function_215e60(long file_index);
+long saved_game_file_allocate_disk_slot(long type, wchar_t const *name);
+void __stdcall saved_game_file_remove_from_storage(long file_index);
 
 /* the next value of g_4e7408's seed, modulo a range */
 PRIVATE inline long player_profile_random(long range)
@@ -247,7 +247,7 @@ PRIVATE inline long player_profile_random(long range)
 long __stdcall player_profile_make(long controller_index, word *name)
 {
 	s_player_profile profile;
-	long file_index = function_215c00(0, (wchar_t const *)name);
+	long file_index = saved_game_file_allocate_disk_slot(0, (wchar_t const *)name);
 	if (file_index != NONE)
 	{
 		player_profile_initialize(&profile, 0);
@@ -265,14 +265,14 @@ long __stdcall player_profile_make(long controller_index, word *name)
 		profile.keys[3] = NONE;
 		if (!saved_game_file_read_synchronous(file_index, &profile, sizeof(profile), profile.name))
 		{
-			function_215e60(file_index);
+			saved_game_file_remove_from_storage(file_index);
 			return NONE;
 		}
 	}
 	return file_index;
 }
 
-bool function_2173d0(long file_index, wchar_t const *name, void *buffer, dword size, s_saved_game_file_task *task);
+bool saved_game_file_write_async(long file_index, wchar_t const *name, void *buffer, dword size, s_saved_game_file_task *task);
 
 /* starts writing a profile to its saved game file as a task */
 // @retail 0x1a0680
@@ -280,7 +280,7 @@ bool player_profile_store_async(s_player_profile *profile, long file_index, s_sa
 {
 	bool result;
 	if (file_index != NONE)
-		result = function_2173d0(file_index, profile->name, profile, sizeof(s_player_profile), task);
+		result = saved_game_file_write_async(file_index, profile->name, profile, sizeof(s_player_profile), task);
 	else
 		result = false;
 	return result;

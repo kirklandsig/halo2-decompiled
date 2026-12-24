@@ -6,10 +6,10 @@
    lists whose vtable holds it; the other lists declare the same body inline,
    and the linker folds them onto this one. */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "main_globals.h"
-#include "unknown_19b516.h"
-#include "unknown_19b510.h"
+#include "ui_widget_base.h"
+#include "dialog_screens.h"
 #include "screen_widgets.h"
 #include "user_interface_lists.h"
 
@@ -38,5 +38,5 @@ long c_matchmaking_list::get_item_count()
 // @retail 0x230f31
 bool c_xbox_live_menu_list::v10(s_widget_event *event)
 {
-	return c_class_1474e8::v10(event);
+	return c_ui_item_list::v10(event);
 }

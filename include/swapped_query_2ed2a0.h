@@ -6,7 +6,7 @@
 // results back.
 #include "lane_b_flip_collectors.h"
 
-struct query_header_2ed2a0
+struct s_havok_swapped_cast_header
 {
 	long field_0;
 	long field_4;
@@ -14,9 +14,9 @@ struct query_header_2ed2a0
 	long field_c;
 };
 
-struct query_2ed2a0
+struct s_havok_swapped_cast_query
 {
-	query_header_2ed2a0 header;
+	s_havok_swapped_cast_header header;
 	__m128 direction;
 	long field_20;
 	long field_24;
@@ -27,7 +27,7 @@ typedef lane_b_flip_cast_collector swapped_collector_2ed2a0;
 extern __declspec(align(16)) const unsigned long g_4124a0[4];
 
 // the query with its direction turned around
-inline void swap_query_2ed2a0(query_2ed2a0 *swapped, query_2ed2a0 const *query)
+inline void swap_query_2ed2a0(s_havok_swapped_cast_query *swapped, s_havok_swapped_cast_query const *query)
 {
 	swapped->header = query->header;
 	swapped->field_20 = query->field_20;

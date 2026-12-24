@@ -1,23 +1,23 @@
 // @flags /O2 /arch:SSE /Gr
-#include "unknown_11c920.h"
-#include "unknown_124f90.h"
+#include "base_definitions.h"
+#include "sound_playback.h"
 #include "globals.h"
-#include "unknown_0259d0.h"
+#include "real_math_types.h"
 #include "bit_vector.h"
 #include "data_iterator.h"
 #include <math.h>
 
 struct s_portal_path_bsp;
-struct s_14b240_owner;
+struct s_structure_bsp_planes_view;
 struct s_bsp3d_disk;
-void __stdcall function_18d730(s_portal_path_bsp *bsp, long cluster, point3f const *point,
+void __stdcall sound_portal_find_ambient_paths(s_portal_path_bsp *bsp, long cluster, point3f const *point,
 	real range, long *indices, long *gains, long *portals, long *clusters, long *count);
-real function_14b240(s_14b240_owner const *owner, s_bsp3d_disk const *disk, point3f const *point);
-#include "unknown_21e230.h"
+real structure_portal_distance_to_point(s_structure_bsp_planes_view const *owner, s_bsp3d_disk const *disk, point3f const *point);
+#include "sound_mixbins.h"
 extern real g_4670fc;
 extern long g_509420;
-struct s_unknown_13bf00;
-extern s_unknown_13bf00 *g_510c50;
+struct s_cutscene_globals;
+extern s_cutscene_globals *g_510c50;
 
 struct s_loop_path_sound
 {
@@ -222,8 +222,9 @@ __forceinline long loop_path_start(s_record_pool *pool, long tag, real gain)
 	return index;
 }
 
+// Crossfades ambient loops by portal distance and switches the detail loop for the current cluster.
 // @retail 0x18ae80
-void __stdcall function_18ae80(s_loop_path_bsp *bsp, long listener, point3f const *point,
+void __stdcall sound_ambience_update_loops(s_loop_path_bsp *bsp, long listener, point3f const *point,
 	long cluster, long override_tag, real elapsed)
 {
 	s_loop_path_targets targets;
@@ -233,7 +234,7 @@ void __stdcall function_18ae80(s_loop_path_bsp *bsp, long listener, point3f cons
 	{
 		long indices[64], gains[64], portals[64], clusters[64];
 		long count = 0;
-		function_18d730((s_portal_path_bsp *)bsp, cluster, point, 20.0f, indices, gains, portals, clusters, &count);
+		sound_portal_find_ambient_paths((s_portal_path_bsp *)bsp, cluster, point, 20.0f, indices, gains, portals, clusters, &count);
 		s_loop_path_choices choices;
 		choices.count = 0;
 		for (long i = 0; i < count && choices.count != 2; i++)
@@ -278,7 +279,7 @@ void __stdcall function_18ae80(s_loop_path_bsp *bsp, long listener, point3f cons
 						}
 						else choice->muted = false;
 						if (portals[i] != NONE)
-							choice->distance = function_14b240((s_14b240_owner *)bsp,
+							choice->distance = structure_portal_distance_to_point((s_structure_bsp_planes_view *)bsp,
 								(s_bsp3d_disk *)(bsp->portals + portals[i] * 0x24), point);
 						else choice->distance = 0.0f;
 					}
@@ -294,7 +295,7 @@ void __stdcall function_18ae80(s_loop_path_bsp *bsp, long listener, point3f cons
 				long index = indices[i];
 				if (index != NONE && bsp->sounds[index].tag == choices.elements[0].tag)
 				{
-					choices.elements[0].distance = function_14b240((s_14b240_owner *)bsp,
+					choices.elements[0].distance = structure_portal_distance_to_point((s_structure_bsp_planes_view *)bsp,
 						(s_bsp3d_disk *)(bsp->portals + portals[i] * 0x24), point);
 					if ((sound->flags & 4) || (sound->flags & 2))
 					{
@@ -449,8 +450,8 @@ struct s_sound_portal_angles
 	real horizontal_scale;
 	real vertical_scale;
 };
-void function_18ab70(s_sound_listener_rotation const *listener, s_sound_portal_bsp const *bsp, long portal_index, point3f const *point, real radius, bool reverse, s_sound_portal_angles *angles);
-void __stdcall function_18dc90(s_portal_path_bsp *bsp, long cluster_index, point3f const *point,
+void sound_portal_compute_angles(s_sound_listener_rotation const *listener, s_sound_portal_bsp const *bsp, long portal_index, point3f const *point, real radius, bool reverse, s_sound_portal_angles *angles);
+void __stdcall sound_portal_find_environment_paths(s_portal_path_bsp *bsp, long cluster_index, point3f const *point,
 	real maximum_range, long *indices, long *gains, long *portals, long *clusters, long *count);
 
 struct s_sound_environment
@@ -461,7 +462,7 @@ struct s_sound_environment
 	s_sound_portal_angles angles;
 };
 void sound_environments_update(s_sound_environment const *requests);
-long function_189fe0(s_sound_request const *request, long tag_index);
+long sound_play_request(s_sound_request const *request, long tag_index);
 
 struct s_listener_environment_definition
 {
@@ -509,11 +510,12 @@ PRIVATE __forceinline void sound_environment_play_cue(long tag)
 	request.marker = NULL;
 	request.source = NULL;
 	request.variant = NULL;
-	function_189fe0(&request, tag);
+	sound_play_request(&request, tag);
 }
 
+// Updates ambient loops and sound environments from the first local camera and checks for transition cues.
 // @retail 0x18bb80
-void __stdcall function_18bb80(real elapsed)
+void __stdcall sound_listener_update_environments(real elapsed)
 {
 	long tags[4];
 	memset(tags, 0xff, sizeof(tags));
@@ -532,12 +534,12 @@ void __stdcall function_18bb80(real elapsed)
 					{
 						long cluster = camera->index;
 						point3f position = camera->position;
-						function_18ae80((s_loop_path_bsp *)bsp, listener, &position, cluster, NONE, elapsed);
+						sound_ambience_update_loops((s_loop_path_bsp *)bsp, listener, &position, cluster, NONE, elapsed);
 						long count;
 						long indices[2], portals[2], clusters[2];
 						if (cluster != NONE)
 						{
-							function_18dc90(bsp, cluster, &position, FLT_MAX, indices, NULL, portals, clusters, &count);
+							sound_portal_find_environment_paths(bsp, cluster, &position, FLT_MAX, indices, NULL, portals, clusters, &count);
 							if (count <= 1)
 							{
 								for (long j = count; j < 2; ++j)
@@ -570,7 +572,7 @@ void __stdcall function_18bb80(real elapsed)
 							requests[i].fade = 1.0f;
 							s_sound_portal_angles angles;
 							if (index != NONE)
-								function_18ab70((s_sound_listener_rotation *)camera, (s_sound_portal_bsp *)bsp, portals[i], &position, ((s_listener_environment_bsp *)bsp)->environments[index].radius, cluster == clusters[i], &angles);
+								sound_portal_compute_angles((s_sound_listener_rotation *)camera, (s_sound_portal_bsp *)bsp, portals[i], &position, ((s_listener_environment_bsp *)bsp)->environments[index].radius, cluster == clusters[i], &angles);
 							else
 							{
 								angles.lower = 0.0f;

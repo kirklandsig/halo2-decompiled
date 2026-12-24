@@ -1,0 +1,466 @@
+#include "base_definitions.h"
+#include "camera_storage.h"
+#include "globals.h"
+#include "slot_handler.h"
+#include "object_markers.h"
+#include "data_array.h"
+
+// @flags /O1 /arch:SSE /Gr
+#include "projection_storage.h"
+#include "view_context_storage.h"
+
+/* HUD_PROMPTS_AND_ITEM_MESSAGES.CPP: the messages the HUD shows about the player's weapons */
+
+struct s_weapon_rounds_status_view
+{
+	byte unknown00[4];
+	real age;
+	byte unknown08[0x24 - 0x08];
+	short total_rounds;
+	byte unknown26[2];
+	short loaded_rounds;
+	short magazines;
+	short charge;
+};
+
+// Tells whether a weapon has no loaded rounds and no charge left, or is worn out.
+// @retail 0x1916dc
+bool weapon_status_is_depleted(s_weapon_rounds_status_view const *state)
+{
+	bool depleted = false;
+
+	if (state->total_rounds > 0 && state->magazines != 0 && state->loaded_rounds == 0 && state->charge == 0)
+		depleted = true;
+
+	if (state->age == 1.0f)
+		depleted = true;
+
+	return depleted;
+}
+
+/* the messages of an item definition (a weapon's pickup messages) */
+struct s_item_message_definition
+{
+	byte unknown00[0xe0];
+	long message;
+	long singular_message;
+	long plural_message;
+};
+
+void hud_get_message_text(long string_handle, word *buffer);
+void hud_message_add_count(long player_index, word const *text, word const *plural_text, long count);
+void hud_message_expire_count(long player_index, word const *text, word const *plural_text);
+void hud_message_queue_string_id(long player_index, long string_handle);
+
+/* shows the item's message for one of it */
+// @retail 0x191e51
+void __stdcall hud_message_item_announce_single(long definition_index, long player_index)
+{
+	if (player_index != NONE)
+	{
+		s_item_message_definition *definition = (s_item_message_definition *)g_4e3b44[definition_index & 0xffff].bytes;
+		word text[0x100];
+		word plural_text[0x100];
+
+		text[0] = 0;
+		plural_text[0] = 0;
+		hud_get_message_text(definition->singular_message, text);
+		hud_get_message_text(definition->plural_message, plural_text);
+		hud_message_add_count(player_index, text, plural_text, 1);
+	}
+}
+
+/* shows the item's message for a count of it */
+// @retail 0x191ec4
+void __stdcall hud_message_item_announce_quantity(long player_index, long definition_index, short count)
+{
+	if (player_index != NONE)
+	{
+		s_item_message_definition *definition = (s_item_message_definition *)g_4e3b44[definition_index & 0xffff].bytes;
+		word text[0x100];
+		word plural_text[0x100];
+
+		text[0] = 0;
+		plural_text[0] = 0;
+		hud_get_message_text(definition->singular_message, text);
+		hud_get_message_text(definition->plural_message, plural_text);
+		hud_message_add_count(player_index, text, plural_text, count);
+	}
+}
+
+// Ends the counted pickup messages of an item, so that the next pickup starts a new count.
+// @retail 0x191f3a
+void __stdcall hud_message_expire_item_count(long player_index, long definition_index)
+{
+	if (player_index != NONE)
+	{
+		s_item_message_definition *definition = (s_item_message_definition *)g_4e3b44[definition_index & 0xffff].bytes;
+		word text[0x100];
+		word plural_text[0x100];
+
+		text[0] = 0;
+		plural_text[0] = 0;
+		hud_get_message_text(definition->singular_message, text);
+		hud_get_message_text(definition->plural_message, plural_text);
+		hud_message_expire_count(player_index, text, plural_text);
+	}
+}
+
+// Shows the message an item has for being picked up.
+// @retail 0x191fab
+void __stdcall hud_message_show_item_pickup(long definition_index, long player_index)
+{
+	if (player_index != NONE)
+	{
+		s_item_message_definition *definition = (s_item_message_definition *)g_4e3b44[definition_index & 0xffff].bytes;
+
+		hud_message_queue_string_id(player_index, definition->message);
+	}
+}
+
+
+struct s_target_candidate
+{
+    short priority;
+    byte flags;
+    byte unknown03;
+    long object_index;
+};
+struct s_weapon_status;
+struct s_object;
+long player_get_index(long user_index);
+long unit_inventory_weapon_index(long unit_index, short slot);
+short unit_get_selected_grenade_type(long unit_index);
+short unit_grenades_left_of_type(long unit_index, short grenade_type);
+void weapon_get_status(long weapon_index, s_weapon_status *status);
+bool player_interaction_target_has_type(s_target_candidate *candidate, dword type_mask);
+s_object *object_try_get(long object_index, dword type_mask);
+long control_get_prompt_text(long control_index);
+void hud_prompt_set_visible(long index, bool flag);
+void hud_prompt_set_text(long player_index, word const *text, long sound, long tag_index);
+void hud_prompt_set_from_string(long player_index, long string_handle, long sound, long tag_index);
+
+struct s_hud_prompt_object_header { byte unknown00[8]; byte *object; };
+static __forceinline byte *object_19188c(long index)
+{
+    return ((s_hud_prompt_object_header *)g_4e0300->data)[index & 0xffff].object;
+}
+static __forceinline byte *definition_19188c(long index)
+{
+    return g_4e3b44[*(long *)object_19188c(index) & 0xffff].bytes;
+}
+
+// Chooses the prompt for what the player can do now: pick up, swap, enter, use or change weapon.
+// @retail 0x19188c
+void hud_update_action_prompt(long user_index)
+{
+    long const &player_index = player_get_index(user_index);
+    byte *player = g_4e8c24->data + (player_index & 0xffff) * 0x21c;
+    short state = *(short *)((byte *)g_4e8c20 + 0x9c);
+    s_target_candidate *candidate = (s_target_candidate *)((byte *)g_4ed284 + user_index * 0x94 + 0x80);
+    if (state != 0 && *(long *)(player + 0x2c) == NONE)
+    {
+        switch (state)
+        {
+        case 4: hud_prompt_set_from_string(user_index, 0x1a0006a6, 1, *(long *)((byte *)g_510c94 + 0x42c)); break;
+        case 5: hud_prompt_set_from_string(user_index, 0x1a0006a7, 2, *(long *)((byte *)g_510c94 + 0x42c)); break;
+        case 6: hud_prompt_set_from_string(user_index, 0x1a0006a8, 4, *(long *)((byte *)g_510c94 + 0x42c)); break;
+        case 7: hud_prompt_set_from_string(user_index, 0x1b0006a9, 8, *(long *)((byte *)g_510c94 + 0x42c)); break;
+        }
+        return;
+    }
+    if (candidate->priority == 0)
+    {
+        long unit_index = *(long *)(player + 0x2c);
+        if (unit_index == NONE)
+        {
+            hud_prompt_set_visible(user_index, false);
+        }
+        else
+        {
+            long primary = unit_inventory_weapon_index(*(long *)(player + 0x2c), *(char *)(object_19188c(*(long *)(player + 0x2c)) + 0x212));
+            long secondary = unit_inventory_weapon_index(*(long *)(player + 0x2c), *(char *)(object_19188c(*(long *)(player + 0x2c)) + 0x213));
+            long message = 0;
+            byte *unit = object_19188c(unit_index);
+            bool allow_weapons = true;
+            if (*(long *)(unit + 0x14) != NONE && *(short *)(unit + 0x1fc) != NONE)
+            {
+                byte *seat = *(byte **)(definition_19188c(*(long *)(unit + 0x14)) + 0x1cc) + *(short *)(unit + 0x1fc) * 0xb0;
+                dword flags = *(dword *)seat;
+                allow_weapons = !((bool)((flags >> 3) & 1) || (bool)((flags >> 2) & 1));
+                if ((bool)((flags >> 11) & 1))
+                {
+                    if (unit_grenades_left_of_type(unit_index, unit_get_selected_grenade_type(unit_index)) > 0 && *(long *)(seat + 0x10))
+                    {
+                        s_object_marker marker;
+                        if (object_find_markers(*(long *)(unit + 0x14), *(long *)(seat + 0x10), &marker, 1, false) == 1)
+                            message = *(long *)(seat + 0x14);
+                    }
+                    long seat_message = *(long *)(seat + 0x18);
+                    if (message)
+                    {
+                        hud_prompt_set_from_string(user_index, message, (*(long *)(unit + 0x14) & 0xffff) + 0x10000, *(long *)((byte *)g_510c94 + 0x434));
+                        return;
+                    }
+                    if (seat_message)
+                    {
+                        hud_prompt_set_from_string(user_index, seat_message, (*(long *)(unit + 0x14) & 0xffff) + 0x8000, *(long *)((byte *)g_510c94 + 0x434));
+                        return;
+                    }
+                }
+            }
+            if (primary != NONE && allow_weapons)
+            {
+                byte status[0x3c];
+                weapon_get_status(primary, (s_weapon_status *)status);
+                bool depleted = weapon_status_is_depleted((s_weapon_rounds_status_view *)status);
+                if (secondary != NONE)
+                {
+                    weapon_get_status(secondary, (s_weapon_status *)status);
+                    depleted = depleted && weapon_status_is_depleted((s_weapon_rounds_status_view *)status);
+                }
+                if (depleted)
+                {
+                    for (long i = 0; i < 4; i++)
+                    {
+                        long weapon = ((long *)(unit + 0x218))[i];
+                        if (weapon != NONE && weapon != primary && weapon != secondary)
+                        {
+                            weapon_get_status(weapon, (s_weapon_status *)status);
+                            if (!weapon_status_is_depleted((s_weapon_rounds_status_view *)status))
+                            {
+                                hud_prompt_set_from_string(user_index, *(long *)(definition_19188c(weapon) + 0xec), (weapon & 0xffff) + 0x10, *(long *)((byte *)g_510c94 + 0x434));
+                                return;
+                            }
+                        }
+                    }
+                }
+            }
+            hud_prompt_set_text(user_index, (word const *)L"", NONE, NONE);
+            hud_prompt_set_visible(user_index, false);
+        }
+        return;
+    }
+    switch (candidate->priority)
+    {
+    case 8:
+        if (player_interaction_target_has_type(candidate, 2))
+        {
+            long object_index = candidate->object_index;
+            hud_prompt_set_from_string(user_index, *(long *)(definition_19188c(object_index) + 0x21c),
+                (object_index & 0xffff) + 0x1000, *(long *)((byte *)g_510c94 + 0x42c));
+        }
+        break;
+    case 4:
+    case 5:
+    case 6:
+        if (player_interaction_target_has_type(candidate, 3))
+        {
+            long object_index = candidate->object_index;
+            byte *definition = definition_19188c(object_index);
+            long seat = *(short *)((byte *)candidate + 2);
+            long message = 0;
+            if (seat >= 0 && seat < *(long *)(definition + 0x1c8))
+                message = *(long *)(*(byte **)(definition + 0x1cc) + seat * 0xb0 + 0x84);
+            hud_prompt_set_from_string(user_index, message, (object_index & 0xffff) + 0x800, *(long *)((byte *)g_510c94 + 0x42c));
+        }
+        break;
+    case 3:
+        if (player_interaction_target_has_type(candidate, 0x100))
+        {
+            long object_index = candidate->object_index;
+            long message = control_get_prompt_text(object_index);
+            if (message)
+                hud_prompt_set_from_string(user_index, message, (object_index & 0xffff) + 0x400, *(long *)((byte *)g_510c94 + 0x42c));
+        }
+        break;
+    case 2:
+        if (object_try_get(candidate->object_index, 3))
+        {
+            long weapon = unit_inventory_weapon_index(candidate->object_index, *(char *)(object_19188c(candidate->object_index) + 0x212));
+            if (weapon != NONE)
+            {
+                long message = *(long *)(definition_19188c(weapon) + 0xf0);
+                if (message && message != NONE)
+                    hud_prompt_set_from_string(user_index, message, (candidate->object_index & 0xffff) + 0x4000, *(long *)((byte *)g_510c94 + 0x42c));
+            }
+        }
+        break;
+    case 1:
+    case 7:
+        if (player_interaction_target_has_type(candidate, 4))
+        {
+            long object_index = candidate->object_index;
+            dword flags = candidate->flags;
+            byte *definition = definition_19188c(object_index);
+            long message;
+            long sound = object_index & 0xffff;
+            long tag_index = NONE;
+            if (!(flags & 12))
+            {
+                bool has_tag = true;
+                if (flags & 1)
+                {
+                    message = *(long *)(definition + 0xcc);
+                    sound += 0x100;
+                }
+                else if (flags & 2)
+                {
+                    message = *(long *)(definition + 0xd0);
+                    sound += 0x200;
+                }
+                else
+                {
+                    message = *(long *)(definition + 0xcc);
+                    has_tag = false;
+                }
+                if (has_tag)
+                    tag_index = *(long *)((byte *)g_510c94 + 0x42c);
+            }
+            else
+            {
+                if (flags & 1)
+                {
+                    message = *(long *)(definition + 0xd4);
+                    sound += 0x20;
+                    tag_index = *(long *)((byte *)g_510c94 + 0x434);
+                }
+                else if (flags & 2)
+                {
+                    message = *(long *)(definition + 0xd8);
+                    sound += 0x40;
+                    tag_index = *(long *)((byte *)g_510c94 + 0x434);
+                }
+                else
+                {
+                    message = *(long *)(definition + 0xdc);
+                    sound += 0x80;
+                    tag_index = *(long *)((byte *)g_510c94 + 0x434);
+                }
+            }
+            hud_prompt_set_from_string(user_index, message, sound, tag_index);
+        }
+        break;
+    }
+}
+
+
+void hud_draw_teammate_markers(long local_player_index);
+struct s_view_globals;
+extern s_view_globals *g_510c98;
+bool game_engine_hud_is_visible(long player_index);
+long camera_get_view_type(long local_player_index);
+void hud_nav_points_draw(long local_player_index);
+void hud_draw_player_messages(long local_player_index);
+void new_hud_render_current_view(void);
+void hud_draw_teammate_marker(long player_index);
+
+#include "render_view_records.h"
+struct s_bitmap_view;
+struct D3DTexture;
+struct s_bitmap_element;
+struct s_bitmap_screen_position { short field_0, field_2; };
+void unit_locate_head(long unit_index, point3f *point);
+point3f *transform4x3f_apply_point(transform4x3f const *matrix, point3f const *point, point3f *out);
+bool render_project_point_to_screen(s_camera const *camera, short_rectangle2d const *rect,
+	vector3f const *v, point2f *out, s_view const *view);
+long interface_globals_tag_at(short index);
+s_bitmap_element *bitmap_tag_get_sequence_bitmap(long group_index, short sequence_index, short frame_index);
+D3DTexture *bitmap_request_texture(s_bitmap_view *bitmap, real priority);
+void bitmap_draw_about_origin(byte const *bitmap, s_bitmap_screen_position const *position, box2f const *bounds,
+	real scale, real angle, real alpha);
+
+// Draws a marker over a player's head, cut shorter the further away the player is.
+// @retail 0x191fd8
+void hud_draw_teammate_marker(long player_index)
+{
+	// Read the later camera and view values through const pointer views.
+	s_camera const *camera = (s_camera const *)&g_4b9e14;
+	s_view const *view = (s_view const *)&g_camera_storage;
+	byte *player = g_4e8c24->data + (player_index & 0xffff) * 0x21c;
+	point3f position, transformed;
+	point2f projected;
+	unit_locate_head(*(long *)(player + 0x2c), &position);
+	position.z += 0.3f;
+	transform4x3f_apply_point((transform4x3f const *)camera, &position, &transformed);
+	if (render_project_point_to_screen(camera, NULL, (vector3f const *)&transformed, &projected, view))
+	{
+		s_bitmap_element *bitmap = bitmap_tag_get_sequence_bitmap(interface_globals_tag_at(9), 0, 0);
+		if (bitmap_request_texture((s_bitmap_view *)bitmap, 0.0f))
+		{
+			s_bitmap_screen_position screen;
+			screen.field_0 = (short)(real_to_long(projected.x) - g_4b9dd2);
+			screen.field_2 = (short)(real_to_long(projected.y) - g_4b9dd0);
+			real fraction = 1.0f - ((-transformed.z - g_4b9de0) * 100.0f) / (g_4b9de4 - g_4b9de0);
+			if (fraction < 0.075f) fraction = 0.075f;
+			else if (fraction > 1.0f) fraction = 1.0f;
+			{
+				box2f bounds = { 0.0f, 1.0f, (1.0f - fraction) * 0.5f, 1.0f };
+				bitmap_draw_about_origin((byte const *)bitmap, &screen, &bounds, 1.0f, 0.0f, 1.0f);
+			}
+		}
+	}
+}
+
+bool cutscene_is_playing(void);
+bool game_engine_is_opposing_team(short first, short second);
+
+struct s_hud_visibility_flags_view
+{
+    bool draw_items;
+    byte unknown01;
+    bool draw_messages;
+};
+
+// Draws the HUD of the window's local player: prompts, teammate and nav markers, messages and the new HUD.
+// @retail 0x1917eb
+void hud_draw_for_current_player(void)
+{
+    long local_player_index = g_4b9ed8;
+    long player_index = player_get_index(local_player_index);
+    if (player_index != NONE && game_engine_hud_is_visible(player_index))
+    {
+        short mode = (short)camera_get_view_type(local_player_index);
+        if (((s_hud_visibility_flags_view *)g_510c98)->draw_items)
+        {
+            bool draw = false;
+            if (mode != 3 && mode != 2 && *(long *)(g_4e8c24->data + (player_index & 0xffff) * 0x21c + 0x2c) != NONE)
+                draw = true;
+            hud_update_action_prompt(local_player_index);
+            if (draw)
+            {
+                hud_draw_teammate_markers(g_4b9ed8);
+                hud_nav_points_draw(g_4b9ed8);
+            }
+        }
+        if (((s_hud_visibility_flags_view *)g_510c98)->draw_messages)
+            hud_draw_player_messages(g_4b9ed8);
+    }
+    new_hud_render_current_view();
+}
+
+// Draws a marker over each living teammate of the local player, in the campaign and outside cutscenes.
+// @retail 0x192129
+void hud_draw_teammate_markers(long local_player_index)
+{
+    long player_index = player_get_index(local_player_index);
+    byte *player = g_4e8c24->data + (player_index & 0xffff) * 0x21c;
+    if (g_4e6948->state == 1 && !cutscene_is_playing())
+    {
+        s_data_datum_iterator iterator;
+        iterator.data = g_4e8c24;
+        iterator.index = NONE;
+        iterator.datum_index = NONE;
+        while (data_datum_iterator_next(&iterator))
+        {
+            byte *other = iterator.datum;
+            bool different;
+            if (g_4e6948->state == 1)
+                different = other[0xc0] != player[0xc0];
+            else
+                different = game_engine_is_opposing_team((signed char)other[0xc0], (signed char)player[0xc0]);
+            if (iterator.datum_index != player_index && !different && *(long *)(other + 0x2c) != NONE)
+                hud_draw_teammate_marker(iterator.datum_index);
+        }
+    }
+}

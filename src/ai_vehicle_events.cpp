@@ -1,0 +1,237 @@
+// @flags /O2 /arch:SSE /Gr
+/* AI_VEHICLE_EVENTS.CPP: what the ai does when units and players act (called
+   from the unit code) */
+
+#include "base_definitions.h"
+#include "globals.h"
+#include "slot_handler.h"
+#include "ai_dialogue_requests.h"
+#include "object_surface_lighting.h"
+
+s_ai_player *ai_player_get(long player_index);
+
+/* a player (0x21c bytes, g_4e8c24) */
+struct s_ai_event_player
+{
+	byte unknown000[0x2c];
+	long unit_index;
+	byte unknown030[0x21c - 0x30];
+};
+
+/* a seat of a unit definition (0xb0 bytes) */
+struct s_ai_event_seat
+{
+	dword flag0 : 1;
+	dword flag1 : 1;
+	dword flag2 : 1;
+	dword flag3 : 1;
+	dword flag4 : 1;
+	dword flag5 : 1;
+	dword flag6 : 1;
+	dword flag7 : 1;
+	dword flag8 : 1;
+	dword flag9 : 1;
+	dword flag10 : 1;
+	dword flag11 : 1;
+	dword unknown : 20;
+	byte unknown04[0xb0 - 0x4];
+};
+
+struct s_ai_event_unit_definition
+{
+	byte unknown000[0x1cc];
+	s_ai_event_seat *seats;
+};
+
+// Has the actor speak when it begins to get out of its vehicle.
+// @retail 0x1bba20
+void ai_actor_vehicle_exit_started(long actor_index)
+{
+	if (g_4f55d0->active)
+	{
+		s_actor_view *actor = actor_get(actor_index);
+
+		if (actor->unknown018 != NONE)
+			vocalization_request(0x69, actor->unknown018, actor_get(actor_index)->unknown26c, NONE, NONE, NULL);
+	}
+}
+
+/* a player's unit got into a vehicle */
+// @retail 0x1bbc00
+void ai_player_vehicle_entered(long player_index, long vehicle_index)
+{
+	if (g_4f55d0->active)
+	{
+		s_ai_event_player *player = (s_ai_event_player *)(g_4e8c24->data + (player_index & 0xffff) * sizeof(s_ai_event_player));
+		s_ai_player *ai_player = ai_player_get(player_index);
+		long unit_index;
+		short seat_index;
+
+		if (ai_player)
+		{
+			ai_player->unit_index = NONE;
+			ai_player->unknown08 = NONE;
+			ai_player->unknown0a = 0;
+		}
+		unit_index = player->unit_index;
+		s_slot_object_view *unit = object_get(unit_index);
+		seat_index = *(volatile short *)&unit->unknown1fc;
+		if (seat_index != NONE)
+		{
+			s_ai_event_unit_definition *definition = (s_ai_event_unit_definition *)g_4e3b44[object_get(vehicle_index)->tag_index & 0xffff].bytes;
+
+			if (!TEST_FIELD_BIT(definition->seats[seat_index].flag11))
+				vocalization_request(0x66, unit_index, vehicle_index, NONE, NONE, NULL);
+		}
+	}
+}
+
+static __forceinline long real_to_long(real value);
+
+// Keeps the seat for a player who got out for ten seconds and tells the actors still aboard.
+// @retail 0x1bbcc0
+void ai_player_vehicle_exited(long player_index, long vehicle_index, long seat_index)
+{
+	if (g_4f55d0->active)
+	{
+		s_ai_player *player = ai_player_get(player_index);
+		long player_slot = NONE;
+
+		for (long i = 0; i < MAXIMUM_AI_PLAYERS; i++)
+		{
+			if (g_4f55cc[i].player_index == player_index)
+			{
+				player_slot = i;
+				break;
+			}
+		}
+		if (player)
+		{
+			real time;
+			long ticks;
+			s_object_child_iterator iterator;
+
+			player->unit_index = vehicle_index;
+			player->unknown08 = (short)seat_index;
+			time = (real)g_510c54->field_2_3 * 10.0f;
+			ticks = real_to_long(time);
+			player->unknown0a = (short)ticks;
+
+			unit_rider_iterator_begin(&iterator, vehicle_index);
+			while (unit_rider_iterator_next(&iterator))
+			{
+				s_slot_object_view *child = object_get(iterator.child_index);
+
+				if (child->actor_index != NONE)
+				{
+					s_actor_view *actor = actor_get(child->actor_index);
+
+					actor->unknown31c = (short)player_slot;
+					time = (real)g_510c54->field_2_3 * 2.0f;
+					ticks = real_to_long(time);
+					actor->unknown31e = (short)ticks;
+					*(short *)actor->unknown320 = 0;
+				}
+			}
+		}
+	}
+}
+
+
+void actor_reassign_squad_membership(long actor_index, short squad_index);
+real squad_get_nearest_area_distance(long squad_index, long actor_index, short mode);
+void dynamic_firing_points_set_owner(long actor_index, long owner_index);
+__declspec(noinline) bool vehicle_is_overturned(long object_index);
+
+// Returns an actor that got out to a squad near it, and notes the vehicle and seat it left.
+// @retail 0x1bba70
+void ai_actor_vehicle_exited(long actor_index, long vehicle_index, long seat_index)
+{
+    if (g_4f55d0->active)
+    {
+        s_actor_view *actor = actor_get(actor_index);
+        byte *vehicle = (byte *)object_get(vehicle_index);
+        long tag_index = *(long *)vehicle;
+        byte *definition = (byte *)g_4e3b44[tag_index & 0xffff].bytes;
+        if (*(short *)(definition + 0x1f0) != 6 || *(long *)(vehicle + 0x14) != NONE)
+        {
+            s_tag_element *entry = actor_get_character_vehicle_entry(actor_index, tag_index);
+            if (entry && (*(byte *)((byte *)entry + 0x10) & 1) && *(long *)((byte *)actor + 0x28) != NONE)
+                actor_reassign_squad_membership(actor_index, (short)*(long *)((byte *)actor + 0x28));
+            else
+            {
+                real distance = 3.4028234663852886e+38f;
+                if (*(long *)((byte *)actor + 0x28) != NONE)
+                    distance = squad_get_nearest_area_distance(*(long *)((byte *)actor + 0x28), actor_index, 0);
+                if (*(long *)((byte *)actor + 0x28) != NONE && distance < 3.0f)
+                    actor_reassign_squad_membership(actor_index, (short)*(long *)((byte *)actor + 0x28));
+                else
+                {
+                    long squad_index = *(long *)(vehicle + 0x3a0);
+                    if (squad_index == NONE || !(3.0f > squad_get_nearest_area_distance(squad_index, actor_index, 0)))
+                    {
+                        *((byte *)actor + 0x3c) = true;
+                        *(short *)((byte *)actor + 0x2c) = g_510c54->field_2_3 * 10;
+                        dynamic_firing_points_set_owner(actor_index, vehicle_index);
+                    }
+                }
+            }
+        }
+        if (!*((byte *)actor + 0x3c))
+            *(long *)((byte *)actor + 0x28) = NONE;
+        actor->unknown2ec = (short)seat_index;
+        actor->unknown2e8 = vehicle_index;
+        *(short *)actor->unknown2ee = g_510c54->field_2_3 * 15;
+        actor->unknown2f0 = vehicle_is_overturned(vehicle_index);
+        actor = actor_get(actor_index);
+        *((byte *)actor + 0x5d4) = false;
+        *(dword *)((byte *)actor + 0x810) &= ~1;
+    }
+}
+
+void __stdcall actor_release_and_unlink(long actor_index, bool value);
+long __stdcall actor_initialize_unit_controller(long entry_index, long squad_index, long unit_index, bool flag);
+bool actor_change_activation(long actor_index, bool active);
+void actor_assign_allegiance(long actor_index, short team);
+
+// Gives the vehicle's mounted units actors on the new driver's team, and drops those of another team.
+// @retail 0x1bbdf0
+void ai_vehicle_driver_changed(long object_index)
+{
+    if (g_4f55d0->active)
+    {
+        s_slot_object_view *parent = object_get(object_index);
+        long child_index = *(long *)((byte *)parent + 0x10);
+        while (child_index != NONE)
+        {
+            s_slot_object_view *child = object_get(child_index);
+            if (((1 << *((char *)child + 0xaa)) & 3) && child->unknown1fc == NONE)
+            {
+                byte *definition = g_4e3b44[child->tag_index & 0xffff].bytes;
+                if (*(long *)(definition + 0x138) != NONE)
+                {
+                    long owner_index = *(long *)((byte *)parent + 0x248);
+                    if (owner_index != NONE)
+                    {
+                        s_slot_object_view *owner = object_get(owner_index);
+                        long actor_index = child->actor_index;
+                        if (actor_index != NONE && actor_get(actor_index)->unknown024 != *(short *)((byte *)owner + 0x138))
+                            actor_release_and_unlink(actor_index, 0);
+                        if (child->actor_index == NONE)
+                        {
+                            child_index = actor_initialize_unit_controller(*(long *)(definition + 0x138), NONE, child_index, false);
+                            if (child_index != NONE)
+                            {
+                                actor_change_activation(child_index, true);
+                                actor_assign_allegiance(child_index, *(short *)((byte *)owner + 0x138));
+                            }
+                        }
+                    }
+                    else if (child->actor_index != NONE)
+                        actor_release_and_unlink(child->actor_index, 0);
+                }
+            }
+            child_index = *(long *)((byte *)child + 0xc);
+        }
+    }
+}

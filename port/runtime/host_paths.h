@@ -1,8 +1,8 @@
 /* port/runtime/host_paths.h: the runtime's console-path mapping as a plain
    C call, for the port's host code outside the runtime. The game also
    opens files through the C library (fopen in game_loop.cpp reads
-   "d:\launch.txt", the stream reader in unknown_2d7880.cpp opens with "rb",
-   unknown_2d7aa0.cpp writes with "wb"). The compiler layer's fopen maps the
+   "d:\launch.txt", the stream reader in havok_stdio_reader.cpp opens with "rb",
+   havok_stdio_writer.cpp writes with "wb"). The compiler layer's fopen maps the
    name with this call first, so those files land where CreateFileA puts
    the same console path.
 

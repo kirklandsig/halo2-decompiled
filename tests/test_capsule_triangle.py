@@ -168,8 +168,8 @@ def test_capsule_triangle_queries_match_retail(solver_images, va, precision):
               capsule_edge=0x2f28f0, timer=[0x480154,0x480158])
     ca = {v:symbol(('class_'+format(v,'x')+'::' if v in MEMBERS else '')+
                    'function_'+format(v,'x')) for v in TARGETS}
-    ca.update(measures=symbol('function_308a50'), grow=symbol('function_2d91d0'),
-              segments=symbol('function_308590'), capsule_edge=symbol('function_2f28f0'),
+    ca.update(measures=symbol('havok_triangle_get_normalization_factors'), grow=symbol('havok_array_double_capacity'),
+              segments=symbol('havok_segments_find_closest_points'), capsule_edge=symbol('havok_capsule_segment_get_contacts'),
               timer=[symbol('g_480154'),symbol('g_480158')])
     kinds = set(); helper_paths = set(); empty = False
     for seed in range(128):

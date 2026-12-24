@@ -4,8 +4,8 @@
    (0x123180..0x123b00). */
 
 #include <xtl.h>
-#include "unknown_11c920.h"
-#include "unknown_053310.h"
+#include "base_definitions.h"
+#include "voice_memory.h"
 #include "data_array.h"
 #include "data_slot_walk.h"
 #include "animation_cache.h"
@@ -45,8 +45,8 @@ void animation_cache_load_begin(s_animation_cache_load *load, long name, long pr
 bool animation_cache_load_wait(s_animation_cache_load *load);
 void __stdcall animation_cache_block_delete(long block_index);
 bool __stdcall animation_cache_block_busy(long block_index);
-long function_213760(dword location, long size, void *buffer, dword *bytes_read, bool *done, long type, long priority);
-bool function_120ce0(long job, long priority);
+long cache_file_queue_location_read(dword location, long size, void *buffer, dword *bytes_read, bool *done, long type, long priority);
+bool async_task_set_priority(long job, long priority);
 
 /* allocates the cache's memory (smaller from stage 2 on) and hands its pages
    to the physical memory */
@@ -70,7 +70,7 @@ void __stdcall animation_cache_memory_initialize(long stage)
 
 		g_animation_cache_memory_size = size;
 		g_animation_cache_memory = (dword)physical_memory_malloc_fixed(size, PAGE_READWRITE);
-		g_4e3b54->method_13d8b0(g_animation_cache_page_count);
+		g_4e3b54->set_page_count(g_animation_cache_page_count);
 	}
 }
 
@@ -82,7 +82,7 @@ void animation_cache_memory_dispose(void)
 	g_animation_cache_memory_size = 0;
 	if (g_4e3b54)
 	{
-		g_4e3b54->method_13d8b0(0);
+		g_4e3b54->set_page_count(0);
 		g_animation_cache_memory = 0;
 	}
 }
@@ -298,7 +298,7 @@ void animation_cache_update(void)
 // @retail 0x1234a0
 long animation_cache_allocate_block(s_cache_resource *resource, long allocation_limit, bool flush)
 {
-	long block_index = function_13d370(g_4e3b54, resource->size, allocation_limit);
+	long block_index = physical_memory_allocator_reserve(g_4e3b54, resource->size, allocation_limit);
 
 	if (block_index == NONE && flush)
 	{
@@ -323,7 +323,7 @@ long animation_cache_allocate_block(s_cache_resource *resource, long allocation_
 			{
 				physical->limits[i] = 0x7fffffff;
 			}
-			block_index = function_13d370(g_4e3b54, resource->size, allocation_limit);
+			block_index = physical_memory_allocator_reserve(g_4e3b54, resource->size, allocation_limit);
 			attempts--;
 		}
 		g_4e3b54->delete_proc = animation_cache_block_delete;
@@ -340,7 +340,7 @@ s_animation_cache_load *animation_cache_load_new(s_cache_resource *resource, lon
 	s_physical_object *physical = g_4e3b54;
 	long allocation_limit = g_animation_cache_priorities[priority].allocation_limit;
 	s_animation_cache_load *result = NULL;
-	long block_index = function_13d370(physical, size, allocation_limit);
+	long block_index = physical_memory_allocator_reserve(physical, size, allocation_limit);
 
 	if (block_index != NONE)
 	{
@@ -382,7 +382,7 @@ void animation_cache_load_begin(s_animation_cache_load *load, long name, long pr
 	dword location = resource->location;
 	name = resource->unknown00;
 	read.tag = *name_pointer;
-	load->handle = function_213760(location, size, buffer, NULL, &load->done, 6, read.priority);
+	load->handle = cache_file_queue_location_read(location, size, buffer, NULL, &load->done, 6, read.priority);
 	if (priority == 0)
 	{
 		animation_cache_load_wait(load);
@@ -400,8 +400,8 @@ bool animation_cache_load_wait(s_animation_cache_load *load)
 	{
 		if (!load->done)
 		{
-			function_120ce0(load->handle, 8);
-			function_120d50(&load->done, false);
+			async_task_set_priority(load->handle, 8);
+			async_wait_until_done(&load->done, false);
 			result = true;
 		}
 		load->handle = NONE;
@@ -459,7 +459,7 @@ long animation_cache_count_pending_loads(void)
 static __forceinline byte *request_datum_iterator_next(s_data_datum_iterator *iterator)
 {
 	s_record_pool *data = iterator->data;
-	long index = function_16bc00(data, iterator->index + 1);
+	long index = record_pool_get_next_used_index(data, iterator->index + 1);
 	byte *result;
 
 	if (index != NONE)

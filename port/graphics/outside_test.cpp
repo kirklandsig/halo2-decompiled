@@ -44,7 +44,7 @@ static D3DPRESENT_PARAMETERS present_parameters(void)
 /* a vertex program that ends as the game's programs do, with the w each
    corner is given (pixel_test.cpp's own_program_tail: 16 words, four
    instructions): v9 to the colour output (3); the place (v0) into
-   temporary 12; its x, y and z times constant 10 (function_12fa0's scale,
+   temporary 12; its x, y and z times constant 10 (render_view_set_constants's scale,
    register -86) with the reciprocal of its w paired (so in temporary 1);
    then times temporary 1's w plus constant 11 (the centre, register -85)
    into the position, the last instruction */

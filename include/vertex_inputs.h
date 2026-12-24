@@ -3,7 +3,7 @@
 #ifndef VERTEX_INPUTS_H
 #define VERTEX_INPUTS_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 /* the register index of the first input of the given type in a vertex input declaration
    (input count at +4, the inputs' type words at +8), or NONE */

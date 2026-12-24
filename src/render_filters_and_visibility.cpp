@@ -1,0 +1,1735 @@
+// @flags /O2 /arch:SSE /Gr
+#include "palette_storage.h"
+#include "shader_storage.h"
+#include "render_state_storage.h"
+#include "view_context_storage.h"
+/* RENDER_FILTERS_AND_VISIBILITY.CPP: the timed effect values, the table of visibility
+   slots, a pixel shader and the render state wrappers */
+
+#include "base_definitions.h"
+#include "packed_shader_alpha.h"
+#include "frame_storage.h"
+#include "depth_parameters_storage.h"
+#include "light_coefficients_storage.h"
+#include <string.h>
+#include <math.h>
+#include <xtl.h>
+#include "sampler_state.h"
+#include "globals.h"
+#include "real_math_types.h"
+#include "timed_effect.h"
+#include "visibility_slot.h"
+#include "game_state_memory.h"
+#include "crc.h"
+#include "data_array.h"
+
+#define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
+
+namespace D3D
+{
+	struct CDevice
+	{
+		static dword m_PushSegmentSize;
+	};
+
+	dword WINAPI SetFence(dword flags);
+	dword volatile *WINAPI MakeRequestedSpace(dword fallback_size, dword requested_size);
+}
+
+bool texture_stage_bind_tag_bitmap(long tag, short index, short stage, real priority);
+
+/* Rounds toward negative infinity: truncates, then subtracts one when the
+   value was negative and not already whole. */
+PRIVATE __forceinline long texture_floor(real value)
+{
+    __asm
+    {
+        movss xmm0, value
+        cvttss2si eax, xmm0
+        cvtsi2ss xmm1, eax
+        cmpneqss xmm1, xmm0
+        cmpltss xmm0, g_45dbd8
+        andps xmm0, xmm1
+        movmskps ecx, xmm0
+        sub eax, ecx
+    }
+}
+
+/* The mip level is an integer index: the floored bias pinned to 0..2 and truncated. Comparing
+   and storing it as that index, converted where the float is needed, is what matches. */
+// @retail 0x1b0a0
+void __stdcall shader_state_bind_textures(byte *state)
+{
+    dword remaining = *(dword *)(state + 0x1420);
+    while (remaining)
+    {
+        long index;
+        __asm
+        {
+            bsf ecx, remaining
+            mov index, ecx
+        }
+        byte *entry = state + 0x1320 + index * 0x40;
+        if (*(long *)entry != NONE)
+        {
+            long bitmap = 0;
+            real bias = 0.0f;
+            if (!(fabs(*(real *)(entry + 0x18)) < 0.0001f))
+            {
+                long count = *(long *)(g_4e3b44[*(long *)entry & 0xffff].bytes + 0x44);
+                bitmap = texture_floor((real)fmod(*(real *)(entry + 0x18), count));
+            }
+            if (!(entry[4] & 1))
+            {
+                real adjusted = 0.0f;
+                if (!g_4ba019)
+                    adjusted = PIN(*(real *)(entry + 0x14) + *(real *)(state + 0x2c) - 0.5f, 0.0f, 4.0f);
+                bias = adjusted;
+            }
+            real level = (real)texture_floor(bias);
+            long level_index = (long)PIN(level, 0.0f, 2.0f);
+            if (*(real *)(entry + 0x10) > (real)level_index)
+            {
+                texture_stage_bind_tag_bitmap(*(long *)entry, (short)bitmap, (short)index, bias);
+                *(real *)(entry + 0x10) = (real)level_index;
+            }
+        }
+        remaining &= ~(1 << index);
+    }
+}
+
+struct s_slot_key
+{
+	byte a;
+	union
+	{
+		long b;
+		real amount; /* 0x3c270 keeps its clamped amount here once the lookup is done */
+	};
+	long c;
+	long d;
+	long e;
+};
+
+struct s_tag_flags
+{
+	byte unknown00[0x28];
+	unsigned short flag0 : 1;
+	unsigned short flag1 : 1;
+	unsigned short flag2 : 1;
+	unsigned short flag3 : 1;
+	unsigned short flag4 : 1;
+	unsigned short flag5 : 1;
+};
+
+dword __cdecl pack_color3f(const color3f *color);
+
+struct hash_table;
+void hash_table_initialize(hash_table *table);
+void visibility_slot_release(long index);
+
+
+hash_table *g_51f400;
+extern __int64 g_485aa0;
+s_render_depth_layer g_4850c4;
+extern real const g_45dbb4;
+real g_5234c8;
+// Retail startup at 0x376310 copies the byte normalization scale.
+static bool const initialize_byte_fraction_scale = (g_5234c8 = g_45dbb4, true);
+dword g_4b81fc[0xa6];
+D3DPIXELSHADERDEF g_484f68;
+short g_467010 = NONE;
+
+void device_state_write_cached(D3DRENDERSTATETYPE state, dword value);
+
+struct s_packed_render_states
+{
+	byte field_00[0x14];
+	byte *data;
+};
+
+struct s_render_state_source
+{
+	byte field_00[0x20];
+	s_packed_render_states *states;
+};
+
+// Writes a packed range of render states of a shader pass to the device.
+// @retail 0x18900
+void __stdcall shader_state_apply_render_states(s_render_state_source const *source, word const *range)
+{
+	byte const *entry = source->states->data + (*range & 0x1ff) * 5;
+	for (long i = 0; i < (*range >> 9); entry += 5, i++)
+		D3DDevice_SetRenderStateNotInline((D3DRENDERSTATETYPE)entry[0], *(dword const *)(entry + 1));
+}
+
+struct s_render_reset_state
+{
+    long index;
+    byte unknown04[8];
+    long fields[5];
+    s_packed_render_states *states;
+    byte *block;
+    byte unknown28[0x40 - 0x28];
+    long index40;
+    byte unknown44[0x1320 - 0x44];
+    struct { long index; byte unknown04[12]; real value; byte unknown14[0x2c]; } slots[4];
+};
+
+// Puts back the render states of the current shader pass and forgets the pass and its textures.
+// @retail 0x16b10
+void shader_state_reset(s_render_reset_state *state)
+{
+    if (state->block)
+        shader_state_apply_render_states((s_render_state_source const *)state, (word const *)(state->block + 0x11c));
+    state->fields[0] = 0;
+    state->fields[1] = 0;
+    state->fields[2] = 0;
+    state->fields[3] = 0;
+    state->fields[4] = 0;
+    state->states = 0;
+    state->block = 0;
+    state->index = NONE;
+    state->index40 = NONE;
+    for (long i = 0; i < 4; i++)
+    {
+        state->slots[i].index = NONE;
+        state->slots[i].value = 3.0f;
+    }
+}
+
+extern byte *g_485a80;
+
+// Fills the texture slots of a shader pass from the bitmaps of the material, or with the default bitmap.
+// @retail 0x16f60
+void shader_state_load_bitmaps(byte *state, word const *range)
+{
+    long i = 0;
+    byte *values = *(byte **)(*(byte **)(state + 0xc) + 8);
+    byte *entry = *(byte **)(*(byte **)(state + 0x10) + 0x24) + (*range & 0x1ff) * 4;
+    for (; i < (*range >> 9); entry += 4, ++i)
+    {
+        byte *slot = state + 0x320 + entry[0] * 0x40;
+        if (*(long *)(values + entry[3] * 12) != NONE)
+        {
+            long *source = (long *)(values + entry[3] * 12);
+            *(long *)slot = source[0];
+            *(real *)(slot + 0x18) = (real)source[1];
+            *(long *)(slot + 0x14) = source[2];
+        }
+        else
+        {
+            *(long *)slot = *(long *)(g_485a80 + 0x64);
+            *(real *)(slot + 0x18) = 0.0f;
+            *(real *)(slot + 0x14) = 0.0f;
+        }
+        *(real *)(slot + 0x10) = 3.0f;
+    }
+}
+
+// Sets the stencil states for one of seven modes and remembers the mode.
+// @retail 0x15370
+void render_state_set_stencil_mode(short mode)
+{
+	switch (mode)
+	{
+	case 0:
+		device_state_write_cached(D3DRS_STENCILENABLE, FALSE);
+		g_467010 = mode;
+		return;
+	case 1: case 2:
+		device_state_write_cached(D3DRS_STENCILENABLE, TRUE);
+		device_state_write_cached(D3DRS_STENCILFAIL, D3DSTENCILOP_KEEP);
+		device_state_write_cached(D3DRS_STENCILZFAIL, D3DSTENCILOP_KEEP);
+		device_state_write_cached(D3DRS_STENCILPASS, D3DSTENCILOP_REPLACE);
+		device_state_write_cached(D3DRS_STENCILFUNC, D3DCMP_ALWAYS);
+		device_state_write_cached(D3DRS_STENCILREF, mode == 1 ? 0 : 255);
+		device_state_write_cached(D3DRS_STENCILMASK, 255);
+		device_state_write_cached(D3DRS_STENCILWRITEMASK, 255);
+		g_467010 = mode;
+		return;
+	case 3:
+		device_state_write_cached(D3DRS_STENCILENABLE, TRUE);
+		device_state_write_cached(D3DRS_STENCILFAIL, D3DSTENCILOP_KEEP);
+		device_state_write_cached(D3DRS_STENCILZFAIL, D3DSTENCILOP_KEEP);
+		device_state_write_cached(D3DRS_STENCILPASS, D3DSTENCILOP_KEEP);
+		device_state_write_cached(D3DRS_STENCILFUNC, D3DCMP_EQUAL);
+		device_state_write_cached(D3DRS_STENCILREF, 0);
+		device_state_write_cached(D3DRS_STENCILMASK, 1);
+		device_state_write_cached(D3DRS_STENCILWRITEMASK, 0);
+		g_467010 = mode;
+		return;
+	case 4:
+		device_state_write_cached(D3DRS_STENCILENABLE, TRUE);
+		device_state_write_cached(D3DRS_STENCILFAIL, D3DSTENCILOP_KEEP);
+		device_state_write_cached(D3DRS_STENCILZFAIL, D3DSTENCILOP_KEEP);
+		device_state_write_cached(D3DRS_STENCILPASS, D3DSTENCILOP_KEEP);
+		device_state_write_cached(D3DRS_STENCILFUNC, D3DCMP_NOTEQUAL);
+		device_state_write_cached(D3DRS_STENCILREF, 0);
+		device_state_write_cached(D3DRS_STENCILMASK, 1);
+		device_state_write_cached(D3DRS_STENCILWRITEMASK, 0);
+		g_467010 = mode;
+		return;
+	case 5:
+		device_state_write_cached(D3DRS_STENCILENABLE, TRUE);
+		device_state_write_cached(D3DRS_STENCILFAIL, D3DSTENCILOP_KEEP);
+		device_state_write_cached(D3DRS_STENCILZFAIL, D3DSTENCILOP_KEEP);
+		device_state_write_cached(D3DRS_STENCILPASS, D3DSTENCILOP_REPLACE);
+		device_state_write_cached(D3DRS_STENCILFUNC, D3DCMP_EQUAL);
+		device_state_write_cached(D3DRS_STENCILREF, 2);
+		device_state_write_cached(D3DRS_STENCILMASK, 1);
+		device_state_write_cached(D3DRS_STENCILWRITEMASK, 2);
+		g_467010 = mode;
+		return;
+	case 6:
+		device_state_write_cached(D3DRS_STENCILENABLE, TRUE);
+		device_state_write_cached(D3DRS_STENCILFAIL, D3DSTENCILOP_KEEP);
+		device_state_write_cached(D3DRS_STENCILZFAIL, D3DSTENCILOP_KEEP);
+		device_state_write_cached(D3DRS_STENCILPASS, D3DSTENCILOP_KEEP);
+		device_state_write_cached(D3DRS_STENCILFUNC, D3DCMP_EQUAL);
+		device_state_write_cached(D3DRS_STENCILREF, 0);
+		device_state_write_cached(D3DRS_STENCILMASK, 3);
+		device_state_write_cached(D3DRS_STENCILWRITEMASK, 0);
+		g_467010 = mode;
+		return;
+	}
+	g_467010 = mode;
+}
+
+// Turns stippling and the sample alpha state on or off for one of three modes.
+// @retail 0x15680
+void render_state_set_stipple_mode(short mode)
+{
+	switch (mode)
+	{
+	case 0:
+		device_state_write_cached(D3DRS_STIPPLEENABLE, FALSE);
+		device_state_write_cached(D3DRS_SAMPLEALPHA, 0);
+		break;
+	case 1:
+		device_state_write_cached(D3DRS_STIPPLEENABLE, TRUE);
+		device_state_write_cached(D3DRS_SAMPLEALPHA, 0);
+		break;
+	case 2:
+		device_state_write_cached(D3DRS_STIPPLEENABLE, FALSE);
+		device_state_write_cached(D3DRS_SAMPLEALPHA, 0x110);
+		break;
+	}
+}
+
+struct s_bloom_overrides
+{
+	bool flag0;
+	bool flag1;
+	byte unknown02[2];
+	real value4;
+	real value8;
+	real valuec;
+	real value10;
+	real value14;
+	bool flag18;
+	bool flag19;
+	bool flag1a;
+	byte unknown1b;
+	real value1c;
+	real value20;
+};
+
+extern s_bloom_overrides *g_5093e4;
+
+// Allocates the bloom override values in the game state and marks them all as not set.
+// @retail 0x20eb0
+void bloom_overrides_allocate(void)
+{
+	long size = sizeof(s_bloom_overrides);
+	byte *memory = game_state_globals.base_address + game_state_globals.cpu_allocation_size;
+	game_state_globals.cpu_allocation_size += size;
+	crc32_add_bytes(&game_state_globals.allocation_size_checksum, &size, sizeof(size));
+	s_bloom_overrides *state = (s_bloom_overrides *)memory;
+	g_5093e4 = state;
+	state->flag0 = false;
+	state->flag1 = false;
+	state->value4 = -1.0f;
+	state->value8 = -1.0f;
+	state->valuec = -1.0f;
+	state->value10 = -1.0f;
+	state->value14 = -1.0f;
+	state->flag18 = true;
+	state->flag19 = false;
+	state->value1c = -1.0f;
+	state->value20 = -1.0f;
+	state->flag1a = false;
+}
+
+// Marks all visibility slots as unused for a new frame and decides whether tests are read this frame.
+// @retail 0x206a0
+void visibility_slots_begin_frame(void)
+{
+	long frame = g_485aa0;
+	if (frame >= 0 && (((g_485898 >= 4 && g_485898 <= 7) && frame == g_5234b0) || frame > g_5234b0 || !g_5234b0))
+	{
+		for (long i = 0; i < 511; i++)
+			g_51f40c.slots[i].valid = false;
+		g_5234b0 = frame;
+		g_51f408 = true;
+		long special_mode = 1;
+		if (g_485898 < 4 || g_485898 > 7)
+			special_mode = 0;
+		g_51f409 = !(byte)special_mode;
+	}
+	else
+		g_51f408 = false;
+	g_5234c4 = NONE;
+}
+
+// Returns the present value, 0 to 1, of one of the 32 timed effect values.
+// @retail 0x20560
+real timed_effect_get_value(long index)
+{
+	real result = 0.0f;
+
+	if (g_5093e0 && index >= 0 && index < 32)
+	{
+		real fraction = 0.0f;
+
+		if (g_5093e0->times[index][1] != g_5093e0->times[index][0])
+		{
+			fraction = (real)PIN((g_4858a0 - g_5093e0->times[index][0]) / (g_5093e0->times[index][1] - g_5093e0->times[index][0]), 0.0, 1.0);
+		}
+
+		result = (1.0f - fraction) * g_5093e0->values[index][0] + g_5093e0->values[index][1] * fraction;
+		result = PIN(result, 0.0f, 1.0f);
+	}
+
+	return result;
+}
+
+// Names the player whose slots this view uses, or releases all slots when tests are off.
+// @retail 0x20720
+void visibility_slots_begin_view(long player)
+{
+	if (player == NONE)
+		return;
+	if (g_51f408 && !g_4850c8)
+		g_5234c4 = player;
+	else
+	{
+		for (long index = 0; index < g_51f40c.count; index++)
+			visibility_slot_release(index);
+	}
+}
+
+// Reads the finished pixel counts of the player and moves the visible fraction of each slot toward them.
+// @retail 0x20770
+void visibility_slots_read_results(void)
+{
+	if (g_51f408 && g_51f409 && g_5234c4 != NONE)
+	{
+		long frame = g_485aa0;
+		long player = g_5234c4;
+
+		if (frame > g_5234b4[player])
+		{
+			long set = (frame + 1) % 3;
+
+			for (long i = 0; i < g_51f40c.count; i++)
+			{
+				s_slot *slot = &g_51f40c.slots[i];
+
+				if (player == slot->b)
+				{
+					if (slot->valid)
+					{
+						long count = 0;
+						if ((1 << (i & 0x1f)) & g_51f40c.bitsets[set][i >> 5])
+						{
+							ULONGLONG timestamp;
+
+							if (D3DDevice_GetVisibilityTestResult(i * 3 + set, (UINT *)&count, &timestamp) == S_OK)
+							{
+								if (slot->k > 0)
+								{
+									real ratio = (real)count / (real)slot->k;
+									ratio = PIN(ratio, 0.0f, 1.0f);
+									ratio = ratio * 256.0f;
+									dword target = (dword)PIN(ratio, 0.0f, 255.0f);
+
+									if (((1 << slot->c) & 0xf) || slot->c == 4)
+									{
+										bool slow = false;
+										bool fast = false;
+										dword current;
+
+										if (slot->size >= 24 && *(long *)&slot->data[0] != NONE)
+										{
+											s_tag_flags *flags = g_4e3b44[*(long *)&slot->data[0] & 0xffff].flags;
+											slow = TEST_FIELD_BIT(flags->flag4);
+											fast = TEST_FIELD_BIT(flags->flag5);
+										}
+
+										current = slot->f;
+										if (current > target)
+										{
+											if (fast)
+												slot->f = (target * 15 + current) >> 4;
+											else
+												slot->f = (current + target) >> 1;
+										}
+										else if (current < target)
+										{
+											if (slow)
+												slot->f = (current + target) >> 1;
+											else
+												slot->f = (current * 7 + target) >> 3;
+										}
+									}
+									else
+									{
+										slot->f = target;
+									}
+
+									if (count > 0)
+										slot->f = (slot->f < 1) ? 1 : slot->f;
+								}
+								else
+								{
+									slot->f = 0;
+								}
+							}
+						}
+					}
+					else
+					{
+						visibility_slot_release(i);
+					}
+				}
+			}
+
+			g_5234b4[player] = frame;
+		}
+	}
+}
+
+// Finds the slot with a key or takes a free one, stores the data to draw in it and returns its index.
+// @retail 0x209b0
+long visibility_slot_find_or_add(s_slot_key *key, const void *data, long size)
+{
+	if (!g_51f408 || g_5234c4 == NONE || g_485607 || g_4850c8)
+		return NONE;
+
+	long index;
+	s_slot *slot;
+	bool found = false;
+
+	for (index = 0; index < g_51f40c.count; index++)
+	{
+		slot = &g_51f40c.slots[index];
+		if (slot->used && key->a == slot->a && key->b == slot->b && key->c == slot->c && key->d == slot->d && key->e == slot->e)
+		{
+			found = true;
+			break;
+		}
+	}
+
+	if (!found)
+	{
+		for (index = 0; index < 511; index++)
+		{
+			slot = &g_51f40c.slots[index];
+			if (!slot->used)
+			{
+				found = true;
+				break;
+			}
+		}
+		if (found)
+		{
+			visibility_slot_release(index);
+			slot->a = key->a != 0;
+			slot->b = key->b;
+			slot->c = key->c;
+			slot->d = key->d;
+			slot->e = key->e;
+			if (index + 1 > g_51f40c.count)
+				g_51f40c.count = index + 1;
+		}
+	}
+
+	if (!found)
+		return NONE;
+
+	slot = &g_51f40c.slots[index];
+	if (!slot->valid)
+	{
+		slot->size = size;
+		slot->used = 1;
+		slot->valid = 1;
+		if (size > 0)
+			memcpy(slot->data, data, size);
+	}
+
+	return index;
+}
+
+// Links a slot to a second one whose visible fraction multiplies its own, or clears the link.
+// @retail 0x20b40
+void visibility_slot_set_link(long value, long index)
+{
+	if (g_51f408 && g_5234c4 != NONE)
+	{
+		long count = g_51f40c.count;
+
+		if (PIN(index, 0, count - 1) == index)
+		{
+			if (PIN(value, 0, count - 1) == value || value == NONE)
+			{
+				s_slot *slot = &g_51f40c.slots[index];
+
+				if (value != NONE)
+					slot->j = value;
+				else
+					slot->j = NONE;
+			}
+		}
+	}
+}
+
+// Returns the visible fraction of a slot, multiplied by that of its linked slot unless told to skip it.
+// @retail 0x20d80
+real visibility_slot_get_fraction(s_slot *slot, bool skip)
+{
+	real result = 1.0f;
+
+	if (slot->valid && slot->used)
+	{
+		result = PIN(slot->f * g_5234c8, 0.0f, 1.0f);
+
+		if (!skip && slot->j != 0x1ff)
+		{
+			if (PIN(slot->j, 0, g_51f40c.count - 1) == slot->j)
+			{
+				s_slot *linked = &g_51f40c.slots[slot->j];
+
+				if (linked->j == 0x1ff && linked->b == slot->b && linked->valid && linked->used)
+				{
+					real linked_result = PIN(linked->f * g_5234c8, 0.0f, 1.0f);
+					result = linked_result * result;
+				}
+			}
+		}
+	}
+
+	return result;
+}
+
+PRIVATE __forceinline dword blur_shader_set_alpha_stages(dword inputs, dword stage_outputs)
+{
+    dword outputs = 0x30c00;
+    g_484f68.PSAlphaInputs[0] = 0x18201920;
+    g_484f68.PSAlphaOutputs[0] = outputs;
+    g_484f68.PSAlphaInputs[1] = 0x1a201b20;
+    g_484f68.PSAlphaOutputs[1] = 0x30d00;
+    g_484f68.PSAlphaInputs[2] = inputs;
+    g_484f68.PSAlphaOutputs[2] = stage_outputs;
+    g_484f68.PSFinalCombinerInputsEFG = 0x1c00;
+    return outputs;
+}
+
+// Builds and sets the pixel shader that averages four samples, with optional gains for color and alpha.
+// @retail 0x20f30
+void blur_shader_set(real b, real a)
+{
+    dword count;
+    dword outputs;
+    dword half = 0xc00;
+
+    memset(&g_484f68, 0, sizeof(g_484f68));
+    g_484f68.PSTextureModes = 0x8421;
+
+    b = PIN(b, 0.0f, 1.0f);
+    a = PIN(a, 0.0f, 1.0f);
+
+    if (a > 0.0f)
+    {
+        real value = (a + 1.0f) * 0.5f;
+        real x;
+        if (value < 0.0f) x = 0.0f;
+        else
+        {
+            x = 1.0f;
+            if (!(value > 1.0f)) x = value;
+        }
+        real scale = 255.0f;
+        long v = 0;
+        __asm
+        {
+            fld x
+            fld scale
+            fmulp st(1), st
+            fistp v
+            shl v, 24
+        }
+        g_484f68.PSConstant1[2] = v;
+        outputs = blur_shader_set_alpha_stages(0x1c121d12, half);
+    }
+    else
+        outputs = blur_shader_set_alpha_stages(0x1c201d20, 0x30c00);
+
+    count = 3;
+
+    if (b > 0.0f)
+    {
+        color3f color;
+        color.red = b;
+        color.green = b;
+        color.blue = b;
+        dword pixel = pack_color3f(&color);
+        g_484f68.PSConstant0[1] = pixel;
+        g_484f68.PSConstant0[4] = pixel;
+        g_484f68.PSConstant0[7] = pixel;
+        g_484f68.PSRGBInputs[0] = 0x8200940;
+        g_484f68.PSRGBOutputs[0] = 0x20c00;
+        g_484f68.PSRGBInputs[1] = 0xcc012020;
+        g_484f68.PSRGBOutputs[1] = outputs;
+        g_484f68.PSRGBInputs[2] = 0xc082c09;
+        g_484f68.PSRGBOutputs[2] = half;
+        g_484f68.PSRGBInputs[3] = 0xa200b40;
+        g_484f68.PSRGBOutputs[3] = 0x20d00;
+        g_484f68.PSRGBInputs[4] = 0xcd012020;
+        g_484f68.PSRGBOutputs[4] = 0x30d00;
+        g_484f68.PSRGBInputs[5] = 0xd0a2d0b;
+        g_484f68.PSRGBOutputs[5] = 0xd00;
+        g_484f68.PSRGBInputs[6] = 0xc200d40;
+        g_484f68.PSRGBOutputs[6] = 0x20400;
+        g_484f68.PSRGBInputs[7] = 0xc4012020;
+        g_484f68.PSRGBOutputs[7] = 0x30400;
+        g_484f68.PSFinalCombinerInputsABCD = 0x40c0d00;
+        count = 8;
+    }
+    else
+    {
+        g_484f68.PSRGBInputs[0] = 0x8200920;
+        g_484f68.PSRGBOutputs[0] = outputs;
+        g_484f68.PSRGBInputs[1] = 0xa200b20;
+        g_484f68.PSRGBOutputs[1] = 0x30d00;
+        g_484f68.PSRGBInputs[2] = 0xc200d20;
+        g_484f68.PSRGBOutputs[2] = outputs;
+        g_484f68.PSFinalCombinerInputsABCD = 0xc;
+    }
+
+    g_484f68.PSCombinerCount = count | 0x11000;
+    D3DDevice_SetPixelShaderProgram(&g_484f68);
+}
+
+// Sets a render state on the device and keeps its value in the table of current states.
+// @retail 0x222d0
+void device_state_write_cached(D3DRENDERSTATETYPE state, dword value)
+{
+	g_4b81fc[state] = value;
+	D3DDevice::SetRenderState(state, value);
+}
+
+// Sets a texture stage state on the device.
+// @retail 0x224f0
+void texture_stage_state_write_direct(dword stage, D3DTEXTURESTAGESTATETYPE type, dword value)
+{
+	D3DDevice_SetTextureStageState(stage, type, value);
+}
+
+// Empties the table of transparent planes when a structure bsp is let go.
+// @retail 0x226b0
+void render_bsp_end(void)
+{
+	if (g_51f400)
+		hash_table_initialize(g_51f400);
+}
+
+struct s_lightmap_checksum_view
+{
+	long field_00;
+	long checksum;
+	byte field_08[0x14];
+	long handle;
+};
+
+struct s_structure_checksum_view
+{
+	byte field_00[8];
+	long checksum;
+};
+
+__declspec(noinline)
+// Tells whether the current lightmap has a bitmap and was made for the current structure bsp.
+// @retail 0x226d0
+bool lightmap_matches_structure(void)
+{
+	bool result = false;
+	if (g_4e0344 && g_4e0344->count > 0 && g_4e0348)
+	{
+		s_lightmap_checksum_view *block = (s_lightmap_checksum_view *)g_4e0344->bsp;
+		if (block->handle != NONE && block->checksum == ((s_structure_checksum_view *)g_4e0348)->checksum)
+			result = true;
+	}
+	return result;
+}
+
+// Tells whether the view is the only one and covers the whole 640 by 480 screen.
+// @retail 0x22710
+bool render_view_is_full_screen(void)
+{
+	bool result = false;
+
+	if (g_48564a == 0 && g_485648 == 0 && g_48564e == 0x280 && g_48564c == 0x1e0 && g_4ba04c <= 1)
+		result = true;
+
+	return result;
+}
+
+/* inline: both retail callers (0x22850, 0x22cf0) keep the fraction in memory and reload XMM0 before every call */
+// @retail 0x22750
+inline void spherical_harmonics_interpolate(const real *first, const real *second, long size, real t, real *out)
+{
+	long count = size * size;
+
+	for (long i = 0; i < count; i++)
+		out[i] = (second[i] - first[i]) * t + first[i];
+}
+
+/* inline: retail's one caller (0x22cf0) calls it */
+// @retail 0x22c30
+inline real segment_get_point_fraction(const point3f *a, const point3f *c, const point3f *b)
+{
+	vector3f v1, v2;
+	vector3f *v1_reference = &v1;
+	real result;
+
+	v2.i = a->x - c->x;
+	v2.j = a->y - c->y;
+	v2.k = a->z - c->z;
+	result = 0.0f;
+	v1_reference->i = a->x - b->x;
+	v1_reference->j = a->y - b->y;
+	v1_reference->k = a->z - b->z;
+
+	real length = (real)sqrt(v1_reference->k * v1_reference->k + v1_reference->j * v1_reference->j + v1_reference->i * v1_reference->i);
+	if (length > 0.0001f)
+	{
+		real inverse = 1.0f / length;
+		v1_reference->i *= inverse;
+		v1_reference->j *= inverse;
+		v1_reference->k *= inverse;
+		result = (v1_reference->k * v2.k + v1_reference->j * v2.j + v1_reference->i * v2.i) / length;
+	}
+
+	return result;
+}
+
+
+struct s_light_sample
+{
+    point3f position;
+    real red[9], green[9], blue[9];
+    byte unknown78[0x2c];
+    vector3f direction;
+    byte unknownb0[0x2c];
+};
+
+struct s_light_sample_source
+{
+    long count;
+    s_light_sample *entries;
+};
+
+/* the structure's light samples, as 0x22850 reads them */
+struct s_light_sample_structure
+{
+    byte unknown00[0x38];
+    s_light_sample_source samples;
+};
+
+bool g_5093f4;
+s_light_coefficients_storage g_light_coefficients_storage;
+bool spherical_harmonics_evaluate_directional_light(vector3f const *direction, dword order, real red, real green, real blue,
+    real *red_result, real *green_result, real *blue_result);
+
+real distance_sq3f(point3f const *a, point3f const *b);
+PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte order, real *red, real *green, real *blue, vector3f *direction)
+{
+    long bytes = order * order * sizeof(real);
+    memcpy(red, sample->red, bytes);
+    memcpy(green, sample->green, bytes);
+    memcpy(blue, sample->blue, bytes);
+    *direction = sample->direction;
+}
+
+/* The light at a position, from the structure's light samples: the nearest sample, or the nearest one and the
+   nearest sample on the other side of the position blended along the line between them. Without samples a green
+   light from above, and the current coefficients while the samples are animated (g_5093f4). */
+// @retail 0x22cf0
+void __stdcall light_samples_evaluate_at_point(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
+    vector3f *direction, point3f const *position)
+{
+    s_light_sample_structure const *structure = (s_light_sample_structure const *)g_4e0344->bsp;
+    if (structure->samples.count > 0)
+    {
+        long count = structure->samples.count;
+        if (!g_5093f4)
+        {
+            if (count == 1)
+            {
+                copy_light_sample(source->entries, order, red, green, blue, direction);
+                return;
+            }
+            real closest_distance = 1048576.0f;
+            long nearest = 0;
+            for (long i = 0; i < count; ++i)
+            {
+                real distance = distance_sq3f(&source->entries[i].position, position);
+                if (distance < closest_distance)
+                {
+                    closest_distance = distance;
+                    nearest = i;
+                }
+            }
+            real other_distance = 1048576.0f;
+            vector3f delta;
+            vector3d_from_points3d(&source->entries[nearest].position, position, &delta);
+            s_light_sample const *first = &source->entries[nearest];
+            long opposite = NONE;
+            for (long i = 0; i < count; ++i)
+            {
+                if (i != nearest)
+                {
+                    vector3f offset;
+                    vector3d_from_points3d(&source->entries[i].position, position, &offset);
+                    real projection = delta.k * offset.k;
+                    projection += delta.j * offset.j;
+                    projection += offset.i * delta.i;
+                    if (projection <= 0.0f)
+                    {
+                        vector3f difference;
+                        vector3d_from_points3d(&source->entries[i].position, position, &difference);
+                        real distance = difference.k * difference.k;
+                        distance += difference.j * difference.j;
+                        distance += difference.i * difference.i;
+                        if (distance < other_distance)
+                        {
+                            other_distance = distance;
+                            opposite = i;
+                        }
+                    }
+                }
+            }
+            s_light_sample const *second = opposite != NONE ? &source->entries[opposite] : NULL;
+            if (second)
+            {
+                real fraction = segment_get_point_fraction(&first->position, position, &second->position);
+                if (fraction <= 0.0f)
+                    copy_light_sample(first, order, red, green, blue, direction);
+                else if (fraction >= 1.0f)
+                    copy_light_sample(second, order, red, green, blue, direction);
+                else
+                {
+                    spherical_harmonics_interpolate(first->red, second->red, order, fraction, red);
+                    spherical_harmonics_interpolate(first->green, second->green, order, fraction, green);
+                    spherical_harmonics_interpolate(first->blue, second->blue, order, fraction, blue);
+                    direction->i = (second->direction.i - first->direction.i) * fraction + first->direction.i;
+                    direction->j = (second->direction.j - first->direction.j) * fraction + first->direction.j;
+                    direction->k = (second->direction.k - first->direction.k) * fraction + first->direction.k;
+                }
+            }
+            else
+                copy_light_sample(first, order, red, green, blue, direction);
+        }
+        else
+        {
+            memcpy(red, g_4b8940, sizeof(g_4b8940));
+            memcpy(green, g_4b8964, sizeof(g_4b8964));
+            memcpy(blue, g_4b8988, sizeof(g_4b8988));
+        }
+    }
+    else
+    {
+        vector3f fallback = { 0.0f, 0.0f, -1.0f };
+        spherical_harmonics_evaluate_directional_light(&fallback, order, 0.0f, 1.0f, 0.0f, red, green, blue);
+    }
+}
+
+real g_4b8494;
+long g_467130;
+long g_4858b4;
+extern long g_484dc0[4];
+dword *opacity_mask_for_value(real value);
+void shadow_map_states_end(void);
+void shadow_compare_states_end(void);
+
+// Ends a render mode: puts back the stipple, palette and shadow states and clears the current mode.
+// @retail 0x445d0
+void render_mode_end(void)
+{
+	if (!(fabs(g_4b8494 - 1.0f) < 0.0001f))
+	{
+		D3DDevice_SetStipple(opacity_mask_for_value(1.0f));
+		g_4b8494 = 1.0f;
+	}
+	switch (g_467130)
+	{
+	case 3:
+		D3DDevice_SetPalette(0, g_484dbc);
+		g_484dc0[0] = NONE;
+		break;
+	case 10:
+		shadow_map_states_end();
+		break;
+	case 11:
+		shadow_compare_states_end();
+		break;
+	case 16: goto reset;
+	case 17: goto reset;
+	}
+reset:
+	g_467130 = 0;
+	g_4858b4 = NONE;
+}
+
+long g_4b6298;
+bool g_4b6294;
+
+__declspec(noinline) void immediate_primitive_end(void);
+
+// Begins lines, a line strip, triangles or quads unless that kind of primitive is open already.
+// @retail 0x1ee60
+void immediate_primitive_begin(long primitive)
+{
+	if (g_4b6298 != primitive)
+	{
+		immediate_primitive_end();
+		D3DDevice_SetRenderState(D3DRS_LINEWIDTH, 0x3f800000);
+		switch (primitive)
+		{
+		case 1: D3DDevice::Begin(D3DPT_LINELIST); break;
+		case 2: D3DDevice::Begin(D3DPT_LINESTRIP); break;
+		case 3: D3DDevice::Begin(D3DPT_TRIANGLELIST); break;
+		case 4: D3DDevice::Begin(D3DPT_QUADLIST); break;
+		default: __assume(0);
+		}
+		g_4b6298 = primitive;
+	}
+}
+
+// Ends the open primitive and leaves the immediate drawing mode.
+// @retail 0x1ee50
+void immediate_draw_finish(void)
+{
+	immediate_primitive_end();
+	g_4b6294 = false;
+}
+
+// Ends the open primitive, if there is one, and sets the line width back to one.
+// @retail 0x1ef70
+void immediate_primitive_end(void)
+{
+	if (g_4b6298)
+	{
+		real size = 1.0f;
+		dword *device = (dword *)D3D__pDevice;
+		dword *push = (dword *)device[0];
+		if (push >= (dword *)device[1])
+			push = D3DDevice_MakeSpace();
+		push[0] = D3DPUSH_ENCODE(D3DPUSH_SET_BEGIN_END, 1);
+		push[1] = 0;
+		device[0] = (dword)(push + 2);
+		dword flags = device[2];
+		device[2] = flags & ~0x1800;
+		if (flags & 0x1000)
+			D3D::SetFence(1);
+		D3DDevice_SetRenderState(D3DRS_LINEWIDTH, *(dword *)&size);
+		g_4b6298 = 0;
+	}
+}
+
+struct s_shader_sampler_states
+{
+	byte filters;
+	byte mip_filters;
+	byte color_flags;
+	byte mip_limits;
+	byte address_u, address_v, address_w, unknown07;
+	dword border_color;
+	dword key_color;
+	dword color_sign;
+	dword lod_bias;
+};
+
+// Writes the sampler states of each texture stage of a shader pass to the device.
+// @retail 0x189a0
+void shader_state_apply_samplers(byte const *state, word const *range)
+{
+	word const *const *range_reference = &range;
+	byte *definition = *(byte **)(state + 0x20);
+	s_shader_sampler_states *entry = *(s_shader_sampler_states **)(definition + 0x1c) + (**range_reference & 0x1ff);
+	for (long stage = 0; stage < (**range_reference >> 9); ++stage)
+	{
+		D3DDevice_SetTextureStageState(stage, D3DTSS_ADDRESSU, entry->address_u);
+		D3DDevice_SetTextureStageState(stage, D3DTSS_ADDRESSV, entry->address_v);
+		D3DDevice_SetTextureStageState(stage, D3DTSS_ADDRESSW, entry->address_w);
+		D3DDevice_SetTextureStageState(stage, D3DTSS_MAGFILTER, (dword)entry->mip_filters & 15);
+		D3DDevice_SetTextureStageState(stage, D3DTSS_MINFILTER, entry->filters >> 4);
+		D3DDevice_SetTextureStageState(stage, D3DTSS_MIPFILTER, entry->mip_filters >> 4);
+		D3DDevice_SetTextureStageState(stage, D3DTSS_MIPMAPLODBIAS, entry->lod_bias);
+		D3DDevice_SetTextureStageState(stage, D3DTSS_MAXMIPLEVEL, entry->mip_limits >> 4);
+		D3DDevice_SetTextureStageState(stage, D3DTSS_MAXANISOTROPY, (dword)entry->mip_limits & 15);
+		D3DDevice_SetTextureStageState(stage, D3DTSS_COLORKEYOP, entry->color_flags >> 4);
+		D3DDevice_SetTextureStageState(stage, D3DTSS_COLORSIGN, entry->color_sign);
+		D3DDevice_SetTextureStageState(stage, D3DTSS_ALPHAKILL, (dword)entry->color_flags & 15);
+		D3DDevice_SetTextureStageState(stage, D3DTSS_BORDERCOLOR, entry->border_color);
+		D3DDevice_SetTextureStageState(stage, D3DTSS_COLORKEYCOLOR, entry->key_color);
+		++entry;
+	}
+}
+
+// Sets the pixel shader for weather particles, textured points or plain lines.
+// @retail 0x39780
+bool weather_particles_set_shader(bool alternate)
+{
+	D3DPIXELSHADERDEF definition;
+	memset(&definition, 0, sizeof(definition));
+	definition.PSCombinerCount = 0x11101;
+	definition.PSTextureModes = (!alternate) << 15;
+	definition.PSInputTexture = 0;
+	definition.PSDotMapping = 0;
+	definition.PSCompareMode = 0;
+	definition.PSConstant1[0] = 0;
+	definition.PSConstant0[0] = 0;
+	definition.PSAlphaOutputs[0] = 0xc0;
+	definition.PSRGBOutputs[0] = 0xc0;
+	if (!alternate)
+	{
+		definition.PSRGBInputs[0] = 0xc4cb0000;
+		definition.PSAlphaInputs[0] = 0xd4db1010;
+	}
+	else
+	{
+		definition.PSRGBInputs[0] = 0xc4200000;
+		definition.PSAlphaInputs[0] = 0xd4301010;
+	}
+	definition.PSFinalCombinerConstant0 = 0;
+	definition.PSFinalCombinerConstant1 = 0;
+	definition.PSC0Mapping = 0xffffffff;
+	definition.PSC1Mapping = 0xffffffff;
+	definition.PSFinalCombinerInputsABCD = 0x0c200000;
+	definition.PSFinalCombinerInputsEFG = 0x1c80;
+	definition.PSFinalCombinerConstants = 0x1ff;
+	D3DDevice_SetPixelShaderProgram(&definition);
+	return true;
+}
+
+dword __cdecl pack_color4f(color4f const *color);
+
+struct s_screen_point
+{
+    short x, y;
+};
+
+// Draws a line strip of one color through a list of screen points.
+// @retail 0x1ed70
+void immediate_draw_line_strip(color4f const *color, s_screen_point const *points, short count)
+{
+    s_screen_point const *const *points_reference = &points;
+    short const *count_reference = &count;
+    short vertex_count = *count_reference;
+    dword packed = pack_color4f(color);
+    immediate_primitive_begin(2);
+    dword *device = (dword *)D3D__pDevice;
+    dword volatile *push = (dword *)device[0];
+    if (push >= (dword *)device[1])
+        push = D3DDevice_MakeSpace();
+    dword swapped = (packed & 0xff00ff00) | ((packed & 0xff) << 16) | ((packed >> 16) & 0xff);
+    push[0] = 0x41964;
+    push[1] = swapped;
+    device[0] = (dword)(push + 2);
+    if (vertex_count > 0)
+    {
+        s_screen_point const *point = *points_reference;
+        long remaining = (word)vertex_count;
+        do
+        {
+            D3DDevice_SetVertexData2s(0, point->x, point->y);
+            ++point;
+        }
+        while (--remaining);
+    }
+    immediate_primitive_end();
+}
+
+// Puts the pixel shader of a pass together from the combiner blocks that its current options select.
+// @retail 0x1ba00
+void shader_state_build_combiners(byte *state)
+{
+    unsigned long output = 0;
+    byte *definition = *(byte **)(state + 0x20);
+    byte *blocks = *(byte **)(definition + 0x2c);
+    dword *values = *(dword **)(definition + 0x34);
+    byte *selection = *(byte **)(state + 0x24);
+    *(dword *)(state + 0x14fc) = *(dword *)(selection + 0xde);
+    *(dword *)(state + 0x1504) = *(dword *)(selection + 0xe6);
+    *(dword *)(state + 0x1500) = *(dword *)(selection + 0xe2);
+    bool final = false;
+    for (long i = 0; i < (*(word *)(*(byte **)(state + 0x24) + 0xf6) >> 9); ++i)
+    {
+        short *entry = *(short **)(*(byte **)(state + 0x20) + 0x24) + ((*(word *)(*(byte **)(state + 0x24) + 0xf6) & 0x1ff) + i) * 2;
+        state[0x1520 + i] = (byte)output;
+        short source = entry[0];
+        byte *block;
+        if (source == NONE)
+            block = blocks + ((word)entry[1] & 0x1ff) * 6;
+        else
+            block = blocks + (((word)entry[1] & 0x1ff) + *(long *)(state + 0x300 + source * 4)) * 6;
+        dword *value = values + (*(word *)(block + 4) & 0x1ff) * 8;
+        for (long j = 0; j < (*(word *)(block + 4) >> 9); value += 8, ++j)
+        {
+            if ((block[2] & 1) && j + 1 == (*(word *)(block + 4) >> 9))
+            {
+                *(dword *)(state + 0x1444) = value[0];
+                *(dword *)(state + 0x1448) = value[2];
+                *(dword *)(state + 0x14d0) = value[4];
+                *(dword *)(state + 0x14d4) = value[5];
+                final = true;
+                break;
+            }
+            *(dword *)(state + 0x14ac + output * 4) = value[0];
+            *(dword *)(state + 0x14d8 + output * 4) = value[1];
+            *(dword *)(state + 0x1424 + output * 4) = value[2];
+            *(dword *)(state + 0x148c + output * 4) = value[3];
+            *(dword *)(state + 0x144c + output * 4) = value[4];
+            *(dword *)(state + 0x146c + output * 4) = value[5];
+            ++output;
+        }
+    }
+    if (!final)
+    {
+        *(dword *)(state + 0x1444) = 0xc;
+        *(dword *)(state + 0x1448) = 0x2000;
+    }
+    *(dword *)(state + 0x14f8) = (output < 1 ? 1 : output) | 0x11100;
+}
+
+struct s_shader_cache;
+void vertex_shader_load(s_shader_cache *state, long tag, long index);
+void __stdcall vertex_shader_apply(void *state);
+
+// Sets the states and the pixel shader that turn the view into gray levels to measure its brightness.
+// @retail 0x246a0
+bool __stdcall luminance_filter_set_states(void *context)
+{
+    device_state_write_cached(D3DRS_COLORWRITEENABLE, 0x1010101);
+    device_state_write_cached(D3DRS_ALPHABLENDENABLE, 0);
+    device_state_write_cached(D3DRS_ALPHATESTENABLE, 0);
+    device_state_write_cached(D3DRS_ZFUNC, D3DCMP_ALWAYS);
+    device_state_write_cached(D3DRS_ZWRITEENABLE, 0);
+    device_state_write_cached(D3DRS_CULLMODE, 0);
+    device_state_write_cached(D3DRS_STENCILENABLE, 0);
+    sampler_state_write(0, D3DTSS_ADDRESSU, D3DTADDRESS_BORDER);
+    sampler_state_write(0, D3DTSS_ADDRESSV, D3DTADDRESS_BORDER);
+    sampler_state_write(0, D3DTSS_ADDRESSW, D3DTADDRESS_BORDER);
+    sampler_state_write(0, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
+    sampler_state_write(0, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
+    sampler_state_write(0, D3DTSS_MIPFILTER, D3DTEXF_NONE);
+    sampler_state_write(0, D3DTSS_MAXANISOTROPY, 0);
+    sampler_state_write(0, D3DTSS_MIPMAPLODBIAS, 0);
+    sampler_state_write(0, D3DTSS_MAXMIPLEVEL, 0);
+    sampler_state_write(0, D3DTSS_COLORSIGN, 0);
+    sampler_state_write(0, D3DTSS_ALPHAKILL, 0);
+    memset(&g_484f68, 0, sizeof(g_484f68));
+    g_484f68.PSTextureModes = 1;
+    g_484f68.PSCombinerCount = 0x1001;
+    g_484f68.PSConstant0[0] = 0xff4c961c;
+    g_484f68.PSRGBInputs[0] = 0x1080000;
+    g_484f68.PSRGBOutputs[0] = 0x20c0;
+    g_484f68.PSFinalCombinerInputsABCD = 0xc;
+    g_484f68.PSFinalCombinerInputsEFG = 0x2000;
+    D3DDevice_SetPixelShaderProgram(&g_484f68);
+    vertex_shader_load((s_shader_cache *)g_51f0f0, *(long *)(*(byte **)(g_485a80 + 0x5c) + 0x64), 0);
+    vertex_shader_apply(g_51f0f0);
+    return true;
+}
+
+typedef long (__stdcall *visibility_draw_callback)(s_slot *slot, byte *data);
+bool bit_vector_has_bit(dword const *flags, long bit);
+
+// Draws the slots of a player of the masked kinds through a callback, counting visible pixels if asked.
+// @retail 0x20bb0
+void __stdcall visibility_slots_draw(long player, dword mask, long const *indices, long count, bool query, visibility_draw_callback draw)
+{
+    long frame = (long)g_485aa0;
+    if (g_51f408 && g_5234b0 == frame && g_5234c4 != NONE && g_5234c4 == player)
+    {
+        long set = frame % 3;
+        if (!indices)
+            count = g_51f40c.count;
+        for (long i = 0; i < count; ++i)
+        {
+            long index = indices ? indices[i] : i;
+            s_slot *slot = &g_51f40c.slots[index];
+            if (slot->valid && player == slot->b && (mask & (1 << slot->c)))
+            {
+                if (query)
+                {
+                    long test = index * 3 + set;
+                    HRESULT status = S_OK;
+                    if (bit_vector_has_bit(g_51f40c.bitsets[set], index))
+                    {
+                        UINT pixels;
+                        ULONGLONG timestamp;
+                        status = D3DDevice_GetVisibilityTestResult(test, &pixels, &timestamp);
+                        if (status != S_OK)
+                            continue;
+                    }
+                    long total = 0;
+                    if (status == S_OK)
+                    {
+                        dword *device = (dword *)D3D__pDevice;
+                        dword volatile *push = (dword *)device[0];
+                        if (push >= (dword *)device[1])
+                        {
+                            dword full_size = D3D::CDevice::m_PushSegmentSize;
+                            push = D3D::MakeRequestedSpace(full_size >> 1, full_size);
+                        }
+                        push[0] = 0x817c8;
+                        push[1] = 1;
+                        push[2] = 1;
+                        device[0] = (dword)(push + 3);
+                        total = draw(slot, slot->data);
+                        status = D3DDevice_EndVisibilityTest(test);
+                    }
+                    slot->k = PIN(total, 0, 65535);
+                    if (status == S_OK)
+                    {
+                        dword *bitset = g_51f40c.bitsets[set];
+                        bitset[index >> 5] |= 1 << (index & 31);
+                    }
+                }
+                else
+                    draw(slot, slot->data);
+            }
+        }
+    }
+}
+
+
+long __stdcall water_draw_visibility_quad(s_slot *slot, byte *data);
+extern "C" void _ReadWriteBarrier(void);
+#pragma intrinsic(_ReadWriteBarrier)
+
+// Starts the visibility test of the water plane and tells whether it may be visible.
+// @retail 0x3c270
+bool __stdcall water_test_visibility(dword value)
+{
+    s_slot_key key;
+    memset(&key, 0, sizeof(key));
+    long player = g_4b9ed4;
+    key.a = 0;
+    key.b = player;
+    key.c = 5;
+    key.d = 0;
+    key.e = 0;
+    long index = visibility_slot_find_or_add(&key, &value, 4);
+    if (index != NONE)
+    {
+        bool valid = false;
+        bool available;
+        if (g_51f408)
+        {
+            /* the frame counter is read before the slot is looked at */
+            long counter = (long)g_485aa0;
+            _ReadWriteBarrier();
+            s_slot *slot = &g_51f40c.slots[index];
+            if (slot->valid)
+            {
+                long frame = (counter + 1) % 3;
+                key.amount = PIN(slot->f * g_5234c8, 0.0f, 1.0f);
+                valid = true;
+                available = (g_51f40c.bitsets[frame][index >> 5] & (1 << (index & 31))) == 0;
+            }
+            else
+            {
+                key.amount = 0.0f;
+                available = false;
+            }
+        }
+        else
+        {
+            key.amount = 0.0f;
+            available = false;
+        }
+        visibility_slots_draw(player, 0x20, &index, 1, true, water_draw_visibility_quad);
+        if (valid && !available && !(key.amount > 0.0f)) return false;
+        return true;
+    }
+    return false;
+}
+
+void lightmap_palettes_load(void);
+void transparent_planes_load(void);
+void weather_initialize(void);
+
+// Loads lightmap palettes and transparent planes and resets the weather for a new structure bsp.
+// @retail 0x226a0
+void render_bsp_begin(void)
+{
+    lightmap_palettes_load();
+    transparent_planes_load();
+    weather_initialize();
+}
+
+extern long g_4858b8;
+void texture_stage_bind_render_target(short stage, short index);
+bool pixel_shader_apply(D3DPIXELSHADERDEF const *program);
+void __stdcall screen_quad_draw_textures(long target, long blend, dword color_write,
+    bool use_depth, bool depth_write, real depth, real distortion, real scale,
+    long count, bool full_surface, bool viewport_textures);
+
+// Draws the saved frame over the view with a strength raised to an exponent.
+// @retail 0x22070
+void __stdcall render_filter_fade_saved_frame(real strength, real exponent)
+{
+    strength = strength > 0.0f ? PIN(pow(strength > 1.0f ? 1.0f : strength,
+        exponent > 0.0f ? exponent : 0.0f), 0.0f, 1.0f) : 0.0f;
+    if (strength > 0.0f)
+    {
+        texture_stage_bind_render_target(0, 18);
+        sampler_state_write(0, D3DTSS_MAXANISOTROPY, 0);
+        sampler_state_write(0, D3DTSS_MIPMAPLODBIAS, 0);
+        sampler_state_write(0, D3DTSS_MAXMIPLEVEL, 0);
+        sampler_state_write(0, D3DTSS_COLORSIGN, 0);
+        sampler_state_write(0, D3DTSS_ALPHAKILL, 0);
+        sampler_state_write(0, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
+        sampler_state_write(0, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
+        sampler_state_write(0, D3DTSS_ADDRESSW, D3DTADDRESS_CLAMP);
+        sampler_state_write(0, D3DTSS_MAGFILTER, D3DTEXF_POINT);
+        sampler_state_write(0, D3DTSS_MINFILTER, D3DTEXF_POINT);
+        sampler_state_write(0, D3DTSS_MIPFILTER, D3DTEXF_NONE);
+        memset(&g_484f68, 0, sizeof(g_484f68));
+        g_484f68.PSTextureModes = 1;
+        g_484f68.PSCombinerCount = 0x11001;
+        g_484f68.PSFinalCombinerConstant0 = (dword)packed_shader_alpha(strength);
+        g_484f68.PSFinalCombinerInputsABCD = 0x8110000;
+        g_484f68.PSFinalCombinerInputsEFG = 0x1100;
+        pixel_shader_apply(&g_484f68);
+        screen_quad_draw_textures(g_4858b8, 7, 0x1010101, false, false,
+            1.0f, 0.0f, 1.0f, 1, false, false);
+    }
+}
+
+typedef bool (__stdcall *t_211a0_vertex)(long, real const *, real const *, real *, long);
+void screen_grid_draw_radial(long target, real const *weights, long blend, dword color_write,
+    bool use_depth, bool depth_write, real depth, real low, real high,
+    bool full_surface, t_211a0_vertex vertex);
+void __stdcall render_target_copy(long texture, long target);
+
+PRIVATE __forceinline void configure_filter_textures(long const &source)
+{
+    for (long stage = 0; stage < 4; ++stage)
+    {
+        texture_stage_bind_render_target(stage, (short)source);
+        sampler_state_write(stage, D3DTSS_MAXANISOTROPY, 0);
+        sampler_state_write(stage, D3DTSS_MIPMAPLODBIAS, 0);
+        sampler_state_write(stage, D3DTSS_MAXMIPLEVEL, 0);
+        sampler_state_write(stage, D3DTSS_COLORSIGN, 0);
+        sampler_state_write(stage, D3DTSS_ALPHAKILL, 0);
+        sampler_state_write(stage, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
+        sampler_state_write(stage, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
+        sampler_state_write(stage, D3DTSS_ADDRESSW, D3DTADDRESS_CLAMP);
+        sampler_state_write(stage, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
+        sampler_state_write(stage, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
+        sampler_state_write(stage, D3DTSS_MIPFILTER, D3DTEXF_NONE);
+    }
+}
+
+// Blurs a target in passes along lines from its center, doubling the distance each time.
+// @retail 0x21360
+long render_filter_radial_blur(long count, long source, real radius, real low, real high, long target,
+    long alternate, long output, bool configure, bool full_surface, real scale)
+{
+    real current_radius = radius * 0.01666f;
+    if (alternate == NONE)
+        alternate = source;
+    if (configure)
+        blur_shader_set(scale, 0.0f);
+    for (long pass = 0; pass < count; ++pass)
+    {
+        real weights[4];
+        weights[0] = current_radius;
+        weights[1] = current_radius * 0.33f;
+        weights[2] = current_radius * -0.33f;
+        weights[3] = 0.0f - current_radius;
+        configure_filter_textures(source);
+        screen_grid_draw_radial(target, weights, 10, 0x1010101, false, false,
+            1.0f, low, high, full_surface, NULL);
+        source = target;
+        target = alternate;
+        alternate = source;
+        current_radius *= 2.0f;
+    }
+    /* Copy the final pass to the requested output buffer. */
+    if (output != NONE && output != source)
+    {
+        render_target_copy(source, output);
+        source = output;
+    }
+    return source;
+}
+
+// Blurs a target in passes of four samples, spreading them wider each time; returns the target of the result.
+// @retail 0x211a0
+long render_filter_blur(long source, real passes, real distortion, real falloff,
+    long target, long alternate, long output, long configure, long full_surface,
+    real scale, real offset)
+{
+    (void)&output;
+    real pass = 0.0f;
+    if (alternate == NONE)
+        alternate = source;
+    if ((byte)configure)
+        blur_shader_set(scale, offset);
+    if (passes > 0.0f)
+    {
+        real growth = (1.0f - falloff) + falloff * 2.0f;
+        do
+        {
+            real fraction = PIN(passes - pass, 0.0f, 1.0f);
+            if (fraction > 0.0f)
+            {
+                configure_filter_textures(source);
+                /* callers pass full_surface as a bool in its dword slot;
+                   0x34a90 gets that bool as it is */
+                screen_quad_draw_textures(target, 10, 0x1010101, false, false,
+                    1.0f, fraction * distortion, 1.0f, 4, *(bool const *)&full_surface, false);
+                source = target;
+                target = alternate;
+                alternate = source;
+            }
+            distortion *= growth;
+            pass += 1.0f;
+        } while (pass < passes);
+    }
+    /* Copy the final pass to the requested output buffer. */
+    if (output != NONE && output != source)
+    {
+        render_target_copy(source, output);
+        source = output;
+    }
+    return source;
+}
+
+// Blurs the object shadow target with two passes to give the shadow soft edges.
+// @retail 0x222a0
+void shadow_map_blur(void)
+{
+    render_filter_blur(10, 2.0f, 2.0f, 0.5f, 11, NONE, 10, 1, 1, 0.0f, 0.0f);
+}
+
+void texture_stage_set_sampling_mode(long stage, long mode);
+dword __cdecl pack_alpha(real alpha);
+
+PRIVATE __forceinline void configure_filter_copy(void)
+{
+    memset(&g_484f68, 0, sizeof(g_484f68));
+    g_484f68.PSTextureModes = 1;
+    g_484f68.PSCombinerCount = 0x11001;
+    g_484f68.PSFinalCombinerInputsABCD = 8;
+    g_484f68.PSFinalCombinerInputsEFG = 0x1800;
+    pixel_shader_apply(&g_484f68);
+}
+
+// Blurs the near and the far layer by their own amounts and draws the near layer over the far one.
+// @retail 0x21a80
+void __stdcall render_filter_depth_of_field(real first, real second, real depth)
+{
+    if (first > 0.0f || second > 0.0f)
+    {
+        memset(&g_484f68, 0, sizeof(g_484f68));
+        g_484f68.PSFinalCombinerInputsEFG = 0x2000;
+        g_484f68.PSCombinerCount = 0x11001;
+        D3DDevice_SetPixelShaderProgram(&g_484f68);
+        screen_quad_draw_textures(18, 10, 0x1000000, true, false, 0.0f - depth,
+            0.0f, 1.0f, 0, false, false);
+        if (first > 0.0f)
+        {
+            texture_stage_bind_render_target(0, 18);
+            sampler_state_write(0, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
+            sampler_state_write(0, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
+            sampler_state_write(0, D3DTSS_ADDRESSW, D3DTADDRESS_CLAMP);
+            sampler_state_write(0, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
+            sampler_state_write(0, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
+            sampler_state_write(0, D3DTSS_MAXANISOTROPY, 0);
+            sampler_state_write(0, D3DTSS_MIPMAPLODBIAS, 0);
+            sampler_state_write(0, D3DTSS_MAXMIPLEVEL, 0);
+            sampler_state_write(0, D3DTSS_COLORSIGN, 0);
+            sampler_state_write(0, D3DTSS_ALPHAKILL, 0);
+            sampler_state_write(0, D3DTSS_MIPFILTER, D3DTEXF_NONE);
+            configure_filter_copy();
+            screen_quad_draw_textures(5, 10, 0x1010101, false, false, 1.0f, 0.0f, 1.0f, 1, false, false);
+            long filtered = render_filter_blur(5, first, 1.0f, 0.0f, 6, NONE, NONE, 1, 0, 0.0f, 0.0f);
+            real amount = PIN(pow(first > 1.0f ? 1.0f : first, 0.33f), 0.0f, 1.0f);
+            texture_stage_bind_render_target(0, (short)filtered);
+            texture_stage_set_sampling_mode(0, 4);
+#pragma inline_depth(0)
+            if (amount < 1.0f)
+            {
+                device_state_write_cached(D3DRS_ALPHABLENDENABLE, 1);
+                device_state_write_cached(D3DRS_SRCBLEND, D3DBLEND_CONSTANTALPHA);
+                device_state_write_cached(D3DRS_DESTBLEND, D3DBLEND_INVCONSTANTALPHA);
+                device_state_write_cached(D3DRS_BLENDCOLOR, pack_alpha(amount));
+                device_state_write_cached(D3DRS_BLENDOP, D3DBLENDOP_ADD);
+            }
+            else device_state_write_cached(D3DRS_ALPHABLENDENABLE, 0);
+#pragma inline_depth(255)
+            configure_filter_copy();
+            screen_quad_draw_textures(18, NONE, 0x1010101, false, false, 1.0f, 0.0f, 1.0f, 1, false, false);
+        }
+        if (second > 0.0f)
+        {
+            texture_stage_bind_render_target(0, (short)g_4858b8);
+            texture_stage_set_sampling_mode(0, 4);
+            configure_filter_copy();
+            screen_quad_draw_textures(5, 10, 0x1010101, false, false, 1.0f, 0.0f, 1.0f, 1, false, false);
+            long filtered = render_filter_blur(5, second, 1.0f, 0.0f, 6, NONE, NONE, 1, 0, 0.0f, 0.0f);
+            real amount = PIN(pow(second > 1.0f ? 1.0f : second, 0.33f), 0.0f, 1.0f);
+            texture_stage_bind_render_target(0, (short)filtered);
+            texture_stage_set_sampling_mode(0, 4);
+#pragma inline_depth(0)
+            if (amount < 1.0f)
+            {
+                device_state_write_cached(D3DRS_ALPHABLENDENABLE, 1);
+                device_state_write_cached(D3DRS_SRCBLEND, D3DBLEND_CONSTANTALPHA);
+                device_state_write_cached(D3DRS_DESTBLEND, D3DBLEND_INVCONSTANTALPHA);
+                device_state_write_cached(D3DRS_BLENDCOLOR, pack_alpha(amount));
+                device_state_write_cached(D3DRS_BLENDOP, D3DBLENDOP_ADD);
+            }
+            else device_state_write_cached(D3DRS_ALPHABLENDENABLE, 0);
+#pragma inline_depth(255)
+            configure_filter_copy();
+            screen_quad_draw_textures(g_4858b8, NONE, 0x1010101, false, false, 1.0f, 0.0f, 1.0f, 1, false, false);
+        }
+        texture_stage_bind_render_target(0, 18);
+        texture_stage_set_sampling_mode(0, 3);
+        configure_filter_copy();
+        screen_quad_draw_textures(0, 7, 0x1010101, false, false, 1.0f, 0.0f, 1.0f, 1, false, false);
+    }
+}
+
+struct s_cutscene_globals;
+extern s_cutscene_globals *g_510c50;
+bool g_485a74;
+void surface_select_with_viewport(short index, short element, bool use_depth);
+
+// Takes the bright parts of the view into a small target, blurs them and adds them to the view.
+// @retail 0x214f0
+void __stdcall render_filter_bloom(real passes, real distortion, real strength, real falloff,
+    real scale, bool blend, bool preserve)
+{
+    real first_factor, second_factor;
+    color4f color;
+    first_factor = 1.0f;
+    second_factor = 0.4f;
+    if (g_510c50 && ((byte *)g_510c50)[5])
+    {
+        s_bloom_overrides *state = g_5093e4;
+        if (state->flag1)
+        {
+            state->flag0 = false;
+            state->flag1 = false;
+            state->value4 = -1.0f;
+            state->value8 = -1.0f;
+            state->valuec = -1.0f;
+            state->value10 = -1.0f;
+            state->value14 = -1.0f;
+            state->flag18 = true;
+            state->flag19 = false;
+            state->value1c = -1.0f;
+            state->value20 = -1.0f;
+            state->flag1a = false;
+        }
+        else if (state->flag0)
+        {
+            if (state->value4 != -1.0f) passes = state->value4;
+            if (state->value8 != -1.0f) distortion = state->value8;
+            if (state->valuec != -1.0f) strength = state->valuec;
+            if (state->value10 != -1.0f) falloff = state->value10;
+            if (state->value14 != -1.0f) scale = state->value14;
+            blend = state->flag18;
+            preserve = state->flag19;
+            if (state->value1c != -1.0f) first_factor = state->value1c;
+            if (state->value20 != -1.0f) second_factor = state->value20;
+        }
+    }
+    passes = passes > 0.0f ? passes : 0.0f;
+    distortion = PIN(distortion, 0.0f, 1.0f);
+    strength = PIN(strength, 0.0f, 1.0f);
+    falloff = PIN(falloff, 0.0f, 1.0f);
+    scale = PIN(scale, 0.0f, 1.0f);
+    real first_input = first_factor;
+    if (first_input < 0.0f) first_factor = 0.0f;
+    else if (first_input > 1.0f) first_factor = 1.0f;
+    second_factor = PIN(second_factor, 0.0f, 1.0f);
+    if (strength > 0.0f || first_factor > 0.0f)
+    {
+        configure_filter_textures(g_4858b8);
+        memset(&g_484f68, 0, sizeof(g_484f68));
+        g_484f68.PSTextureModes = 0x8421;
+        g_484f68.PSCombinerCount = 0x11004;
+        g_484f68.PSAlphaInputs[0] = 0x18201920;
+        g_484f68.PSAlphaOutputs[0] = 0x30c00;
+        g_484f68.PSAlphaInputs[1] = 0x1a201b20;
+        g_484f68.PSAlphaOutputs[1] = 0x30d00;
+        g_484f68.PSAlphaInputs[2] = 0x1c201d20;
+        g_484f68.PSAlphaOutputs[2] = 0x30c00;
+        g_484f68.PSRGBInputs[0] = 0x8200920;
+        g_484f68.PSRGBOutputs[0] = 0x30c00;
+        g_484f68.PSRGBInputs[1] = 0xa200b20;
+        g_484f68.PSRGBOutputs[1] = 0x30d00;
+        g_484f68.PSRGBInputs[2] = 0xc200d20;
+        g_484f68.PSRGBOutputs[2] = 0x30c00;
+        color.alpha = 0.125f;
+        color.red = distortion;
+        color.green = distortion;
+        color.blue = distortion;
+        g_484f68.PSConstant0[3] = pack_color4f(&color);
+        g_484f68.PSRGBInputs[3] = 0xc200140;
+        g_484f68.PSRGBOutputs[3] = 0x20d00;
+        g_484f68.PSAlphaInputs[3] = 0x1c110000;
+        g_484f68.PSAlphaOutputs[3] = 0x10d00;
+        g_484f68.PSFinalCombinerConstant0 = (dword)packed_shader_alpha(0.0f);
+        g_484f68.PSFinalCombinerInputsABCD = ((g_485a74 ? 0x1c : 0) << 24) | 0xf000d;
+        g_484f68.PSFinalCombinerInputsEFG = ((g_485a74 ? 0x1d : 0) | 0xc1100) << 8;
+        pixel_shader_apply(&g_484f68);
+        screen_quad_draw_textures(7, 10, 0x1010101, false, false, 1.0f, 0.5f, 1.0f, 4, false, false);
+        long filtered = render_filter_blur(7, passes, 1.0f, falloff, 8, NONE, NONE, 1, 0, scale, second_factor);
+        texture_stage_bind_render_target(0, (short)filtered);
+        texture_stage_set_sampling_mode(0, 4);
+#pragma inline_depth(0)
+        device_state_write_cached(D3DRS_ALPHABLENDENABLE, 1);
+        device_state_write_cached(D3DRS_SRCBLEND, blend ? 0x307 : 1);
+        device_state_write_cached(D3DRS_DESTBLEND, !preserve);
+        device_state_write_cached(D3DRS_BLENDOP, 0x8006);
+#pragma inline_depth(255)
+        memset(&g_484f68, 0, sizeof(g_484f68));
+        g_484f68.PSTextureModes = 1;
+        g_484f68.PSCombinerCount = 0x11001;
+        color.alpha = first_factor;
+        color.red = strength;
+        color.green = strength;
+        color.blue = strength;
+        g_484f68.PSConstant0[0] = pack_color4f(&color);
+        g_484f68.PSRGBOutputs[0] = 0x10c00;
+        g_484f68.PSFinalCombinerInputsABCD = 0xc;
+        g_484f68.PSRGBInputs[0] = (g_485a74 ? 0x11 : 0) | 0x8011800;
+        pixel_shader_apply(&g_484f68);
+        screen_quad_draw_textures(g_4858b8, NONE, 0x1010101, false, false, 1.0f, 0.0f, 1.0f, 1, false, false);
+        if (g_4858b4 != NONE)
+            surface_select_with_viewport((short)g_4858b4, 0, true);
+        else
+            surface_select_with_viewport((short)g_4858b8, 0, true);
+    }
+}

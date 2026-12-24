@@ -4,7 +4,7 @@
    /Ob1, where LTCG doesn't inline it (the rest of the game's code is in
    game_loop.cpp). */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 
 // @retail 0x138800

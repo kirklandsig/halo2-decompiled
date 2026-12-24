@@ -8,19 +8,19 @@
      the screen history uses to rebuild it), slot 27 reads a flag at +0x5f4;
    - the list (22 slots, e.g. 0x458988): slot 18 returns the list's item
      data, slot 19 its item count, slot 20 fills in one item.
-   The slots not decompiled yet have empty bodies here. unknown_19b516.h views
+   The slots not decompiled yet have empty bodies here. ui_widget_base.h views
    the 24-slot list at 0x4594a0 as c_widget, with its slots rotated by 8. */
 
 #ifndef SCREEN_WIDGETS_H
 #define SCREEN_WIDGETS_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "data_array.h"
-#include "unknown_0259d0.h"
-#include "unknown_19d220.h"
+#include "real_math_types.h"
+#include "game_variant_validation.h"
 #include "tag_links.h"
 
-class __single_inheritance c_class_1473c9;
+class __single_inheritance c_ui_screen;
 struct s_screen_parameters;
 struct s_screen_layout;
 struct short_rectangle2d;
@@ -72,25 +72,25 @@ extern s_profile_edit g_54e5d0;
 
 /* the game variant being edited (or shown when no session holds one) and
    its saved game file index (user_interface_text_parser.cpp) */
-#include "unknown_54e49c.h"
+#include "game_variant_edit.h"
 
-/* unknown_147f6d.cpp */
-void function_14800c(long channel, long index);
-bool function_148044(long channel, long index, long value);
+/* window_manager.cpp */
+void window_manager_go_back(long channel, long index);
+bool window_manager_return_to_screen(long channel, long index, long value);
 void profile_edit_begin(long player, s_player_profile_settings *settings, long profile_index);
 void profile_edit_save();
 void profile_edit_end();
 
-/* the user interface heap (unknown_1a4742.cpp) */
-void *__stdcall function_1a47fd(unsigned int size);
-void __stdcall function_1a4826(void *pointer);
+/* the user interface heap (user_interface_allocator.cpp) */
+void *__stdcall user_interface_memory_allocate(unsigned int size);
+void __stdcall user_interface_memory_pool_return_block(void *pointer);
 
-typedef c_class_1473c9 *(__stdcall *screen_load_proc)(s_screen_parameters *parameters);
+typedef c_ui_screen *(__stdcall *screen_load_proc)(s_screen_parameters *parameters);
 
-/* what a screen is loaded with (0x20 bytes, built by function_149f49, which
-   unknown_19b516.h declares with this as an s_message): the controllers it is
+/* what a screen is loaded with (0x20 bytes, built by screen_parameters_initialize, which
+   ui_widget_base.h declares with this as an s_message): the controllers it is
    for, the two values its constructor takes, and its load procedure. The
-   window channels queue these as requests (unknown_234c64.h). */
+   window channels queue these as requests (window_channels.h). */
 struct s_screen_parameters
 {
 	union
@@ -312,14 +312,14 @@ struct s_widget_event
 };
 
 /* an animation of a widget (0x34 bytes): the definition is copied into the
-   widget's state by c_class_1a2c81::set_animation */
+   widget's state by c_ui_widget::set_animation */
 /* a widget animation flag tested by shifting the flags word, widened to a
    dword, rather than as a bitfield: this gives retail's zero-extended byte
    load, shr and test of the low byte (xor ecx, ecx; mov cl, [x + 0x42];
    shr ecx, 1; test cl, 1) */
 #define ANIMATION_FLAG(animation, bit) ((bool)(((dword)(animation).valuee >> (bit)) & 1))
 
-struct s_type_0cfb31
+struct s_ui_transition_state
 {
 	long type;
 	long target;
@@ -404,17 +404,17 @@ void delegate_register(s_list_head *list, c_list_item_delegate *delegate);
 
 /* a widget's text (vtable 0x4576d0): slot 1 sets the string, slot 2 returns
    it */
-class c_class_22cc8e
+class c_ui_text_base
 {
 public:
-	c_class_22cc8e();
-	virtual ~c_class_22cc8e() {}
+	c_ui_text_base();
+	virtual ~c_ui_text_base() {}
 	/* pure in retail (the stand-ins cannot construct an abstract class) */
 	virtual void set_text(word *text) {}
-	virtual word *function_22f52e() { return 0; }
+	virtual word *widget_get_text_buffer() { return 0; }
 
 	void update_length();
-	/* sets the text and how it shows (unknown_22e27b.cpp) */
+	/* sets the text and how it shows (ui_widgets.cpp) */
 	void setup(word *text, long value04, color3f const *color, short value14, long value18, long value1c, long value24);
 
 	long value04;
@@ -433,24 +433,24 @@ public:
 };
 
 /* a text with its own buffer (vtable 0x458930) */
-class c_user_interface_text_buffer : public c_class_22cc8e
+class c_user_interface_text_buffer : public c_ui_text_base
 {
 public:
 	c_user_interface_text_buffer();
 	virtual void set_text(word *text);
-	virtual word *function_22f52e();
+	virtual word *widget_get_text_buffer();
 
 	s_text_256 buffer;
 };
 
 /* a text with a buffer of 0x20 characters (vtable 0x4588b0) */
-class c_user_interface_text_buffer_32 : public c_class_22cc8e
+class c_user_interface_text_buffer_32 : public c_ui_text_base
 {
 public:
 	c_user_interface_text_buffer_32();
 	virtual void set_text(word *text);
 	/* folded with c_user_interface_text_buffer's */
-	virtual word *function_22f52e() { return buffer.text; }
+	virtual word *widget_get_text_buffer() { return buffer.text; }
 
 	struct s_text_32
 	{
@@ -463,50 +463,50 @@ public:
 	} buffer;
 };
 
-class c_class_1a2c81
+class c_ui_widget
 {
 public:
-	c_class_1a2c81(long type, word user_flags);
-	virtual ~c_class_1a2c81();
+	c_ui_widget(long type, word user_flags);
+	virtual ~c_ui_widget();
 	/* gives the widget and its children new ids */
 	virtual void v1();
 	virtual void v2();
 	/* updates the widget and its children */
 	virtual void v3();
 	virtual void v4(long) {}
-	/* gives the widget and its children the animation the event stands for (an s_type_0cfb31; unknown_19b516.cpp) */
+	/* gives the widget and its children the animation the event stands for (an s_ui_transition_state; ui_list_navigation.cpp) */
 	virtual void v5(s_widget_event *event);
 	virtual long v6() { return 0; }
-	/* focuses the widget and its first child that has a valid type (unknown_19b516.cpp) */
-	virtual void v7(c_class_1a2c81 *widget);
+	/* focuses the widget and its first child that has a valid type (ui_list_navigation.cpp) */
+	virtual void v7(c_ui_widget *widget);
 	/* moves the focus to the next sibling that has a valid type, wrapping round */
 	virtual void v8();
 	/* moves the focus to the previous sibling that has a valid type, wrapping round */
 	virtual void v9();
 	/* passes the event up to the parent */
 	virtual bool v10(s_widget_event *event);
-	/* the window channel and index of the widget's screen (unknown_19b516.cpp); the index is 4 without a screen */
+	/* the window channel and index of the widget's screen (ui_list_navigation.cpp); the index is 4 without a screen */
 	virtual long v11();
 	virtual long v12();
 	virtual void v13() {}
 	virtual void v14() {}
-	virtual c_class_22cc8e *function_22f52e() = 0;
+	virtual c_ui_text_base *widget_get_text_buffer() = 0;
 	/* whether the widget shows and its animation has ended */
 	virtual bool v16();
 
 	/* the widgets are allocated from the user interface heap */
 	static void *operator new(unsigned int size)
 	{
-		return function_1a47fd(size);
+		return user_interface_memory_allocate(size);
 	}
 
-	/* unknown_22e27b.cpp */
+	/* ui_widgets.cpp */
 	void delete_children();
 	/* steps the widget's animation */
 	void update(dword time);
-	void set_animation(s_type_0cfb31 *animation);
-	c_class_1a2c81 *find_child(long type, short index, bool recursive);
-	c_class_1473c9 *get_screen();
+	void set_animation(s_ui_transition_state *animation);
+	c_ui_widget *find_child(long type, short index, bool recursive);
+	c_ui_screen *get_screen();
 	bool has_screen();
 	bool is_in_window();
 	/* focuses the widget in its window (or gives the focus back to its
@@ -516,28 +516,28 @@ public:
 	real get_depth();
 	void get_bounds(s_widget_bounds *bounds);
 	void get_real_bounds(box2f *bounds);
-	void add_child(c_class_1a2c81 *widget);
-	void remove_child(c_class_1a2c81 *widget);
-	c_class_1a2c81 *find_text(long index);
-	c_class_1a2c81 *find_bitmap(long index);
-	c_class_1a2c81 *find_model(short index);
+	void add_child(c_ui_widget *widget);
+	void remove_child(c_ui_widget *widget);
+	c_ui_widget *find_text(long index);
+	c_ui_widget *find_bitmap(long index);
+	c_ui_widget *find_model(short index);
 	void set_child_value6e(long type, short index, bool value);
-	c_class_1a2c81 *find_by_id(long id);
+	c_ui_widget *find_by_id(long id);
 	void set_user_flags(short user_flags);
-	c_class_1473c9 *find_window_screen();
+	c_ui_screen *find_window_screen();
 	long new_widget_id();
-	/* the first controller of the widget's user flags (unknown_1a2c81.cpp) */
+	/* the first controller of the widget's user flags (widget_controller_index.cpp) */
 	long get_controller_index();
-	void build_animation(s_type_0cfb31 *animation, short index, long type);
+	void build_animation(s_ui_transition_state *animation, short index, long type);
 	void start_animation(long type);
 
-	/* unknown_24c177.cpp */
+	/* list_widget_navigation.cpp */
 	long child_count();
-	c_class_1a2c81 *get_child(long index);
+	c_ui_widget *get_child(long index);
 	/* the first and the last of the widget's siblings */
-	__forceinline c_class_1a2c81 *first_sibling()
+	__forceinline c_ui_widget *first_sibling()
 	{
-		c_class_1a2c81 *widget = this;
+		c_ui_widget *widget = this;
 		while (true)
 		{
 			if (!widget->previous)
@@ -545,9 +545,9 @@ public:
 			widget = widget->previous;
 		}
 	}
-	__forceinline c_class_1a2c81 *last_sibling()
+	__forceinline c_ui_widget *last_sibling()
 	{
-		c_class_1a2c81 *widget = this;
+		c_ui_widget *widget = this;
 		while (true)
 		{
 			if (!widget->next)
@@ -556,30 +556,30 @@ public:
 		}
 	}
 	/* the sibling after the widget, wrapping round to the first */
-	__forceinline c_class_1a2c81 *next_wrapped()
+	__forceinline c_ui_widget *next_wrapped()
 	{
 		return next ? next : first_sibling();
 	}
 	/* the sibling before the widget, wrapping round to the last */
-	__forceinline c_class_1a2c81 *previous_wrapped()
+	__forceinline c_ui_widget *previous_wrapped()
 	{
 		return previous ? previous : last_sibling();
 	}
 
 	/* the old name of start_animation */
-	void function_22e957(long type) { start_animation(type); }
+	void widget_start_animation(long type) { start_animation(type); }
 
 	long type;
 	word user_flags;
 	short value0a;
 	long value0c;
-	c_class_1a2c81 *parent;
-	c_class_1a2c81 *child;
-	c_class_1a2c81 *next;
-	c_class_1a2c81 *previous;
+	c_ui_widget *parent;
+	c_ui_widget *child;
+	c_ui_widget *next;
+	c_ui_widget *previous;
 	s_widget_bounds bounds;
 	color3f color;
-	s_type_0cfb31 animation;
+	s_ui_transition_state animation;
 	short value68;
 	short value6a;
 	bool m6c;
@@ -589,56 +589,56 @@ public:
 };
 
 /* a text widget (type 6, vtable 0x45a5e0); slot 15 returns its text */
-class c_text_widget_45a5e0 : public c_class_1a2c81
+class c_label_widget_base : public c_ui_widget
 {
 public:
-	c_text_widget_45a5e0(word user_flags);
+	c_label_widget_base(word user_flags);
 	/* for one controller's user (any user when NONE) */
-	c_text_widget_45a5e0(long controller_index);
+	c_label_widget_base(long controller_index);
 
 	/* pure in retail's table too */
-	virtual c_class_22cc8e *function_22f52e() = 0;
+	virtual c_ui_text_base *widget_get_text_buffer() = 0;
 	virtual void v4(long screen_rect_address);
 	virtual long v6();
 
 	/* shows the string with this id from the screen's string list */
-	void function_253b1a(long string_handle);
-	void function_253a73(short_rectangle2d const *screen, long character_index, short_rectangle2d *bounds);
-	void function_253ab4(short_rectangle2d const *screen, short_rectangle2d *bounds);
+	void widget_text_set_from_screen(long string_handle);
+	void widget_text_project_cursor_bounds(short_rectangle2d const *screen, long character_index, short_rectangle2d *bounds);
+	void widget_text_project_selection_bounds(short_rectangle2d const *screen, short_rectangle2d *bounds);
 
 	long value70;
 };
 
 /* a text widget with its own text buffer (vtable 0x458940); a screen has two */
-class c_text_widget_458940 : public c_text_widget_45a5e0
+class c_long_label_widget : public c_label_widget_base
 {
 public:
-	c_text_widget_458940(word user_flags);
-	c_text_widget_458940(long controller_index);
-	virtual c_class_22cc8e *function_22f52e();
+	c_long_label_widget(word user_flags);
+	c_long_label_widget(long controller_index);
+	virtual c_ui_text_base *widget_get_text_buffer();
 
 	c_user_interface_text_buffer text;
 };
 
 /* a text widget with a buffer of 0x20 characters (retail folded its vtable
    with 0x458940's) */
-class c_text_widget_32 : public c_text_widget_45a5e0
+class c_text_widget_32 : public c_label_widget_base
 {
 public:
 	c_text_widget_32(word user_flags);
 	c_text_widget_32(long controller_index);
-	/* folded with c_text_widget_458940's */
-	virtual c_class_22cc8e *function_22f52e() { return &text; }
+	/* folded with c_long_label_widget's */
+	virtual c_ui_text_base *widget_get_text_buffer() { return &text; }
 
 	c_user_interface_text_buffer_32 text;
 };
 
-/* a button (type 3, vtable 0x45a628; unknown_253c8b.cpp): a text of 0x20
+/* a button (type 3, vtable 0x45a628; widget_buttons_and_text.cpp): a text of 0x20
    characters, and the handlers its press runs */
-class c_class_19b8b1 : public c_class_1a2c81
+class c_menu_push_button : public c_ui_widget
 {
 public:
-	c_class_19b8b1(short valuef8, word user_flags);
+	c_menu_push_button(short valuef8, word user_flags);
 
 	/* colours the text: focused or as the definition says */
 	virtual void v3();
@@ -647,13 +647,13 @@ public:
 	/* a press of A or start runs the handlers; the directions move the
 	   focus unless the definition's flags stop them */
 	virtual bool v10(s_widget_event *event);
-	virtual c_class_22cc8e *function_22f52e();
+	virtual c_ui_text_base *widget_get_text_buffer();
 	/* whether the focused button's bitmap has more than one frame */
 	virtual long v17();
 
 	/* shows the string with this id from the screen's string list
-	   (unknown_253c8b.cpp) */
-	void function_253b1a(long string_handle);
+	   (widget_buttons_and_text.cpp) */
+	void widget_text_set_from_screen(long string_handle);
 
 	c_user_interface_text_buffer_32 text;
 	long valuef4;
@@ -666,7 +666,7 @@ public:
 class c_screen_delegate : public s_list_node
 {
 public:
-	c_screen_delegate(c_class_1473c9 *owner, void (c_class_1473c9::*method)(short *delta)) :
+	c_screen_delegate(c_ui_screen *owner, void (c_ui_screen::*method)(short *delta)) :
 		owner(owner),
 		method(method)
 	{
@@ -676,18 +676,18 @@ public:
 		(owner->*method)(delta);
 	}
 
-	c_class_1473c9 *owner;
-	void (c_class_1473c9::*method)(short *delta);
+	c_ui_screen *owner;
+	void (c_ui_screen::*method)(short *delta);
 };
 
 /* the screen widget (vtable 0x458840); the screens override slots 10, 17,
    18, 19 and 26 */
-class c_class_1473c9 : public c_class_1a2c81
+class c_ui_screen : public c_ui_widget
 {
 public:
-	c_class_1473c9(long screen_id, long a, long b, word user_flags);
+	c_ui_screen(long screen_id, long a, long b, word user_flags);
 
-	virtual c_class_22cc8e *function_22f52e() { return 0; }
+	virtual c_ui_text_base *widget_get_text_buffer() { return 0; }
 	/* 0x2300ea: a press of B or back leaves the screen (screen_widget_core.cpp) */
 	virtual bool v10(s_widget_event *event);
 	virtual bool v16();
@@ -715,11 +715,11 @@ public:
 	bool set_screen_id(long id);
 	long get_definition_value(long block, long index);
 
-	/* builds the screen from its definition (unknown_22f6ca.cpp) */
+	/* builds the screen from its definition (screen_widget_builder.cpp) */
 	void build(s_screen_layout *layout);
 
-	/* places the newly loaded screen in its window (unknown_147f6d.cpp) */
-	void function_147f6d(s_screen_parameters *parameters);
+	/* places the newly loaded screen in its window (window_manager.cpp) */
+	void screen_queue_in_window(s_screen_parameters *parameters);
 
 	/* the delegate's method: shows the pane at this offset from the first
 	   (screen_widget_core.cpp) */
@@ -730,8 +730,8 @@ public:
 	long a;
 	long b;
 	long next_widget_id;
-	c_text_widget_458940 title;
-	c_text_widget_458940 subtitle;
+	c_long_label_widget title;
+	c_long_label_widget subtitle;
 	/* the pane shown (NONE for none) */
 	short value5f0;
 	/* set once the bitmaps load (v19); the screen id is fixed from then */
@@ -745,7 +745,7 @@ public:
 };
 
 /* the screen with a list (vtable 0x4588c0, constructed by 0x230451) */
-class c_screen_with_menu : public c_class_1473c9
+class c_screen_with_menu : public c_ui_screen
 {
 public:
 	c_screen_with_menu(long screen_id, long channel, long window_slot, word user_flags, void *list);
@@ -758,38 +758,38 @@ public:
 	void *list;
 };
 
-class c_class_1474e8;
+class c_ui_item_list;
 
 /* what a screen's panes are built from (function_22f8df): the widget that
    holds the panes when there are several, and each pane's buttons or list */
 struct s_screen_layout
 {
-	c_class_1a2c81 *container;
+	c_ui_widget *container;
 	long count;
 	struct
 	{
 		long type;
-		c_class_1a2c81 **widget;
-		c_class_1474e8 *list;
+		c_ui_widget **widget;
+		c_ui_item_list *list;
 		long unknownc;
 	} lists[6];
 };
 
 
 /* the window manager disposes of a screen (not decompiled yet) */
-void function_148148(c_class_1473c9 *screen);
+void window_manager_remove_screen(c_ui_screen *screen);
 
-/* unknown_19b516.h's c_widget is a list of this family (vtable 0x4594a0)
+/* ui_widget_base.h's c_widget is a list of this family (vtable 0x4594a0)
    with its slots rotated by 8; its v9, v10, v11, v12, v14, v18, v21 and v1 are
-   the slots 1, 2, 3, 4, 6, 10, 13 and 17 defined here (unknown_19b516.cpp).
+   the slots 1, 2, 3, 4, 6, 10, 13 and 17 defined here (ui_list_navigation.cpp).
    See the note there on why the two views are still separate. */
-class c_class_1474e8 : public c_class_1a2c81
+class c_ui_item_list : public c_ui_widget
 {
 public:
-	c_class_1474e8(word user_flags);
+	c_ui_item_list(word user_flags);
 
-	virtual c_class_22cc8e *function_22f52e() { return 0; }
-	/* the list's slots 1 to 4, 6, 10 and 13 (unknown_19b516.cpp) */
+	virtual c_ui_text_base *widget_get_text_buffer() { return 0; }
+	/* the list's slots 1 to 4, 6, 10 and 13 (ui_list_navigation.cpp) */
 	virtual void v1();
 	virtual void v2();
 	virtual void v3();
@@ -798,26 +798,26 @@ public:
 	virtual long v6();
 	virtual bool v10(s_widget_event *event);
 	virtual void v13();
-	/* gives the list's items the list's user flags and adds them as children (unknown_19b516.cpp) */
+	/* gives the list's items the list's user flags and adds them as children (ui_list_navigation.cpp) */
 	virtual void v17();
 	virtual void *get_item_data() = 0;
 	virtual long get_item_count() = 0;
-	virtual void v20(c_class_1a2c81 *, long) = 0;
-	/* whether the item is the focused one (unknown_24c177.cpp) */
-	virtual bool v21(c_class_1a2c81 *item);
+	virtual void v20(c_ui_widget *, long) = 0;
+	/* whether the item is the focused one (list_widget_navigation.cpp) */
+	virtual bool v21(c_ui_widget *item);
 
-	/* unknown_24c177.cpp */
-	s_list_definition *function_1751d0();
+	/* list_widget_navigation.cpp */
+	s_list_definition *particle_system_lookup_source_block();
 	long get_skin_index();
 	void *get_item_animation(long index);
-	c_class_1a2c81 *find_item(long datum);
-	c_class_1a2c81 *get_focused_item();
+	c_ui_widget *find_item(long datum);
+	c_ui_widget *get_focused_item();
 	long get_focused_datum();
 	void assign_items(long datum);
 	void select_datum(long datum);
 	void select_item(short item);
 	long count_filled_items();
-	void *function_24c5f2(long datum);
+	void *list_widget_get_datum(long datum);
 
 	s_record_pool *data;
 	short value74;
@@ -832,12 +832,12 @@ public:
 };
 
 /* the widget base of the list items (vtable 0x45c4d0) */
-class c_widget_45c4d0 : public c_class_1a2c81
+class c_container_widget : public c_ui_widget
 {
 public:
-	c_widget_45c4d0(long type, word user_flags);
+	c_container_widget(long type, word user_flags);
 
-	virtual c_class_22cc8e *function_22f52e() { return 0; }
+	virtual c_ui_text_base *widget_get_text_buffer() { return 0; }
 };
 
 /* a bitmap of a pane (0x38 bytes): flag 2 sizes the widget from the
@@ -859,15 +859,15 @@ struct s_bitmap_block
 	byte unknown2c[0x38 - 0x2c];
 };
 
-struct s_type_7ba8e9;
+struct s_bitmap_element;
 
 /* a bitmap widget (type 8, vtable 0x45ad60, 0x90 bytes; the helpers that
-   view it as s_widget_view_2b0a are in unknown_2b116a.cpp) */
-class c_class_2b01eb : public c_class_1a2c81
+   view it as s_picture_widget_view are in settings_and_options_screens.cpp) */
+class c_ui_image : public c_ui_widget
 {
 public:
-	c_class_2b01eb(s_bitmap_block *definition);
-	virtual c_class_22cc8e *function_22f52e() { return 0; }
+	c_ui_image(s_bitmap_block *definition);
+	virtual c_ui_text_base *widget_get_text_buffer() { return 0; }
 	virtual void v3();
 	virtual void v4(long frame);
 	/* the definition's word at +6 (the other two widgets' v6 fold onto it) */
@@ -881,7 +881,7 @@ public:
 	real value84;
 	short sequence;
 	byte unknown8a[2];
-	s_type_7ba8e9 *bitmap;
+	s_bitmap_element *bitmap;
 };
 
 /* a model of a pane (0x4c bytes) */
@@ -897,14 +897,14 @@ struct s_model_block
 };
 
 /* a model widget (type 7, vtable 0x45ada8, 0x74 bytes) */
-class c_class_2b0b5e : public c_class_1a2c81
+class c_ui_model_view : public c_ui_widget
 {
 public:
-	c_class_2b0b5e(s_model_block *definition);
-	virtual c_class_22cc8e *function_22f52e() { return 0; }
+	c_ui_model_view(s_model_block *definition);
+	virtual c_ui_text_base *widget_get_text_buffer() { return 0; }
 	virtual void v1();
 	virtual void v4(long frame);
-	/* folded with c_class_2b01eb's (unknown_2b116a.cpp) */
+	/* folded with c_ui_image's (settings_and_options_screens.cpp) */
 	virtual long v6()
 	{
 		if (definition)
@@ -929,14 +929,14 @@ struct s_widget_block_24
 };
 
 /* its widget (type 9, vtable 0x45adf0, 0x88 bytes) */
-class c_widget_45adf0 : public c_class_1a2c81
+class c_emblem_widget : public c_ui_widget
 {
 public:
-	c_widget_45adf0(s_widget_block_24 *definition);
-	virtual c_class_22cc8e *function_22f52e() { return 0; }
+	c_emblem_widget(s_widget_block_24 *definition);
+	virtual c_ui_text_base *widget_get_text_buffer() { return 0; }
 	virtual void v3();
 	virtual void v4(long frame);
-	/* folded with c_class_2b01eb's (unknown_2b116a.cpp) */
+	/* folded with c_ui_image's (settings_and_options_screens.cpp) */
 	virtual long v6()
 	{
 		if (definition)
@@ -952,10 +952,10 @@ public:
 
 /* a widget of a group of a pane's fourth kind (type 10, vtable 0x45ad18,
    0x78 bytes) */
-class c_widget_45ad18 : public c_widget_45c4d0
+class c_widget_group : public c_container_widget
 {
 public:
-	c_widget_45ad18(long index, s_widget_block_18 *definition);
+	c_widget_group(long index, s_widget_block_18 *definition);
 	virtual void v1();
 
 	void place(s_widget_point *origin);
@@ -966,14 +966,14 @@ public:
 
 /* a list's item widget (vtable 0x459f10, 0x80 bytes); every list keeps an
    array of them at +0x88 */
-class c_class_14750b : public c_widget_45c4d0
+class c_ui_list_entry : public c_container_widget
 {
 public:
-	c_class_14750b();
+	c_ui_list_entry();
 
 	/* lets the list fill the item, then shows its focus */
 	virtual void v3();
-	/* folded with c_class_1473c9's v20 (screen_widget_core.cpp) */
+	/* folded with c_ui_screen's v20 (screen_widget_core.cpp) */
 	virtual long v6() { return value74; }
 	/* a press of A or start chooses the item */
 	virtual bool v10(s_widget_event *event);
@@ -990,44 +990,44 @@ public:
 	s_list_head head7c;
 };
 
-/* an item's text, chosen by the item from a table (function_24c75c) */
+/* an item's text, chosen by the item from a table (list_item_set_table_text) */
 struct s_list_item_text
 {
 	short item;
 	long string_handle;
 };
 
-bool function_24c75c(c_class_1474e8 *list, c_class_1a2c81 *item, s_list_item_text *table, long text_index, long count);
+bool list_item_set_table_text(c_ui_item_list *list, c_ui_widget *item, s_list_item_text *table, long text_index, long count);
 
-typedef void (c_class_1474e8::*list_item_method)(s_controller_reference **controller, long *item);
+typedef void (c_ui_item_list::*list_item_method)(s_controller_reference **controller, long *item);
 
 /* the item handler a list's constructor registers (vtable 0x45bdb0; retail
    folded every list's copy of its one slot into 0x2b27f9) */
 class c_list_item_handler : public c_list_item_delegate
 {
 public:
-	c_list_item_handler(c_class_1474e8 *owner, list_item_method method) :
+	c_list_item_handler(c_ui_item_list *owner, list_item_method method) :
 		owner(owner),
 		method(method)
 	{
 	}
 	virtual void invoke(s_controller_reference **controller, long *item);
 
-	c_class_1474e8 *owner;
+	c_ui_item_list *owner;
 	list_item_method method;
 };
 
 /* a list's item widget (a list's children are its items) */
-inline c_class_14750b *widget_item(c_class_1a2c81 *widget)
+inline c_ui_list_entry *widget_item(c_ui_widget *widget)
 {
-	return (c_class_14750b *)widget;
+	return (c_ui_list_entry *)widget;
 }
 
-/* "matchmaking list" (vtable 0x45a340; unknown_250155.cpp): sixteen items,
+/* "matchmaking list" (vtable 0x45a340; network_session_screens.cpp): sixteen items,
    sorted by slot 3. Declared here so that its item count, retail's 0x232d3f
    that the lists with sixteen items share, can be defined in
    user_interface_list_methods.cpp */
-class c_matchmaking_list : public c_class_1474e8
+class c_matchmaking_list : public c_ui_item_list
 {
 public:
 	c_matchmaking_list(word user_flags);
@@ -1038,9 +1038,9 @@ public:
 	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count();
-	virtual void v20(c_class_1a2c81 *item, long unused);
+	virtual void v20(c_ui_widget *item, long unused);
 
-	c_class_14750b items[16];
+	c_ui_list_entry items[16];
 };
 
 /* a list's datum: the item it shows */
@@ -1051,7 +1051,7 @@ struct s_list_item_datum
 };
 
 /* adds a datum showing this item to a list's data */
-__forceinline void list_item_add(c_class_1474e8 *list, short item)
+__forceinline void list_item_add(c_ui_item_list *list, short item)
 {
 	((s_list_item_datum *)list->data->data)[record_pool_allocate(list->data) & 0xffff].item = item;
 }
@@ -1062,11 +1062,11 @@ s_record_pool *user_interface_data_new(const char *name, long maximum_count, lon
 /* the lists with a 23rd slot (0x45b3e0, 0x45b510) and the 26-slot lists of
    the vtable at 0x459e88 (0x45af88): slot 22 returns the items and their
    count */
-class c_list_widget_with_items : public c_class_1474e8
+class c_list_widget_with_items : public c_ui_item_list
 {
 public:
 	__forceinline c_list_widget_with_items(word user_flags) :
-		c_class_1474e8(user_flags)
+		c_ui_item_list(user_flags)
 	{
 	}
 

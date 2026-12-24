@@ -11,7 +11,7 @@ This reads the retail XBE and src/, builds nothing, and reports:
 - strings: a C string of four or more characters that retail's code refers
   to, which is not a string literal in src/ or include/ and not a
   g_<address> global at that address;
-- scripts: the fields of every s_type_f4462a g_<address> initializer (a
+- scripts: the fields of every s_hs_builtin_signature g_<address> initializer (a
   script function definition) against retail's data at that address.
 
 A function's source is the text from its @retail marker to the first line
@@ -47,7 +47,7 @@ _FLOAT_OPS = {'movss', 'addss', 'subss', 'mulss', 'divss', 'comiss', 'ucomiss',
               'maxss', 'minss', 'sqrtss', 'cvtss2sd', 'cvttss2si', 'cvtss2si',
               'rcpss', 'rsqrtss', 'fld', 'fadd', 'fsub', 'fsubr', 'fmul', 'fdiv',
               'fdivr', 'fcom', 'fcomp'}
-_SCRIPT = re.compile(r's_type_f4462a\s+const\s+g_([0-9a-f]+)\s*=\s*\{(.*?)\};', re.S)
+_SCRIPT = re.compile(r's_hs_builtin_signature\s+const\s+g_([0-9a-f]+)\s*=\s*\{(.*?)\};', re.S)
 
 
 def f32(value):
@@ -241,7 +241,7 @@ def marked_functions(texts):
 
 def script_differences(fields, va, image, types, functions):
     """(field, source, retail) for each field of a script function definition
-    initializer that differs from retail's s_type_f4462a at va."""
+    initializer that differs from retail's s_hs_builtin_signature at va."""
     def number(token):
         token = token.strip()
         if token in types:

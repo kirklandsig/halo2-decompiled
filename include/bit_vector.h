@@ -1,11 +1,11 @@
 /* testing and setting one bit of a bit vector held as dwords, which several files expand inline
-   (src/unknown_272b70.cpp and src/unknown_2c0d00.cpp still carry their own copies), and setting one
+   (src/ai_script_commands.cpp and src/path_obstacles_and_smoothing.cpp still carry their own copies), and setting one
    bit of a byte or a word of flags */
 
 #ifndef BIT_VECTOR_H
 #define BIT_VECTOR_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 /* whether the bit is set */
 static inline bool bit_vector_test(dword const *vector, long bit)

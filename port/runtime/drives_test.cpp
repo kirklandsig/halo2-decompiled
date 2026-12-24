@@ -276,7 +276,7 @@ static void __cdecl room_ended()
 	printf("PASS XLaunchNewImage the page for making room ends the program\n");
 }
 
-/* the page as the game asks for it (function_2238f4, src/unknown_22376b.cpp):
+/* the page as the game asks for it (xbox_open_system_menu, src/xbox_image_launch.cpp):
    the drive, and how many blocks of 16 KB it wants there */
 static void ask_for_room(const char *mode)
 {

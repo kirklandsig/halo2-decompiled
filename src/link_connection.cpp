@@ -6,10 +6,10 @@
    from what its clients write, and closes on a timeout or a client's
    request. */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "x87_round.h"
 #include "globals.h"
-#include "unknown_0820f0.h"
+#include "link_connection.h"
 #include "network_streams.h"
 #include "network_lifecycle.h"
 #include <xtl.h>
@@ -45,8 +45,8 @@ s_connection_counter g_4e6398;  /* the counter every connection timer copies */
 
 #define g_4cf6d4 (g_network_configuration.connection)   /* the timeouts new connections use */
 
-void function_094bf0(s_network_stream_header *stream);
-void function_095cf0(s_network_stream_header *stream);
+void unreliable_stream_reset(s_network_stream_header *stream);
+void reliable_stream_reset(s_network_stream_header *stream);
 
 static inline long network_time_now(void)
 {
@@ -84,7 +84,7 @@ long network_reliable_stream_allocate(long owner)
 			if (!network_reliable_stream_get(i)->active)
 			{
 				s_network_stream_header *stream = network_reliable_stream_get(i);
-				function_095cf0(stream);
+				reliable_stream_reset(stream);
 				stream->owner = owner;
 				stream->active = true;
 				result = i;
@@ -108,7 +108,7 @@ long network_stream_allocate(long owner)
 			if (!network_stream_get(i)->active)
 			{
 				s_network_stream_header *stream = network_stream_get(i);
-				function_094bf0(stream);
+				unreliable_stream_reset(stream);
 				stream->owner = owner;
 				stream->active = true;
 				stream->unknown0c = &g_528000.collection;
@@ -150,7 +150,7 @@ void link_connection_close(s_link_connection *connection, long reason)
 		message.local_sequence = connection->local_sequence;
 		message.remote_sequence = connection->remote_sequence;
 		message.reason = reason;
-		function_07b140(connection->link, (long)&connection->address, 7, sizeof(message), &message);
+		network_message_of_band_queue(connection->link, (long)&connection->address, 7, sizeof(message), &message);
 	}
 	if (connection->callback)
 		connection->callback->function(connection->callback->context);
@@ -172,7 +172,7 @@ void link_connection_dispose(s_link_connection *connection)
 	if (connection->stream_index != NONE)
 	{
 		s_network_stream_header *stream = network_stream_get(connection->stream_index);
-		function_094bf0(stream);
+		unreliable_stream_reset(stream);
 		stream->active = false;
 		stream->owner = 0;
 		connection->stream_index = NONE;
@@ -278,7 +278,7 @@ void link_connection_update_handshake(s_link_connection *connection)
 
 		message.flags = connection->flags;
 		message.sequence = connection->local_sequence;
-		function_07b140(connection->link, (long)&connection->address, 4, sizeof(message), &message);
+		network_message_of_band_queue(connection->link, (long)&connection->address, 4, sizeof(message), &message);
 		connection->handshake_next_time = network_time_now() + connection->config->retry_interval;
 	}
 }
@@ -298,11 +298,11 @@ void link_connection_send_acknowledge(s_link_connection *connection, bool reliab
 	if (connection->flags & _link_connection_unreliable_stream_flag)
 	{
 		if (reliable)
-			function_095580(network_stream_get(connection->stream_index), 6, sizeof(message), &message);
+			unreliable_stream_queue_message(network_stream_get(connection->stream_index), 6, sizeof(message), &message);
 	}
 	else
 	{
-		function_07b140(connection->link, (long)&connection->address, 6, sizeof(message), &message);
+		network_message_of_band_queue(connection->link, (long)&connection->address, 6, sizeof(message), &message);
 	}
 }
 
@@ -328,7 +328,7 @@ void link_connection_establish(s_link_connection *connection, long remote_sequen
 /* ---- reading a connection's packets ---- */
 
 #include "bitstream.h"
-#include "unknown_0662e0.h"
+#include "network_configuration_records.h"
 
 /* the clients a connection hands its packets to, and the owner that hears
    about its traffic; their vtables are in the client code */
@@ -358,18 +358,18 @@ public:
 };
 
 /* src/network_streams.cpp (lane J) */
-bool __stdcall function_096ce0(c_network_reliable_stream *stream, bool force, long *type, long *sequence);
-bool __stdcall function_095840(s_network_stream_header *stream, long *message_type, long *message_size, void *message);
+bool __stdcall reliable_stream_retire_oldest(c_network_reliable_stream *stream, bool force, long *type, long *sequence);
+bool __stdcall unreliable_stream_read_message(s_network_stream_header *stream, long *message_type, long *message_size, void *message);
 
-/* src/unknown_075800.cpp (lane J) */
-class c_class_938e0
+/* src/session_message_dispatch.cpp (lane J) */
+class c_session_message_dispatcher
 {
 public:
-	void function_93aa0(long channel_index, long message_type, long message_size, const void *message);
+	void dispatch_connection_message(long channel_index, long message_type, long message_size, const void *message);
 };
 
-/* the bit stream module (src/unknown_195720.cpp) */
-bool function_1946f0(s_bitstream *stream);
+/* the bit stream module (src/bitstream_reading_and_writing.cpp) */
+bool bitstream_has_failed(s_bitstream *stream);
 
 /* 0x1947a0, which retail inlines here */
 static inline void stream_begin_reading(s_bitstream *stream)
@@ -378,7 +378,7 @@ static inline void stream_begin_reading(s_bitstream *stream)
 	stream->bit_position = 0;
 	stream->checkpoint_count = 0;
 	stream->error = false;
-	if (function_1959c0(stream, 32) == 0x64656267)
+	if (bitstream_read_number(stream, 32) == 0x64656267)
 	{
 		stream->error = true;
 		return;
@@ -498,14 +498,14 @@ void link_connection_update_reliable_stream(s_link_connection *connection)
 		{
 			long type;
 			long sequence;
-			while (function_096ce0(stream, false, &type, &sequence))
+			while (reliable_stream_retire_oldest(stream, false, &type, &sequence))
 				;
 		}
 		long message_sequence;
 		long size;
 		long time;
 		long event;
-		for (event = stream->function_965e0(&message_sequence, &size, &time); event; event = stream->function_965e0(&message_sequence, &size, &time))
+		for (event = stream->get_next_event(&message_sequence, &size, &time); event; event = stream->get_next_event(&message_sequence, &size, &time))
 		{
 			if (event == 4 || event == 1)
 			{
@@ -586,13 +586,13 @@ bool link_connection_read_packet(s_link_connection *connection, s_bitstream *str
 		if (status)
 			break;
 	}
-	if (!status && function_1957d0(stream))
+	if (!status && bitstream_read_flag(stream))
 	{
-		long size = function_1959c0(stream, 14);
+		long size = bitstream_read_number(stream, 14);
 		if (size > 0 && size <= 0x3000)
 		{
-			function_195820(stream, data, size);
-			if (function_1946f0(stream))
+			bitstream_read_buffer(stream, data, size);
+			if (bitstream_has_failed(stream))
 				status = 3;
 		}
 		else
@@ -622,8 +622,8 @@ bool link_connection_read_packet(s_link_connection *connection, s_bitstream *str
 			if (connection->flags & _link_connection_unreliable_stream_flag)
 			{
 				s_network_stream_header *unreliable = network_stream_get(connection->stream_index);
-				while (function_095840(unreliable, &message_type, &message_size, message))
-					connection->handler->function_93aa0(connection->id, message_type, message_size, message);
+				while (unreliable_stream_read_message(unreliable, &message_type, &message_size, message))
+					connection->handler->dispatch_connection_message(connection->id, message_type, message_size, message);
 			}
 		}
 		break;
@@ -635,11 +635,11 @@ bool link_connection_read_packet(s_link_connection *connection, s_bitstream *str
 	return result;
 }
 
-/* src/unknown_092870.cpp (lane J) */
-class c_class_93590;
-bool network_link_add_route(c_class_93590 *link, long connection_index, long kind, s_type_99af70 const *address);
+/* src/link_endpoints_and_routes.cpp (lane J) */
+class c_packet_link;
+bool network_link_add_route(c_packet_link *link, long connection_index, long kind, s_network_address_and_port const *address);
 
-static inline bool transport_address_is_loopback_inline(s_type_99af70 const *address)
+static inline bool transport_address_is_loopback_inline(s_network_address_and_port const *address)
 {
 	bool result = false;
 	if (address->address_length == k_ipv4_address_length)
@@ -659,7 +659,7 @@ static inline long link_next_sequence(s_link *link)
 
 /* starts connecting to an address: the initiator sends the handshake */
 // @retail 0x88220
-void link_connection_connect(s_type_99af70 const *address, s_link_connection *connection, bool initiator)
+void link_connection_connect(s_network_address_and_port const *address, s_link_connection *connection, bool initiator)
 {
 	connection->address = *address;
 	connection->state = _link_connection_state_connecting;
@@ -669,7 +669,7 @@ void link_connection_connect(s_type_99af70 const *address, s_link_connection *co
 	long sequence = link_next_sequence(connection->link_list);
 	connection->local_sequence = sequence;
 	connection->remote_sequence = NONE;
-	if (network_link_add_route((c_class_93590 *)connection->link_list, connection->id, sequence, &connection->address))
+	if (network_link_add_route((c_packet_link *)connection->link_list, connection->id, sequence, &connection->address))
 	{
 		if (connection->initiator)
 		{
@@ -680,9 +680,9 @@ void link_connection_connect(s_type_99af70 const *address, s_link_connection *co
 		}
 		link_connection_reset_timers(connection);
 		if (connection->reliable_stream_index != NONE)
-			function_095cf0(network_reliable_stream_get(connection->reliable_stream_index));
+			reliable_stream_reset(network_reliable_stream_get(connection->reliable_stream_index));
 		if (connection->stream_index != NONE)
-			function_094bf0(network_stream_get(connection->stream_index));
+			unreliable_stream_reset(network_stream_get(connection->stream_index));
 	}
 	else
 	{
@@ -702,7 +702,7 @@ static inline void connection_add_handler(s_link_connection *connection, dword t
    streams its flags ask for (the reliable stream, the unreliable stream and
    the connection's own client) */
 // @retail 0x88110
-bool link_connection_initialize(s_link_connection *connection, long id, dword flags, s_link *link_list, void *link, c_class_938e0 *handler, s_connection_config const *config)
+bool link_connection_initialize(s_link_connection *connection, long id, dword flags, s_link *link_list, void *link, c_session_message_dispatcher *handler, s_connection_config const *config)
 {
 	bool result = false;
 	connection->state = _link_connection_state_initialized;
@@ -760,7 +760,7 @@ long link_connection_allocate(long unused_owner, dword flags)
 			if (link_connection_get(i)->state == _link_connection_state_free)
 			{
 				if (link_connection_initialize(link_connection_get(i), i, flags, (s_link *)&g_528000.link,
-					&g_528000.gateway, (c_class_938e0 *)&g_528000.handler, &g_4cf6d4))
+					&g_528000.gateway, (c_session_message_dispatcher *)&g_528000.handler, &g_4cf6d4))
 					result = i;
 				break;
 			}
@@ -795,8 +795,8 @@ inline void link_connection_callback_initialize(s_connection_callback *callback,
 	callback->include_all_clients = false;
 }
 
-class c_class_93590;
-void network_link_send_connection_packet(c_class_93590 *link, long connection_index, const s_bitstream *stream,
+class c_packet_link;
+void network_link_send_connection_packet(c_packet_link *link, long connection_index, const s_bitstream *stream,
 	long extra_size, const void *extra, long *size_out);
 void reliable_stream_set_message_size(c_network_reliable_stream *stream, long sequence, long size);
 
@@ -815,7 +815,7 @@ static __forceinline void packet_stream_begin_writing(s_bitstream *stream)
 	}
 	else if (stream->mode == 3 || stream->mode == 4)
 	{
-		if (function_1959c0(stream, 32) == 0x64656267)
+		if (bitstream_read_number(stream, 32) == 0x64656267)
 		{
 			stream->error = true;
 		}
@@ -842,7 +842,7 @@ static __forceinline void packet_stream_write_value(s_bitstream *stream, dword v
 		message[0] = 0;
 		csprintf_256(message, "%u exceeds max value of %u", value, 1 << bits);
 	}
-	function_195720(stream, value, bits);
+	bitstream_write_number(stream, value, bits);
 }
 
 /* builds a packet from what each client writes and sends it over the link */
@@ -909,7 +909,7 @@ void link_connection_send_packet(bool reliable, s_link_connection *connection, s
 			packet_stream_write_bit(stream, true);
 			packet_stream_write_value(stream, bits, 14);
 			memset(padding, 0, count);
-			function_1955d0(stream, padding, bits);
+			bitstream_write_buffer(stream, padding, bits);
 		}
 		else
 		{
@@ -921,7 +921,7 @@ void link_connection_send_packet(bool reliable, s_link_connection *connection, s
 		if (size % alignment)
 			stream->size_in_bytes = size + alignment - size % alignment;
 		stream->mode = 2;
-		network_link_send_connection_packet((c_class_93590 *)connection->link_list, connection->id, stream, extra_size, extra, &sent);
+		network_link_send_connection_packet((c_packet_link *)connection->link_list, connection->id, stream, extra_size, extra, &sent);
 		if (sent > 0)
 		{
 			bytes = stream->size_in_bytes;

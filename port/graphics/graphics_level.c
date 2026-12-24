@@ -16,11 +16,11 @@
 
    What is read is the player's own data, where the game has it in memory;
    nothing of it is kept, written or told on. How it lies there is read
-   from the game's own code: function_16b90 (a pass set up), function_1bbf0
-   (the states under every pass), function_18900 and function_189a0 (a
-   pass's render and stage states), function_1ba00 (a program put together
-   from parts), function_16f60 and function_18a90 (the stages' textures),
-   function_12d6d0 (a bitmap's texture header).
+   from the game's own code: shader_pass_apply (a pass set up), shader_pass_set
+   (the states under every pass), shader_state_apply_render_states and shader_state_apply_samplers (a
+   pass's render and stage states), shader_state_build_combiners (a program put together
+   from parts), shader_state_load_bitmaps and shader_load_textures (the stages' textures),
+   texture_cache_level_build_texture (a bitmap's texture header).
 
    What the materials do not say is taken as the game's drawing has it most
    often, with the other ways after it: the stencil and the stipple of the
@@ -224,10 +224,10 @@ static void port_level_header_linear(DWORD format, int powers, DWORD *header, DW
 	*size = 3u << 24 | side << 12 | side;
 }
 
-/* the header the game makes for a bitmap of a tag (function_12d6d0): 1
+/* the header the game makes for a bitmap of a tag (texture_cache_level_build_texture): 1
    with it, 0 where there is no such bitmap; 2 where it has two levels or
    three. The game keeps a bitmap at its whole size, a half or a quarter,
-   as its textures' memory has room (function_12310), and leaves out as many
+   as its textures' memory has room (bitmap_get_texture_wait), and leaves out as many
    levels: such a bitmap may then have one alone, which is another shape. */
 static int port_level_bitmap(DWORD tag, DWORD index, DWORD *header, DWORD *size)
 {
@@ -279,7 +279,7 @@ static int port_level_global(DWORD at, DWORD index, DWORD *header, DWORD *size)
 	return globals && port_level_bitmap(port_level_dword(globals), index, header, size) != 0;
 }
 
-/* the texture the game sets itself for a stage (function_19530's modes,
+/* the texture the game sets itself for a stage (texture_stage_set_engine_source's modes,
    and 11, the structure's own light map): 2 where it is one the game has
    drawn into. way: which of the kinds of picture an interface's stage may
    have (0 to 2) */
@@ -449,7 +449,7 @@ static void port_level_implementation(struct port_level_table bitmaps, struct po
 			port_level_implementation(bitmaps, layout, places, tables, record_at, kind, layer, rank + 1, (int)i, kinds);
 	/* the program: whole in the record, or put together from parts, each
 	   of which has several ways; the material names two of them, and the
-	   rest are the lights' and the objects' (function_34060) */
+	   rest are the lights' and the objects' (shader_external_index_get) */
 	if (!(record[0xf7] & 0xfe))
 	{
 		port_level_keep(&e);
@@ -563,7 +563,7 @@ static void port_level_material(DWORD parameters, unsigned const kinds[2])
 
 /* ---- the states of a pass ---- */
 
-/* a program put together from its parts, as function_1ba00 does it, over
+/* a program put together from its parts, as shader_state_build_combiners does it, over
    the record's own */
 static int port_level_program(unsigned char const *t, unsigned char const *record, unsigned char const parts[8],
 	D3DPIXELSHADERDEF *program)
@@ -618,7 +618,7 @@ static int port_level_program(unsigned char const *t, unsigned char const *recor
 }
 
 /* the device's states as the game's pass would set them, over those under
-   every pass (function_1bbf0): 0 where the pass's tables do not hold */
+   every pass (shader_pass_set): 0 where the pass's tables do not hold */
 static int port_level_states(struct port_level_entry const *e, struct D3DBaseTexture *headers)
 {
 	unsigned char const *t = port_level_at(e->tables, 0x38), *record = port_level_at(e->record, 0x132), *b;
@@ -636,7 +636,7 @@ static int port_level_states(struct port_level_entry const *e, struct D3DBaseTex
 	D3D__RenderState[D3DRS_FOGENABLE] = 1;
 	D3D__RenderState[D3DRS_SOLIDOFFSETENABLE] = 0;
 	D3D__RenderState[D3DRS_STENCILENABLE] = 0;
-	/* the light's depths are compared so (function_0496a0's map) */
+	/* the light's depths are compared so (shadow_map_states_end's map) */
 	D3D__RenderState[D3DRS_SHADOWFUNC] = 0x204;
 	range = port_level_range_of(record + 2);
 	for (i = 0; i < range.count; i++)
@@ -688,7 +688,7 @@ static int port_level_states(struct port_level_entry const *e, struct D3DBaseTex
 }
 
 /* what a layer's draws have beside their passes' states: the stencil on
-   (every pixel marked, function_15370's modes 1 and 2), the stipple, and a
+   (every pixel marked, render_state_set_stencil_mode's modes 1 and 2), the stipple, and a
    target that has no depth buffer */
 struct port_level_way
 {
@@ -867,7 +867,7 @@ int port_level_passes(int (*pass)(struct port_level_pass const *, void *), void 
 			break;                       /* (past the table's end) */
 		if (group == 0x73686164u && (at = port_level_at(data, 0x4c)))
 		{
-			/* a material, and its two kinds of light (function_1bbf0) */
+			/* a material, and its two kinds of light (shader_pass_set) */
 			kinds[0] = port_level_word(at + 0x3e);
 			kinds[1] = port_level_word(at + 0x40);
 			port_level_material(port_level_dword(at + 0x24), kinds);
@@ -905,7 +905,7 @@ int port_level_passes(int (*pass)(struct port_level_pass const *, void *), void 
 		if (e->layer == 10)
 		{
 			/* the light passes' casters: the depth test on z with the
-			   depth offset, no colour (function_0495e0) */
+			   depth offset, no colour (shadow_map_states_begin) */
 			D3D__RenderState[D3DRS_ZENABLE] = 1;
 			D3D__RenderState[D3DRS_SOLIDOFFSETENABLE] = 1;
 		}

@@ -7,7 +7,7 @@
 # entry in turn (c_multiplayer_settings_edit_list::handle_item: the model 0x34,
 # the four colours 0x32, one screen class for each, and the two emblem screens
 # 0x31 and 0xe9, emblem_screen_id): A opens it, B goes back
-# (c_screen_45d2b8::v10 puts the profile's settings back as they were), one
+# (c_profile_setting_screen::v10 puts the profile's settings back as they were), one
 # down to the next. Then B back out of each screen to the main menu. Times are
 # seconds after the game's input start-up; each step's comment names the screen
 # the press is meant for and, in brackets, the screen id the game source gives

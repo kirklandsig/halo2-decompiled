@@ -3,15 +3,15 @@
    src/actors_sse.cpp): an actor flag its unit mirrors, and the actor
    iterator (12 callers, among them the props code's 0x25db60) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "ai_actor.h"
 #include "squads.h"
-#include "unknown_1e46c0.h"
+#include "ai_actor_traversal.h"
 
 /* sets the actor's flag at +0x225; a unit actor (not a swarm) mirrors it in
    its unit's flags (+0x134 bit 0x20) and clears its flag at +0x226 */
 // @retail 0x1e4650
-void function_1e4650(long actor_index, bool value)
+void actor_set_aggressive_pursuit(long actor_index, bool value)
 {
 	s_actor_datum *actor = actor_datum_get(actor_index);
 
@@ -42,7 +42,7 @@ static inline bool actor_data_iterator_next(s_actor_iterator *iterator)
 
 /* the next actor (only active ones if the iterator asks for them) */
 // @retail 0x1e46c0
-void *function_1e46c0(s_actor_iterator *iterator)
+void *actor_iterator_advance(s_actor_iterator *iterator)
 {
 	void *result = NULL;
 

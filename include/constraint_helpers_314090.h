@@ -3,7 +3,7 @@
 #include "lane_b_constraint_dependencies.h"
 #include "registry_reference_31b9e0.h"
 
-void __cdecl function_1d8dd0(void *block);
+void __cdecl havok_deactivator_free(void *block);
 
 // Description layouts follow the retail constructors and import/export copies.
 // The base occupies twelve bytes, followed by aligned vector fields.
@@ -40,7 +40,7 @@ public:
 	virtual lane_a_solver_result *runtime();
 	virtual void build(lane_a_solver_input const *input, lane_a_solver_output *output);
 	virtual long result_count() const { return 3; }
-	virtual bool_result_2da7f0 valid() const { return true; }
+	virtual s_havok_matrix_comparison_result valid() const { return true; }
 	virtual long kind() const { return 0; }
 	void export_description(c_component_joint_snapshot_4 *description) const;
 	void import_description(c_component_joint_snapshot_4 const *description);
@@ -57,7 +57,7 @@ public:
 	virtual lane_a_solver_result *runtime();
 	virtual void build(lane_a_solver_input const *input, lane_a_solver_output *output);
 	virtual long result_count() const { return 1; }
-	virtual bool_result_2da7f0 valid() const;
+	virtual s_havok_matrix_comparison_result valid() const;
 	virtual long kind() const { return 8; }
 	void export_description(c_component_joint_snapshot_3 *description) const;
 	void import_description(c_component_joint_snapshot_3 const *description);
@@ -75,7 +75,7 @@ public:
 	virtual lane_a_solver_result *runtime();
 	virtual void build(lane_a_solver_input const *input, lane_a_solver_output *output);
 	virtual long result_count() const { return 7; }
-	virtual bool_result_2da7f0 valid() const;
+	virtual s_havok_matrix_comparison_result valid() const;
 	virtual long kind() const { return 6; }
 	void import_fields(c_component_joint_snapshot_5 const *description);
 	void export_description(c_component_joint_snapshot_5 *description) const;
@@ -83,44 +83,44 @@ public:
 	virtual void info(lane_a_constraint_info *output) const;
 };
 
-struct s_314320 : lane_b_constraint_aggregate
+struct s_havok_deactivation_settings : lane_b_constraint_aggregate
 {
 	long field_0;
 	real field_4, field_8, field_c, field_10;
-	s_314320();
+	s_havok_deactivation_settings();
 };
 
-struct s_1d1870
+struct s_havok_sleep_test_result
 {
 	char field_0;
-	s_1d1870() {}
-	s_1d1870(bool value) : field_0(value) {}
+	s_havok_sleep_test_result() {}
+	s_havok_sleep_test_result(bool value) : field_0(value) {}
 };
 class hkEntity;
-class shape_bounds_314650;
+class c_havok_deactivation_shape;
 // The counted reference owns the shared out-of-line registry teardown.
 // These slots reuse the existing registry operations on the common prefix.
-typedef registry_reference_31b9e0 motion_reference_314710;
+typedef c_havok_named_reference motion_reference_314710;
 // Its vector fields make it 16-byte aligned, which is why the game's 0x1d1540
-// allocates 0x70 bytes for the eight-byte subclass c_1d19d0.
+// allocates 0x70 bytes for the eight-byte subclass c_havok_object_deactivator.
 // Retail table 0x414abc has the five registry slots, two motion tests, and kind.
-class c_314710 : public motion_reference_314710
+class c_havok_motion_deactivator : public motion_reference_314710
 {
 public:
-	REFERENCED_NEW_WITH_RELEASE(0x26, void, function_1d8dd0)
+	REFERENCED_NEW_WITH_RELEASE(0x26, void, havok_deactivator_free)
 	float radius_squared;
 	byte unknown0c[4];
 	__m128 position_a, rotation_a, position_b, rotation_b;
 	float distance_a, angle_a, distance_b, angle_b;
-	c_314710(hkEntity *entity);
-	c_314710(s_314320 const *description);
+	c_havok_motion_deactivator(hkEntity *entity);
+	c_havok_motion_deactivator(s_havok_deactivation_settings const *description);
 	virtual void *v3();
-	virtual s_1d1870 function_3144b0(void *body);
-	virtual s_1d1870 function_314580(void *body);
+	virtual s_havok_sleep_test_result havok_body_can_sleep_strict(void *body);
+	virtual s_havok_sleep_test_result havok_body_can_sleep_relaxed(void *body);
 	virtual long kind() { return 2; }
-	float update_radius_squared(shape_bounds_314650 const *shape);
-	void export_description(s_314320 *description) const;
-	void import_description(s_314320 const *description);
+	float update_radius_squared(c_havok_deactivation_shape const *shape);
+	void export_description(s_havok_deactivation_settings *description) const;
+	void import_description(s_havok_deactivation_settings const *description);
 };
 #include "contact_constraint_315510.h"
 #endif

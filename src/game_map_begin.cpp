@@ -1,0 +1,35 @@
+// @flags /O2 /Gr
+/* GAME_MAP_BEGIN.CPP: entering a game: the floating-point control word,
+   the game options, then the subsystems' game-initialize callbacks */
+
+#include "game_subsystem_callbacks.h"
+#include "globals.h"
+#include <float.h>
+
+struct s_game_options;
+
+void game_options_apply(s_game_options const *options);
+
+struct s_subsystem_map_begin_entry
+{
+	void (*field_0)(void);
+	dword field_4[8];
+};
+
+#define g_440de0 (*(s_subsystem_map_begin_entry const (*)[68])((byte const *)g_440dd8 + 8))
+
+// Stores the game options and calls the new map function of every subsystem.
+// @retail 0x137ca0
+void __stdcall game_map_begin(s_game_options const *options)
+{
+	_control87(0x9001f, 0xfffff);
+	g_4e6948->unknown00 = 1;
+	game_options_apply(options);
+	for (dword i = 0; i < 68; i++)
+	{
+		if (g_440de0[i].field_0)
+			g_440de0[i].field_0();
+	}
+	g_4e6948->unknown00 = 0;
+	g_4e6948->flag = 1;
+}

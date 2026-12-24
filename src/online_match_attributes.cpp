@@ -4,7 +4,7 @@
    ranges, the session attributes built from its properties, and the
    properties read back from a search result */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "online_attributes.h"
 #include <xtl.h>
 #include <xonline.h>

@@ -1,5 +1,5 @@
-#include "unknown_4cf790.h"
-#include "unknown_11c920.h"
+#include "transport_and_player_cache.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "input_record.h"
 
@@ -84,7 +84,7 @@ extern s_creature_type_definition_view g_468568;
 /* the object types' definitions; retail's table has 13 entries (g_468664
    follows it); entry 10 (0x4680b8) is g_sound_emitter_type_definition
    (src/sound_emitter.cpp), and entry 12 is the creature definition
-   (src/unknown_118e80.cpp) */
+   (src/creature_object_type.cpp) */
 s_object_type_definition *g_468630[13] =
 {
 	(s_object_type_definition *)&g_467a78,
@@ -137,7 +137,7 @@ s_record_pool *g_502420;
 s_palette_source_globals *g_4e0350;
 s_match_globals *g_4e0348;
 s_range g_485ad4;
-s_player_4e9bd4 g_4e9bd4[4];
+s_camera_observer_state_view g_4e9bd4[4];
 /* the game results object as one global; the names of its pieces are macros (include/game_results_object.h); g_511000 is
    its `input` field in the game build and its own symbol in the check build */
 s_game_results g_game_results;
@@ -151,7 +151,7 @@ byte g_510548;
 long g_51054c;
 byte g_4cf770;
 s_simulation_world *g_4cf77c;
-s_47f048_object *g_4cf780;
+s_havok_body_observer_list *g_4cf780;
 s_sequence_globals g_4701ec = {0, 0, 0, 0, NONE};
 byte *g_4e8c34;
 long *g_510c70;
@@ -160,8 +160,8 @@ s_record_pool *g_4ea950;
 s_record_pool *g_4ee4e4;
 s_record_pool *g_4ee4e8;
 s_bink_globals g_4e9188;
-s_game_proc_table_509448 *g_509448;
-s_game_proc_table_557c6c *g_557c6c;
+s_decal_vertex_cache_view *g_509448;
+s_firing_position_owner_table *g_557c6c;
 c_data_allocator *g_510c2c;
 s_record_pool *g_4e0338;
 s_record_pool *g_4e0320;

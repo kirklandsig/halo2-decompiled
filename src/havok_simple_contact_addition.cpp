@@ -1,0 +1,66 @@
+// @flags /O2 /GL-
+#include "lane_a_contact_manager.h"
+#include "lane_a_motion_leaves.h"
+
+struct lane_a_contact_point { __m128 position, normal; };
+struct s_havok_simple_contact_event : s_havok_contact_event_header
+{
+	lane_a_contact_point *point;
+	void *properties;
+	float speed;
+	// The retail frame reserves four trailing bytes beyond the speed.
+	unsigned long unknown20;
+};
+void __cdecl havok_world_notify_contact_created(s_havok_contact_event_world *, s_havok_contact_event_header *);
+void __cdecl havok_entity_body_report_new_contact(s_havok_event_listener_groups *, s_havok_contact_event_header *);
+
+static __forceinline c_havok_keyframed_motion *havok_simple_contact_get_motion(lane_a_contact_entity const *entity)
+{
+	c_havok_keyframed_motion *motion;
+	memcpy(&motion, (unsigned char const *)entity + 0x3c, sizeof(motion));
+	return motion;
+}
+
+// The velocities live in the helper's own block, so the event call does not alias them.
+static __forceinline float havok_contact_get_closing_speed(lane_a_contact_entity const *entity_a,
+	lane_a_contact_entity const *entity_b, lane_a_contact_point const *point)
+{
+	__m128 velocity_a, velocity_b;
+	havok_simple_contact_get_motion(entity_a)->velocity_at(&point->position, &velocity_a);
+	havok_simple_contact_get_motion(entity_b)->velocity_at(&point->position, &velocity_b);
+	__m128 relative = _mm_sub_ps(velocity_b, velocity_a);
+	__m128 products = _mm_mul_ps(relative, point->normal);
+	float speed;
+	_mm_store_ss(&speed, _mm_add_ss(_mm_shuffle_ps(products, products, 0xaa),
+		_mm_add_ss(_mm_shuffle_ps(products, products, 0x55), products)));
+	return speed;
+}
+
+// @retail 0x318a90
+unsigned short lane_a_simple_contact_manager::add(lane_a_contact_body const *first,
+	lane_a_contact_body const *second, void const *, lane_a_contact_point const *point)
+{
+	lane_a_contact_entity *entity_a = a;
+	lane_a_contact_entity *entity_b = b;
+	float speed = havok_contact_get_closing_speed(entity_a, entity_b, point);
+	lane_a_contact_point copy;
+	copy.position = point->position;
+	copy.normal = point->normal;
+	s_havok_simple_contact_event event;
+	lane_a_contact_removed_payload payload;
+	payload.id = 0;
+	payload.manager = this;
+	memcpy(event.unknown0, &payload.id, sizeof(payload.id));
+	memcpy(event.unknown0 + 4, &payload.manager, 4);
+	memcpy(event.unknown0 + 8, &first, 4);
+	memcpy(event.unknown0 + 12, &second, 4);
+	event.point = &copy;
+	event.properties = 0;
+	event.speed = speed;
+	havok_world_notify_contact_created(world, &event);
+	if (entity_a->listeners_60.size)
+		havok_entity_body_report_new_contact(entity_a, &event);
+	if (entity_b->listeners_60.size)
+		havok_entity_body_report_new_contact(entity_b, &event);
+	return 0;
+}

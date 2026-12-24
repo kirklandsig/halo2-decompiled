@@ -1,0 +1,451 @@
+// @flags /O1 /arch:SSE /Gr
+/* ONLINE_ACCOUNT_PICKER.CPP: the gamertag select screen (vtable 0x459fb0)
+   and its list (vtable 0x459f58) */
+
+#include "base_definitions.h"
+#include <string.h>
+#include "player_slot_sign_in.h"
+#include "dialog_screens.h"
+#include "ui_widget_base.h"
+#include "settings_and_options_screens.h"
+
+void profile_edit_end();
+long console_get_region();
+void ui_play_sound(long sound);
+bool online_user_requires_passcode(const XONLINE_USER *user);
+c_ui_screen *__stdcall passcode_screen_load(s_screen_parameters *parameters);
+bool __stdcall dialog_callback_dashboard_account_signup(long controller_index);
+/* xbox_image_launch.cpp: never returns */
+void xbox_open_system_menu(long page, dword context, dword parameter1, dword parameter2);
+
+#if !GAME_BUILD // a field of the window manager in the whole game (globals.h)
+extern bool g_54d5a0;
+#endif
+
+/* a gamertag the list shows (0x74 bytes) */
+struct s_gamertag_datum
+{
+	word salt;
+	word type;
+	XONLINE_USER user;
+};
+
+/* ---- the list ---- */
+
+/* the gamertag select list (vtable 0x459f58): the gamertags to choose from */
+class c_gamertag_select_list : public c_ui_item_list
+{
+public:
+	c_gamertag_select_list(word user_flags);
+
+	/* fills the list with the gamertags to choose from */
+	virtual void v1();
+	/* folded with c_legalese_acceptance_list's (user_interface_list_methods.cpp) */
+	virtual void *get_item_data() { return items; }
+	/* retail shares the library's return 4 (0x334304) */
+	virtual long get_item_count() { return 4; }
+	virtual void v20(c_ui_widget *widget, long index);
+
+	void handle_item(s_controller_reference **controller, long *item);
+	void reload_if_changed();
+	void focus_signed_in_gamertag();
+
+	c_ui_list_entry items[4];
+	word gamertags[0x22][0x40];
+	c_list_item_handler handler;
+	long value13a0;
+};
+
+// @retail 0x24ae4b
+c_gamertag_select_list::c_gamertag_select_list(word user_flags) :
+	c_ui_item_list(user_flags),
+	handler(this, (list_item_method)&c_gamertag_select_list::handle_item)
+{
+	value13a0 = 0;
+	data = user_interface_data_new("gamertag list", 0x22, 0x74);
+	record_pool_activate(data);
+	delegate_register(&item_handlers, &handler);
+}
+
+// @retail 0x24aee4 destructor c_gamertag_select_list
+// @retail 0x24aec6 deleting c_gamertag_select_list
+
+/* signs the controller's player slot in with the chosen gamertag, or creates
+   a new profile */
+// @retail 0x24b2ea
+void c_gamertag_select_list::handle_item(s_controller_reference **controller, long *item)
+{
+	if (*item != NONE)
+	{
+		s_gamertag_datum *datum = &((s_gamertag_datum *)data->data)[*item & 0xffff];
+
+		if (datum->type == 0x1971)
+		{
+			dialog_choice_show(3, 0x35, 4, 1 << (*controller)->controller_index, dialog_callback_dashboard_account_signup, 0, 0);
+		}
+		else if (datum->type == 0x1023)
+		{
+			if (g_54d5a0)
+			{
+				ui_play_sound(2);
+			}
+			else
+			{
+				long player = (*controller)->controller_index;
+
+				if (!TEST_FIELD_BIT(((s_player_slot_sign_in_view *)g_54e8e0)[player].signed_in))
+				{
+					player_slot_profile_get(player)->sign_in(0);
+				}
+				get_screen()->start_animation(3);
+			}
+		}
+		else
+		{
+			s_player_slot_profile *profile = player_slot_profile_get((*controller)->controller_index);
+
+			profile->user = datum->user;
+			if (online_user_requires_passcode(&datum->user))
+			{
+				s_screen_parameters parameters;
+
+				parameters.field_c = 0;
+				screen_parameters_initialize((s_message *)&parameters, 6, 0, 1 << (*controller)->controller_index, 3, 4, (long)passcode_screen_load);
+				parameters.load(&parameters);
+			}
+			else
+			{
+				profile->sign_in(0);
+				get_screen()->start_animation(3);
+			}
+		}
+	}
+}
+
+#pragma intrinsic(memset, memcpy)
+
+void list_detach_children(c_ui_item_list *list);
+DWORD online_get_users(XONLINE_USER *users);
+void player_slot_get_online_user(long player, dword *out);
+void unicode_string_copy(word *destination, const word *source, long maximum_count);
+void unicode_string_snprintf(word *buffer, long maximum_count, const word *format, ...);
+void ui_definition_get_string(long string_handle, word *buffer);
+bool player_slots_has_online_user(void);
+word online_user_find_guest_number(XONLINE_USER const *user, XONLINE_USER const *users);
+#include "input_gamepads.h"
+
+/* a Live user's flags: the guest number in the low bits */
+struct s_xuid_flags_view
+{
+	dword guest_number : 2;
+	dword : 30;
+};
+
+/* a Live user's gamertag ("" for no user) */
+inline char const *online_user_get_gamertag(XONLINE_USER const *user)
+{
+	char const *gamertag = "";
+
+	if (user)
+	{
+		gamertag = user->szGamertag;
+	}
+	return gamertag;
+}
+
+// @retail 0x24af1a
+void c_gamertag_select_list::v1()
+{
+	c_ui_screen *screen = get_screen();
+	word new_profile[0x100];
+	word sign_in[0x100];
+	word guest_format[0x100];
+	XONLINE_USER users[0x10];
+	XONLINE_USER signed_in_users[4];
+	long count;
+	long datum_index;
+	s_gamertag_datum *datum;
+	long index;
+	long i;
+	long user_count;
+
+	new_profile[0] = 0;
+	sign_in[0] = 0;
+	((c_widget *)screen)->screen_get_string(0x1200022f, sign_in);
+	((c_widget *)screen)->screen_get_string(0xd000230, new_profile);
+	list_detach_children(this);
+	count = 0;
+	if (!player_slots_has_online_user())
+	{
+		unicode_string_copy(gamertags[0], new_profile, 0x40);
+		datum_index = record_pool_allocate(data);
+		datum = &((s_gamertag_datum *)data->data)[datum_index & 0xffff];
+		datum->type = 0x1023;
+		memset(&datum->user, 0, sizeof(datum->user));
+		add_child(&items[0]);
+		count = 1;
+	}
+	guest_format[0] = 0;
+	ui_definition_get_string(0x2d000231, guest_format);
+	user_count = online_get_users(users);
+	for (index = 0; index != NONE; index = next_controller_index(index))
+	{
+		if (TEST_FIELD_BIT(((s_player_slot_sign_in_view *)g_54e8e0)[index].live))
+		{
+			player_slot_get_online_user(index, (dword *)&signed_in_users[index]);
+		}
+		else
+		{
+			memset(&signed_in_users[index], 0, sizeof(signed_in_users[index]));
+		}
+	}
+	for (i = 0; i < (word)user_count; i++)
+	{
+		XONLINE_USER *user = &users[i];
+		char const *gamertag = online_user_get_gamertag(user);
+		word guest_number = online_user_find_guest_number(user, signed_in_users);
+
+		if (guest_number)
+		{
+			datum_index = record_pool_allocate(data);
+			datum = &((s_gamertag_datum *)data->data)[datum_index & 0xffff];
+			memcpy(&datum->user, user, sizeof(datum->user));
+			XONLINE_USER *guest = &datum->user;
+			if (guest_number <= 3)
+			{
+				((s_xuid_flags_view *)&guest->xuid.dwUserFlags)->guest_number = guest_number;
+			}
+			unicode_string_snprintf(gamertags[count], 0x40, guest_format, guest_number, gamertag);
+		}
+		else
+		{
+			datum_index = record_pool_allocate(data);
+			datum = &((s_gamertag_datum *)data->data)[datum_index & 0xffff];
+			datum->user = *user;
+			unicode_string_snprintf(gamertags[count], 0x40, L"%hs", gamertag);
+		}
+		if ((unsigned long)count < 4)
+		{
+			add_child(&items[count]);
+		}
+		count++;
+	}
+	unicode_string_copy(gamertags[count], sign_in, 0x40);
+	datum_index = record_pool_allocate(data);
+	datum = &((s_gamertag_datum *)data->data)[datum_index & 0xffff];
+	memset(&datum->user, 0, sizeof(datum->user));
+	datum->type = 0x1971;
+	if ((unsigned long)count < 4)
+	{
+		add_child(&items[count]);
+	}
+	value13a0 = g_4e6364;
+	((c_widget *)this)->c_widget::v9();
+	focus_signed_in_gamertag();
+}
+// @retail 0x24b2ac
+void c_gamertag_select_list::v20(c_ui_widget *widget, long index)
+{
+	c_ui_widget *text = widget->find_child(6, 0, false);
+
+	if (text)
+	{
+		short gamertag = (short)widget_item(widget)->value70;
+
+		text->widget_get_text_buffer()->set_text(gamertags[gamertag]);
+	}
+}
+
+unsigned long string_length_limited(char const *string, unsigned long size);
+bool player_profile_load(long file_index, s_player_profile_settings *settings);
+bool gamertag_is_equal(char const *a, char const *b);
+
+/* focuses the gamertag the controller's profile last signed in with */
+// @retail 0x24b1fb
+void c_gamertag_select_list::focus_signed_in_gamertag()
+{
+	s_player_profile_settings settings;
+	long controller_index = get_controller_index();
+
+	long profile_index = player_slot_profile_get(controller_index)->profile_index;
+
+	if (player_profile_load(profile_index, &settings))
+	{
+		char gamertag[16];
+
+		strncpy(gamertag, (char const *)settings.unknown048, 16);
+		gamertag[15] = 0;
+		if ((long)string_length_limited(gamertag, 15) > 0)
+		{
+			s_list_item_iterator iterator;
+
+			iterator.iterator.data = data;
+			iterator.iterator.index = NONE;
+			iterator.iterator.datum_index = NONE;
+			while (list_item_iterator_next(&iterator))
+			{
+				s_gamertag_datum *datum = (s_gamertag_datum *)iterator.item;
+
+				if (datum->type != 0x1023 && datum->type != 0x1971)
+				{
+					XONLINE_USER *user = &datum->user;
+					char const *name = "";
+
+					if (user)
+					{
+						name = user->szGamertag;
+					}
+					if (gamertag_is_equal(gamertag, name))
+					{
+						select_datum(iterator.iterator.datum_index);
+						break;
+					}
+				}
+			}
+		}
+	}
+}
+
+c_ui_screen *__stdcall online_open_account_picker(s_screen_parameters *parameters);
+
+/* reloads the screen when the signed in users changed */
+// @retail 0x24b1bf
+void c_gamertag_select_list::reload_if_changed()
+{
+	if (g_4e6364 != value13a0)
+	{
+		s_screen_parameters parameters;
+
+		parameters.field_c = 0;
+		screen_parameters_initialize((s_message *)&parameters, 6, 0, (short)user_flags, 3, 4, (long)online_open_account_picker);
+		parameters.load(&parameters);
+	}
+}
+
+/* ---- the screen ---- */
+
+class c_gamertag_select_screen : public c_screen_with_menu
+{
+public:
+	c_gamertag_select_screen(long a, long b, word user_flags);
+
+	virtual void v3();
+	virtual bool v10(s_widget_event *event);
+	virtual screen_load_proc get_load_proc();
+
+	c_gamertag_select_list list;
+};
+
+// Creates and initializes the gamertag selection screen for the specified controllers.
+// @retail 0x24b4a9
+c_ui_screen *__stdcall online_open_account_picker(s_screen_parameters *parameters)
+{
+	c_gamertag_select_screen *screen = new c_gamertag_select_screen(parameters->a, parameters->b, parameters->user_flags);
+
+	screen->m6c = true;
+	screen->screen_queue_in_window(parameters);
+	return screen;
+}
+
+// @retail 0x24b4e7
+c_gamertag_select_screen::c_gamertag_select_screen(long a, long b, word user_flags) :
+	c_screen_with_menu(0x14, a, b, user_flags, &list),
+	list(user_flags)
+{
+}
+
+// @retail 0x24b537 destructor c_gamertag_select_screen
+// @retail 0x24b519 deleting c_gamertag_select_screen
+
+// @retail 0x24b54c
+bool c_gamertag_select_screen::v10(s_widget_event *event)
+{
+	bool result;
+
+	if (event->type == 5 && (event->param == 0xd || event->param == 1))
+	{
+		start_animation(3);
+		if (g_54e5d0.profile_index != NONE)
+		{
+			profile_edit_end();
+		}
+		result = true;
+	}
+	else
+	{
+		result = c_ui_screen::v10(event);
+	}
+	return result;
+}
+
+// @retail 0x24b584
+void c_gamertag_select_screen::v3()
+{
+	long region;
+	c_ui_widget *text;
+
+	list.reload_if_changed();
+	region = console_get_region();
+	text = find_child(6, 2, false);
+	if (text)
+	{
+		text->value6e = region == 0;
+	}
+	c_ui_widget::v3();
+}
+
+// @retail 0x24ae45
+screen_load_proc c_gamertag_select_screen::get_load_proc()
+{
+	return online_open_account_picker;
+}
+
+/* the dashboard's new account sign up */
+// @retail 0x24b407
+bool __stdcall dialog_callback_dashboard_account_signup(long controller_index)
+{
+	xbox_open_system_menu(3, 0, 0, 0);
+	return true;
+}
+
+bool xuid_equal(XUID const *a, XUID const *b, bool compare_guest_number);
+
+/* the guest number a new guest of this user takes: the lowest one none of
+   the signed in users with the same account has (0 when the user is not
+   signed in, or no number is free) */
+/* a user's xuid (NULL for no user) */
+inline XUID const *online_user_get_xuid(XONLINE_USER const *user)
+{
+	XUID const *xuid = NULL;
+
+	if (user)
+	{
+		xuid = &user->xuid;
+	}
+	return xuid;
+}
+
+// Returns the lowest free guest number, or zero if the account is absent or all guest slots are taken.
+// @retail 0x24b416
+word online_user_find_guest_number(XONLINE_USER const *user, XONLINE_USER const *users)
+{
+	word guest_number = 0;
+	bool signed_in = false;
+
+	for (long candidate = 1; candidate <= 3 && guest_number == 0; candidate++)
+	{
+		guest_number = (word)candidate;
+		for (long index = 0; index != NONE && guest_number != 0; index = next_controller_index(index))
+		{
+			if (xuid_equal(online_user_get_xuid(&users[index]), online_user_get_xuid(user), false))
+			{
+				signed_in = true;
+				if ((users[index].xuid.dwUserFlags & 3) == candidate)
+				{
+					guest_number = 0;
+				}
+			}
+		}
+	}
+	return signed_in ? (word)guest_number : 0;
+}

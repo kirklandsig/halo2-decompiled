@@ -1,0 +1,43 @@
+// @flags /O2 /GL-
+// Havok (third-party physics library): an object placed by a transform with
+// an array of its own, empty when built.
+#include "placed_shape_312800.h"
+#include "havok_bsp_surface_keys.h"
+
+// @retail 0x30bb50
+c_contact_query_transform_volume::c_contact_query_transform_volume(c_contact_query_transform_info const *info)
+	: c_havok_placed_query_shape(info)
+{
+}
+
+unsigned int c_contact_query_transform_volume::v1(char *buffer, unsigned int size)
+{
+	return ((c_a *)this)->c_a::v1(buffer, size);
+}
+
+void c_contact_query_transform_volume::v2(char const *name)
+{
+	((c_a *)this)->c_a::v2(name);
+}
+
+void c_contact_query_transform_volume::v4(unsigned long unused)
+{
+	((c_a *)this)->c_a::v4(unused);
+}
+
+void c_contact_query_transform_volume::get_bounds(__m128 *out) const
+{
+	c_havok_placed_query_shape::havok_query_shape_get_bounds((s_havok_query_volume_bounds *)out);
+}
+
+void callback_empty();
+
+void c_contact_query_transform_volume::slot_9()
+{
+	callback_empty();
+}
+
+void c_contact_query_transform_volume::set_shape(c_havok_query_volume_shape *shape)
+{
+	c_havok_placed_query_shape::havok_placed_shape_replace(shape);
+}

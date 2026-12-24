@@ -529,9 +529,9 @@ FRAMES_HEAVY = 7        # one in so many drawn, each far more than the host does
 FRAMES_AT_ONCE = 3      # runs side by side
 
 # the game's built-in vertex program, which draw_test.cpp runs: its words
-# are read from the game's source (the array function_1c2e0 hands out
+# are read from the game's source (the array vertex_shader_get_program hands out
 # when a shader has no program of its own) into a header in OUT
-GAME_PROGRAM = ("src/unknown_01cf50.cpp", "g_43f2b0")
+GAME_PROGRAM = ("src/render_device.cpp", "g_43f2b0")
 FRAME_FILE_NUMBER = 4
 FRAME_RUNS_AT_ONCE = 3  # runs of a frame test side by side (round 372)
 # the host's software Vulkan device, by a part of its name
@@ -540,7 +540,7 @@ SOFTWARE_VULKAN_DEVICE = "llvmpipe"
 # tests that run the game's own graphics code on the device: the test and
 # the game sources it links (they need the compiler layer's C headers, so
 # they are skipped, and said so, when the layer cannot compile them)
-GAME_TESTS = {"game_graphics_test.cpp": ["src/unknown_0158f0.cpp", "src/unknown_015d00.cpp"]}
+GAME_TESTS = {"game_graphics_test.cpp": ["src/texture_creation.cpp", "src/push_buffer_reserve.cpp"]}
 
 # the device: host code for the host's own 32-bit ABI, built as
 # port/runtime is (-mstackrealign: the game's code keeps the stack 4-byte

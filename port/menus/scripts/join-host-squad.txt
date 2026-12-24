@@ -9,12 +9,12 @@
 # link and a new game's lobby (as join-host.txt), where it waits, never
 # starting the game, while the other two copies join it (one with two players).
 # With one player here and three members (copies) in the session, the host's B
-# opens the squad leader screen (0xb1, function_2511b6 and function_2512f8:
-# function_199f34 counts the session's members, not its players; with two
+# opens the squad leader screen (0xb1, session_lobby_back_pressed and session_lobby_leader_ask_to_leave:
+# session_party_machine_count counts the session's members, not its players; with two
 # members it is the choice dialog 0x8b): B closes it; B opens it again, and A
 # on its first entry makes that player's copy the lobby's leader
-# (function_19a179; function_19a7e9 then stops a countdown only if one runs,
-# function_19a902): this copy stays in the lobby as a member. Its B then gives
+# (session_party_transfer_leadership; session_lobby_interrupt_countdown then stops a countdown only if one runs,
+# session_lobby_is_starting): this copy stays in the lobby as a member. Its B then gives
 # the choice dialog 0x8b, and up, A leave; B back out of each screen to the
 # main menu, B there (the sign-out dialog) and B again (the profile stays
 # signed in). The runner's guard stops the run if the lobby is ever asked to

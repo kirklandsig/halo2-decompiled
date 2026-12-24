@@ -3,47 +3,47 @@
 // game's own file and compared with the console's numbers.
 // console_results_test.py builds it once for each value of PORT_RESULT_TEST
 // and each build level, and runs it.
-//   1  the sound driver's fixed-point helpers (src/unknown_2221d0.cpp)
-//   2  the camera shake's three angles and three offsets (src/unknown_153950.cpp)
-//   3  the random points of a view's drifting layers (src/unknown_02b400.cpp)
-//   4  a real too large for its byte (src/unknown_11eed0.cpp)
-//   5  an object in no cluster beside a group of actors (src/unknown_26b230.cpp)
-//   6  a vector made unit length (src/unknown_030290.cpp)
-//   7  the same with a fallback, and the shared headers' copies (src/unknown_11fc80.cpp)
-//   8  a new particle's four random words (src/unknown_247fd0.cpp)
-//   9  a box's corners from its 16-bit places (src/unknown_2e0000.cpp)
-//  10  the direction a player faces, from two angles (src/unknown_1502e0.cpp)
-//  11  a direction's two angles (src/unknown_11cb00.cpp)
+//   1  the sound driver's fixed-point helpers (src/sound_dsp_fixed_point.cpp)
+//   2  the camera shake's three angles and three offsets (src/camera_effects.cpp)
+//   3  the random points of a view's drifting layers (src/view_projection_and_weather.cpp)
+//   4  a real too large for its byte (src/motion_smoothing.cpp)
+//   5  an object in no cluster beside a group of actors (src/ai_clumps.cpp)
+//   6  a vector made unit length (src/render_light_setup.cpp)
+//   7  the same with a fallback, and the shared headers' copies (src/polygon_clip_and_projection.cpp)
+//   8  a new particle's four random words (src/particle_spawning.cpp)
+//   9  a box's corners from its 16-bit places (src/havok_sweep_box_bounds.cpp)
+//  10  the direction a player faces, from two angles (src/player_interaction.cpp)
+//  11  a direction's two angles (src/quaternion_and_segment_math.cpp)
 //  12  a unit's aim turned toward the direction it wants (src/unit_object_type.cpp)
-//  13  the angle a rigid body turned in a physics step (src/unknown_31a8c0.cpp);
+//  13  the angle a rigid body turned in a physics step (src/havok_mean_velocity_integration.cpp);
 //     23 and 24 the same for two other kinds of motion (src/lane_a_motion_leaves.cpp,
-//     src/unknown_31a0d0.cpp)
-//  14  a player's movement held to full speed (src/unknown_1502e0.cpp)
+//     src/havok_sphere_solver_results.cpp)
+//  14  a player's movement held to full speed (src/player_interaction.cpp)
 //  15-22  a direction from two angles, in the other places that write it out: the
-//     shared header, the fog (src/unknown_130f60.cpp), a projectile's aim
-//     (src/projectiles.cpp), two cameras (src/unknown_23d970.cpp, 23d030.cpp),
-//     src/unknown_0350e0.cpp, a player's controls (src/unknown_082b70.cpp) and
-//     a sound's place (src/unknown_29f180.cpp)
+//     shared header, the fog (src/cluster_sky_fog.cpp), a projectile's aim
+//     (src/projectiles.cpp), two cameras (src/camera_director_and_spectator.cpp, 23d030.cpp),
+//     src/render_lights_shadows_sky.cpp, a player's controls (src/simulation_control_packets.cpp) and
+//     a sound's place (src/recorded_animation_legacy_fields.cpp)
 //  25  a unit's aim held to the limits of its seat (src/unit_object_type.cpp)
-//  26  the nearest points of two edges of touching bodies (src/unknown_308590.cpp)
-//  27  the corner a triangle loses to an edge there (src/unknown_303360.cpp)
-//  28  the cells a box and a sphere touch in a tree's grid (src/unknown_2ff8b0.cpp)
-//  29  the squad an actor chooses to go to (src/unknown_1b2ff0.cpp)
+//  26  the nearest points of two edges of touching bodies (src/havok_segment_closest_points.cpp)
+//  27  the corner a triangle loses to an edge there (src/havok_convex_triangle_tests.cpp)
+//  28  the cells a box and a sphere touch in a tree's grid (src/havok_surface_tree_queries.cpp)
+//  29  the squad an actor chooses to go to (src/actor_behavior_patrol.cpp)
 //  30  the root of a sum of products: the shared header's two sums and a float
-//     root, as port/compat/math.h reads them (include/unknown_0259d0.h)
+//     root, as port/compat/math.h reads them (include/real_math_types.h)
 //  31  a path round an obstacle: the lengths of four functions of
-//     src/unknown_2c0d00.cpp and the choice between two corners
+//     src/path_obstacles_and_smoothing.cpp and the choice between two corners
 //  32  a script function's result: the word stored for the caller, of which a
-//     function sets as many bytes as its type has (src/unknown_209520.cpp, with
+//     function sets as many bytes as its type has (src/hs_script_execution.cpp, with
 //     src/hs_evaluation.cpp as a second object, 132)
 //  33  two rotations' product and a vector turned by one, as every moving
-//     body's step uses them (src/unknown_319300.cpp, src/unknown_2db630.cpp)
+//     body's step uses them (src/havok_quaternion_product.cpp, src/havok_quaternion_rotation.cpp)
 //  34  a rotation set from a matrix: the trace, the root and the scale stay
-//     unrounded up to the four results (src/unknown_2da2d0.cpp)
+//     unrounded up to the four results (src/havok_quaternion_from_rotation.cpp)
 //  35  a body's speed from the surfaces under it: each surface's root goes
 //     into the sum unrounded, and two roots are held against 0.0001 before
-//     they are rounded (src/unknown_1cec30.cpp)
-//  36  a power of two (src/unknown_192b90.cpp): the Linux and the Windows
+//     they are rounded (src/havok_components.cpp)
+//  36  a power of two (src/sound_speaker_gains.cpp): the Linux and the Windows
 //     program ask the same library function for it (the compile command names
 //     exp2 as no builtin, port/probe.py); no console's number
 // 22 and 28 wait for the source change they test: console_results_test.py leaves them out.
@@ -53,79 +53,79 @@
 // the calls in the matched code; nothing here reads the player's executable.
 
 #if PORT_RESULT_TEST == 1
-#include "../../src/unknown_2221d0.cpp"
+#include "../../src/sound_dsp_fixed_point.cpp"
 #elif PORT_RESULT_TEST == 2
-#include "../../src/unknown_153950.cpp"
+#include "../../src/camera_effects.cpp"
 #elif PORT_RESULT_TEST == 3
-#include "../../src/unknown_02b400.cpp"
+#include "../../src/view_projection_and_weather.cpp"
 #elif PORT_RESULT_TEST == 5
-#include "../../src/unknown_26b230.cpp"
+#include "../../src/ai_clumps.cpp"
 #elif PORT_RESULT_TEST == 6
-#include "../../src/unknown_030290.cpp"
+#include "../../src/render_light_setup.cpp"
 #elif PORT_RESULT_TEST == 7
-#include "../../src/unknown_11fc80.cpp"
+#include "../../src/polygon_clip_and_projection.cpp"
 #include "../../include/normalize3d.h"
 #include "../../include/point2f_normalize.h"
-#include "../../include/unknown_11cc90.h"
+#include "../../include/vector_magnitudes.h"
 #elif PORT_RESULT_TEST == 8
-#include "../../src/unknown_247fd0.cpp"
+#include "../../src/particle_spawning.cpp"
 #elif PORT_RESULT_TEST == 9
-#include "../../src/unknown_2e0000.cpp"
+#include "../../src/havok_sweep_box_bounds.cpp"
 #elif PORT_RESULT_TEST == 10 || PORT_RESULT_TEST == 14
-#include "../../src/unknown_1502e0.cpp"
+#include "../../src/player_interaction.cpp"
 #elif PORT_RESULT_TEST == 11
-#include "../../src/unknown_11cb00.cpp"
+#include "../../src/quaternion_and_segment_math.cpp"
 #elif PORT_RESULT_TEST == 12 || PORT_RESULT_TEST == 25
 #include "../../src/unit_object_type.cpp"
 #include "../../src/clamped_arccosine.cpp"
-#include "../../src/unknown_0c7750.cpp"
+#include "../../src/unit_turn_motion.cpp"
 #elif PORT_RESULT_TEST == 13
-#include "../../src/unknown_31a8c0.cpp"
+#include "../../src/havok_mean_velocity_integration.cpp"
 #elif PORT_RESULT_TEST == 23
 #include "../../src/lane_a_motion_leaves.cpp"
 #elif PORT_RESULT_TEST == 24
-#include "../../src/unknown_31a0d0.cpp"
+#include "../../src/havok_sphere_solver_results.cpp"
 #elif PORT_RESULT_TEST == 26
-#include "../../src/unknown_308590.cpp"
+#include "../../src/havok_segment_closest_points.cpp"
 #include <string.h>
 typedef float real; /* the file names no types of the game */
 #elif PORT_RESULT_TEST == 27
-#include "../../src/unknown_303360.cpp"
+#include "../../src/havok_convex_triangle_tests.cpp"
 #include <string.h>
 typedef float real; /* the file names no types of the game */
 #elif PORT_RESULT_TEST == 28
-#include "../../src/unknown_2ff8b0.cpp"
+#include "../../src/havok_surface_tree_queries.cpp"
 #include <string.h>
 typedef float real; /* the file names no types of the game */
 #elif PORT_RESULT_TEST == 29
-#include "../../src/unknown_1b2ff0.cpp"
+#include "../../src/actor_behavior_patrol.cpp"
 #include <string.h>
 #elif PORT_RESULT_TEST == 30
-#include "../../include/unknown_11c920.h"
-#include "../../include/unknown_0259d0.h"
+#include "../../include/base_definitions.h"
+#include "../../include/real_math_types.h"
 #include <math.h>
 #include <string.h>
 #elif PORT_RESULT_TEST == 31
-#include "../../src/unknown_2c0d00.cpp"
+#include "../../src/path_obstacles_and_smoothing.cpp"
 #include <string.h>
 #elif PORT_RESULT_TEST == 32
-#include "../../src/unknown_209520.cpp"
+#include "../../src/hs_script_execution.cpp"
 #include <string.h>
 #elif PORT_RESULT_TEST == 132
 #include "../../src/hs_evaluation.cpp"
 #elif PORT_RESULT_TEST == 33
-#include "../../include/unknown_11c920.h"
-#include "../../src/unknown_319300.cpp"
-#include "../../src/unknown_2db630.cpp"
+#include "../../include/base_definitions.h"
+#include "../../src/havok_quaternion_product.cpp"
+#include "../../src/havok_quaternion_rotation.cpp"
 #include <string.h>
 #elif PORT_RESULT_TEST == 34
-#include "../../src/unknown_2da2d0.cpp"
+#include "../../src/havok_quaternion_from_rotation.cpp"
 #include <string.h>
 #elif PORT_RESULT_TEST == 35
-#include "../../src/unknown_1cec30.cpp"
+#include "../../src/havok_components.cpp"
 #include <string.h>
 #elif PORT_RESULT_TEST == 36
-#include "../../src/unknown_192b90.cpp"
+#include "../../src/sound_speaker_gains.cpp"
 #include <string.h>
 #elif PORT_RESULT_TEST == 136
 /* the second object of part 36: the two library functions a power of two could
@@ -148,29 +148,29 @@ double __cdecl exp2(double x)
 }
 }
 #elif PORT_RESULT_TEST == 15
-#include "../../include/unknown_11c920.h"
-#include "../../include/unknown_0259d0.h"
+#include "../../include/base_definitions.h"
+#include "../../include/real_math_types.h"
 #include <math.h>
 #include <string.h>
 #include "../../include/vector_angles.h"
 #elif PORT_RESULT_TEST == 16
-#include "../../src/unknown_130f60.cpp"
+#include "../../src/cluster_sky_fog.cpp"
 #elif PORT_RESULT_TEST == 17
 #include "../../src/projectiles.cpp"
 #elif PORT_RESULT_TEST == 18
-#include "../../src/unknown_23d970.cpp"
+#include "../../src/camera_director_and_spectator.cpp"
 #elif PORT_RESULT_TEST == 19
-#include "../../src/unknown_23d030.cpp"
+#include "../../src/camera_free_and_orbit.cpp"
 #elif PORT_RESULT_TEST == 20
-#include "../../src/unknown_0350e0.cpp"
+#include "../../src/render_lights_shadows_sky.cpp"
 #elif PORT_RESULT_TEST == 21
-#include "../../src/unknown_082b70.cpp"
+#include "../../src/simulation_control_packets.cpp"
 #elif PORT_RESULT_TEST == 22
-#include "../../src/unknown_29f180.cpp"
+#include "../../src/recorded_animation_legacy_fields.cpp"
 #include <string.h>
 typedef vec3 vector3f; /* the file's own name for it */
 #else
-#include "../../src/unknown_11eed0.cpp"
+#include "../../src/motion_smoothing.cpp"
 #endif
 
 #if PORT_RESULT_TEST != 132 && PORT_RESULT_TEST != 136 /* a part's second object has no test of its own */
@@ -234,7 +234,7 @@ static void port_test(void)
 	for (int i = 0; i < 10; i++)
 	{
 		unsigned int before = port_tags();
-		wrong += function_2221d0(value[i]) != console[i];
+		wrong += sound_dsp_encode_fixed24(value[i]) != console[i];
 		left += port_tags() != before;
 		lost += port_any(1.5f) != 3.0f;
 	}
@@ -256,14 +256,14 @@ s_speed_table *g_502120 = &port_table;
 s_random_globals *g_4e7408 = &port_random;
 transform4x3f *g_4687d0 = &port_identity;
 
-void function_141ce0(real a, real b, real c, transform4x3f *)
+void matrix4x3_from_euler_angles(real a, real b, real c, transform4x3f *)
 {
 	port_angles[0] = a;
 	port_angles[1] = b;
 	port_angles[2] = c;
 }
 
-int __fastcall function_142a60(transform4x3f const *, transform4x3f const *shake, transform4x3f *)
+int __fastcall matrix4x3_concatenate(transform4x3f const *, transform4x3f const *shake, transform4x3f *)
 {
 	port_offset = shake->position;
 	return 0;
@@ -281,7 +281,7 @@ static void port_test(void)
 	port_random.seed = port_seed = 277;
 	for (int i = 0; i < 100; i++)
 	{
-		function_1546f0(0, &matrix);
+		camera_effects_apply_motion(0, &matrix);
 		port_draw();
 		port_draw();
 		real angle = port_draw() * 2.0f - 1.0f;
@@ -313,7 +313,7 @@ transform4x3f *g_4687d0 = &port_identity;
 /* what the file's start-up line reads and the function below calls */
 extern real const g_45e628 = 1.0f;
 s_frame_storage g_frame_storage;
-s_frame_parameters_12a50 g_frame_parameters;
+s_render_frame_parameters g_frame_parameters;
 
 void point2f_set(point2f *point, real x, real y)
 {
@@ -321,8 +321,8 @@ void point2f_set(point2f *point, real x, real y)
 	point->y = y;
 }
 
-void function_141590(transform4x3f const *, transform4x3f *) {}
-int __fastcall function_142a60(transform4x3f const *, transform4x3f const *, transform4x3f *) { return 0; }
+void matrix4x3_invert(transform4x3f const *, transform4x3f *) {}
+int __fastcall matrix4x3_concatenate(transform4x3f const *, transform4x3f const *, transform4x3f *) { return 0; }
 
 /* the first call for a view draws its four points; with no depth
    to fill (every bound 0) it ends soon after */
@@ -336,7 +336,7 @@ static void port_test(void)
 	{
 		port_random.seed = port_seed = 277 + i;
 		g_4b9a04[0].initialized = false;
-		function_27aa0();
+		layered_fog_update();
 		for (int j = 0; j < 4; j++)
 		{
 			point2f const *point = &g_4b9a04[0].points[j];
@@ -369,7 +369,7 @@ extern "C" void __cdecl port_qsort(void *, size_t, size_t, int (__cdecl *)(void 
 }
 
 /* one object, in no cluster (index -1) */
-s_object *function_baeb0(s_type_f1af8e *iterator)
+s_object *object_advance_walk(s_object_table_cursor *iterator)
 {
 	if (port_given)
 		return NULL;
@@ -378,7 +378,7 @@ s_object *function_baeb0(s_type_f1af8e *iterator)
 	return (s_object *)&port_object;
 }
 
-s_object *function_badc0(long, dword)
+s_object *object_try_get(long, dword)
 {
 	port_asked++;
 	return NULL;
@@ -408,7 +408,7 @@ static void port_test(void)
 	{
 		port_given = port_asked = 0;
 		port_fill_stack(value ? 0xff : 0);
-		function_269870(0);
+		clump_update_prop_list(0);
 		printf("an object in no cluster is looked at %d times (the console once)\n", port_asked);
 		port_check(port_asked == 1, "an object in no cluster is looked at");
 	}
@@ -448,10 +448,10 @@ static void port_normal(real (*normalize)(vector3f *), char const *what)
 #if PORT_RESULT_TEST == 6
 static void port_test(void)
 {
-	port_normal(function_30bf0, "a vector made unit length");
+	port_normal(vector3f_normalize_get_length, "a vector made unit length");
 }
 #else
-static real port_or(vector3f *v) { static vector3f const fallback = { 0.0f, 0.0f, 0.0f }; return function_1201a0(v, &fallback); }
+static real port_or(vector3f *v) { static vector3f const fallback = { 0.0f, 0.0f, 0.0f }; return vector3f_normalize_or_default(v, &fallback); }
 static real port_shared(vector3f *v) { return normalize3d(v); }
 static real port_inline(vector3f *v) { return normalize_inline(v); }
 
@@ -496,7 +496,7 @@ s_random_globals *g_4e7408 = &port_random;
 s_record_pool *g_51ec84 = &port_particles;
 
 /* the particle's own definition has no systems of its own */
-class c_port_definition : public c_248228
+class c_port_definition : public c_particle_child_systems
 {
 public:
 	void function_248228() {}
@@ -511,16 +511,16 @@ public:
 static c_port_definition port_no_systems;
 
 long record_pool_allocate(s_record_pool *) { return 0; }
-real function_259d0(dword *, char const *, long, real, real) { return 0.0f; }
-s_effect_particle_system_definition *s_particle_system_datum::function_1751d0() { return (s_effect_particle_system_definition *)port_definition; }
-c_type_4e7709 *function_137bd0(long) { return (c_type_4e7709 *)&port_no_systems; }
-void __stdcall function_173ba0(dword, void *, void *, void const *, real *) {}
-void function_249aa0(s_particle_spawn_definition const *, s_particle_spawn_state *, point3f const *, real const *, vector3f const *) {}
+real random_real_between(dword *, char const *, long, real, real) { return 0.0f; }
+s_effect_particle_system_definition *s_particle_system_datum::particle_system_lookup_source_block() { return (s_effect_particle_system_definition *)port_definition; }
+c_particle_tag_interface *particle_get_tag_interface(long) { return (c_particle_tag_interface *)&port_no_systems; }
+void __stdcall particle_evaluate_inputs(dword, void *, void *, void const *, real *) {}
+void particle_initialize_at_point(s_particle_spawn_definition const *, s_particle_spawn_state *, point3f const *, real const *, vector3f const *) {}
 
 static void port_test(void)
 {
-	static s_247fd3 owner;
-	static s_247fd0 state;
+	static s_particle_list_head owner;
+	static s_particle_spawn_inputs state;
 	int wrong = 0;
 
 	port_particles.data = port_particle;
@@ -528,9 +528,9 @@ static void port_test(void)
 	for (int i = 0; i < 4096; i++)
 	{
 		port_random.seed = port_seed = 278 + i;
-		function_247fd0(&owner, (s_particle_system_datum *)port_system, 0, 0, 0, &state);
+		particle_emitter_spawn_at_point(&owner, (s_particle_system_datum *)port_system, 0, 0, 0, &state);
 		port_draw();
-		word const *words = &((s_248000 *)port_particle)->field_14;
+		word const *words = &((s_particle_spawn_record *)port_particle)->field_14;
 		for (int j = 0; j < 4; j++)
 		{
 			port_draw();
@@ -556,11 +556,11 @@ static void port_test(void)
 		{ { 32151, 2838, 7500 }, { 0x42c43d78, 0x425d495c, 0x40eae712 } },
 		{ { 27609, 33160, 23439 }, { 0x42a88461, 0x44219934, 0x41b78788 } }
 	};
-	static __m128 port_sweep[sizeof(class_2e1090) / 16 + 1];
-	class_2e1090 *sweep = (class_2e1090 *)port_sweep;
-	static endpoint_2e0f80 ends[3][2];
-	element_2e1090 element;
-	bounds_2e0020 bounds;
+	static __m128 port_sweep[sizeof(c_havok_axis_sweep) / 16 + 1];
+	c_havok_axis_sweep *sweep = (c_havok_axis_sweep *)port_sweep;
+	static s_havok_sweep_endpoint ends[3][2];
+	s_havok_sweep_box element;
+	s_havok_sweep_bounds bounds;
 	int wrong = 0;
 
 	sweep->scale.m128_f32[0] = 327.67f;
@@ -574,7 +574,7 @@ static void port_test(void)
 	{
 		for (int j = 0; j < 3; j++)
 			ends[j][0].value = ends[j][1].value = boxes[i].place[j];
-		sweep->function_2e0020(&element, &bounds);
+		sweep->havok_sweep_get_box_bounds(&element, &bounds);
 		wrong += memcmp(&bounds.lower, boxes[i].corner, 12) || memcmp(&bounds.upper, boxes[i].corner, 12);
 	}
 	printf("%d of 6 boxes otherwise than the console's\n", wrong);
@@ -592,9 +592,9 @@ s_record_pool *g_4e0300 = &port_objects;
 #if PORT_RESULT_TEST == 14
 static vector3f port_ahead = { 1.0f, 0.0f, 0.0f };
 vector3f *g_4687a8 = &port_ahead;
-byte function_150380(long) { return 1; }
-real function_30bf0(vector3f *) { return 1.0f; }
-void function_e64e0(vector3f const *, vector3f const *direction, vector3f const *, bool, vector3f *result, short *) { *result = *direction; }
+byte player_is_walking(long) { return 1; }
+real vector3f_normalize_get_length(vector3f *) { return 1.0f; }
+void unit_snap_facing_to_axis(vector3f const *, vector3f const *direction, vector3f const *, bool, vector3f *result, short *) { *result = *direction; }
 
 static void port_test(void)
 {
@@ -619,7 +619,7 @@ static void port_test(void)
 	{
 		vector3f movement = { 0.0f, 0.0f, 0.0f }, facing, held;
 		memcpy(&movement, sticks[i], 8);
-		function_150400(0, &port_ahead, &movement, &facing, &held);
+		player_align_facing_to_movement(0, &port_ahead, &movement, &facing, &held);
 		wrong += memcmp(&held, &sticks[i][2], 8) != 0;
 	}
 	printf("%d of 6 movements otherwise than the console's\n", wrong);
@@ -627,9 +627,9 @@ static void port_test(void)
 }
 #else
 /* the unit's controls as the function hands them on: the direction at 0x34 */
-byte function_150380(long) { return 0; }
-void function_c6ef0(s_unit_state_c6ef0 *) {}
-void function_c6de0(long, void *control) { port_facing = *(vector3f *)((byte *)control + 0x34); }
+byte player_is_walking(long) { return 0; }
+void unit_control_state_set_defaults(s_unit_control_input *) {}
+void unit_apply_control_state(long, void *control) { port_facing = *(vector3f *)((byte *)control + 0x34); }
 
 static void port_test(void)
 {
@@ -645,7 +645,7 @@ static void port_test(void)
 	{
 		memset(input, 0, sizeof(input));
 		memcpy(input + 4, port_aims[i], 8);
-		function_1505f0(0, 0, input);
+		player_apply_action_to_unit(0, 0, input);
 		wrong += memcmp(&port_facing, &port_aims[i][2], 12) != 0;
 	}
 	printf("%d of 6 directions otherwise than the console's\n", wrong);
@@ -672,7 +672,7 @@ static void port_test(void)
 	for (int i = 0; i < 6; i++)
 	{
 		vector2f angles;
-		function_11df30(&angles, (vector3f const *)directions[i]);
+		vector3f_get_yaw_and_pitch(&angles, (vector3f const *)directions[i]);
 		wrong += memcmp(&angles.j, &directions[i][3], 4) != 0;
 	}
 	printf("%d of 6 angles otherwise than the console's\n", wrong);
@@ -680,14 +680,14 @@ static void port_test(void)
 }
 
 #elif PORT_RESULT_TEST == 12 || PORT_RESULT_TEST == 25
-vector2f *function_11df30(vector2f *angles, vector3f const *v)
+vector2f *vector3f_get_yaw_and_pitch(vector2f *angles, vector3f const *v)
 {
 	angles->i = (real)atan2(v->j, v->i);
 	angles->j = (real)atan2(v->k, sqrt(v->j * v->j + v->i * v->i));
 	return angles;
 }
 
-real function_30bf0(vector3f *v)
+real vector3f_normalize_get_length(vector3f *v)
 {
 	real length = (real)sqrt(v->i * v->i + v->j * v->j + v->k * v->k);
 	real inverse = 1.0f / length;
@@ -704,13 +704,13 @@ static point3f port_origin;
 point3f *g_468788 = &port_origin;
 static real const *port_given; /* the frame's forward and up, the limits, the direction */
 
-void function_b9fc0(long, vector3f *forward, vector3f *up)
+void object_get_facing_in_world(long, vector3f *forward, vector3f *up)
 {
 	memcpy(forward, port_given, 12);
 	memcpy(up, port_given + 3, 12);
 }
 
-void function_1420f0(transform4x3f *out, point3f const *position, vector3f const *forward, vector3f const *up)
+void matrix4x3_from_position_and_axes(transform4x3f *out, point3f const *position, vector3f const *forward, vector3f const *up)
 {
 	out->scale = 1.0f;
 	out->forward = *forward;
@@ -756,7 +756,7 @@ static void port_test(void)
 		port_given = (real const *)clamps[i].given;
 		memcpy(state + 4, port_given + 6, 16);
 		memcpy(&direction, port_given + 10, 12);
-		wrong += !function_cba50(0, &direction, false) || memcmp(&direction, clamps[i].after, 12) != 0;
+		wrong += !unit_clamp_aim_direction(0, &direction, false) || memcmp(&direction, clamps[i].after, 12) != 0;
 	}
 	printf("%d of 6 directions otherwise than the console's\n", wrong);
 	port_check(!wrong, "a unit's aim held to the limits of its seat");
@@ -795,7 +795,7 @@ static void port_test(void)
 		vector3f after[2];
 		memcpy(&after[0], &turns[i].given[0], 12);
 		memcpy(&after[1], &turns[i].given[6], 12);
-		function_c7840(NULL, &after[0], (vector3f const *)&turns[i].given[3], 1.0f / 30.0f, &after[1], limits, 3.0f, 20.0f);
+		unit_turn_direction_within_limits(NULL, &after[0], (vector3f const *)&turns[i].given[3], 1.0f / 30.0f, &after[1], limits, 3.0f, 20.0f);
 		wrong += memcmp(after, turns[i].after, sizeof(after)) != 0;
 	}
 	printf("%d of %d turns otherwise than the console's\n", wrong, count);
@@ -805,10 +805,10 @@ static void port_test(void)
 
 #elif PORT_RESULT_TEST == 13 || PORT_RESULT_TEST == 23 || PORT_RESULT_TEST == 24
 unsigned long const g_415120[4] = { 0xffffffff, 0xffffffff, 0xffffffff, 0 };
-void quaternion_319300::function_319300(quaternion_319300 const &, quaternion_319300 const &) { vector = _mm_setzero_ps(); }
-void s_1d8d60::function_1d8d60() {}
-void rotation_372500::function_372500(__m128 const *) {}
-void vector_2db7a0::function_2db7a0(rotation_2db630 const &, vector_2db7a0 const &) { v = _mm_setzero_ps(); }
+void c_havok_rotation_quaternion::havok_quaternion_multiply(c_havok_rotation_quaternion const &, c_havok_rotation_quaternion const &) { vector = _mm_setzero_ps(); }
+void s_havok_rotation_quaternion::havok_quaternion_normalize() {}
+void s_havok_motion_rotation_matrix::havok_rotation_from_quaternion(__m128 const *) {}
+void s_havok_quaternion_rotated_vector::havok_quaternion_rotate_vector(s_havok_quaternion const &, s_havok_quaternion_rotated_vector const &) { v = _mm_setzero_ps(); }
 
 static void port_test(void)
 {
@@ -833,12 +833,12 @@ static void port_test(void)
 #endif
 	};
 #if PORT_RESULT_TEST == 13
-	typedef class_31a870 port_kind;
-	solver_result_31a8c0 result;
+	typedef c_havok_mean_velocity_motion port_kind;
+	s_havok_solver_motion_result result;
 #elif PORT_RESULT_TEST == 23
-	typedef class_3193c0 port_kind;
+	typedef c_havok_keyframed_motion port_kind;
 #else
-	typedef class_311890 port_kind;
+	typedef c_havok_sphere_motion port_kind;
 #endif
 	static __m128 port_motion[sizeof(port_kind) / 16 + 1];
 	port_kind *motion = (port_kind *)port_motion;
@@ -854,7 +854,7 @@ static void port_test(void)
 		for (int j = 0; j < 3; j++)
 			((real *)&motion->transform_rotation)[j * 5] = 1.0f;
 		memcpy(&result.angular_velocity, &steps[i][1], 12);
-		motion->function_31a8c0(&step, 1.0f, &result);
+		motion->havok_mean_velocity_motion_advance(&step, 1.0f, &result);
 #elif PORT_RESULT_TEST == 23
 		memcpy(&motion->field_50, &steps[i][1], 12);
 		motion->port_kind::integrate((lane_a_motion_step const *)&step);
@@ -894,11 +894,11 @@ static void port_test(void)
 	for (int i = 0; i < 6; i++)
 	{
 		__m128 given[4];
-		closest_points_308590 closest;
+		s_havok_segment_closest_points closest;
 		memset(given, 0, sizeof(given));
 		for (int j = 0; j < 4; j++)
 			memcpy(&given[j], &pairs[i].given[3 * j], 12);
-		int flags = function_308590(&given[0], &given[1], &given[2], &given[3], &closest);
+		int flags = havok_segments_find_closest_points(&given[0], &given[1], &given[2], &given[3], &closest);
 		wrong += flags != pairs[i].flags || memcmp(&closest.offset, &pairs[i].offset, 4) != 0 ||
 			memcmp(&closest.distance_squared, &pairs[i].distance_squared, 4) != 0;
 	}
@@ -942,10 +942,10 @@ static void port_test(void)
 
 	for (int i = 0; i < 6; i++)
 	{
-		static __m128 port_search[sizeof(class_303360) / 16 + 1];
-		class_303360 *search = (class_303360 *)port_search;
-		segment_3037a0 segment;
-		triangle_3037a0 triangle, before;
+		static __m128 port_search[sizeof(c_havok_convex_feature_reducer) / 16 + 1];
+		c_havok_convex_feature_reducer *search = (c_havok_convex_feature_reducer *)port_search;
+		s_havok_search_segment segment;
+		s_havok_triangle_with_sources triangle, before;
 		int ends = 2, corners = 3, dropped = 2;
 		memset(port_search, 0, sizeof(port_search));
 		memset(&segment, 0, sizeof(segment));
@@ -956,7 +956,7 @@ static void port_test(void)
 			memcpy(&segment.ends[j], &facets[i].given[9 + 3 * j], 12);
 		memcpy(&search->edge_dots, facets[i].kept, 12);
 		before = triangle;
-		search->function_3037a0(&segment, &triangle, &ends, &corners, search_flag_3037a0(false), 1);
+		search->havok_convex_reduce_segment_triangle(&segment, &triangle, &ends, &corners, s_havok_triangle_plane_priority(false), 1);
 		for (int j = 1; j >= 0; j--)
 			if (memcmp(&triangle.corners[j], &before.corners[2], 12) == 0)
 				dropped = j;
@@ -992,8 +992,8 @@ static void port_test(void)
 	{
 		/* a tree whose first command ends the walk */
 		static __m128 port_tree[8], port_box[8], port_sphere[8];
-		class_300150 *box = (class_300150 *)port_box;
-		class_3008d0 *sphere = (class_3008d0 *)port_sphere;
+		c_havok_tree_bounds_query *box = (c_havok_tree_bounds_query *)port_box;
+		c_havok_tree_sphere_query *sphere = (c_havok_tree_sphere_query *)port_sphere;
 		s_query_bounds bounds;
 		__m128 centre;
 		memset(&bounds, 0, sizeof(bounds));
@@ -1002,8 +1002,8 @@ static void port_test(void)
 		memcpy(&bounds.minimum, &boxes[i].bounds[0], 12);
 		memcpy(&bounds.maximum, &boxes[i].bounds[3], 12);
 		memcpy(&centre, &boxes[i].bounds[0], 12);
-		box->function_300150(port_tree, &bounds, 0);
-		sphere->function_3008d0(port_tree, &centre, 0);
+		box->havok_tree_query_bounds(port_tree, &bounds, 0);
+		sphere->havok_tree_query_sphere(port_tree, &centre, 0);
 		wrong += memcmp(box->upper, &boxes[i].cells[0], 12) != 0 || memcmp(box->lower, &boxes[i].cells[3], 12) != 0;
 		wrong += memcmp(sphere->centre, &boxes[i].cells[3], 12) != 0;
 	}
@@ -1018,17 +1018,17 @@ s_palette_source_globals *g_4e0350;
 
 /* two squads of one encounter, in turn */
 static int port_squad;
-void function_204ec0(s_squad_iterator *iterator, short, short, short)
+void squad_begin_area_search(s_squad_iterator *iterator, short, short, short)
 {
 	memset(iterator, 0, sizeof(*iterator));
 	port_squad = 0;
 }
-short function_205010(s_squad_iterator *iterator)
+short squad_find_next_area(s_squad_iterator *iterator)
 {
 	*(short *)(iterator->unknown00 + 2) = (short)port_squad;
 	return port_squad < 2 ? (short)port_squad++ : (short)NONE;
 }
-bool function_2104b0(short, point3f const *, point3f *) { return false; }
+bool path_node_point_to_world(short, point3f const *, point3f *) { return false; }
 
 static void port_test(void)
 {
@@ -1046,7 +1046,7 @@ static void port_test(void)
 	memcpy(scenario + 0x16c, &at, 4);
 	for (int i = 0; i < 2; i++)
 	{
-		s_type_c3b527 *target = (s_type_c3b527 *)(squads + i * 0x88 + 0x24);
+		s_path_node_position *target = (s_path_node_position *)(squads + i * 0x88 + 0x24);
 		memcpy(&target->point, places[i], 12);
 		target->output_index = NONE;
 	}
@@ -1055,7 +1055,7 @@ static void port_test(void)
 	at = (byte *)&actor;
 	memcpy(&g_4f55f0->data, &at, 4);
 	actor.unknown290.i = 1.0f;
-	bool found = function_1b3070(0, &choice);
+	bool found = actor_patrol_select_destination(0, &choice);
 	printf("the actor chooses squad %d (the console 1)\n", choice.unknown6);
 	port_check(found && choice.unknown6 == 1 && choice.tried == 2, "the squad an actor goes to");
 }
@@ -1159,7 +1159,7 @@ static unsigned long const port_paths[][29] =
    rows below depend on */
 inline void point2f_set(point2f *point, real x, real y) { point->x = x; point->y = y; }
 real normalize2d(point2f *v) { return 1.0f; }
-real function_11cc90(vector2f const *a, vector2f const *b) { return 0.25f; }
+real vector2f_signed_angle_between(vector2f const *a, vector2f const *b) { return 0.25f; }
 
 static s_obstacle_list port_obstacles;
 
@@ -1174,18 +1174,18 @@ static void port_test(void)
 		memcpy(in, port_paths[i], sizeof(in));
 		memset(out, 0, sizeof(out));
 		/* a point beside two others */
-		function_2c2910((point2f const *)&in[0], (point2f const *)&in[4], (point2f const *)&in[6], in[8], (point2f *)&out[0]);
+		path_corner_build_waypoint((point2f const *)&in[0], (point2f const *)&in[4], (point2f const *)&in[6], in[8], (point2f *)&out[0]);
 		/* a tangent to a circle, and the point when it lies inside it */
-		function_2c2740((point2f const *)&in[0], (point2f const *)&in[2], in[9] * 0.25f, false, (point2f *)&out[2]);
-		function_2c2740((point2f const *)&in[0], (point2f const *)&in[2], 4.0f, true, (point2f *)&out[4]);
+		path_corner_get_tangent_point((point2f const *)&in[0], (point2f const *)&in[2], in[9] * 0.25f, false, (point2f *)&out[2]);
+		path_corner_get_tangent_point((point2f const *)&in[0], (point2f const *)&in[2], 4.0f, true, (point2f *)&out[4]);
 		/* which corner is the better way round: any five points, and two
 		   corners that mirror each other, where only the unrounded
 		   differences decide */
-		out[6] = function_2c2a70((point2f const *)&in[0], (point2f const *)&in[2], (point2f const *)&in[4],
+		out[6] = path_is_left_corner_preferred((point2f const *)&in[0], (point2f const *)&in[2], (point2f const *)&in[4],
 			(point2f const *)&in[6], (point2f const *)&in[10]) ? 1.0f : 2.0f;
 		point2f origin = { in[0], 0.0f }, endpoint = { in[1], 0.0f }, first = { in[2], in[3] };
 		point2f second = { in[2], 0.0f - in[3] }, target = { in[4], 0.0f };
-		out[7] = function_2c2a70(&origin, &endpoint, &first, &second, &target) ? 1.0f : 2.0f;
+		out[7] = path_is_left_corner_preferred(&origin, &endpoint, &first, &second, &target) ? 1.0f : 2.0f;
 		/* the directions that pass an obstacle */
 		port_obstacles.count = 1;
 		port_obstacles.obstacles[0].center.x = in[12];
@@ -1214,14 +1214,14 @@ s_record_pool *g_4f9394 = &port_nodes;
 static byte port_scenario[0x240];
 s_palette_source_globals *g_4e0350 = (s_palette_source_globals *)port_scenario;
 static s_hs_script port_script;
-static s_type_f4462a port_definition;
+static s_hs_builtin_signature port_definition;
 static byte port_thread_memory[sizeof(s_hs_thread)];
 static s_hs_expression port_node_memory[4];
 static long port_values[2];
 static long port_stored;
 
 /* the two arguments of a comparison, worked out already */
-long *__stdcall function_209d50(long thread_index, short parameter_count, short const *parameter_types, bool initialize)
+long *__stdcall hs_evaluate_frame_collect_parameters(long thread_index, short parameter_count, short const *parameter_types, bool initialize)
 {
 	return port_values;
 }
@@ -1280,14 +1280,14 @@ static void port_test(void)
 		port_call(15, _hs_type_boolean, 0, _hs_type_real);
 		memcpy(port_values, numbers, 8);
 		port_soil_stack();
-		function_208570(15, 0, false);
+		hs_evaluate_numeric_comparison(15, 0, false);
 		wrong += port_stored != truth;
 		/* (= 7 7) and (= 7 8), as shorts: the words' upper halves differ */
 		port_call(13, _hs_type_boolean, 0, _hs_type_short_integer);
 		port_values[0] = 0x11110007;
 		port_values[1] = 0x22220008 - truth;
 		port_soil_stack();
-		function_2084c0(13, 0, false);
+		hs_evaluate_compare_typed_values(13, 0, false);
 		wrong += port_stored != truth;
 		/* (and true TRUTH): no expression is left to work out, TRUTH came back last */
 		slots = (long *)((byte *)port_call(5, _hs_type_boolean, 0, _hs_type_boolean) + offsetof(s_hs_frame, unknown0e));
@@ -1295,7 +1295,7 @@ static void port_test(void)
 		slots[1] = truth;
 		*(bool *)&slots[2] = true;
 		port_soil_stack();
-		function_2081e0(5, 0, false);
+		hs_evaluate_and_or(5, 0, false);
 		wrong += port_stored != truth;
 		calls += 3;
 	}
@@ -1372,18 +1372,18 @@ static void port_test(void)
 
 	for (int i = 0; i < rows; i++)
 	{
-		__attribute__((aligned(16))) quaternion_319300 a, b, c;
-		__attribute__((aligned(16))) rotation_2db630 r;
-		__attribute__((aligned(16))) vector_2db7a0 v, w;
+		__attribute__((aligned(16))) c_havok_rotation_quaternion a, b, c;
+		__attribute__((aligned(16))) s_havok_quaternion r;
+		__attribute__((aligned(16))) s_havok_quaternion_rotated_vector v, w;
 		float out[7];
 
 		memcpy(&a, &port_turns[i][4], 16);
 		memcpy(&b, &port_turns[i][8], 16);
-		c.function_319300(a, b);
+		c.havok_quaternion_multiply(a, b);
 		memcpy(out, &c, 16);
 		memcpy(&r, &port_turns[i][16], 16);
 		memcpy(&v, &port_turns[i][12], 16);
-		w.function_2db7a0(r, v);
+		w.havok_quaternion_rotate_vector(r, v);
 		memcpy(out + 4, &w, 12);
 		wrong += memcmp(out, &port_turns[i][20], sizeof(out)) != 0;
 	}
@@ -1479,7 +1479,7 @@ s_slot_entry_list *g_4e0340 = (s_slot_entry_list *)port_mesh;
 static float port_speed[4][3];
 static long port_have[4], port_put, port_puts, port_erases;
 
-bool function_181db0(long index, vector3f *result)
+bool structure_get_surface_velocity(long index, vector3f *result)
 {
 	if (!port_have[index & 3])
 		return false;
@@ -1572,7 +1572,7 @@ static void port_body(float const *in, float *out, unsigned count, unsigned flag
 	component->unknown88.size = 8;
 	body->rigid_body = (hkRigidBody *)entity;
 	port_put = port_puts = port_erases = 0;
-	function_1d87b0(body, 0, component);
+	havok_body_update_surface_velocity(body, 0, component);
 	memcpy(out, &body->unknown30, 12);
 	word = body->unknown44 | (port_put << 8) | (port_puts << 16) | (port_erases << 24);
 	memcpy(out + 3, &word, 4);
@@ -1663,7 +1663,7 @@ static void port_test(void)
 	{
 		for (long speaker = 0; speaker < 5; speaker++)
 		{
-			real share = function_192b90(&places[i], speaker, false);
+			real share = sound_speaker_get_gain(&places[i], speaker, false);
 
 			calls++;
 			in_range += share >= 0.0f && share <= 1.0f;
@@ -1696,8 +1696,8 @@ static void port_direct(vector3f *out, real const *given)
 #elif PORT_RESULT_TEST == 19
 static void port_direct(vector3f *out, real const *given)
 {
-	static byte room[sizeof(s_camera_state_23d030)];
-	s_camera_state_23d030 *state = (s_camera_state_23d030 *)room;
+	static byte room[sizeof(s_camera_director_state)];
+	s_camera_director_state *state = (s_camera_director_state *)room;
 	state->yaw = given[0];
 	state->pitch = given[1];
 	orbit_direction_23d790(state, out);
@@ -1707,12 +1707,12 @@ static void port_direct(vector3f *out, real const *given)
 extern real const g_45dc10 = 1.0f, g_45dc98 = 1.0f;
 static void port_direct(vector3f *out, real const *given) { direction_from_angle_pair((s_angle_pair const *)given, out); }
 #elif PORT_RESULT_TEST == 21
-void function_c6ef0(s_unit_state_c6ef0 *) {}
+void unit_control_state_set_defaults(s_unit_control_input *) {}
 static void port_direct(vector3f *out, real const *given)
 {
 	static byte input[0x100], state[0x100];
 	memcpy(input, given, 8);
-	function_82740((s_weapon_activity_result const *)input, (s_unit_state_c6ef0 *)state);
+	simulation_control_to_actor_state((s_weapon_activity_result const *)input, (s_unit_control_input *)state);
 	memcpy(out, state + 0x34, 12);
 }
 #else
@@ -1721,7 +1721,7 @@ static void port_direct(vector3f *out, real const *given)
 	static byte place[0x100];
 	real from[3] = { 0.0f, given[0], given[1] };
 	byte *cursor = place;
-	function_29f2e0(place, (word *)from, &cursor);
+	recorded_animation_on_shared_angles(place, (word *)from, &cursor);
 	memcpy(out, place + 0x28, 12);
 }
 #endif
@@ -1744,7 +1744,7 @@ static void port_test(void)
 static void port_test(void)
 {
 	real volatile high = 1.0f, value = 2.5f;
-	int result = function_11f470(0.0f, high, value);
+	int result = real_pack_byte_rounded_down(0.0f, high, value);
 
 	printf("2.5 on a scale from 0 to 1 gives the byte %d (the console %d)\n", result, 637 & 0xff);
 	port_check(result == (637 & 0xff), "a real too large for its byte keeps the low bits");

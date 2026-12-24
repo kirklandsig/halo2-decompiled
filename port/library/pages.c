@@ -43,7 +43,7 @@ struct span {
 };
 
 struct allocator_methods;
-struct c_library_32a850 {
+struct c_paged_heap_allocator {
     const struct allocator_methods *methods;
     const unsigned long (*small)[4];
     const unsigned long (*large)[4];
@@ -52,18 +52,18 @@ struct c_library_32a850 {
     long page_size, split;
 };
 
-typedef char check_base_size[sizeof(struct c_library_32a850) <= 0x34 ? 1 : -1];
+typedef char check_base_size[sizeof(struct c_paged_heap_allocator) <= 0x34 ? 1 : -1];
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 
 struct allocator_methods {
-    void (__thiscall *release)(struct c_library_32a850 *, void *, long);
-    bool (__thiscall *get_info)(struct c_library_32a850 *, void *, void *);
+    void (__thiscall *release)(struct c_paged_heap_allocator *, void *, long);
+    bool (__thiscall *get_info)(struct c_paged_heap_allocator *, void *, void *);
     void *unused2[3];
-    void *(__thiscall *allocate)(struct c_library_32a850 *, long, long, long);
+    void *(__thiscall *allocate)(struct c_paged_heap_allocator *, long, long, long);
     void *unused6[4];
-    void (__thiscall *compact)(struct c_library_32a850 *, long);
+    void (__thiscall *compact)(struct c_paged_heap_allocator *, long);
     void *unused11[2];
-    void (__thiscall *dispose)(struct c_library_32a850 *, long);
+    void (__thiscall *dispose)(struct c_paged_heap_allocator *, long);
 };
 
 static const unsigned long *size_row(const unsigned long (*rows)[4], unsigned long size)
@@ -75,7 +75,7 @@ static const unsigned long *size_row(const unsigned long (*rows)[4], unsigned lo
     return NULL;
 }
 
-static struct span *new_span(struct c_library_32a850 *self, long stride, unsigned long preferred)
+static struct span *new_span(struct c_paged_heap_allocator *self, long stride, unsigned long preferred)
 {
     long page = self->page_size;
     unsigned long mask = (unsigned long)page - 1;
@@ -113,7 +113,7 @@ static struct span *new_span(struct c_library_32a850 *self, long stride, unsigne
     return span;
 }
 
-static void *__thiscall allocate(struct c_library_32a850 *self, long size, long a, long b)
+static void *__thiscall allocate(struct c_paged_heap_allocator *self, long size, long a, long b)
 {
     (void)a;
     (void)b;
@@ -149,7 +149,7 @@ static void *__thiscall allocate(struct c_library_32a850 *self, long size, long 
     return result;
 }
 
-static struct span *find_block(struct c_library_32a850 *self, const void *block, unsigned *slot)
+static struct span *find_block(struct c_paged_heap_allocator *self, const void *block, unsigned *slot)
 {
     for (struct span *s = self->spans; s; s = s->next) {
         uintptr_t offset = (uintptr_t)block - (uintptr_t)s->base;
@@ -164,7 +164,7 @@ static struct span *find_block(struct c_library_32a850 *self, const void *block,
     return NULL;
 }
 
-static bool __thiscall get_info(struct c_library_32a850 *self, void *block, void *info)
+static bool __thiscall get_info(struct c_paged_heap_allocator *self, void *block, void *info)
 {
     unsigned slot;
     pthread_mutex_lock(&lock);
@@ -176,7 +176,7 @@ static bool __thiscall get_info(struct c_library_32a850 *self, void *block, void
     return size >= 0;
 }
 
-static void __thiscall release(struct c_library_32a850 *self, void *block, long size)
+static void __thiscall release(struct c_paged_heap_allocator *self, void *block, long size)
 {
     (void)size;
     unsigned slot;
@@ -190,7 +190,7 @@ static void __thiscall release(struct c_library_32a850 *self, void *block, long 
     pthread_mutex_unlock(&lock);
 }
 
-static void return_spans(struct c_library_32a850 *self, bool all)
+static void return_spans(struct c_paged_heap_allocator *self, bool all)
 {
     struct span **link = &self->spans;
     while (*link) {
@@ -205,7 +205,7 @@ static void return_spans(struct c_library_32a850 *self, bool all)
     }
 }
 
-static void __thiscall compact(struct c_library_32a850 *self, long size)
+static void __thiscall compact(struct c_paged_heap_allocator *self, long size)
 {
     (void)size;
     pthread_mutex_lock(&lock);
@@ -222,7 +222,7 @@ static void __thiscall compact(struct c_library_32a850 *self, long size)
 #endif
 extern void __cdecl port_operator_delete(void *) __asm__(PAGE_DELETE_NAME);
 
-static void __thiscall dispose(struct c_library_32a850 *self, long flags)
+static void __thiscall dispose(struct c_paged_heap_allocator *self, long flags)
 {
     pthread_mutex_lock(&lock);
     return_spans(self, true);
@@ -237,9 +237,9 @@ const struct allocator_methods c_network_page_allocator __asm__("??_7c_network_p
     .release = release, .get_info = get_info, .allocate = allocate, .compact = compact, .dispose = dispose
 };
 
-struct c_library_32a850 *__thiscall c_library_32a850(struct c_library_32a850 *, void *, void *, long, long,
-    long, long, void *, void *, long, long, long, long, long) __asm__("??0c_library_32a850@@QAE@PAX0JJJJ00JJJJJ@Z");
-struct c_library_32a850 *__thiscall c_library_32a850(struct c_library_32a850 *self, void *small, void *large,
+struct c_paged_heap_allocator *__thiscall c_paged_heap_allocator(struct c_paged_heap_allocator *, void *, void *, long, long,
+    long, long, void *, void *, long, long, long, long, long) __asm__("??0c_paged_heap_allocator@@QAE@PAX0JJJJ00JJJJJ@Z");
+struct c_paged_heap_allocator *__thiscall c_paged_heap_allocator(struct c_paged_heap_allocator *self, void *small, void *large,
     long a3, long a4, long split, long a6, void *a7, void *heap, long a9, long a10, long a11, long a12, long a13)
 {
     (void)a3; (void)a4; (void)a6; (void)a7;

@@ -198,7 +198,7 @@ static void set_part(int part, int value)
 	}
 }
 
-/* a draw a visibility test counts (frames_test.cpp's, as function_20bb0
+/* a draw a visibility test counts (frames_test.cpp's, as visibility_slots_draw
    makes one), its pixels written like any other's */
 static UINT counted_quad(DWORD index)
 {

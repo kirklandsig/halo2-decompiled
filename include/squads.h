@@ -4,7 +4,7 @@
 #ifndef SQUADS_H
 #define SQUADS_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "object_queries.h"
 #include <stddef.h>
@@ -103,7 +103,7 @@ struct s_actor_datum
 	byte unknown308[0x328 - 0x308];
 	short state_level;
 	byte unknown32a[0x3f4 - 0x32a];
-	long location_record_index;    /* see src/unknown_26db50.cpp */
+	long location_record_index;    /* see src/dynamic_firing_points.cpp */
 	long location_record_owner_index;
 	short location_record_update_count;
 	byte unknown3fe[0x620 - 0x3fe];
@@ -184,9 +184,9 @@ inline s_actor_datum *squad_actors_next(s_squad_actor_iterator *iterator)
 	return actor;
 }
 
-void function_204d30(s_squad_actor_iterator *iterator, long squad_index);
-s_actor_datum *function_204d70(s_squad_actor_iterator *iterator);
-void function_204db0(s_squad_group_iterator *iterator, long squad_group_index);
-s_squad_datum *function_204e10(s_squad_group_iterator *iterator);
+void squad_begin_member_walk(s_squad_actor_iterator *iterator, long squad_index);
+s_actor_datum *squad_advance_member_cursor(s_squad_actor_iterator *iterator);
+void squad_group_begin_subtree_walk(s_squad_group_iterator *iterator, long squad_group_index);
+s_squad_datum *squad_group_advance_subtree_cursor(s_squad_group_iterator *iterator);
 
 #endif

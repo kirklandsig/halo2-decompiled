@@ -5,13 +5,13 @@ Retail range claimed: `0x11bb40`–`0x11bbef`.
 ## Evidence
 
 The range contains one untouched 169-byte entry at base `c1bcd3c`:
-`function_11bb40` at `0x11bb40` (name inferred from callback role and reference).
+`garbage_create` at `0x11bb40` (name inferred from callback role and reference).
 Retail's named `garbage` type definition at `0x467e60` stores this address
 in its creation slot at `+0x2c`. It is the only non-null code callback in that
 type definition. The type's datum size is `0x170`.
 
 The [Halo CE reference](https://github.com/punpckhdq/halo) (CC0 when this was written; AGPL-3.0 since 2026-10-17),
-`source/items/garbage.c`, identifies the corresponding `function_11bb40` behavior:
+`source/items/garbage.c`, identifies the corresponding `garbage_create` behavior:
 garbage-list membership, shadowless/deactivation flags, and a randomized
 lifetime. Halo 2's retail callback has a different lifetime calculation.
 
@@ -36,7 +36,7 @@ establish three stack arguments. The object view has flags at `+4` and an
 expiration tick at `+0x16c`. The deterministic random seed is at offset zero
 of `g_4e7408`, not the separate seed at `+4`.
 
-`function_11bb40` is a near-match: 173 code bytes versus retail's 169, with the
+`garbage_create` is a near-match: 173 code bytes versus retail's 169, with the
 first difference at `+0x79`. The compiler exchanges the multiply by ten and
 integer tick-rate multiply. It also emits load/OR/store for the final flag,
 changes the addition register, and schedules that flag store ahead of the
@@ -60,7 +60,7 @@ Validation against upstream `c1bcd3c`:
 - No game runtime tests were run.
 
 The draft range claim was published before source. Only `src/garbage.cpp`
-and this document change. Upstream `function_bb950(long, bool, long)` is
+and this document change. Upstream `object_list_update(long, bool, long)` is
 reused unchanged; there are no new stubs, shared-header edits, changes to
 other files' flags, or committed inventory changes.
 

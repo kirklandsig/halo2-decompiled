@@ -1,0 +1,41 @@
+// @flags /O2 /GL-
+// Havok (third-party physics library): returns the address of a static
+// object in .data.
+#include "descriptor_callbacks.h"
+#include "paired_shape.h"
+#include "shape_bounds_projection.h"
+#include "word_holder_2df1f0.h"
+
+extern descriptor_callback const g_4133e0[6];
+struct s_havok_shape_base_type;
+extern s_havok_shape_base_type g_4802f8;
+
+struct s_havok_paired_shape_type
+{
+	c_havok_type_descriptor fields;
+};
+
+s_havok_paired_shape_type g_48052c = {
+	c_havok_type_descriptor(0, (long)&g_4802f8, g_4133e0, 0xc, 0, 0, 0, 0) // verified at 0x378fb0
+};
+
+// @retail 0x2fe0b0
+void *c_pair_shape::v3()
+{
+    return &g_48052c;
+}
+
+void c_pair_shape::get_bounds(void const *transform, float tolerance, s_havok_shape_collection_bounds *out) const
+{
+	((c_havok_shape_ray_query const *)first)->bounds(transform, tolerance, out);
+}
+
+void *c_shape_query_base::v3()
+{
+	return ((c_havok_shape_user_value *)this)->havok_shape_get_base_type();
+}
+
+float c_shape_query_base::reach(__m128 const &direction) const
+{
+	return ((c_havok_bounded_shape const *)this)->havok_shape_reach_from_bounds(direction);
+}

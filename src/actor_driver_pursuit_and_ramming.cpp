@@ -1,0 +1,518 @@
+// @flags /O2 /arch:SSE /Gr
+/* ACTOR_DRIVER_PURSUIT_AND_RAMMING.CPP: the slot handlers of types 0x53 and 0x52
+   (0x47db48..0x47dbe8) */
+
+#include "base_definitions.h"
+#include "slot_handler.h"
+#include "ai_actor.h"
+#include "vector_products.h"
+#include "path_sector_traces.h"
+#include "real_math_types.h"
+
+/* the state of a slot of type 0x53 */
+struct s_slot_53
+{
+	s_slot_header header;
+	short ticks;
+	byte unknown0e[2];
+	vector3f direction;
+	byte unknown1c[4];
+	short timer;
+	byte unknown22[0x40 - 0x22];
+};
+
+struct s_prop_datum_53
+{
+	byte unknown00[0x24];
+	short unknown24;
+	byte unknown26;
+	char unknown27;
+	real unknown28;
+	byte unknown2c[0x3c - 0x2c];
+};
+
+struct s_prop_state_53
+{
+	byte unknown00[4];
+	point3f position;
+	byte unknown10[0x1c - 0x10];
+	vector3f velocity;
+	byte unknown28[0x3c - 0x28];
+	long object_index;
+	byte unknown40[0x64 - 0x40];
+	bool unknown64;
+};
+
+struct s_definition_244
+{
+	byte unknown000[0x244];
+	short unknown244;
+};
+
+struct s_weapon_entry
+{
+	byte flags00_0 : 1;
+	byte unknown01[0x7a - 0x1];
+	short unknown7a;
+};
+
+struct s_tag_element_53
+{
+	byte unknown00[0x8c];
+	real unknown8c;
+	real unknown90;
+};
+
+long game_time_seconds_to_ticks(real seconds);
+bool __stdcall actor_hold_position(long actor_index);
+real vector3f_normalize_get_length(vector3f *v);
+bool __stdcall actor_behavior_vehicle_ram_move(long actor_index, s_slot *slot);
+bool prop_is_marked_unreachable(long prop_index);
+real random_draw_fraction(dword *seed);
+
+/* the tag element (actor_get_character_vehicle_entry) as handler 0x52 reads it */
+struct s_tag_element_52
+{
+	byte unknown00[0x14];
+	real unknown14;
+	byte unknown18[0x74 - 0x18];
+	real unknown74;
+	real unknown78;
+	real unknown7c;
+	real unknown80;
+	real unknown84;
+	real unknown88;
+};
+
+/* an element of g_50241c (0xc4 bytes) */
+struct s_vehicle_charge_prop
+{
+	byte unknown00[0x25];
+	bool unknown25;
+	byte unknown26[0xc4 - 0x26];
+};
+
+#define object_definition_244(object_index) \
+	((s_definition_244 *)g_4e3b44[ai_object_get(object_index)->definition_index & 0xffff].bytes)
+
+/* ---- slot type 0x53 ---- */
+
+// Rates a ram when the target is on foot or its vehicle class is no higher than that of the attacker.
+// @retail 0x1ab3d0
+short __stdcall actor_behavior_vehicle_ram_priority(long actor_index)
+{
+	s_actor_view *actor = actor_get(actor_index);
+	short result = 0;
+
+	if (!actor->unknown229 && actor->prop_index != NONE)
+	{
+		s_prop_datum_53 *prop = (s_prop_datum_53 *)prop_node_get(actor->prop_index);
+		if (prop->unknown24 >= 1 && prop->unknown24 <= 2)
+		{
+			s_prop_state_53 *state = (s_prop_state_53 *)prop_state_get_from_ref((s_prop_datum *)prop);
+			if (state->object_index == NONE ||
+				object_definition_244(actor->unknown26c)->unknown244 >= object_definition_244(state->object_index)->unknown244)
+			{
+				result = 3;
+			}
+		}
+	}
+	return result;
+}
+
+PRIVATE __forceinline vector3f *actor_target_lead_vector(vector3f const *arg_0, real arg_1,
+    point3f const *arg_2, point3f const *arg_3, vector3f *arg_4)
+{
+    point3f local_0;
+    local_0.x = arg_0->i * arg_1 + arg_2->x;
+    local_0.y = arg_0->j * arg_1 + arg_2->y;
+    local_0.z = arg_0->k * arg_1 + arg_2->z;
+    scaled_difference3f(arg_3->n, local_0.n, 1.0f, arg_4->n);
+    return arg_4;
+}
+
+static __forceinline long real_to_long(real value);
+
+// aims the slot's direction at the prop's position half a second ahead (at the prop itself when that point lies
+// behind the actor's facing); true, with a fresh tick count, when the direction is long enough
+// @retail 0x1ab4b0
+bool __stdcall actor_behavior_vehicle_ram_start(long actor_index, s_slot *slot)
+{
+	s_actor_view *actor = actor_get(actor_index);
+	bool result = false;
+
+	if (!actor->unknown229 && actor->prop_index != NONE)
+	{
+		s_prop_datum_53 *prop = (s_prop_datum_53 *)prop_node_get(actor->prop_index);
+		if (prop->unknown24 >= 1 && prop->unknown24 <= 2)
+		{
+			s_prop_state_53 *state = (s_prop_state_53 *)prop_state_get_from_ref((s_prop_datum *)prop);
+			s_slot_53 *slot_state = (s_slot_53 *)slot;
+
+			vector3f *direction = actor_target_lead_vector(&state->velocity, 0.5f, &state->position, &actor->position, &slot_state->direction);
+			vector3f const &facing = actor->unknown290;
+			if (0.0f > facing.k * direction->k + facing.j * direction->j + direction->i * facing.i)
+			{
+				vector3d_from_points3d(&actor->position, &state->position, direction);
+			}
+			slot_state->direction.k = 0.0f;
+			if (vector3f_normalize_get_length(direction) > g_45dbd8)
+			{
+				s_tag_element_53 *element = (s_tag_element_53 *)actor_get_character_vehicle_entry(actor_index, ai_object_get(actor->unknown26c)->definition_index);
+				short ticks;
+				if (!element || (ticks = (short)game_time_seconds_to_ticks(element->unknown8c)) <= 0)
+				{
+					real seconds = (real)g_510c54->field_2_3 * 2.5f;
+					long rounded = real_to_long(seconds);
+					ticks = (short)rounded;
+				}
+				slot_state->ticks = ticks;
+				slot_state->timer = NONE;
+				result = true;
+			}
+		}
+	}
+	return result;
+}
+
+// Delays the end of the ram for a recovery period after the run expires or the driver loses the target.
+// @retail 0x1ab690
+short __stdcall actor_behavior_vehicle_ram_evaluate(long actor_index, s_slot *slot, bool active)
+{
+	s_actor_view *actor = actor_get(actor_index);
+	s_slot_53 *state = (s_slot_53 *)slot;
+	short result = g_46fbe8;
+
+	if (state->timer == NONE)
+	{
+		if (actor->prop_index != NONE && state->ticks > 0)
+			return result;
+
+		s_tag_element_53 *element = (s_tag_element_53 *)actor_get_character_vehicle_entry(actor_index, ai_object_get(actor->unknown26c)->definition_index);
+		if (element)
+		{
+			state->timer = (short)real_to_long((real)g_510c54->field_2_3 * element->unknown90);
+		}
+		else
+		{
+			state->timer = g_510c54->field_2_3 * 2;
+		}
+		if (state->timer != 0)
+			return result;
+		return g_46fbe4;
+	}
+	if (--state->timer <= 0)
+		return g_46fbe4;
+	return result;
+}
+
+// Drives along the chosen heading with boost for the remaining ticks, then stops and looks ahead.
+// @retail 0x1ab880
+void __stdcall actor_behavior_vehicle_ram_control(long actor_index, s_slot *slot)
+{
+	s_actor_view *actor = actor_get(actor_index);
+	s_slot_53 *state = (s_slot_53 *)slot;
+
+	if (state->timer == NONE)
+	{
+		actor->unknown456 = true;
+		actor->unknown458.i = state->direction.i * 20.0f;
+		actor->unknown458.j = state->direction.j * 20.0f;
+		actor->unknown458.k = state->direction.k * 20.0f;
+		state->ticks--;
+		actor_set_boost(actor_index, true);
+		actor->unknown41c = 4;
+		actor->unknown420 = 0;
+	}
+	else
+	{
+		actor_hold_position(actor_index);
+		actor->unknown41c = 4;
+		actor->unknown420 = 4;
+		actor->unknown424.vector = actor->unknown290;
+	}
+}
+
+/* ---- slot type 0x52 ---- */
+
+// Counts down the delay on a special weapon attack and starts the charge only if the driver has a target.
+// @retail 0x1abcf0
+bool __stdcall actor_behavior_vehicle_charge_start(long actor_index, s_slot *slot)
+{
+	bool result = false;
+	s_actor_view *actor = actor_get(actor_index);
+	long weapon_index = actor_find_active_weapon(actor_index);
+
+	if (weapon_index != NONE)
+	{
+		s_weapon_entry *entry = (s_weapon_entry *)actor_get_character_weapon_settings(actor_index, ai_object_get(weapon_index)->definition_index);
+		if (entry && entry->unknown7a == 3 && actor->unknown70a > 0)
+			actor->unknown70a--;
+	}
+	if (actor->prop_index != NONE)
+		result = true;
+	return result;
+}
+
+// Records the end of the charge to space out further attempts.
+// @retail 0x1abd70
+void __stdcall actor_behavior_vehicle_charge_stop(long actor_index, s_slot *slot)
+{
+	actor_get(actor_index)->unknown3e8 = g_510c54->game_time;
+}
+
+// Drives toward the target and stops the pursuit if the approach fails.
+// @retail 0x1abfa0
+bool __stdcall actor_behavior_vehicle_charge_move(long actor_index, s_slot *slot)
+{
+	s_actor_view *actor = actor_get(actor_index);
+	bool result = true;
+
+	if (actor->prop_index == NONE)
+	{
+		result = false;
+	}
+	else if (actor->unknown040 && !actor_set_prop_goal(actor_index, actor->prop_index, 0.0f, 1))
+	{
+		actor_hold_position(actor_index);
+		actor_get(actor_index)->unknown040 = false;
+		result = false;
+	}
+	return result;
+}
+
+// Faces the target and sets the firing control according to the current weapon.
+// @retail 0x1ac010
+void __stdcall actor_behavior_vehicle_driver_aim_during_pursuit(long actor_index, s_slot *slot)
+{
+	s_actor_view *actor = actor_get(actor_index);
+
+	actor->unknown41c = 4;
+	actor->unknown420 = 2;
+	actor->unknown44d = true;
+	actor->unknown488 = true;
+	long weapon_index = actor_find_active_weapon(actor_index);
+	if (weapon_index != NONE)
+	{
+		s_weapon_entry *entry = (s_weapon_entry *)actor_get_character_weapon_settings(actor_index, ai_object_get(weapon_index)->definition_index);
+		if (entry)
+			actor->unknown488 = !TEST_FIELD_BIT(entry->flags00_0);
+	}
+}
+
+// Checks whether the driver faces the target closely enough for the remaining approach distance.
+// @retail 0x1ab950
+bool actor_vehicle_has_charge_angle(long actor_index, long prop_index, s_tag_element_52 *element, real value, bool strict)
+{
+	bool result = false;
+	s_actor_view *actor = actor_get(actor_index);
+	s_prop_node_view *prop = prop_node_get(prop_index);
+	s_prop_view_fields *view = prop_node_view(prop);
+
+	if (view)
+	{
+		real distance = prop->unknown28 - value;
+		real range_scale = strict ? 0.8f : 1.0f;
+		real facing_scale = strict ? 0.8f : 1.0f;
+		real range = 15.0f;
+
+		if (element->unknown74 > 0.0f)
+			range = element->unknown74;
+		if (element->unknown78 > 0.0f)
+			range = element->unknown78;
+		real cosine = dot3f(&actor->unknown290, &view->unknown2c);
+		result = true;
+		if (range * range_scale > distance && facing_scale * 0.5f > cosine)
+			result = false;
+	}
+	return result;
+}
+
+// Tests the gap after subtracting object radii and the distance gained at the relative closing speed.
+// @retail 0x1aba50
+bool actor_vehicle_has_closing_room(long actor_index, long prop_index, real *out)
+{
+	s_actor_view *actor = actor_get(actor_index);
+	s_slot_object_view *unit = object_get(actor->unknown26c);
+	bool result = false;
+	s_tag_element_52 *element = (s_tag_element_52 *)actor_get_character_vehicle_entry(actor_index, unit->tag_index);
+	s_prop_node_view *prop = prop_node_get(prop_index);
+	s_prop_state_53 *state = (s_prop_state_53 *)prop_node_state(prop);
+	s_prop_view_fields *view = prop_node_view(prop);
+
+	if (view)
+	{
+		real scale = 1.0f;
+		real height = unit->unknown03c;
+		real value;
+
+		if (state->object_index != NONE)
+			height = object_get(state->object_index)->unknown03c + height;
+		real prop_speed = dot3f(&state->velocity, &view->unknown2c);
+		real unit_speed = dot3f(&unit->velocity, &view->unknown2c);
+
+		if (element->unknown80 > 0.0f)
+			scale = element->unknown80;
+		value = unit_speed - prop_speed;
+		value *= scale;
+		result = prop->unknown28 - height - value > 0.0f;
+		if (out)
+			*out = value;
+	}
+	return result;
+}
+
+// Gives a charge priority when the angle, distance, closing speed and time since the last charge allow it.
+// @retail 0x1abbc0
+short __stdcall actor_behavior_vehicle_charge_priority(long actor_index)
+{
+	long result = 0;
+	real value;
+	s_actor_view *actor = actor_get(actor_index);
+	s_tag_element_52 *element = (s_tag_element_52 *)actor_get_character_vehicle_entry(actor_index, ai_object_get(actor->unknown26c)->definition_index);
+
+	if (element)
+	{
+		long prop_index = actor->prop_index;
+
+		if (prop_index != NONE && !prop_is_marked_unreachable(prop_index))
+		{
+			s_prop_node_view *prop = prop_node_get(prop_index);
+
+			if ((actor->unknown229 || !((s_prop_state_53 *)prop_node_state(prop))->unknown64) &&
+				(element->unknown84 == g_45dbd8 || element->unknown84 > prop->unknown28) &&
+				prop->unknown27 >= 2 &&
+				actor_vehicle_has_closing_room(actor_index, actor->prop_index, &value) &&
+				actor_vehicle_has_charge_angle(actor_index, actor->prop_index, element, value, false))
+			{
+				long time = actor->unknown3e8;
+
+				if (time == NONE || (real)(g_510c54->game_time - time) * g_510c54->rate > element->unknown7c)
+					result = 4;
+			}
+		}
+	}
+	return result;
+}
+
+// Continues closing on the target or chooses between ramming and repositioning once close enough.
+// @retail 0x1abda0
+short __stdcall actor_behavior_vehicle_charge_evaluate(long actor_index, s_slot *slot, bool active)
+{
+	short result = g_46fbe4;
+	s_actor_view *actor = actor_get(actor_index);
+	s_tag_element_52 *element = (s_tag_element_52 *)actor_get_character_vehicle_entry(actor_index, ai_object_get(actor->unknown26c)->definition_index);
+
+	if (element && actor->prop_index != NONE)
+	{
+		s_prop_node_view *prop = prop_node_get(actor->prop_index);
+		s_prop_view_fields *view = prop_node_view(prop);
+
+		if (view && actor->unknown26c != NONE &&
+			(element->unknown88 == g_45dbd8 || element->unknown88 > prop->unknown28) &&
+			view->unknown00 >= 5)
+		{
+			real value;
+			real random;
+			bool close = actor_vehicle_has_closing_room(actor_index, actor->prop_index, &value);
+
+			if (element->unknown14 * 2.0f > prop->unknown28)
+				close = false;
+			if (actor_vehicle_has_charge_angle(actor_index, actor->prop_index, element, value, true))
+			{
+				if (close)
+				{
+					result = g_46fbe8;
+				}
+				else if (g_46eeb8[0x53]->unknown8 != g_46f348 &&
+					(g_46eeb8[0x53]->mask & g_4ee4ec) == g_4ee4ec &&
+					TEST_FIELD_BIT(SLOT_TYPE_BITS->type53) &&
+					actor_behavior_vehicle_ram_priority(actor_index) > 0 &&
+					(((s_prop_state_view *)prop_node_state(prop))->unknown3c != NONE ||
+					!((s_vehicle_charge_prop *)g_50241c->data)[prop->unknown08 & 0xffff].unknown25 ||
+					(random = random_draw_fraction(&g_4e7408->unknown0), game_get_campaign_modifier(0x1f) > random)))
+				{
+					result = 0x53;
+				}
+				else
+				{
+					result = 0x54;
+				}
+			}
+		}
+	}
+	return result;
+}
+struct s_pathfinding_structure_53
+{
+	byte unknown00[0xc4];
+	long count;
+	s_pathfinding_data *data;
+};
+
+real actor_get_arrival_radius(long actor_index);
+void actor_update_path_location(long actor_index);
+
+// Traces the path ahead and cuts the ramming run short if a blocking edge is too close or impassable.
+// @retail 0x1ab770
+bool __stdcall actor_behavior_vehicle_ram_move(long actor_index, s_slot *slot)
+{
+	s_actor_view *actor = actor_get(actor_index);
+
+	if (!actor->unknown229)
+	{
+		actor_update_path_location(actor_index);
+		if (actor->unknown27c.unknown10 != NONE)
+		{
+			real radius = actor_get_arrival_radius(actor_index);
+			s_pathfinding_structure_53 *structure = (s_pathfinding_structure_53 *)g_4e0348;
+			s_pathfinding_data *pathfinding = NULL;
+			vector3f direction;
+			s_path_trace_result trace;
+
+			if (structure->count > 0)
+				pathfinding = structure->data;
+			path_node_vector_from_world(actor->unknown27c.point.output_index, &actor->unknown290, &direction);
+			path_trace_sectors(pathfinding, &actor->unknown27c.point.point, actor->unknown27c.unknown10,
+				NONE, &direction, 3.5f, NULL, &trace);
+			s_sector_trace_result *result = (s_sector_trace_result *)&trace;
+			if (result->blocked && result->edge_index != 0xffff)
+			{
+				s_pathfinding_edge *edge = &pathfinding->edges[result->edge_index];
+				if ((*(word *)&edge->unknown04 & 0x400) || ((*(word *)&edge->unknown04 & 0x200) && radius > result->distance))
+					((s_slot_53 *)slot)->ticks = 0;
+			}
+		}
+	}
+	return true;
+}
+
+/* ---- the handlers ---- */
+
+long g_46f3bc = 0xbfe;
+
+// retail sets mask at start-up (0x377a00) from the constant at 0x46f3bc
+s_slot_handler_2 g_47db48 =
+{
+	{
+		0x53, 2, 0, -2, 0,
+		actor_behavior_vehicle_ram_priority, actor_behavior_vehicle_ram_evaluate, actor_behavior_vehicle_ram_start, 0, NONE, {0},
+		0, 0, 0, 0, 0, 0, 0
+	},
+	(t_slot_proc)actor_behavior_vehicle_ram_move, 0, actor_behavior_vehicle_ram_control
+};
+static c_slot_mask_initializer initialize_mask_47db48(g_47db48.head.mask, g_46f3bc);
+
+long g_46f3c0 = 0xbc0;
+
+// retail sets mask at start-up (0x377a10) from the constant at 0x46f3c0
+s_slot_handler_2 g_47db98 =
+{
+	{
+		0x52, 2, 0, -2, 0,
+		actor_behavior_vehicle_charge_priority, actor_behavior_vehicle_charge_evaluate, actor_behavior_vehicle_charge_start, actor_behavior_vehicle_charge_stop, NONE, {0},
+		0, 0, 0, 0, 0, 0, 0
+	},
+	(t_slot_proc)actor_behavior_vehicle_charge_move, 0, actor_behavior_vehicle_driver_aim_during_pursuit
+};
+static c_slot_mask_initializer initialize_mask_47db98(g_47db98.head.mask, g_46f3c0);

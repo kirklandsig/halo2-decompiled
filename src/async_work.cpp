@@ -3,12 +3,12 @@
    of its parameters on the job thread (async.cpp). Moved here from
    unknown_1a17b0.cpp. */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xtl.h>
 #include <string.h>
 #include "async.h"
 
-s_job_node *function_1208b0(void);
+s_job_node *async_task_node_allocate(void);
 
 /* a work task's callback: runs the work function on its parameters */
 // @retail 0x1a17b0
@@ -35,7 +35,7 @@ long async_task_add_work(async_task_work_function callback, long parameters_size
 
 		async_globals.tasks_added++;
 		*done = false;
-		s_job_node *node = function_1208b0();
+		s_job_node *node = async_task_node_allocate();
 		node->task = task;
 		node->done = done;
 		node->priority = priority;

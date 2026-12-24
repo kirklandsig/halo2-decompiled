@@ -1,0 +1,53 @@
+// @flags /O2 /GL- /GX
+// Havok (third-party physics library): queries between the two sides of a
+// pair passed on to the function that runs them, with the sides changed.
+#include "sphere_capsule_pair.h"
+#include "pair_agents_2eab70.h"
+#include "side_swap_collectors_2eb1d0.h"
+#include "swapped_query_2ed2a0.h"
+
+void __cdecl havok_pair_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
+
+void __cdecl havok_sphere_capsule_closest_points(void const *a, void const *b, void const *input, void *collector);
+
+// the query with the two sides the other way round, its hits passed on as seen from the other side
+// @retail 0x2f0c40
+void __cdecl havok_capsule_sphere_closest_points(void const *a, void const *b, void const *input, void *collector)
+{
+	flipped_collector_2ed110 flipped(collector);
+	havok_sphere_capsule_closest_points(b, a, input, &flipped);
+}
+
+// the query with the two sides the other way round: its direction turned
+// around, and each collector wrapped in one that turns its results back
+// @retail 0x2f0ca0
+void __cdecl havok_capsule_sphere_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector)
+{
+	s_havok_swapped_cast_query const *query = (s_havok_swapped_cast_query const *)input;
+	s_havok_swapped_cast_query swapped;
+	swap_query_2ed2a0(&swapped, query);
+	swapped_collector_2ed2a0 first(query->direction, collector);
+	if (second_collector)
+	{
+		swapped_collector_2ed2a0 second(query->direction, second_collector);
+		havok_pair_linear_cast(b, a, &swapped, &first, &second);
+	}
+	else
+	{
+		havok_pair_linear_cast(b, a, &swapped, &first, 0);
+	}
+}
+
+// with the two sides the other way round, the normals of the hits it adds
+// flipped back
+// @retail 0x2f0da0
+void c_havok_capsule_sphere_agent::process_contacts(void const *a, void const *b, void const *input, s_havok_swapped_contact_collector *collector)
+{
+	int i = collector->hits->size;
+	havok_sphere_capsule_update_contact(b, a, input, collector);
+	for (; i < collector->hits->size; i++)
+	{
+		__m128 *normal = &collector->hits->data[i].normal;
+		*normal = _mm_xor_ps(*normal, *(const __m128 *)g_4124a0);
+	}
+}

@@ -7,7 +7,7 @@
 #ifndef SWARM_H
 #define SWARM_H
 
-#include "unknown_2551c0.h"
+#include "ai_object_iterators.h"
 #include <stddef.h>
 
 /* the object type of a swarm's creatures (the iterator's mask 0x1000) */
@@ -209,7 +209,7 @@ inline s_swarm_leader *swarm_leader_get(long actor_index)
 }
 
 /* the swarm's iterator (swarm_iterator_new; 0x256bd0 steps it) */
-struct s_290c50_iterator
+struct s_swarm_iterator
 {
 	long unknown00;
 	s_record_pool_iterator records;
@@ -217,9 +217,9 @@ struct s_290c50_iterator
 };
 
 /* swarm.cpp */
-void function_28d930(void);
-void function_28d9d0(void);
-void swarm_iterator_new(s_290c50_iterator *iterator);
+void swarm_storage_initialize(void);
+void swarm_unlink_all_creatures(void);
+void swarm_iterator_new(s_swarm_iterator *iterator);
 void __stdcall swarm_delete(long swarm_handle);
 bool __stdcall swarm_remove_creature(long swarm_handle, long object_index, bool remove_from_world, bool delete_when_empty);
 void __stdcall swarm_leader_attach(long actor_index, long swarm_handle);

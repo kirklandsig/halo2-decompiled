@@ -43,7 +43,7 @@ typedef unsigned short WCHAR;         /* the game passes its word strings where 
 typedef long HRESULT;                 /* signed: SUCCEEDED compiles to a sign test */
 
 /* as three of the game's own files define them where they use them without
-   this header; FALSE is also CreateMutexA's initial owner in function_120a90 */
+   this header; FALSE is also CreateMutexA's initial owner in async_queue_start */
 #ifndef FALSE
 #define FALSE 0
 #endif
@@ -57,7 +57,7 @@ typedef union port_ularge_integer
 	ULONGLONG QuadPart;
 } ULARGE_INTEGER;
 
-/* a 64-bit time in two halves, the low one first: function_137000 copies
+/* a 64-bit time in two halves, the low one first: file_search_next copies
    +0 to its own low word and +4 to its high word; 8 bytes in the game's
    cache header (last_used at 0x14c, the next field at 0x154) */
 typedef struct port_filetime
@@ -66,7 +66,7 @@ typedef struct port_filetime
 	DWORD dwHighDateTime;
 } FILETIME;
 
-/* a broken-down date and time, 16 bytes of words (function_139030 reads
+/* a broken-down date and time, 16 bytes of words (local_time_get reads
    year +0, month +2, day +6, hour +8, minute +0xa and second +0xc) */
 typedef struct port_systemtime
 {
@@ -81,8 +81,8 @@ typedef struct port_systemtime
 } SYSTEMTIME;
 
 /* waits and handles */
-#define INFINITE 0xFFFFFFFF                     /* function_1208b0: push -1 */
-#define INVALID_HANDLE_VALUE ((HANDLE)-1)       /* function_136970: cmp eax, -1 */
+#define INFINITE 0xFFFFFFFF                     /* async_task_node_allocate: push -1 */
+#define INVALID_HANDLE_VALUE ((HANDLE)-1)       /* file_ref_open: cmp eax, -1 */
 
 /* status codes */
 #define S_OK ((HRESULT)0)                       /* c_voice_xhv::LocalChatDataReady: xor eax, eax */
@@ -91,7 +91,7 @@ typedef struct port_systemtime
 #define SUCCEEDED(status) (((HRESULT)(status)) >= 0)
 #define FAILED(status) (((HRESULT)(status)) < 0)
 
-/* error codes (function_136970's switch on GetLastError) */
+/* error codes (file_ref_open's switch on GetLastError) */
 #define ERROR_SUCCESS 0
 #define ERROR_FILE_NOT_FOUND 2
 #define ERROR_PATH_NOT_FOUND 3
@@ -101,9 +101,9 @@ typedef struct port_systemtime
 #define ERROR_SHARING_VIOLATION 32
 #define ERROR_HANDLE_EOF 38                     /* file_ref_read: push 0x26 */
 #define ERROR_INVALID_NAME 123
-#define ERROR_IO_PENDING 997                    /* function_124ee0: cmp eax, 0x3e5 */
+#define ERROR_IO_PENDING 997                    /* input_send_rumble: cmp eax, 0x3e5 */
 
-/* a compile-time check: unknown_18f62b.cpp checks a structure's size with
+/* a compile-time check: player_slots_update.cpp checks a structure's size with
    it at file scope (a false check makes an array of size -1) */
 #ifndef C_ASSERT
 #define C_ASSERT(e) typedef char port_c_assert[(e) ? 1 : -1]

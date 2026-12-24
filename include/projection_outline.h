@@ -4,7 +4,7 @@
 #ifndef PROJECTION_OUTLINE_H
 #define PROJECTION_OUTLINE_H
 
-#include "unknown_0259d0.h"
+#include "real_math_types.h"
 
 struct s_projection_outline
 {

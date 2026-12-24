@@ -14,8 +14,8 @@
 #ifndef OBJECT_TAG_DEFINITIONS_H
 #define OBJECT_TAG_DEFINITIONS_H
 
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 #include "tag_links.h"
 #include <stddef.h>
 

@@ -1,0 +1,59 @@
+// @flags /O2 /Gr
+// Update the active unit requests, retaining changes made by callbacks.
+#include "base_definitions.h"
+#include "globals.h"
+
+struct s_unit_request;
+typedef bool (__stdcall *t_unit_request_proc)(long unit_index, s_unit_request *request);
+typedef bool (__stdcall *t_unit_request_update_proc)(long unit_index, long type);
+typedef void (__stdcall *t_unit_request_end_proc)(long unit_index, long type);
+
+// Same definition as the existing table in unit_request_dispatch.cpp.
+struct s_unit_request_definition
+{
+    t_unit_request_proc perform;
+    t_unit_request_update_proc update;
+    t_unit_request_end_proc finished;
+    t_unit_request_end_proc interrupted;
+};
+extern s_unit_request_definition *g_4677c8[60];
+
+struct s_request_owner_object_slot
+{
+    byte unknown00[8];
+    byte *object;
+};
+
+struct s_unit_action_flags
+{
+    dword unknown00;
+    dword active[2];
+};
+
+// Updates each active action, clears those that stop and reports whether any callback asked to continue.
+// @retail 0xe6830
+bool __stdcall unit_action_advance_active_requests(long unit_index)
+{
+    byte *object = ((s_request_owner_object_slot *)g_4e0300->data)[unit_index & 0xffff].object;
+    s_unit_action_flags *block = (s_unit_action_flags *)(object + *(short *)(object + 0x346));
+    bool result = false;
+    for (long type = 0; type < 60; type++)
+    {
+        dword mask = 1UL << (type & 31);
+        if (block->active[type >> 5] & mask)
+        {
+            t_unit_request_update_proc update = g_4677c8[type]->update;
+            if (update)
+            {
+                if (update(unit_index, type))
+                    result = true;
+                else
+                {
+                    long byte_offset = (type >> 5) * 4;
+                    *(dword *)(byte_offset + (byte *)block + 4) &= ~mask;
+                }
+            }
+        }
+    }
+    return result;
+}

@@ -61,7 +61,7 @@ CASES = tuple(CLOSES) + ("sleep-stop", "sleep-night", "card", "folder-closed", "
 # killed-saving's starts: the milliseconds from the moment the save's new file is there to the program's end (None: left as usual)
 KILLS = (None, 0, 5, 40, None)
 LEVEL = ("scene", "level", "scene in the level", "pause", "question", "own scene", "past own scene")  # a close leaves the level first
-# what the game's own script call sets as a scene begins (src/unknown_13ca80.cpp, 0x13bff0): (the record, where, what)
+# what the game's own script call sets as a scene begins (src/cutscene_begin_end.cpp, 0x13bff0): (the record, where, what)
 SCENE_BEGINS = (("g_510c50", 0x4, 1), ("g_510c50", 0x5, 1), ("g_4e8c20", 0x6, 1), ("g_4de2f4", 0x80, 1), ("g_4de2f4", 0x81, 1),
                 ("g_4f55d0", 0x20, 0), ("g_50934c", 0x0, 1), ("g_4e6948", 0x11f8, 1), ("g_4ed288", 0x240, 1))
 # A scene of a level's own, in its middle. The seventh level of the list has one that its script 296 begins, as soon as a player

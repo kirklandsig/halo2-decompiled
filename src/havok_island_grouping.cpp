@@ -1,0 +1,161 @@
+// @flags /O2 /Ob1 /GL-
+#include "joined_groups_3720a0.h"
+
+inline void havok_island_indices_reserve(s_havok_growable_array *array, long count)
+{
+	long capacity = array->capacity_and_flags & 0x7fffffff;
+	if (capacity < count)
+	{
+		capacity *= 2;
+		if (count >= capacity) capacity = count;
+		havok_array_set_capacity(array, capacity, sizeof(long));
+	}
+}
+inline void havok_island_indices_resize(s_havok_growable_array *array, long count)
+{
+	long capacity = array->capacity_and_flags & 0x7fffffff;
+	if (capacity < count)
+	{
+		capacity *= 2;
+		havok_array_set_capacity(array, count >= capacity ? count : capacity, sizeof(long));
+	}
+	array->size = count;
+}
+inline s_havok_island_group_members &havok_island_append_group(s_havok_island_split_groups *groups)
+{
+	long count = groups->size + 1;
+	long capacity = groups->capacity_and_flags & 0x7fffffff;
+	if (capacity < count)
+	{
+		capacity *= 2;
+		havok_array_set_capacity(groups, count >= capacity ? count : capacity, sizeof(s_havok_island_group_members));
+	}
+	groups->size = count;
+	return groups->data[count - 1];
+}
+
+// The constructor records the arrays; it does not initialize the third word.
+// @retail 0x3720a0
+c_havok_island_union_find::c_havok_island_union_find(s_havok_growable_array *parents_, s_havok_growable_array *scratch_)
+	: parents(parents_), scratch(scratch_) {}
+
+c_havok_island_union_find::~c_havok_island_union_find()
+{
+}
+
+// Walks `top` up to its group's root, then points every entry on the path
+// at that root; the second walk, from the starting entry, ends there too.
+__forceinline long c_havok_island_union_find::root(long top)
+{
+	long node = top;
+	while (((long *)parents->data)[top] >= 0)
+		top = ((long *)parents->data)[top];
+	while (((long *)parents->data)[node] >= 0)
+	{
+		long next = ((long *)parents->data)[node];
+		((long *)parents->data)[node] = top;
+		node = next;
+	}
+	return node;
+}
+
+// Preserve the lower index as the root, rather than choosing by tree size.
+// Group export relies on encountering each root before the rest of its group.
+// @retail 0x3720c0
+long c_havok_island_union_find::join(long first, long second)
+{
+	long left = root(first);
+	long right = root(second);
+	if (left != right)
+	{
+		// a root's entry holds minus its group's size
+		long left_entry = ((long *)parents->data)[left];
+		long right_entry = ((long *)parents->data)[right];
+		if (left < right)
+		{
+			((long *)parents->data)[left] += right_entry;
+			((long *)parents->data)[right] = left;
+		}
+		else
+		{
+			((long *)parents->data)[right] += left_entry;
+			((long *)parents->data)[left] = right;
+		}
+	}
+	return left < right ? left : right;
+}
+
+inline long *havok_island_indices_begin(s_havok_growable_array const &array) { return (long *)array.data; }
+inline long *havok_island_indices_end(s_havok_growable_array const &array) { return (long *)array.data + array.size; }
+
+// @retail 0x372180
+void c_havok_island_union_find::compress_paths()
+{
+	long *current = havok_island_indices_begin(*parents);
+	long *end = havok_island_indices_end(*parents);
+	for (; current != end; ++current)
+	{
+		if (*current >= 0)
+			while (((long *)parents->data)[*current] >= 0)
+				*current = ((long *)parents->data)[*current];
+	}
+	current = havok_island_indices_begin(*scratch);
+	end = havok_island_indices_end(*scratch);
+	for (; current != end; ++current)
+		while (((long *)parents->data)[*current] >= 0)
+			*current = ((long *)parents->data)[*current];
+}
+
+// Starts every body in a group of its own, then joins the groups of the two bodies in each pair.
+// @retail 0x372200
+void c_havok_island_union_find::havok_island_group_linked_bodies(s_havok_growable_array const *pairs, long count)
+{
+	havok_island_indices_resize(parents, count);
+	for (long i = 0; i < count; ++i)
+		((long *)parents->data)[i] = -1;
+	scratch->size = 0;
+	havok_island_indices_reserve(scratch, pairs->size);
+	havok_island_indices_resize(scratch, pairs->size);
+	for (long i = 0; i < pairs->size; ++i)
+	{
+		long const *pair = (long const *)pairs->data + i * 2;
+		long second = pair[1];
+		long *result = (long *)scratch->data + i;
+		long first = pair[0];
+		if (first < second)
+			*result = join(first, second);
+		else
+			*result = join(second, first);
+	}
+	compress_paths();
+	group_count = 0;
+}
+
+// Export consumes the parent/scratch lists while retaining their capacity.
+// @retail 0x372390
+void c_havok_island_union_find::havok_island_export_groups(s_havok_island_split_groups *groups)
+{
+	for (long i = 0; i < parents->size; ++i)
+	{
+		if (((long *)parents->data)[i] < 0)
+		{
+			s_havok_island_group_members &group = havok_island_append_group(groups);
+			long count = -((long *)parents->data)[i];
+			group.data = (long *)g_memory_2d88a0->allocate(count * sizeof(long), 1);
+			group.size = -((long *)parents->data)[i];
+			group.data[0] = i;
+			group.written = 1;
+			((long *)parents->data)[i] = groups->size - 1;
+		}
+		else
+		{
+			long root = ((long *)parents->data)[i];
+			long group_index = ((long *)parents->data)[root];
+			s_havok_island_group_members &group = groups->data[group_index];
+			group.data[group.written] = i;
+			++group.written;
+		}
+	}
+	havok_island_indices_resize(parents, 0);
+	havok_island_indices_resize(scratch, 0);
+}

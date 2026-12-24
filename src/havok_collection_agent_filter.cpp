@@ -1,0 +1,75 @@
+// @flags /O2 /GL-
+// Havok (third-party physics library): bringing a keyed list of child objects
+// up to date with its shape: a new object for each newly accepted child, the
+// kept object told about each child still accepted, and the object of each
+// child no longer accepted let go and taken out.
+#include "keyed_list_2ec680.h"
+
+// a child object: let go through its sixth slot, brought up to date through
+// its eighth
+class c_havok_refreshable_child_agent
+{
+public:
+	virtual void slot_0() {}
+	virtual void slot_1() {}
+	virtual void slot_2() {}
+	virtual void slot_3() {}
+	virtual void slot_4() {}
+	virtual void release() {}
+	virtual void slot_6() {}
+	virtual void refresh(s_havok_list_child_body const *child, c_havok_child_dispatch_shape **other, s_havok_list_agent_context const *context) {}
+};
+
+// makes room for one more child at the end, the array grown first when full
+static __forceinline void havok_collection_agent_append_child(s_havok_keyed_agent_array &children)
+{
+	if (children.size == (children.capacity_and_flags & 0x7fffffff))
+	{
+		havok_array_double_capacity(&children, sizeof(s_havok_keyed_child_agent));
+	}
+	children.size++;
+}
+
+// Creates, updates or removes the agent of each child according to the current filter.
+// @retail 0x2ec3d0
+void c_havok_collection_agent::havok_collection_agent_update_filter(s_havok_list_parent_body const *description, c_havok_child_dispatch_shape **other, s_havok_list_agent_context const *context)
+{
+	s_havok_list_child_body child;
+	s_havok_collection_child_buffer buffer;
+	child.field_8 = description->field_8;
+	child.parent = description;
+	c_havok_keyed_shape_collection const *shape = (c_havok_keyed_shape_collection const *)description->shape;
+	long count = shape->child_count();
+	long key = shape->first_key();
+	for (long n = 0; n < count; n++)
+	{
+		child.key = (long)shape->child(key, &buffer);
+		child.index = key;
+		long found = index_of_key(key);
+		if (context->filter->accept(context, other, description, (c_havok_indexed_shape_list const *)shape, key).value)
+		{
+			if (found == -1)
+			{
+				havok_collection_agent_append_child(children);
+				children.last_slot().key = key;
+				long arg_3 = field_8;
+				s_havok_list_agent_dispatcher *table = context->dispatcher;
+				long first = ((c_havok_child_dispatch_shape *)child.key)->type();
+				long second = (*other)->type();
+				handler_2edd00 handler = table->handlers[first][second];
+				children.last_slot().child = handler(&child, other, context, arg_3);
+			}
+			else
+			{
+				((c_havok_refreshable_child_agent *)children.data[found].child)->refresh(&child, other, context);
+			}
+		}
+		else if (found != -1)
+		{
+			((c_havok_refreshable_child_agent *)children.data[found].child)->release();
+			children.size--;
+			children.data[found] = children.data[children.size];
+		}
+		key = shape->next_key(key);
+	}
+}

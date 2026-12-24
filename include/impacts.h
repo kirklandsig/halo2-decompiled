@@ -3,17 +3,17 @@
 #ifndef IMPACTS_H
 #define IMPACTS_H
 
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 
 /* a global material type (a 16 bit index) */
-class c_type_47f957
+class c_surface_material_index
 {
 public:
-	c_type_47f957() : m_index(NONE) {}
-	explicit c_type_47f957(short index) : m_index(index) {}
+	c_surface_material_index() : m_index(NONE) {}
+	explicit c_surface_material_index(short index) : m_index(index) {}
 
-	bool operator==(c_type_47f957 other) const
+	bool operator==(c_surface_material_index other) const
 	{
 		return m_index == other.m_index;
 	}
@@ -43,11 +43,11 @@ struct s_impact_data
 	byte unknown01[3];
 	long component_a;
 	long unknown08;
-	c_type_47f957 material_a;
+	c_surface_material_index material_a;
 	byte unknown0e[2];
 	long component_b;
 	long unknown14;
-	c_type_47f957 material_b;
+	c_surface_material_index material_b;
 	byte unknown1a[2];
 	point3f position;
 	vector3f normal;
@@ -57,8 +57,8 @@ struct s_impact_data
 	s_physics_model_shape_key shape;
 };
 
-void impact_data_set(s_impact_data *data, bool unknown00, long component_a, long unknown08, c_type_47f957 material_a,
-	long component_b, long unknown14, c_type_47f957 material_b, point3f const *position, vector3f const *normal,
+void impact_data_set(s_impact_data *data, bool unknown00, long component_a, long unknown08, c_surface_material_index material_a,
+	long component_b, long unknown14, c_surface_material_index material_b, point3f const *position, vector3f const *normal,
 	long type, s_physics_model_shape_key const *shape);
 
 s_impact_tag_block *physics_model_shape_block_get(byte *physics_model, s_physics_model_shape_key const *key, long *element_size);

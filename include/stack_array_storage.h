@@ -5,29 +5,29 @@
 // returning the temporary stack block. The high capacity bit denotes storage
 // that the buffer itself must leave alone.
 
-struct element_2f9c10
+struct s_havok_part_buffer
 {
 	char bytes[0x100];
 };
 
-struct array_2f9c10
+struct s_havok_part_buffer_array
 {
-	element_2f9c10 *data;
+	s_havok_part_buffer *data;
 	long size;
 	union { unsigned long capacity_and_flags; unsigned long capacity; };
 
-	array_2f9c10() : data(0), size(0), capacity_and_flags(0x80000000) {}
-	~array_2f9c10();
+	s_havok_part_buffer_array() : data(0), size(0), capacity_and_flags(0x80000000) {}
+	~s_havok_part_buffer_array();
 };
 
-struct stack_array_2f9c10 : array_2f9c10
+struct s_havok_part_buffer_stack : s_havok_part_buffer_array
 {
-	element_2f9c10 *stack_block;
+	s_havok_part_buffer *stack_block;
 	long stack_capacity;
 
-	stack_array_2f9c10(long capacity);
-	~stack_array_2f9c10();
+	s_havok_part_buffer_stack(long capacity);
+	~s_havok_part_buffer_stack();
 };
 
-#include "../src/unknown_2f9b10.cpp"
+#include "../src/havok_part_buffer_release.cpp"
 #endif

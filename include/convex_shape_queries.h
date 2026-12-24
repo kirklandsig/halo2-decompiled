@@ -1,7 +1,7 @@
 #ifndef CONVEX_SHAPE_QUERIES_H
 #define CONVEX_SHAPE_QUERIES_H
 
-#include "unknown_1efac0.h"
+#include "havok_bsp_surface_keys.h"
 #include <xmmintrin.h>
 #include <stddef.h>
 
@@ -16,24 +16,24 @@ struct c_model_shape : c_a
 	c_model_shape(void *owner) : element((long)owner) {}
 };
 
-struct box_2fcba0;
-struct ray_input_2fcc80;
-struct ray_output_2fcc80;
-struct body_2df110;
-class collector_2df110;
+struct s_havok_convex_shape_bounds;
+struct s_havok_convex_ray_input;
+struct s_havok_convex_ray_output;
+struct s_havok_hit_body_view;
+class c_havok_ray_hit_collector;
 
-struct hit_2fcc80
+struct s_havok_convex_ray_result
 {
 	bool value;
 };
 
-struct descriptor_2fcb50
+struct s_havok_shape_vertex_layout
 {
 	long kind;
 	bool flag;
 	long stride;
 
-	descriptor_2fcb50(long kind_, long stride_, bool flag_)
+	s_havok_shape_vertex_layout(long kind_, long stride_, bool flag_)
 	{
 		kind = kind_;
 		stride = stride_;
@@ -62,11 +62,11 @@ struct __declspec(novtable) c_convex_shape : c_model_shape
 	c_convex_shape(void *owner) : c_model_shape(owner) {}
 
 	virtual long shape_kind() const = 0;
-	virtual void get_bounds(void const *transform, float tolerance, box_2fcba0 *out) const = 0;
+	virtual void get_bounds(void const *transform, float tolerance, s_havok_convex_shape_bounds *out) const = 0;
 	virtual float reach(__m128 const *direction) const;
-	virtual hit_2fcc80 cast_ray(ray_input_2fcc80 const *input, ray_output_2fcc80 *output) const = 0;
-	virtual void collect_hit(void const *query, body_2df110 const *body, collector_2df110 *collector) const;
-	virtual descriptor_2fcb50 get_descriptor() const = 0;
+	virtual s_havok_convex_ray_result cast_ray(s_havok_convex_ray_input const *input, s_havok_convex_ray_output *output) const = 0;
+	virtual void collect_hit(void const *query, s_havok_hit_body_view const *body, c_havok_ray_hit_collector *collector) const;
+	virtual s_havok_shape_vertex_layout get_descriptor() const = 0;
 	virtual __m128 *get_vertices(__m128 *out) const = 0;
 	virtual void get_support(__m128 const *direction, __m128 *out) const = 0;
 	virtual void gather(unsigned short const *offsets, int count, __m128 *out) const;

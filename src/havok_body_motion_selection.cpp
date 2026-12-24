@@ -1,0 +1,409 @@
+// @flags /O2 /GL- /GX
+// Havok (third-party physics library): an object built from its description:
+// the part object its kind asks for (kind 7 always gets 0x31a6b0's), given the
+// description's matrix, vector and value, and the object activated through
+// 0x30bc60 while that part's state is set.
+#include <math.h>
+#include <xmmintrin.h>
+#include "sphere_motion.h"
+#include "rigid_body_311ba0.h"
+#include "motion_description_3115a0.h"
+
+#include "motion_31ad80.h"
+
+#include "lane_a_motion_leaves.h"
+
+// an object's part, as the object reaches it
+class c_havok_body_motion
+{
+public:
+	virtual ~c_havok_body_motion() {}
+	virtual void slot_1() {}
+	virtual void slot_2() {}
+	virtual void slot_3() {}
+	virtual void slot_4() {}
+	virtual void slot_5() {}
+	// the part's kind
+	virtual int slot_6() { return 0; }
+	virtual void slot_7(float value) {}
+	virtual void slot_8() {}
+	// its inertia matrix
+	virtual void slot_9(void *matrix) {}
+	virtual void slot_10() {}
+	virtual void slot_11(void const *matrix) {}
+	virtual void slot_12() {}
+	virtual void slot_13() {}
+	virtual void slot_14() {}
+	virtual void slot_15(void const *vector) {}
+	virtual void slot_16() {}
+	virtual void slot_17() {}
+	virtual void slot_18() {}
+	virtual void slot_19() {}
+	virtual void slot_20(void const *value) {}
+	virtual void slot_21(void const *value) {}
+	virtual void slot_22() {}
+	virtual void slot_23() {}
+	virtual void slot_24() {}
+	virtual void slot_25() {}
+	virtual void slot_26() {}
+	virtual void slot_27() {}
+	virtual void slot_28() {}
+	virtual void slot_29() {}
+	virtual void slot_30(c_havok_body_motion *other) {}
+	virtual void slot_31(c_havok_body_motion *other) {}
+
+	// destroyed through its table, known not to be null
+	void delete_311e40() { delete this; }
+
+	char unknown4[0x14 - 4];
+	float field_14;
+	float field_18;
+	char unknown1c[0x20 - 0x1c];
+	float field_20[4];
+	float field_30[4];
+	char unknown40[0xb0 - 0x40];
+	float field_b0[4];
+};
+
+// a 3x3 matrix, one row to a vector
+struct s_havok_body_inertia_matrix
+{
+	float rows[3][4];
+};
+
+// an object's description
+struct s_havok_body_description
+{
+	char unknown0[0x20];
+	__m128 field_20;
+	__m128 field_30;
+	__m128 field_40;
+	__m128 field_50;
+	s_havok_body_inertia_matrix field_60;
+	__m128 field_90;
+	float field_a0;
+	float field_a4;
+	float field_a8;
+	long field_ac;
+	long field_b0;
+	char kind;
+	char field_b5;
+};
+
+// a part object for the given kind; for kind 1, 0x311890's when the matrix's
+// diagonal terms are within a tenth of their sum of each other, else 0x31ad80's
+// @retail 0x311940
+static c_havok_body_motion *__cdecl havok_body_create_motion(int kind, void const *first, void const *second,
+	float value, s_havok_body_inertia_matrix const *matrix, void const *vector)
+{
+	// retail keeps the kind on the stack, where the caller pushes it
+	int const *kind_reference = &kind;
+	c_havok_body_motion *part;
+	switch (kind)
+	{
+	case 2:
+		part = (c_havok_body_motion *)new c_havok_sphere_motion(first, second);
+		break;
+	case 4:
+		part = (c_havok_body_motion *)new c_havok_diagonal_inertia_motion(first, second);
+		break;
+	case 3:
+		part = (c_havok_body_motion *)new c_havok_scaled_sphere_motion(first, second);
+		break;
+	case 5:
+		part = (c_havok_body_motion *)new c_havok_mean_velocity_motion(first, second);
+		break;
+	case 1:
+	{
+		float const x = matrix->rows[0][0];
+		float const y = matrix->rows[1][1];
+		float const z = matrix->rows[2][2];
+		float const sum = x + y + z;
+		float const spread = (float)fabs(x - y) + (float)fabs(y - z) + (float)fabs(x - z);
+		if (spread < sum * 0.1f)
+		{
+			part = (c_havok_body_motion *)new c_havok_sphere_motion(first, second);
+		}
+		else
+		{
+			part = (c_havok_body_motion *)new c_havok_diagonal_inertia_motion(first, second);
+		}
+		break;
+	}
+	case 6:
+		part = (c_havok_body_motion *)new c_havok_keyframed_motion(first, second);
+		break;
+	default:
+		part = (c_havok_body_motion *)new c_havok_fixed_motion(first, second);
+		break;
+	}
+	if (kind != 6)
+	{
+		part->slot_11(matrix);
+		part->slot_15(vector);
+		part->slot_7(value);
+	}
+	return part;
+}
+
+class hkBool
+{
+public:
+	hkBool() {}
+
+	char m_bool;
+};
+
+// the object as 0x30bc40 and 0x30bc60 see it
+class hkRigidBody
+{
+public:
+	hkBool body_is_simulating(void) const;
+	void activate(void);
+};
+
+// the object as 0x311690 sees it
+class c_havok_entity_deactivator_view
+{
+public:
+	void update(long value);
+};
+
+// the object as 0x3117b0 sees it
+class c_havok_motion_radius_calculator
+{
+public:
+	void havok_motion_compute_bounding_radius();
+};
+
+inline void c_havok_rigid_body::activate_if_inactive_311ba0()
+{
+	if (!((hkRigidBody const *)this)->body_is_simulating().m_bool && group != 0)
+	{
+		((hkRigidBody *)this)->activate();
+	}
+}
+
+// Builds a rigid body with the shape and motion specified by its description.
+// @retail 0x311ba0
+c_havok_rigid_body::c_havok_rigid_body(s_havok_body_description const *description) : c_havok_physics_entity(description)
+{
+	bool const is_kind_7 = description->kind == 7;
+	if (is_kind_7)
+	{
+		kind_7 = true;
+		part = (c_havok_body_motion *)new c_havok_fixed_motion(&description->field_20, &description->field_30);
+		field_14 = (char *)part + 0x60;
+	}
+	else
+	{
+		part = havok_body_create_motion(description->kind, &description->field_20, &description->field_30,
+			description->field_a0, &description->field_60, &description->field_90);
+		activate_if_inactive_311ba0();
+		part->slot_20(&description->field_40);
+		activate_if_inactive_311ba0();
+		part->slot_21(&description->field_50);
+		part->field_14 = description->field_a4;
+		part->field_18 = description->field_a8;
+		field_14 = (char *)part + 0x60;
+		((c_havok_entity_deactivator_view *)this)->update(description->field_b5);
+		if (shape != 0)
+		{
+			((c_havok_motion_radius_calculator *)this)->havok_motion_compute_bounding_radius();
+		}
+	}
+	field_4c = description->field_ac;
+	field_50 = description->field_b0;
+}
+
+// the scale a part keeps (0x183df0, game code)
+struct s_scale_holder
+{
+	float get_inverse_scale() const;
+};
+
+// the part a part was made from, if any (0x30c180)
+struct s_havok_saved_motion_slot
+{
+	long havok_get_saved_dynamic_motion() const;
+};
+
+// the world's bookkeeping for a body that becomes or stops being kind 7
+class c_havok_indexed_island_entity;
+struct s_havok_removable_constraint_list;
+class c_havok_entity_remover
+{
+public:
+	void havok_entity_transfer_fixed_connections(c_havok_indexed_island_entity *entity);
+	void havok_entity_extract_world_constraints(c_havok_indexed_island_entity *entity, s_havok_removable_constraint_list *removed);
+};
+
+struct s_havok_world_entity;
+struct s_havok_entity_constraints;
+class c_havok_entity_inserter
+{
+public:
+	void havok_world_reinsert_entity(s_havok_world_entity *member);
+	void havok_world_reinsert_constrained_entity(s_havok_world_entity *member, s_havok_entity_constraints const *added);
+};
+
+// an array of four-byte values whose storage comes from the allocator's stack
+// area (src/havok_constraint_stack_storage.cpp)
+struct s_havok_detached_constraint_array
+{
+	long *data;
+	long size;
+	unsigned long capacity_and_flags;
+
+	s_havok_detached_constraint_array() : data(0), size(0), capacity_and_flags(0x80000000) {}
+	~s_havok_detached_constraint_array()
+	{
+		if ((capacity_and_flags & 0x80000000) == 0)
+		{
+			g_memory_2d88a0->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(long), 0x12);
+		}
+	}
+};
+
+struct s_havok_constraint_stack_array : s_havok_detached_constraint_array
+{
+	long *stack_block;
+	long stack_capacity;
+
+	s_havok_constraint_stack_array(long capacity);
+	~s_havok_constraint_stack_array();
+};
+
+// an inertia matrix as a part gives it
+struct s_havok_saved_inertia
+{
+	__m128 rows[3];
+};
+
+// whether a kind of part moves (kinds 6 and 7 do not)
+static inline bool havok_motion_is_dynamic(int kind)
+{
+	return !(kind == 7 || kind == 6);
+}
+
+// the body's part changed to one of another kind: a moving part is replaced
+// by one of the new kind built from its state, a part that does not move
+// gets a part of its own over the moving one, and leaving kind 6 or 7 goes
+// back to the part underneath (when there is one); the world is told when
+// the body stops or starts being of kind 7
+// The part is read into a local of its own before each of the last three
+// uses (the old part's new partner, the created part's previous one and the
+// field_14 pointer): read in place, the compiler picks other registers and
+// merges the two delete tails that retail keeps apart.
+// @retail 0x311e40
+void c_havok_body_motion_view::havok_body_set_motion_type(int kind)
+{
+	c_havok_rigid_body *body = (c_havok_rigid_body *)this;
+	int const current = body->part->slot_6();
+	if (current == kind)
+	{
+		return;
+	}
+	bool const moves = havok_motion_is_dynamic(kind);
+	bool const moved = havok_motion_is_dynamic(current);
+	if (moves && !moved && ((s_havok_saved_motion_slot *)body->part)->havok_get_saved_dynamic_motion() == 0)
+	{
+		return;
+	}
+	void *const world = body->world;
+	s_havok_constraint_stack_array constraints(0x10);
+	if (world)
+	{
+		if (current == 7)
+		{
+			((c_havok_entity_remover *)world)->havok_entity_extract_world_constraints((c_havok_indexed_island_entity *)this, (s_havok_removable_constraint_list *)&constraints);
+		}
+		if (kind == 7)
+		{
+			((c_havok_entity_remover *)world)->havok_entity_transfer_fixed_connections((c_havok_indexed_island_entity *)this);
+		}
+	}
+	if (moves)
+	{
+		if (moved)
+		{
+			if (kind != 1)
+			{
+				c_havok_body_motion *old = body->part;
+				s_havok_saved_inertia inertia;
+				old->slot_9(&inertia);
+				c_havok_body_motion *created = havok_body_create_motion(kind, old->field_b0, old->field_30,
+					((s_scale_holder const *)old)->get_inverse_scale(), (s_havok_body_inertia_matrix const *)&inertia, old->field_20);
+				old->slot_30(created);
+				created->field_14 = old->field_14;
+				created->field_18 = old->field_18;
+				body->part = created;
+				old->delete_311e40();
+			}
+		}
+		else
+		{
+			c_havok_body_motion *old = body->part;
+			body->part = (c_havok_body_motion *)((s_havok_saved_motion_slot *)old)->havok_get_saved_dynamic_motion();
+			if (body->part->slot_6() != kind && kind != 1)
+			{
+				s_havok_saved_inertia inertia;
+				c_havok_body_motion *underneath = body->part;
+				underneath->slot_9(&inertia);
+				c_havok_body_motion *created = havok_body_create_motion(kind, underneath->field_b0, underneath->field_30,
+					((s_scale_holder const *)underneath)->get_inverse_scale(), (s_havok_body_inertia_matrix const *)&inertia, underneath->field_20);
+				created->field_14 = underneath->field_14;
+				created->field_18 = underneath->field_18;
+				body->part = created;
+				underneath->delete_311e40();
+			}
+			c_havok_body_motion *const replacement = body->part;
+			old->slot_30(replacement);
+			old->slot_31(0);
+			old->delete_311e40();
+		}
+	}
+	else
+	{
+		c_havok_body_motion *created;
+		if (kind == 7)
+		{
+			created = (c_havok_body_motion *)new c_havok_fixed_motion(body->part->field_b0, body->part->field_30);
+		}
+		else
+		{
+			created = (c_havok_body_motion *)new c_havok_keyframed_motion(body->part->field_b0, body->part->field_30);
+		}
+		if (moved)
+		{
+			c_havok_body_motion *const previous = body->part;
+			created->slot_31(previous);
+			body->part = created;
+		}
+		else
+		{
+			c_havok_body_motion *old = body->part;
+			if (((s_havok_saved_motion_slot *)old)->havok_get_saved_dynamic_motion())
+			{
+				old->slot_30((c_havok_body_motion *)((s_havok_saved_motion_slot *)old)->havok_get_saved_dynamic_motion());
+				created->slot_31((c_havok_body_motion *)((s_havok_saved_motion_slot *)old)->havok_get_saved_dynamic_motion());
+			}
+			body->part = created;
+			delete old;
+		}
+	}
+	char *const placed = (char *)body->part;
+	body->field_14 = placed + 0x60;
+	body->kind_7 = kind == 7;
+	if (world)
+	{
+		if (current == 7)
+		{
+			((c_havok_entity_inserter *)world)->havok_world_reinsert_constrained_entity((s_havok_world_entity *)this, (s_havok_entity_constraints const *)&constraints);
+		}
+		if (kind == 7)
+		{
+			((c_havok_entity_inserter *)world)->havok_world_reinsert_entity((s_havok_world_entity *)this);
+		}
+	}
+}

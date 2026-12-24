@@ -5,7 +5,7 @@
 # an A on the main menu opens the settings, never the campaign), then the
 # gamepad unplugged (the game's device changes report a removal, and the
 # signed-in controller's reconnect dialog, OK dialog 0x1c, may open:
-# function_18f9be, controller_reconnect_dialog_allowed) and plugged in again 50
+# controller_reconnect_dialog_update, controller_reconnect_dialog_allowed) and plugged in again 50
 # s later; A closes the dialog (an OK dialog closes only with A). The same
 # again on the settings screen, then B back to the main menu, B there (the
 # sign-out dialog) and B again (the profile stays signed in). Times are seconds

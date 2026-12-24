@@ -5,7 +5,7 @@
 #ifndef NETWORK_CHANNEL_OWNER_H
 #define NETWORK_CHANNEL_OWNER_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 class c_network_channel_owner
 {

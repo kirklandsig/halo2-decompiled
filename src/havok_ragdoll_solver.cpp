@@ -1,0 +1,85 @@
+// @flags /O2 /GL-
+#include "joint_builders_312e00.h"
+#include <math.h>
+
+static __forceinline __m128 scale_joint_axis(float factor, __m128 const &axis)
+{
+	__m128 scalar = _mm_set_ss(factor);
+	return _mm_mul_ps(_mm_shuffle_ps(scalar, scalar, 0), axis);
+}
+
+// @retail 0x312e00
+void lane_a_ragdoll::build_swing_limits(__m128 const &twist, __m128 const &cone, __m128 const &plane,
+	lane_a_solver_input const *input, lane_a_solver_output *output) const
+{
+	{
+		__m128 axis = joint_cross(twist, cone);
+		float norm;
+		_mm_store_ss(&norm, joint_sum_three(_mm_mul_ps(axis, axis)));
+		if (!(norm < 1.1920928955078125e-7f))
+		{
+			s_havok_angular_limit_input range;
+			float error;
+			_mm_store_ss(&error, joint_sum_three(_mm_mul_ps(twist, cone)));
+			range.axis = scale_joint_axis(1.0f / sqrtf(norm), axis);
+			range.error = error;
+			range.minimum = cone_limit;
+			range.maximum = 100.0f;
+			havok_solver_add_angular_limits(&range, (s_havok_constraint_row_input const *)input, (s_havok_solver_output_cursors *)output);
+		}
+	}
+	{
+		__m128 axis = joint_cross(twist, plane);
+		float norm;
+		_mm_store_ss(&norm, joint_sum_three(_mm_mul_ps(axis, axis)));
+		if (!(norm < 1.1920928955078125e-7f))
+		{
+			s_havok_angular_limit_input range;
+			float error;
+			_mm_store_ss(&error, joint_sum_three(_mm_mul_ps(twist, plane)));
+			range.axis = scale_joint_axis(1.0f / sqrtf(norm), axis);
+			range.error = error;
+			range.minimum = plane_low;
+			range.maximum = plane_high;
+			havok_solver_add_angular_limits(&range, (s_havok_constraint_row_input const *)input, (s_havok_solver_output_cursors *)output);
+		}
+	}
+}
+
+// @retail 0x312fe0
+void lane_a_ragdoll::build(lane_a_solver_input const *input, lane_a_solver_output *output)
+{
+	havok_solver_begin_joint((s_havok_joint_solver_pair const *)input, (s_havok_joint_operation_cursors *)output, (long)results, 8);
+	s_havok_joint_body_view const *a = (s_havok_joint_body_view const *)body_a;
+	__m128 world_a[3], world_b[3];
+	rotate_joint_vectors(world_a, &pivot_a, a->transform(), 3);
+	world_a[0] = _mm_add_ps(world_a[0], a->transform()->translation);
+	rotate_joint_vectors(world_b, &pivot_b, ((s_havok_joint_body_view const *)body_b)->transform(), 3);
+	world_b[0] = _mm_add_ps(world_b[0], ((s_havok_joint_body_view const *)body_b)->transform()->translation);
+	build_swing_limits(world_a[2], world_b[2], world_b[1], input, output);
+	{
+		s_havok_angular_limit_input range;
+		range.axis = world_a[2];
+		__m128 axis = joint_normalize(_mm_add_ps(world_b[2], world_a[2]));
+		__m128 perpendicular = joint_cross(axis, world_b[1]);
+		__m128 reference = joint_cross(perpendicular, axis);
+		__m128 &along = reference;
+		range.minimum = twist_low;
+		range.maximum = twist_high;
+		float sine = joint_dot(perpendicular, world_a[1]);
+		float cosine = joint_dot(along, world_a[1]);
+		range.error = havok_approximate_atan2(sine, cosine);
+		range.axis = axis;
+		havok_solver_add_angular_limits(&range, (s_havok_constraint_row_input const *)input, (s_havok_solver_output_cursors *)output);
+	}
+	havok_solver_constrain_world_pivots(&world_a[0], &world_b[0], (s_havok_constraint_row_input const *)input, (s_havok_solver_output_cursors *)output);
+	if (friction > 0.0f)
+	{
+		s_havok_angular_friction_input friction_rows;
+		friction_rows.velocity = friction;
+		friction_rows.axes = a->transform()->rotation;
+		friction_rows.count = 3;
+		friction_rows.values = (s_havok_friction_axis_result const *)&results[6];
+		havok_solver_add_angular_friction(&friction_rows, (s_havok_constraint_row_input const *)input, (s_havok_solver_output_cursors *)output);
+	}
+}

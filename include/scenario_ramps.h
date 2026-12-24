@@ -7,8 +7,8 @@
 #ifndef SCENARIO_RAMPS_H
 #define SCENARIO_RAMPS_H
 
-#include "unknown_11c920.h"
-#include "unknown_246cd0.h" /* s_tag_data */
+#include "base_definitions.h"
+#include "particle_properties.h" /* s_tag_data */
 #include <stddef.h>
 
 enum

@@ -2,7 +2,7 @@
 #define RENDER_STATE_STORAGE_H
 
 #include <stddef.h>
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "visibility_slot.h"
 
 

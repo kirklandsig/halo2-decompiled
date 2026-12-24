@@ -2,7 +2,7 @@
 /* DATA_ITERATOR.CPP: the data iterator that remembers its current datum, used
    all over the game (lane D) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "data_array.h"
 
 /* steps to the next used datum through the pool iterator's own step, as the player

@@ -1,11 +1,11 @@
 // @flags /O2 /Ob1 /Gr
 /* MATCHMAKING_HOPPER.CPP: the checks of a loaded matchmaking hopper, one per
    hopper type (kept apart with /Ob1 because retail calls them out of line;
-   the hopper's check that picks one is in unknown_1932c0.cpp), and the
+   the hopper's check that picks one is in matchmaking_hopper_list.cpp), and the
    tables of start delays by player count that the built-in hoppers
-   (unknown_1936e0.cpp) are filled with (lane H) */
+   (matchmaking_hopper_defaults.cpp) are filled with (lane H) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "matchmaking_hopper.h"
 
 /* checks what every hopper has: a known type, a map status, an identifier

@@ -18,7 +18,7 @@
    - a file the menus or every level take is missing (the three below), or
      there is no level's map beside them;
    - a map file is of another build of the game, is none at all, is cut
-     short (its header, include/unknown_122870.h, names its own length,
+     short (its header, include/map_tags_and_load_progress.h, names its own length,
      which the file must have), or has its length and an empty end, as a
      copy that broke off leaves it;
    - the fonts folder is missing, empty or a file, or lacks a font its own
@@ -90,7 +90,7 @@ int port_startup_values_missing(void) __attribute__((weak));
 enum
 {
 	/* the map header: its bytes and the places of its words, the version
-	   the game takes (cache_header_verify, src/unknown_122870.cpp) */
+	   the game takes (cache_header_verify, src/map_tags_and_load_progress.cpp) */
 	HEADER_BYTES = 0x800,
 	BUILD_PLACE = 0x120,
 	BUILD_BYTES = 0x20,
@@ -118,11 +118,11 @@ enum
 #define FONT_VERSION 0xf0000001ul
 
 /* the build of the game these sources are: the game loads a map of no
-   other (g_450698 and version_is_compatible, src/unknown_012130.cpp) */
+   other (g_450698 and version_is_compatible, src/version_compatibility.cpp) */
 static const char game_build[] = "02.09.27.09809";
 
 /* the largest file of each type of map (cache_file_get_maximum_size,
-   src/unknown_214ed0.cpp), by the header's type */
+   src/cache_file_size_limits.cpp), by the header's type */
 static const unsigned long largest[] = {0x11800000, 0x5000000, 0x5000000, 0xb400000, 0x20800000};
 #define TYPES (sizeof(largest) / sizeof(largest[0]))
 

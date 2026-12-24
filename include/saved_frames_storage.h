@@ -2,11 +2,11 @@
 #define SAVED_FRAMES_STORAGE_H
 
 #include <stddef.h>
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 
 
-struct s_frame_view_2c560
+struct s_saved_frame_view
 {
     short index, mode;
     word unknown04;
@@ -23,7 +23,7 @@ struct s_frame_view_2c560
 
 struct s_saved_frames_storage
 {
-    s_frame_view_2c560 field_0[2];
+    s_saved_frame_view field_0[2];
 };
 
 extern s_saved_frames_storage g_saved_frames_storage;

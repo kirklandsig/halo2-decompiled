@@ -1,6 +1,6 @@
 #ifndef SHADER_CACHE_H
 #define SHADER_CACHE_H
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "shader_storage.h"
 
 struct s_shader_binding
@@ -39,8 +39,8 @@ struct s_shader_cache
 };
 
 extern byte const g_43f408[63][21];
-void function_1c6b0(void *memory);
-void __stdcall function_1c710(void *memory);
+void vertex_streams_reset(void *memory);
+void __stdcall vertex_shader_apply(void *memory);
 
 // Makes one of the immediate vertex formats the first stream's wanted
 // descriptor, marks the descriptors changed when it differs from the current
@@ -48,11 +48,11 @@ void __stdcall function_1c710(void *memory);
 PRIVATE __forceinline void select_immediate_descriptor(long format)
 {
 	byte const *descriptor = g_43f408[format];
-	function_1c6b0(g_51f0f0);
+	vertex_streams_reset(g_51f0f0);
 	s_shader_cache *state = (s_shader_cache *)g_51f0f0;
 	state->wanted[0] = descriptor;
 	if (state->current[0] != descriptor)
 		state->descriptors_changed = true;
-	function_1c710(g_51f0f0);
+	vertex_shader_apply(g_51f0f0);
 }
 #endif

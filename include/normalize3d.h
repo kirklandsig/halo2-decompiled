@@ -3,7 +3,7 @@
 #ifndef NORMALIZE3D_H
 #define NORMALIZE3D_H
 
-#include "unknown_0259d0.h"
+#include "real_math_types.h"
 #include <math.h>
 
 /* v scaled by s into result (v and result may be the same vector) */

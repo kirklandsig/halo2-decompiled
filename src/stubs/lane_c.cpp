@@ -1,71 +1,71 @@
 // stubs for lane C (0x1c0000..0x1cffff): callees outside the region that are
 // not decompiled yet, and the library (Havok) functions the region calls
-#include "unknown_11c920.h"
-#include "unknown_1cec30.h"
+#include "base_definitions.h"
+#include "havok_components.h"
 #include "constraint_helpers_314090.h"
 #include "joint_descriptions_312920.h"
 
 
-class c_1d1261
+class c_havok_component_removal_view
 {
 public:
- hkBool function_30ca30(void *arg_0);
- void function_30bd10(void *arg_0);
+ hkBool havok_world_remove_constraint(void *arg_0);
+ void havok_body_remove_activation_listener(void *arg_0);
 };
 
 class c_2df9d0
 {
 public:
- virtual hkBool function_2df9d0(void const *arg_0, void const *arg_1);
+ virtual hkBool havok_mask_filter_test_bodies(void const *arg_0, void const *arg_1);
 };
 
 class c_2df8f0
 {
 public:
- virtual hkBool function_2df8f0(void const *arg_0, void const *arg_1);
+ virtual hkBool havok_filter_test_ray_child(void const *arg_0, void const *arg_1);
 };
 
 class c_2dfae0
 {
 public:
- virtual hkBool function_2dfae0(void const *arg_0, void const *arg_1);
+ virtual hkBool havok_mask_filter_test_ray(void const *arg_0, void const *arg_1);
 };
 
-class c_2dfbf0;
+class c_havok_collision_group_filter;
 
-struct s_3111d0
+struct s_havok_world_settings
 {
- s_3111d0();
+ s_havok_world_settings();
 };
 
-struct s_30cb70
+struct s_havok_world_option
 {
  byte field_0;
 };
-class c_interface_278b40;
-class c_3101c0
+class c_havok_island_listener;
+class c_havok_world
 {
 public:
- c_3101c0(s_3111d0 const &arg_0, long arg_1);
- void function_30c1a0(byte *arg_0);
- void function_30cb70(s_30cb70 arg_0);
- void function_30c500();
- void function_310900(c_2dfbf0 *arg_0, s_30cb70 arg_1);
- void function_30cab0(c_interface_278b40 *arg_0);
+ c_havok_world(s_havok_world_settings const &arg_0, long arg_1);
+ void havok_world_set_pair_filter(byte *arg_0);
+ void havok_world_enable_contact_threshold(s_havok_world_option arg_0);
+ void havok_world_disable_contact_threshold();
+ void havok_world_set_collision_filter(c_havok_collision_group_filter *arg_0, s_havok_world_option arg_1);
+ void havok_world_add_island_listener(c_havok_island_listener *arg_0);
 };
 
 
 
-struct s_311100;
-class c_311100
+struct s_havok_step_timing;
+class c_havok_world_stepper
 {
 public:
- void function_311100(s_311100 const *arg_0);
+ void havok_world_simulate_step(s_havok_step_timing const *arg_0);
 };
 
 
 
-class c_library_30c470
+class c_havok_world_listener_list
 {
 public:
 	void detach(void *callback);
@@ -73,22 +73,22 @@ public:
 
 
 
-class c_278b60_filter;
-struct s_278b60_dispatch;
-struct s_278b60_filter;
-class c_library_30c190
+class c_havok_body_pair_filter;
+struct s_havok_agent_dispatcher;
+struct s_havok_pair_filter_view;
+class c_havok_collision_world_view
 {
 public:
-	c_278b60_filter *filter();
+	c_havok_body_pair_filter *filter();
 	byte unknown00[0xcc];
-	s_278b60_dispatch *dispatch;
-	s_278b60_filter *filter_object;
+	s_havok_agent_dispatcher *dispatch;
+	s_havok_pair_filter_view *filter_object;
 };
 
 #include "slot_owner.h"
-#include "unknown_1c62f0.h"
-#include "unknown_0259a0.h"
-#include "unknown_1765e0.h"
+#include "animation_playback_sampling.h"
+#include "actor_shared_records.h"
+#include "effect_new_from_impact.h"
 
 
 
@@ -109,14 +109,14 @@ public:
 struct s_havok_component;
 
 
-/* callees of the slot handler callbacks (unknown_0259a0.h) */
+/* callees of the slot handler callbacks (actor_shared_records.h) */
 
 
 
 
 
 
-/* callees of the physics code (unknown_1c25a0.cpp, unknown_1cec30.cpp) */
+/* callees of the physics code (havok_world.cpp, havok_components.cpp) */
 
 
 
@@ -134,7 +134,7 @@ struct s_havok_component;
 
 
 
-/* the rigid body accessors of the havok components (unknown_1cec30.cpp) */
+/* the rigid body accessors of the havok components (havok_components.cpp) */
 
 
 
@@ -203,23 +203,23 @@ struct s_physics_mass;
 class c_havok_reference_counted;
 
 
-struct s_2dc030
+struct s_havok_sweep_settings
 {
     byte field_0[8];
     long field_8;
     real field_c;
     real field_10;
-    s_2dc030();
+    s_havok_sweep_settings();
 };
 
-class c_2dbfc0
+class c_havok_swept_shape
 {
 public:
     byte field_0[4];
     word field_4;
     byte field_6[0x3a];
-    c_2dbfc0(long arg_0, void *arg_1, real arg_2);
-    void function_2dbcf0(s_2dc030 const *arg_0);
+    c_havok_swept_shape(long arg_0, void *arg_1, real arg_2);
+    void havok_swept_shape_set_settings(s_havok_sweep_settings const *arg_0);
 };
 
 
@@ -241,15 +241,15 @@ struct c_shape_library_base_a
 
 
 
-struct s_311340 { s_311340(); };
-class c_311ba0 { public: c_311ba0(const s_311340 *arg_0); };
+struct s_havok_body_description { s_havok_body_description(); };
+class c_havok_rigid_body { public: c_havok_rigid_body(const s_havok_body_description *arg_0); };
 
-struct s_2da8c0
+struct s_havok_rotation_matrix
 {
- void function_2da8c0(hkRotation const *arg_0, hkRotation const *arg_1);
+ void havok_rotation_multiply(hkRotation const *arg_0, hkRotation const *arg_1);
 };
 
 
 
-struct s_1d1540 { void function_30be00(void *arg_0); };
-struct s_1d1541 { void *function_30d2b0(void *arg_0); };
+struct s_havok_body_contact_listeners { void havok_body_add_activation_listener(void *arg_0); };
+struct s_havok_world_constraint_view { void *havok_world_add_constraint(void *arg_0); };

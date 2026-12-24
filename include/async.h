@@ -2,7 +2,7 @@
 #ifndef ASYNC_H
 #define ASYNC_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xtl.h>
 #include "job_queue.h"
 
@@ -53,17 +53,17 @@ bool async_task_should_run_before(
 	s_async_task const *other_task,
 	long other_priority);
 
-void function_120900(s_job_node *node);
+void async_work_list_insert(s_job_node *node);
 long async_task_queue(s_job_node *node);
-bool function_120b50(long category);
-long function_120ba0(long priority, s_async_task *task, long category, async_work_callback callback, bool volatile *done);
-void function_120d50(bool volatile *done, bool idle);
+bool async_category_has_tasks(long category);
+long async_task_submit(long priority, s_async_task *task, long category, async_work_callback callback, bool volatile *done);
+void async_wait_until_done(bool volatile *done, bool idle);
 unsigned long __stdcall async_thread_proc(void *parameter);
 
-/* unknown_1a08d0.cpp */
-long function_1a0b40(char const *path, dword access_flags, long disposition, dword file_flags, long category, long priority, s_file_handle *file, bool volatile *done);
+/* async_file_tasks.cpp */
+long async_open_queue_task(char const *path, dword access_flags, long disposition, dword file_flags, long category, long priority, s_file_handle *file, bool volatile *done);
 bool async_copy_file(s_file_handle source, s_file_handle destination, long category);
-long function_1a0f10(s_file_handle file, void *buffer, dword size, dword offset, long category, long priority, dword *bytes_read, bool volatile *done);
+long async_read_queue_task(s_file_handle file, void *buffer, dword size, dword offset, long category, long priority, dword *bytes_read, bool volatile *done);
 /* the options of a positioned write (bit 0: flush the file once the data is
    written). 0x1a1050 takes them by value as one object, so every retail caller
    builds them in a register before pushing them (`xor ecx, ecx; push ecx`,
@@ -75,13 +75,13 @@ struct s_file_write_flags
 	s_file_write_flags(dword value) { bits = value; }
 };
 
-long function_1a1050(s_file_handle file, void const *buffer, dword size, dword offset, s_file_write_flags flags, long category, long priority, dword *bytes_written, bool volatile *done);
+long async_write_queue_task(s_file_handle file, void const *buffer, dword size, dword offset, s_file_write_flags flags, long category, long priority, dword *bytes_written, bool volatile *done);
 
 long async_copy_position(s_file_handle source, s_file_handle destination, void *buffer, dword size, dword source_offset, dword destination_offset, long category, long priority, dword *bytes_copied, bool volatile *done);
-long function_1a1310(s_file_handle file, dword size, long category, long priority, bool *success, bool volatile *done);
-long function_1a1480(char const *path, void *buffer, dword buffer_size, long category, long priority, dword volatile *size, bool *success, bool volatile *done);
-long function_1a1550(s_file_handle file, long category, long priority, bool volatile *done);
-long function_1a15f0(s_file_handle file, long category, long priority, dword *size, bool volatile *done);
+long async_resize_queue_task(s_file_handle file, dword size, long category, long priority, bool *success, bool volatile *done);
+long async_load_whole_queue_task(char const *path, void *buffer, dword buffer_size, long category, long priority, dword volatile *size, bool *success, bool volatile *done);
+long async_close_queue_task(s_file_handle file, long category, long priority, bool volatile *done);
+long async_size_queue_task(s_file_handle file, long category, long priority, dword *size, bool volatile *done);
 long async_flush_file(s_file_handle file, long category, long priority, bool volatile *done);
 void async_flush_file_blocking(s_file_handle file, long category);
 

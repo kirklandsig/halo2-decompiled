@@ -125,7 +125,7 @@ inline long double __cdecl abs(long double x) { return fabs((double)x); }
 
 #ifdef __clang__
 #ifdef __cplusplus
-/* the two sums of include/unknown_0259d0.h as the console adds them under a
+/* the two sums of include/real_math_types.h as the console adds them under a
    root: each product and the sum in double. They are templates so that this
    header needs no type of the game; a file that never calls them pays
    nothing. */

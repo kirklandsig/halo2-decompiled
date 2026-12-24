@@ -180,7 +180,7 @@ the source with clang.
 
 | What | How often | Where the game keeps it |
 | --- | --- | --- |
-| the screens on top | every 0.1 s and at each press | the window manager (`g_54d598`): one screen for each of its windows, with the id its class gives it (`c_class_1473c9::screen_id`), a dialog's own id, and the category or setting a variant's page shows |
+| the screens on top | every 0.1 s and at each press | the window manager (`g_54d598`): one screen for each of its windows, with the id its class gives it (`c_ui_screen::screen_id`), a dialog's own id, and the category or setting a variant's page shows |
 | the row with the focus | the same, and at every look for 1 s after a d-pad press | the window's focus (`c_window_channel::focus`); a list's rows are the used entries of its data, so the row is right in a list longer than its screen; buttons count among their siblings |
 | the read of a press | every 0.01 s | the input globals (`g_4e61b8`): how many frames each button of each gamepad has been down; the first frame is the game's read |
 | the session | every 0.1 s | the session manager (`g_527330`): its state, the session's state, the countdown, the machines and players in it |
@@ -505,7 +505,7 @@ What the scripts rest on, as the source says it and the runs showed it on both p
 ### Teams
 
 Engines 1 and 9 always have teams, engine 7 never, the others as the variant says
-(`function_19d650`). Change teams is in the pause list only when the variant has teams and lets
+(`game_variant_validate_or_reset`). Change teams is in the pause list only when the variant has teams and lets
 players change them (setting 0x16). The handicap page opens on the player's own value.
 
 Every player starts on team 0, from however many copies, until it picks another: the game balances
@@ -563,16 +563,16 @@ What a setting should do comes from the game's own code:
 
 | Setting | Read by | What is measured |
 | --- | --- | --- |
-| look speed | `function_190c34`, `function_185be0` | the view's fastest turn across and up, against the game's table of ten speeds |
-| look inversion | `function_217c40` | the way the view goes as the stick goes up |
-| stick layout | `function_217c40` | what each stick axis alone moves: ahead, aside, turn, look |
-| button layout | `function_190c34` | which of the sixteen actions each button alone starts |
-| auto level | `function_186ab0` | whether the view goes back to level during a walk |
-| vibration | `function_124a40` | the two motors' speeds while the weapon fires |
+| look speed | `player_slot_apply_gamepad_settings`, `player_control_read_gamepad` | the view's fastest turn across and up, against the game's table of ten speeds |
+| look inversion | `input_apply_layouts` | the way the view goes as the stick goes up |
+| stick layout | `input_apply_layouts` | what each stick axis alone moves: ahead, aside, turn, look |
+| button layout | `player_slot_apply_gamepad_settings` | which of the sixteen actions each button alone starts |
+| auto level | `player_control_build_action` | whether the view goes back to level during a walk |
+| vibration | `input_set_gamepad_rumble` | the two motors' speeds while the weapon fires |
 | model, colours, emblem | the player's record | the player's own in the level |
-| voice output | `function_54fc0` | what the voice keeps for the gamepad |
-| subtitles | `function_13cbf0` | the answer the game's own rule gives; the game asks it in the campaign's scenes only |
-| voice mask, appearing offline | `function_53810`, `function_190f9b` | that they are kept; what they change needs a microphone, or friends online |
+| voice output | `voice_set_port_state` | what the voice keeps for the gamepad |
+| subtitles | `cutscene_subtitles_are_wanted` | the answer the game's own rule gives; the game asks it in the campaign's scenes only |
+| voice mask, appearing offline | `voice_apply_player_voice_mask`, `player_slot_update_friends_status` | that they are kept; what they change needs a microphone, or friends online |
 
 With several players on one screen the measured player is the one whose gamepad makes the step, and
 nobody else's view, walk or buttons may stir meanwhile. The view turns by real seconds and the game
@@ -585,20 +585,20 @@ value.
 
 **The places for vehicles** are watched with `{variant places NAME}`. A map says what stands at each
 place and how many seconds an empty one waits. Settings 0x4c to 0x52 choose instead of the map for
-the places of kinds 1 to 7 (`function_15a4d0`), and 0x4b changes the wait (`function_15ae70`):
+the places of kinds 1 to 7 (`function_15a4d0`), and 0x4b changes the wait (`game_engine_update_map_items`):
 never, half as long, twice as long. The menu lists three values, the map's own, twice as long and
 never; half as long is in no menu and in none of the 39 built-in variants, so no player can choose
 it. The table says for each kind whether what stands there is what was asked for, and in the line
 `respawn` whether every empty place's wait is, and after how many seconds of the game each wait ran
 out. A place is empty from the start where neither the map nor the variant names a vehicle for it:
-when its wait runs out the game places nothing and begins the wait again (`function_15aad0`), so
+when its wait runs out the game places nothing and begins the wait again (`game_engine_create_map_item`), so
 there the setting shows in the seconds only. The watch lasts until every wait has run out, 220 s at
 most; a wait longer than 150 s is judged by what is left of it.
 
 **A value that no menu offers** is put in with `{variant puts SETTING-VALUE}`, both in hexadecimal:
 `{variant puts 4b-2}` in the comment of the B that saves a variant writes 2 into setting 0x4b of the
 variant under edit, right before that press. The game then saves, signs and plays it as any other.
-It keeps a value only inside the setting's range (`function_19d650`): one value outside, and the
+It keeps a value only inside the setting's range (`game_variant_validate_or_reset`): one value outside, and the
 whole variant is saved with the game's defaults. The tests hold every script to those ranges.
 `variant-vehicles-half` does that.
 
@@ -632,19 +632,19 @@ What `{game holds NAME}` reads, and what the game's code asks for:
 
 | Setting | Asked by | What is read |
 | --- | --- | --- |
-| teams 0x5b, lives 0x10, time 0xa | the type, `function_15be20` | the players' teams, the lives left, the round's clock against the level's ticks |
-| shields 0x13 and the handicap | `function_1588b0` | each player's shields as its life begins: 1, none or 3 of them, times 1, 0.75, 0.5 or 0.25 |
-| motion sensor 0x14 | `function_15fef0` | what each player's display is told to show |
+| teams 0x5b, lives 0x10, time 0xa | the type, `game_engine_update_round_clock` | the players' teams, the lives left, the round's clock against the level's ticks |
+| shields 0x13 and the handicap | `game_engine_get_maximum_shield` | each player's shields as its life begins: 1, none or 3 of them, times 1, 0.75, 0.5 or 0.25 |
+| motion sensor 0x14 | `game_engine_player_has_motion_sensor` | what each player's display is told to show |
 | camouflage 0x15 | `function_24dda0` | how far each player is hidden |
-| starting weapons 0x59 0x5e, grenades 0x58 | `function_19eda0`, `function_19ef40` | what each player carries |
-| weapons on the map 0x53, their wait 0x57 | `function_15a640`, `function_15ae70` | what stands at each of the map's places, against the source's own table of 18 choices |
-| grenades, overshields, camouflage on the map 0x56 0x54 0x55 | `function_15a5b0` | whether the places that name one of them are full or empty (what else a place names always stands) |
-| team scoring 0x17 | `function_15b650` | each team's score against its players': the sum, the least or the most of them |
+| starting weapons 0x59 0x5e, grenades 0x58 | `multiplayer_weapon_from_setting`, `unit_give_starting_weapons` | what each player carries |
+| weapons on the map 0x53, their wait 0x57 | `game_engine_apply_weapon_set`, `game_engine_update_map_items` | what stands at each of the map's places, against the source's own table of 18 choices |
+| grenades, overshields, camouflage on the map 0x56 0x54 0x55 | `game_engine_filter_item_by_options` | whether the places that name one of them are full or empty (what else a place names always stands) |
+| team scoring 0x17 | `game_engine_add_team_score` | each team's score against its players': the sum, the least or the most of them |
 | the first type's points for a death 0x1d 0x1e | its own code | the score of a player that ended its own lives |
-| reset the map 0xb | `function_159e20` | whether the things at the map's places are the same ones after a round as before it |
-| damage 0x68, damage resistance 0x69 | `function_15dec0` | what one shot takes of the other's shields: 1.5 times as much, half as much |
-| balls 0x2b; flags 0x32; bombs 0x3b | `function_15e410`, `function_243a80` | how many are in the level, and whose: each side's, one side's or nobody's |
-| a juggernaut's speed 0x60 and ammunition 0x46 | `function_1924c0`, `function_159dd0` | how far it runs in a third of a second; what its weapon has left over once it is loaded again, and that one with 0x46 is loaded with nothing left over |
+| reset the map 0xb | `game_engine_clear_map_for_round` | whether the things at the map's places are the same ones after a round as before it |
+| damage 0x68, damage resistance 0x69 | `game_engine_damage_scale_between_players` | what one shot takes of the other's shields: 1.5 times as much, half as much |
+| balls 0x2b; flags 0x32; bombs 0x3b | `game_engine_find_team_entry`, `ctf_slot_is_active` | how many are in the level, and whose: each side's, one side's or nobody's |
+| a juggernaut's speed 0x60 and ammunition 0x46 | `function_1924c0`, `game_engine_player_has_infinite_ammunition` | how far it runs in a third of a second; what its weapon has left over once it is loaded again, and that one with 0x46 is loaded with nothing left over |
 | hills 0x28; territories 0x4a 0x62 0x63; a juggernaut's own 0x47 0x48 0x49 | each type's own code | the hill's time and how long each hill stood; the territories' counts; the juggernaut's shields, camouflage and motion sensor |
 
 - **The results** (0x10) have six pages, and the d-pad's left and right go through them and round.
@@ -657,9 +657,9 @@ What `{game holds NAME}` reads, and what the game's code asks for:
   screen (0x12) has five entries: resume, back to the last save, restart, the settings, save and
   quit; the third and the last ask first. The game's ticks stand still under it. A level keeps its
   first save at a place its script names; until then "back to the last save" begins the level again
-  (`function_123f60`), and "save and quit" keeps the moment the pause was asked for
-  (`function_1241b0`), from which the saved game goes on. Its way out leads to the main menu, and
-  to the title after a cooperative game (`function_12bbd0` gives the menus another reason then).
+  (`game_state_restore_last_save`), and "save and quit" keeps the moment the pause was asked for
+  (`game_state_save_to_profile`), from which the saved game goes on. Its way out leads to the main menu, and
+  to the title after a cooperative game (`main_perform_quit` gives the menus another reason then).
 
 ## The player's saves
 
@@ -752,7 +752,7 @@ that). Of the rest:
 - those that need a user signed in to the online service, which the port answers as unreachable:
   0x15, 0x1b, 0x1f, 0x22, 0x24, 0xba, 0xc0, 0xd2, 0xd3, 0xd7, 0xd8, 0xd9, 0xe6, 0xec;
 - two that nothing in this build opens: 0xcb, the legal notice (its flag is only ever cleared), and
-  0x11, the maps from the second kind of variant list (`function_2b1bc9` has no caller).
+  0x11, the maps from the second kind of variant list (`variant_game_engine_type_screen_load_with_maps` has no caller).
 
 ## What is not done
 

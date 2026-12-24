@@ -241,7 +241,7 @@ static void add_bus(LPDIRECTSOUNDBUFFER b, const struct sound_pair *direct, cons
    right 9. The game gives every 3D voice these four at full level, with
    the rooms' bin 10 (sound_driver_voice_create_buffer), and selects the
    light four-channel positional processing at start-up
-   (function_21e4b0), leaving the voice's place among the four to the
+   (sound_driver_initialize), leaving the voice's place among the four to the
    device. Once it has, the port's own processing places a 3D source there
    by its direction: its left and right shares are the pan's (above),
    and its front and rear shares split its power by its projection on the
@@ -254,7 +254,7 @@ static int positional_bin(DWORD bin)
 }
 
 /* The rooms' bin 10 of a 3D voice the port places. Where the game places
-   a sound among the four speakers itself (function_21fa80's four-speaker
+   a sound among the four speakers itself (sound_driver_channel_update's four-speaker
    sends), it gives bin 10 the root of the four speaker levels' squares
    added up, plus an offset of its own (add_sends): the sound's whole
    power, wherever it is. The port's four shares squared add up to the
@@ -271,13 +271,13 @@ static int rooms_bin(DWORD bin)
 
 /* A voice's gains glide. The game moves a source or turns the listener at
    its own calls, once a frame of its own (it commits them together,
-   function_21ee80), and it sets levels at its own calls too: each frame's
-   update of a sound (function_21fa80) gives a stream's level into its
+   sound_driver_end_frame), and it sets levels at its own calls too: each frame's
+   update of a sound (sound_driver_channel_update) gives a stream's level into its
    voice's bin (function_2215d0), the sound's gain as the game works it out
    (the 3D voice itself has no loss with distance: sound_driver_voice_new),
    or the volume of a stream that plays straight to the speakers; and
    before its commit the game sets each room return's volume by what
-   surrounds the listener (function_21ee80). So every gain changed in one
+   surrounds the listener (sound_driver_end_frame). So every gain changed in one
    step at a block's first frame: a jump in the sound's level, however
    smoothly the game moved it. Once the game has selected its positional
    processing (the port's own processing, which these glides are part of),
@@ -313,7 +313,7 @@ static int rooms_bin(DWORD bin)
    so its first level is its start and takes the plain path: the game's
    impulse buffers play silence from its start-up at no volume, and the
    game starts each one's curve by rewriting it while paused, seeking it to
-   its first byte and setting its volume to full (function_21f720). With
+   its first byte and setting its volume to full (sound_driver_trigger_impulse). With
    the silent routes kept known, that start glided up over a block whenever
    the device rendered no frame in the short pause, and over a block after
    one silent frame whenever it rendered one between the seek and the
@@ -396,11 +396,11 @@ static uint32_t glide_silent(struct sound_glide *glide, unsigned route)
 
 /* A sound of one channel whose list has front and rear bins stands among
    the four: a 3D voice, whose AHEAD shares are given, a sound the game
-   places itself (add_sends) or another player's voice (function_586f0). On
+   places itself (add_sends) or another player's voice (voice_observer_compute_mix_bins). On
    two speakers a side's front and rear come out of the one in front, where
    the same samples twice would add up by their size, up to 1.21 times the
    level the sound was given. The game counts the level of a sound at four
-   speakers as the root of their squares added up (function_21fa80), and for
+   speakers as the root of their squares added up (sound_driver_channel_update), and for
    two speakers its own sends move a sound from behind to the front as loud
    as it is and never give a sound to both (add_source_mixbins,
    add_effect_sends_split). So the two shares of a side are scaled to come
@@ -592,7 +592,7 @@ static void order_bus(LPDIRECTSOUNDBUFFER b, LPDIRECTSOUNDBUFFER *head)
 
 /* Each room has four returns: front left, front right, rear left and rear
    right, in the order the driver gives them the speakers' bins 6 to 9
-   (function_21e4b0). The rear two take the room's echo for behind. A stopped
+   (sound_driver_initialize). The rear two take the room's echo for behind. A stopped
    or muted return is still a configured output. */
 void sound_room_return(struct sound_mix *mix, unsigned group, const struct sound_pair *wet,
                        const struct sound_pair *wet_behind, unsigned frames)

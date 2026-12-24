@@ -6,7 +6,7 @@
 #ifndef OBJECT_DISPATCH_H
 #define OBJECT_DISPATCH_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "object_tag_definitions.h"
 #include <stddef.h>

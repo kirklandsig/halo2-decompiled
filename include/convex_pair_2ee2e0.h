@@ -16,7 +16,7 @@ struct c_query_transform
 	void inverse_product(const c_query_transform *a, const c_query_transform *b);
 };
 
-class convex_2fefd0
+class c_havok_pair_support_shape
 {
 public:
 	virtual void slot_0() {}
@@ -31,9 +31,9 @@ public:
 	float radius;
 };
 
-struct triangle_2ff0c0;
+struct s_havok_pair_search_triangle;
 
-struct pair_state_2fefd0
+struct s_havok_convex_search_state
 {
 	unsigned short first_id;
 	unsigned short second_id;
@@ -41,15 +41,15 @@ struct pair_state_2fefd0
 	unsigned short field_6;
 	bool field_8;
 	unsigned char field_9;
-	signed char first_flag;   /* corner limits (see src/unknown_2fefd0.cpp) */
+	signed char first_flag;   /* corner limits (see src/havok_convex_search_initialization.cpp) */
 	signed char second_flag;
 
-	void start(convex_2fefd0 const *first, convex_2fefd0 const *second, c_query_transform const *transform);
-	void function_2ff0c0(convex_2fefd0 const *first, triangle_2ff0c0 const *triangle, c_query_transform const *transform);
+	void start(c_havok_pair_support_shape const *first, c_havok_pair_support_shape const *second, c_query_transform const *transform);
+	void havok_convex_start_triangle_search(c_havok_pair_support_shape const *first, s_havok_pair_search_triangle const *triangle, c_query_transform const *transform);
 };
 
 // where a body sits: two vectors, then its transform
-struct placement_2ee3f0
+struct s_havok_convex_body_placement
 {
 	__m128 field_0;
 	__m128 field_10;
@@ -57,35 +57,35 @@ struct placement_2ee3f0
 };
 
 // one side of a query: a shape, a key, where it sits, and its parent side
-struct body_2ee3f0
+struct s_havok_convex_query_body
 {
-	convex_2fefd0 const *shape;
+	c_havok_pair_support_shape const *shape;
 	long key;
-	placement_2ee3f0 const *placement;
-	body_2ee3f0 const *parent;
+	s_havok_convex_body_placement const *placement;
+	s_havok_convex_query_body const *parent;
 };
 
 // told of each pair found touching
-class collector_2ee3f0
+class c_havok_convex_penetration_collector
 {
 public:
 	virtual void slot_0() {}
-	virtual void slot_1(body_2ee3f0 const *a, body_2ee3f0 const *b) {}
+	virtual void slot_1(s_havok_convex_query_body const *a, s_havok_convex_query_body const *b) {}
 };
 
-struct contact_3032c0;
+struct s_havok_convex_contact;
 
 // the result of a query of the pair kept for later: the contact as the search
 // gives it, then its point in the second shape's frame and its normal in the
 // world
-struct kept_contact_2ee610;
+struct s_havok_convex_contact_candidate;
 
 // whether a query found a contact
-struct found_2ee610
+struct s_havok_convex_contact_result
 {
 	bool value;
 
-	found_2ee610(bool value_)
+	s_havok_convex_contact_result(bool value_)
 	{
 		value = value_;
 	}
@@ -95,32 +95,32 @@ struct found_2ee610
 // search state, and the last separating direction with a distance in its
 // fourth lane that the shapes' motion must use up before they can touch; and
 // the contact points it keeps (their count in field_18)
-class convex_pair_2ee2e0 : public c_valued_pair_query
+class c_havok_convex_pair_agent : public c_valued_pair_query
 {
 public:
-	pair_state_2fefd0 state;
+	s_havok_convex_search_state state;
 	union { long field_18; int count; };
 	char unknown1c[0x20 - 0x1c];
 	union { __m128 separation; struct { float normal[3]; float field_2c; }; };
-	union { point_302a10 points[4]; point_302a10 entries[4]; };
+	union { s_havok_contact_manifold_point points[4]; s_havok_contact_manifold_point entries[4]; };
 
-	convex_pair_2ee2e0(description_2ed170 const *first, description_2ed170 const *second, long arg_3);
-	virtual void function_2ee3f0(body_2ee3f0 const *a, body_2ee3f0 const *b, void const *input, collector_2ee3f0 *collector);
-	virtual void function_2eeed0(body_2ee3f0 const *a, body_2ee3f0 const *b, void const *input, void *collector);
+	c_havok_convex_pair_agent(s_havok_transform_agent_side const *first, s_havok_transform_agent_side const *second, long arg_3);
+	virtual void havok_convex_cached_penetrations(s_havok_convex_query_body const *a, s_havok_convex_query_body const *b, void const *input, c_havok_convex_penetration_collector *collector);
+	virtual void havok_convex_cached_closest_points(s_havok_convex_query_body const *a, s_havok_convex_query_body const *b, void const *input, void *collector);
 	virtual void cast_pair(void const *a, void const *b, void const *input, void *collector, void *second_collector);
-	virtual void process_contacts(body_2ee3f0 const *a, body_2ee3f0 const *b, void const *input, void *out);
+	virtual void process_contacts(s_havok_convex_query_body const *a, s_havok_convex_query_body const *b, void const *input, void *out);
 	virtual void release_contacts();
 	virtual void query(bool *result) { *result = false; }
 	virtual void update_filter(void const *a, void const *b, void const *input) { function_2dae30(a, b, input); }
-	virtual found_2ee610 find_contact(body_2ee3f0 const *a, body_2ee3f0 const *b, void const *input, kept_contact_2ee610 *out);
+	virtual s_havok_convex_contact_result find_contact(s_havok_convex_query_body const *a, s_havok_convex_query_body const *b, void const *input, s_havok_convex_contact_candidate *out);
 
-	void function_2eeb40(body_2ee3f0 const *a, body_2ee3f0 const *b, void const *input, void *out)
+	void havok_convex_update_contacts(s_havok_convex_query_body const *a, s_havok_convex_query_body const *b, void const *input, void *out)
 	{
-		convex_pair_2ee2e0::process_contacts(a, b, input, out);
+		c_havok_convex_pair_agent::process_contacts(a, b, input, out);
 	}
-	found_2ee610 function_2ee610(body_2ee3f0 const *a, body_2ee3f0 const *b, void const *input, kept_contact_2ee610 *out)
+	s_havok_convex_contact_result havok_convex_find_contact(s_havok_convex_query_body const *a, s_havok_convex_query_body const *b, void const *input, s_havok_convex_contact_candidate *out)
 	{
-		return convex_pair_2ee2e0::find_contact(a, b, input, out);
+		return c_havok_convex_pair_agent::find_contact(a, b, input, out);
 	}
 private:
 	// A set low bit on the deleting destructor returns the pair allocation.
@@ -129,28 +129,28 @@ private:
 		if (flags & 1)
 			delete this;
 		else
-			this->~convex_pair_2ee2e0();
+			this->~c_havok_convex_pair_agent();
 	}
 };
 
-class convex_pair_2dae40 : public convex_pair_2ee2e0
+class c_havok_swept_pair_agent : public c_havok_convex_pair_agent
 {
 public:
 	union { long moving; long field_f0; };
 	char unknownf4[0x100 - 0xf4];
 
-	__forceinline convex_pair_2dae40(description_2ed170 const *first, description_2ed170 const *second, long arg_3) :
-		convex_pair_2ee2e0(first, second, arg_3)
+	__forceinline c_havok_swept_pair_agent(s_havok_transform_agent_side const *first, s_havok_transform_agent_side const *second, long arg_3) :
+		c_havok_convex_pair_agent(first, second, arg_3)
 	{
 		field_f0 = 0;
 	}
 
-	virtual found_2ee610 find_contact(body_2ee3f0 const *a, body_2ee3f0 const *b, void const *input, kept_contact_2ee610 *out);
-	virtual void process_contacts(body_2ee3f0 const *a, body_2ee3f0 const *b, void const *input, void *out);
+	virtual s_havok_convex_contact_result find_contact(s_havok_convex_query_body const *a, s_havok_convex_query_body const *b, void const *input, s_havok_convex_contact_candidate *out);
+	virtual void process_contacts(s_havok_convex_query_body const *a, s_havok_convex_query_body const *b, void const *input, void *out);
 };
 
 // a direction turned by a transform (0x2da6e0)
-struct vector_2da6e0
+struct s_havok_turned_direction
 {
 	__m128 value;
 	void rotate(const c_query_transform *matrix, const __m128 *direction);
@@ -158,9 +158,9 @@ struct vector_2da6e0
 
 // the closest points as the search finds them: a plane through the second
 // shape's point, and the contact made from it (0x3032c0)
-struct plane_3032c0;
+struct s_havok_separating_plane;
 
-struct contact_3032c0
+struct s_havok_convex_contact
 {
 	__m128 normal;
 	__m128 point;
@@ -168,30 +168,30 @@ struct contact_3032c0
 	float weight;
 };
 
-class source_3032c0
+class c_havok_convex_contact_builder
 {
 public:
-	void function_3032c0(void *unused, plane_3032c0 *plane, contact_3032c0 *out) const;
+	void havok_convex_extract_contact(void *unused, s_havok_separating_plane *plane, s_havok_convex_contact *out) const;
 };
 
 // a contact passed to the collector: its point, with the separation in the
 // fourth lane, its normal, and the two sides
-struct contact_2ee8b0
+struct s_havok_convex_closest_contact
 {
 	__m128 point;
 	__m128 normal;
-	body_2ee3f0 const *a;
-	body_2ee3f0 const *b;
+	s_havok_convex_query_body const *a;
+	s_havok_convex_query_body const *b;
 };
 
-class contact_collector_2ee8b0
+class c_havok_convex_contact_collector
 {
 public:
 	virtual void slot_0() {}
-	virtual void add_contact(contact_2ee8b0 const *contact) {}
+	virtual void add_contact(s_havok_convex_closest_contact const *contact) {}
 };
 
-struct input_2ee8b0
+struct s_havok_convex_query_input
 {
 	long field_0;
 	long field_4;
@@ -206,7 +206,7 @@ inline __m128 splat_2ee8b0(float value)
 }
 
 // a point taken into a transform's frame (0x2da660, inlined here)
-struct local_point_2ee8b0
+struct s_havok_local_contact_point
 {
 	__m128 value;
 
@@ -245,14 +245,14 @@ inline void add_scaled_2ee610(__m128 *value, float distance, __m128 const *direc
 	*value = _mm_add_ps(*value, _mm_mul_ps(splat_2ee8b0(distance), *direction));
 }
 
-struct kept_contact_2ee610
+struct s_havok_convex_contact_candidate
 {
-	contact_3032c0 found;
+	s_havok_convex_contact found;
 	__m128 local_point;
-	vector_2da6e0 normal;
+	s_havok_turned_direction normal;
 };
 
-struct motion_input_2ee610
+struct s_havok_convex_motion_input
 {
 	long field_0;
 	long field_4;
@@ -266,11 +266,11 @@ struct motion_input_2ee610
 // and its point taken onto the second shape's surface in that shape's frame;
 // a miss may keep the separating direction for next time (0x2ee610, and
 // inlined in the pair's other queries)
-__forceinline found_2ee610 query_kept_2ee610(convex_pair_2ee2e0 *pair, body_2ee3f0 const *a, body_2ee3f0 const *b, void const *input_, kept_contact_2ee610 *out)
+__forceinline s_havok_convex_contact_result query_kept_2ee610(c_havok_convex_pair_agent *pair, s_havok_convex_query_body const *a, s_havok_convex_query_body const *b, void const *input_, s_havok_convex_contact_candidate *out)
 {
-	motion_input_2ee610 const *input = (motion_input_2ee610 const *)input_;
-	convex_2fefd0 const *first = a->shape;
-	convex_2fefd0 const *second = b->shape;
+	s_havok_convex_motion_input const *input = (s_havok_convex_motion_input const *)input_;
+	c_havok_pair_support_shape const *first = a->shape;
+	c_havok_pair_support_shape const *second = b->shape;
 	if (pair->separation.m128_f32[3] > 0.0f)
 	{
 		timer_add_2ebc80("StTim");
@@ -280,7 +280,7 @@ __forceinline found_2ee610 query_kept_2ee610(convex_pair_2ee2e0 *pair, body_2ee3
 		pair->separation.m128_f32[3] -= b->placement->field_0.m128_f32[3] + a->placement->field_0.m128_f32[3] + along;
 		if (pair->separation.m128_f32[3] > 0.0f)
 		{
-			return found_2ee610(false);
+			return s_havok_convex_contact_result(false);
 		}
 	}
 	timer_add_2ebc80("StGsk");
@@ -288,16 +288,16 @@ __forceinline found_2ee610 query_kept_2ee610(convex_pair_2ee2e0 *pair, body_2ee3
 		c_query_transform transform;
 		transform.inverse_product(&a->placement->transform, &b->placement->transform);
 		{
-			class_3048a0 search;
+			c_havok_convex_feature_search search;
 			search.field_c = false;
-			closest_3048a0 closest;
-			if (search.function_3048a0(first, second, &transform, &pair->state, &closest) != 0)
+			s_havok_convex_search_result closest;
+			if (search.havok_convex_find_closest_features(first, second, &transform, &pair->state, &closest) != 0)
 			{
-				return found_2ee610(false);
+				return s_havok_convex_contact_result(false);
 			}
-			((source_3032c0 const *)&search)->function_3032c0(&pair->state, (plane_3032c0 *)&closest, &out->found);
+			((c_havok_convex_contact_builder const *)&search)->havok_convex_extract_contact(&pair->state, (s_havok_separating_plane *)&closest, &out->found);
 		}
-		vector_2da6e0 *normal = &out->normal;
+		s_havok_turned_direction *normal = &out->normal;
 		normal->rotate(&a->placement->transform, &out->found.normal);
 		float const distance = out->found.distance - first->radius - second->radius;
 		out->found.distance = distance;
@@ -305,17 +305,17 @@ __forceinline found_2ee610 query_kept_2ee610(convex_pair_2ee2e0 *pair, body_2ee3
 		{
 			add_scaled_2ee610(&out->found.point, -first->radius, &out->found.normal);
 			__m128 const surface = _mm_add_ps(out->found.point, _mm_mul_ps(splat_2ee8b0(-distance), out->found.normal));
-			local_point_2ee8b0 local;
+			s_havok_local_contact_point local;
 			local.inverse_transform(&transform, surface);
 			out->local_point = local.value;
-			return found_2ee610(true);
+			return s_havok_convex_contact_result(true);
 		}
 		if (pair->field_18 == 0 && *input->keep_separation)
 		{
 			pair->separation = normal->value;
 			pair->separation.m128_f32[3] = distance - input->tolerance * 1.1f;
 		}
-		return found_2ee610(false);
+		return s_havok_convex_contact_result(false);
 	}
 }
 

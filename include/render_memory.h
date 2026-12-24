@@ -1,12 +1,12 @@
 /* RENDER_MEMORY.H: the frame's render memory (g_487b18), 0x27000 bytes handed
    out in dword-rounded pieces, each known by a handle. It is not a global of
    its own: it sits at +8 in the render arena g_487b10, so a reset of the
-   arena's memory is a reset of this one (src/unknown_023540.cpp). */
+   arena's memory is a reset of this one (src/fullscreen_passes.cpp). */
 
 #ifndef RENDER_MEMORY_H
 #define RENDER_MEMORY_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 struct s_matrix_workspace
 {
@@ -14,7 +14,7 @@ struct s_matrix_workspace
     byte data[0x27000];
 };
 
-struct s_487b10_arena
+struct s_render_memory_arena
 {
     byte initialized;
     byte field_01[7];
@@ -30,7 +30,7 @@ struct s_487b10_arena
     byte records[0x6000];
 };
 
-extern s_487b10_arena g_487b10;
+extern s_render_memory_arena g_487b10;
 
 #define g_487b18 (g_487b10.workspace)
 

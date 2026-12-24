@@ -1,6 +1,6 @@
 #ifndef LANE_A_CONSTRAINTS_H
 #define LANE_A_CONSTRAINTS_H
-#include "unknown_1efac0.h"
+#include "havok_bsp_surface_keys.h"
 #include "registry_reference_31b9e0.h"
 #include "reference_counted_2d88a0.h"
 #include <xmmintrin.h>
@@ -48,8 +48,8 @@ struct lane_a_constraint_interface
 };
 // Registry virtuals share the counted reference's out-of-line teardown.
 // This interface introduces no intermediate table during destruction.
-typedef registry_reference_31b9e0 constraint_reference_31b9e0;
-void __cdecl free_constraint_312900(void *object);
+typedef c_havok_named_reference constraint_reference_31b9e0;
+void __cdecl havok_constraint_free_storage(void *object);
 
 class lane_a_constraint : public constraint_reference_31b9e0, public lane_a_constraint_interface
 {
@@ -67,7 +67,7 @@ public:
 	}
 	static void __cdecl operator delete(void *object, allocation_category)
 	{
-		free_constraint_312900(object);
+		havok_constraint_free_storage(object);
 	}
 	static void __cdecl operator delete(void *object)
 	{
@@ -82,7 +82,7 @@ public:
 	virtual void *v3();
 	virtual lane_a_solver_result *runtime() = 0;
 	virtual long result_count() const = 0;
-	virtual bool_result_2da7f0 valid() const = 0;
+	virtual s_havok_matrix_comparison_result valid() const = 0;
 	virtual long kind() const = 0;
 	virtual void event_2(hkEntity *entity);
 	virtual void build(lane_a_solver_input const *input, lane_a_solver_output *output) = 0;
@@ -131,7 +131,7 @@ public:
 	void import_description(lane_a_ragdoll_description const *description);
 	virtual lane_a_solver_result *runtime();
 	virtual long result_count() const { return 9; }
-	virtual bool_result_2da7f0 valid() const;
+	virtual s_havok_matrix_comparison_result valid() const;
 	virtual long kind() const { return 7; }
 	virtual void info(lane_a_constraint_info *output) const;
 };
@@ -147,7 +147,7 @@ public:
 	void export_description(lane_a_limited_hinge_description *description) const;
 	virtual lane_a_solver_result *runtime();
 	virtual long result_count() const { return 7; }
-	virtual bool_result_2da7f0 valid() const;
+	virtual s_havok_matrix_comparison_result valid() const;
 	virtual long kind() const { return 2; }
 	void import_fields(lane_a_limited_hinge_description const *description);
 	void import_description(lane_a_limited_hinge_description const *description);
@@ -165,7 +165,7 @@ public:
 	void import_fields(lane_a_hinge_description const *description);
 	virtual lane_a_solver_result *runtime();
 	virtual long result_count() const { return 5; }
-	virtual bool_result_2da7f0 valid() const;
+	virtual s_havok_matrix_comparison_result valid() const;
 	virtual long kind() const { return 1; }
 	void import_description(lane_a_hinge_description const *description);
 	virtual void info(lane_a_constraint_info *output) const;

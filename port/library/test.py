@@ -17,9 +17,9 @@ RUNTIME_CC = ["clang", "--target=i686-linux-gnu", "-m32", "-std=c99", "-O1",
 SECTIONS = ["-ffunction-sections", "-fdata-sections"]
 FAMILIES = ("movie", "compression", "pages", "startup")
 SOURCES = {"movie": ("movie",), "compression": ("encode", "blocks", "checksum"), "pages": ("pages",)}
-CALLERS = {"movie": ("unknown_155ea0", "unknown_01e930", "unknown_03d380"),
-           "compression": ("unknown_199560", "unknown_2cb5b0", "unknown_2cc9d0"),
-           "pages": ("unknown_081780", "unknown_096e90", "unknown_1a1940")}
+CALLERS = {"movie": ("bink_initialization", "movie_player", "game_state_module_callbacks"),
+           "compression": ("zlib_block_compress", "zlib_inflate_streams", "zlib_inflate_loop"),
+           "pages": ("network_memory_initialize", "replication_event_channel", "ring_buffer_and_page_heap")}
 IMPORT_COUNTS = {"movie": 11, "compression": 3, "pages": 3}
 MICROSOFT_SCALAR_DELETE = "??3@YAXPAX@Z"
 # The one setting of the caller's these tests take: a player's executable named
@@ -91,7 +91,7 @@ def page_delete_checks(base, pages, holder, log):
     # The whole-game link selects the host member convention for Linux-named objects.
     linux_pages = compile_one(RUNTIME_CC + ["-D__thiscall=__attribute__((cdecl))"],
                               LIBRARY / "pages.c", log, "-linux")
-    linux_holder = compile_one(game_flags(base, "linux"), ROOT / "src/unknown_081780.cpp", log, "-linux")
+    linux_holder = compile_one(game_flags(base, "linux"), ROOT / "src/network_memory_initialize.cpp", log, "-linux")
     pairs = ((pages, holder, "??2@YAPAXI@Z", MICROSOFT_SCALAR_DELETE),
              (linux_pages, linux_holder, "_Znwj", "_ZdlPv"))
     delete_names = {delete_name for _, _, _, delete_name in pairs}
@@ -121,7 +121,7 @@ def measure(family, game, base, log):
         # the film player opens a film through the compiler layer's own open of a console name
         support.append(compile_one(host, base / "compat" / "msvc_runtime.c", log))
     if family == "compression":
-        for n in ("loop_allocator", "unknown_24f850"):
+        for n in ("loop_allocator", "loop_allocator_zlib"):
             support.append(compile_one(game, ROOT / "src" / (n + ".cpp"), log))
         support.append(compile_one(host, base / "runtime" / "clock_threads.c", log))
     if family == "pages":
@@ -131,7 +131,7 @@ def measure(family, game, base, log):
     pair_checks = 0
     if family == "pages":
         pair_checks = page_delete_checks(base, native[0], callers[0], log)
-        callers = [o for o in callers if o.stem != "unknown_081780"]
+        callers = [o for o in callers if o.stem != "network_memory_initialize"]
         support.append(compile_one(game, LIBRARY / "pages_test_factory.cpp", log))
     binary = link(family, [fixture, *native, *callers, *support], log)
     lines = run([binary], log, cwd=OUT).splitlines()
@@ -145,7 +145,7 @@ def measure(family, game, base, log):
 
 def measure_startup(game, base, log):
     native = compile_one(RUNTIME_CC + ["-Wall", "-Wextra", "-Werror"], LIBRARY / "startup.c", log)
-    units = ("unknown_31c520", "unknown_31c540", "unknown_31c7d0", "unknown_31c940", "unknown_3724f0")
+    units = ("havok_solver_operation_writers", "havok_solver_startup_values", "havok_solver_startup", "havok_iterative_constraint_solver", "havok_system_time")
     callers = [compile_one(game, ROOT / "src" / (name + ".cpp"), log) for name in units]
     runtime = compile_one(RUNTIME_CC + ["-I" + str(base / "platform")], base / "compat/msvc_runtime.c", log)
     fixture = compile_one(game, LIBRARY / "startup_test.cpp", log)

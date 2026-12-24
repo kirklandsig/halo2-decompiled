@@ -10,7 +10,7 @@
 # shows a game only while its latest reply has come, and the focus falls back
 # to the new-game entry within 5 s of a move). Then the joining screen (0xe7)
 # and the host's lobby as a member. B there asks whether to leave (the choice
-# dialog 0x8b when one player is signed in: function_2511b6, function_251284;
+# dialog 0x8b when one player is signed in: session_lobby_back_pressed, session_lobby_ask_to_leave;
 # it opens with its second choice, stay, focused), so one up and A take the
 # first (leave); then B back out of the games list and the sign-in to the main
 # menu, B there (the sign-out dialog) and B again (the profile stays signed

@@ -1,0 +1,91 @@
+// @flags /O2 /Ob1 /arch:SSE /Gr
+#include "base_definitions.h"
+#include "simulation_event_dispatch_and_controls.h"
+#include "replication_entity_channel.h"
+#include "simulation_view_records.h"
+#include "network_message_types.h"
+#include <string.h>
+
+struct s_simulation_controller
+{
+	long field_00;
+	long field_04;
+	long field_08;
+	t_player_key key;
+	s_machine_address machine;
+	byte field_1e[2];
+	c_simulation_world_state *world;
+	bool field_24;
+	bool field_25;
+	byte field_26[2];
+	long field_28;
+	s_player_action action;
+};
+
+
+struct s_object_relevance_result
+{
+ real first;
+ real second;
+ long object_index;
+ long identifier;
+};
+struct s_weapon_activity_result
+{
+ byte unknown00[0x18];
+ bool active[2][2];
+ bool update_relevance;
+ byte unknown1d[3];
+ s_object_relevance_result relevance;
+ bool consumed[2];
+};
+
+static inline bool controller_world_is_authority(c_simulation_world_state *world)
+{
+	return world->state != 3 && world->state != 5;
+}
+
+c_simulation_view *simulation_world_get_authority_view(c_simulation_world_state *world);
+c_simulation_view *simulation_world_find_view_by_address(c_simulation_world_state *world, const s_machine_address *address);
+void simulation_control_to_player_action(const s_weapon_activity_result *input, s_player_action *action);
+bool player_action_input_has_valid_values(const s_player_action *action);
+
+// Gets the action of a player, newly received or stored, unless it is too old or not valid.
+// @retail 0x84990
+bool __stdcall simulation_controller_get_action(s_simulation_controller *controller, s_player_action *output)
+{
+ bool result = false;
+ if (controller->field_08 >= 4 && controller->field_08 <= 5)
+ {
+  c_simulation_world_state *world = controller->world;
+  c_simulation_view *view;
+  if (controller_world_is_authority(world))
+   view = simulation_world_find_view_by_address(world, &controller->machine);
+  else
+   view = simulation_world_get_authority_view(world);
+  if (view)
+  {
+   c_control_replicator *source = (c_control_replicator *)((byte *)view->data + 0x5098);
+   if (source)
+   {
+    long local_0 = controller->field_00;
+    s_weapon_activity_result activity;
+    if (source->take_data18(local_0, (s_dword34 *)&activity))
+    {
+     s_player_action action;
+     simulation_control_to_player_action(&activity, &action);
+     controller->action = action;
+     controller->field_28 = g_510c54->game_time;
+    }
+   }
+  }
+ }
+ if (controller->field_08 != 2 && controller->field_28 != NONE &&
+  (g_510c54->game_time - controller->field_28) * g_510c54->rate < g_4ced44 &&
+  player_action_input_has_valid_values(&controller->action))
+ {
+  *output = controller->action;
+  result = true;
+ }
+ return result;
+}

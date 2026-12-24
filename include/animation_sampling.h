@@ -1,10 +1,10 @@
 /* ANIMATION_SAMPLING.H: the sampling state the samplers
-   (src/unknown_279d80.cpp) and the codecs' channel decoders share */
+   (src/animation_node_sampling.cpp) and the codecs' channel decoders share */
 
 #ifndef ANIMATION_SAMPLING_H
 #define ANIMATION_SAMPLING_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 /* the channel decoders of a codec: rotation, translation and scale */
 struct s_animation_samplers
@@ -19,7 +19,7 @@ struct s_graph_inheritance;
 struct s_animation_data;
 struct real_quaternion_transform;
 
-/* the sampling state (0x64 bytes at 0x504450): function_2798a0 fills it, and
+/* the sampling state (0x64 bytes at 0x504450): animation_sample_clip_nodes fills it, and
    the samplers and the codecs' decoders read it */
 struct s_animation_sampling_settings
 {

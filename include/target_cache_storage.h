@@ -2,11 +2,11 @@
 #define TARGET_CACHE_STORAGE_H
 
 #include <stddef.h>
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 
 
-struct s_3d4f0_entry
+struct s_render_model_cache_entry
 {
 	long tag;
 	long object_index;
@@ -20,7 +20,7 @@ struct s_target_cache_storage
 {
     long object_index;
     long model_count;
-    s_3d4f0_entry field_0[4];
+    s_render_model_cache_entry field_0[4];
 };
 
 extern s_target_cache_storage g_target_cache_storage;

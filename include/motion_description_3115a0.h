@@ -10,7 +10,7 @@
 
 // the table and the plain fields come first, so that the table does not
 // take 16 bytes as it would in a class holding vectors itself
-class motion_header_3115a0
+class c_havok_motion_description_source
 {
 public:
 	virtual void slot_0() = 0;
@@ -30,7 +30,7 @@ public:
 	char unknown1c[0x20 - 0x1c];
 };
 
-class motion_3115a0 : public motion_header_3115a0
+class c_havok_motion_export_view : public c_havok_motion_description_source
 {
 public:
 	__m128 field_20;
@@ -41,7 +41,7 @@ public:
 	__m128 field_b0;
 };
 
-class query_3115a0
+class c_havok_deactivator_kind_query
 {
 public:
 	virtual void slot_0() = 0;
@@ -54,7 +54,7 @@ public:
 	virtual int slot_7() = 0;
 };
 
-struct description_3115a0 : description_30bd90
+struct s_havok_body_motion_description : s_havok_entity_description
 {
 	__m128 field_20;
 	__m128 field_30;
@@ -71,16 +71,16 @@ struct description_3115a0 : description_30bd90
 	char field_b5;
 };
 
-class class_3115a0 : public class_30bd90
+class c_havok_body_motion_view : public c_havok_entity_configuration
 {
 public:
 	// fills the description from the object
-	void function_3115a0(description_3115a0 *description) const;
+	void havok_body_get_description(s_havok_body_motion_description *description) const;
 	// sets the object from the description
-	void function_312260(description_3115a0 const *description);
-	void function_312150(description_3115a0 const *description);
+	void havok_body_set_description(s_havok_body_motion_description const *description);
+	void havok_body_apply_motion_settings(s_havok_body_motion_description const *description);
 	// changes the motion's kind (not decompiled)
-	void function_311e40(int kind);
+	void havok_body_set_motion_type(int kind);
 };
 
 #endif

@@ -1,10 +1,10 @@
 /* CONTACT_SHAPE.H: the shapes and bodies of a collision contact as the game's contact callbacks read them
-   (src/unknown_181a10.cpp, src/unknown_182020.cpp, src/unknown_1c25a0.cpp) */
+   (src/havok_contact_queries.cpp, src/havok_contact_properties.cpp, src/havok_world.cpp) */
 
 #ifndef CONTACT_SHAPE_H
 #define CONTACT_SHAPE_H
 
-#include "unknown_1cec30.h"
+#include "havok_components.h"
 
 /* the material a shape can point at */
 struct s_shape_material
@@ -52,11 +52,11 @@ public:
 
 /* the material index of a structure shape */
 struct s_lookup_source;
-short *function_1ee410(s_lookup_source const *source, short *result);
+short *havok_surface_get_material_index(s_lookup_source const *source, short *result);
 static inline short contact_index_of_material(c_contact_shape_view const *shape)
 {
 	short index;
-	return *function_1ee410((s_lookup_source const *)shape, &index);
+	return *havok_surface_get_material_index((s_lookup_source const *)shape, &index);
 }
 
 /* the same word through a function; which of the two getters a place in 0x1822f0 uses is for the match only */

@@ -1,11 +1,11 @@
 // stubs for the game functions outside 0x230000..0x23ffff that lane G's code
 // calls and that are not decompiled yet (and a few of lane G's own, until
 // they are written)
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "screen_widgets.h"
-#include "unknown_234c64.h"
+#include "window_channels.h"
 #include "user_interface_lists.h"
-#include "unknown_2312b4.h"
+#include "online_y_menu.h"
 
 /* callees of the campaign level select list and the game
    engine variant category list */
@@ -30,12 +30,12 @@
 struct s_bitmap_view;
 
 
-/* the custom game profile list (unknown_2c9ddb.cpp) */
+/* the custom game profile list (variant_selection_screens.cpp) */
 
 
 
 
-/* unknown_2b116a.cpp's list (only the member the stub defines) */
+/* settings_and_options_screens.cpp's list (only the member the stub defines) */
 class c_potential_squad_leader_player_list
 {
 public:
@@ -45,7 +45,7 @@ public:
 
 /* callees of user_interface_text_parser.cpp */
 
-/* callees of the actions list (unknown_2b116a.cpp) */
+/* callees of the actions list (settings_and_options_screens.cpp) */
 
 
 /* callees of the press start screen */
@@ -67,7 +67,7 @@ struct _XONLINE_USER;
 
 
 struct s_widget_item;
-class c_class_1a2c81;
+class c_ui_widget;
 
 /* callees of the campaign options list */
 

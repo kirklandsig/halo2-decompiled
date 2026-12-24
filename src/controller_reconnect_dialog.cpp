@@ -2,10 +2,10 @@
 /* CONTROLLER_RECONNECT_DIALOG.CPP: whether a controller's reconnect dialog
    may show (asked by the controller check of 0x18f9be) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 
-bool function_13cb40(void);
+bool cutscene_is_playing(void);
 bool game_loop_running();
 
 /* true unless the flag 0x13cb40 reads is set, and always while the game
@@ -15,7 +15,7 @@ bool controller_reconnect_dialog_allowed(void)
 {
 	bool result = true;
 
-	if (function_13cb40())
+	if (cutscene_is_playing())
 	{
 		result = false;
 	}

@@ -7,24 +7,24 @@
    What the callers rely on:
    - VirtualAlloc returns committed, zero-filled, page-aligned memory or
      NULL (the game tests NULL and logs GetLastError); the game passes no
-     address, MEM_COMMIT alone (unknown_01cf50.cpp's pool) or with
+     address, MEM_COMMIT alone (render_device.cpp's pool) or with
      MEM_TOP_DOWN, and PAGE_READWRITE. VirtualFree(address, 0, MEM_RELEASE)
      frees a whole allocation and returns nonzero (the game tests it).
    - Such memory lies below 0x80000000, as the console's does (its physical
      memory is what lies above). The game's block allocator counts on it
-     (function_13d370, unknown_13d170.cpp): for every priority above seven
+     (physical_memory_allocator_reserve, physical_memory.cpp): for every priority above seven
      it reads one place past its table of limits, the pointer to its
      blocks, and compares it as a signed number. Above 0x80000000 that is
      negative and the request is refused: no animation was read ahead of
      its use. Windows gives low addresses by itself; Linux gives high ones,
      so there the runtime picks the place (port_pages_low).
    - The game keeps its own memory map of the console's physical memory
-     (function_12b400): XPhysicalAlloc(0x3145000 - 0x61000, 0x61000, 0,
+     (physical_memory_reserve_game_range): XPhysicalAlloc(0x3145000 - 0x61000, 0x61000, 0,
      PAGE_READWRITE) once at startup, after which it uses physical address
      a at the address a | 0x80000000 (physical_memory_malloc_low,
-     unknown_122870.cpp), so the port maps the block at
+     map_tags_and_load_progress.cpp), so the port maps the block at
      0x80000000 | 0x61000 = 0x80061000. MmFreeContiguousMemory(0x80061000)
-     frees it (unknown_01cf50.cpp). Nothing else may take those addresses
+     frees it (render_device.cpp). Nothing else may take those addresses
      before the game asks for them (its own large VirtualAllocs, the host's
      allocator, a graphics driver's mappings), so the runtime reserves the
      range when the program starts (no access, no memory behind it), maps
@@ -34,7 +34,7 @@
    - XPhysicalProtect changes the protection of part of that memory:
      PAGE_READONLY, PAGE_READWRITE, and PAGE_READWRITE | PAGE_WRITECOMBINE
      for memory the graphics device reads (game_state_lifecycle.cpp,
-     unknown_01e930.cpp); write-combining has no host meaning. The game
+     movie_player.cpp); write-combining has no host meaning. The game
      calls it right after it hands memory to a new user, so once the
      protection has changed the runtime passes the range on to host code
      that keeps copies of the game's memory, through the call that code
@@ -42,7 +42,7 @@
    - GlobalMemoryStatus: the game reads only the free physical memory
      (+0xc) to size Bink's buffers (bink_update_memory_available).
    - XMemAllocDefault and XMemFreeDefault: the default case of the game's
-     XMemAlloc and XMemFree (unknown_012280.cpp, function_12c090); bit 30
+     XMemAlloc and XMemFree (xmemalloc_overrides.cpp, sound_driver_static_block_allocate); bit 30
      of the attributes asks for zero-filled memory.
 
    Also, for the port's host code, one block seen at two fixed addresses
@@ -95,11 +95,11 @@
 #define PR_SET_VMA_ANON_NAME 0
 #endif
 
-/* the console's physical memory is seen at a | 0x80000000 (function_12b400,
+/* the console's physical memory is seen at a | 0x80000000 (physical_memory_reserve_game_range,
    physical_memory_malloc_low) */
 #define PORT_PHYSICAL_BASE 0x80000000u
 /* the game's physical memory runs from 0x61000 to 0x3145000
-   (function_12b400) */
+   (physical_memory_reserve_game_range) */
 #define PORT_PHYSICAL_START 0x61000u
 #define PORT_PHYSICAL_END 0x3145000u
 
@@ -1325,9 +1325,9 @@ void WINAPI port_GlobalMemoryStatus(MEMORYSTATUS *status)
 /* ---- the default heap ---- */
 
 /* blocks are 16-byte aligned (the port's choice: the game's own allocators
-   align to 16, function_12c040) */
+   align to 16, sound_driver_static_block_initialize) */
 #define PORT_HEAP_ALIGNMENT 16
-#define PORT_ZERO_INITIALIZE 0x40000000u /* function_12c090 tests it */
+#define PORT_ZERO_INITIALIZE 0x40000000u /* sound_driver_static_block_allocate tests it */
 
 PORT_EXPORT(XMemAllocDefault, "_XMemAllocDefault@8");
 LPVOID WINAPI port_XMemAllocDefault(SIZE_T size, DWORD attributes)

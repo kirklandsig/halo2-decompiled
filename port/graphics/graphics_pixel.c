@@ -10,38 +10,38 @@
    its own (graphics_target.c).
 
    What the game's code shows:
-   - The loading text (function_1f070 through function_35b90) sets its font
-     on stage 0: the 256 x 256 bitmap function_1eff0 makes (bitmap format 9,
+   - The loading text (text_draw_characters through interface_quad_set_material) sets its font
+     on stage 0: the 256 x 256 bitmap font_render_cache_initialize makes (bitmap format 9,
      flags 0x810: linear), which g_450768 makes device format 0x1d, 16 bits
-     a pixel (g_453550). function_1f5c0 writes each glyph into it through
+     a pixel (g_453550). font_render_cache_add_character writes each glyph into it through
      the lock, row after row at the pitch the lock gives, with a border of
      0x0fff words around it: a transparent white, so the top four bits are
      the alpha and the other three groups of four the colour.
    - A linear texture's coordinates are in texels and a swizzled one's in
-     fractions of its size: function_35b90 scales the vertex program's
+     fractions of its size: interface_quad_set_material scales the vertex program's
      texture coordinates by 1 when the bitmap's flags have 0x10 (linear)
-     and by one over the width and height when not (function_1f070's
+     and by one over the width and height when not (text_draw_characters's
      material +0x40 and +0x44; the program's register 85).
-   - A swizzled texture's texels are in the order function_358d0 gives: the
+   - A swizzled texture's texels are in the order bitmap_get_swizzled_offsets gives: the
      column's bits on the even bits of the offset, the row's on the odd
      ones, as far as the shorter side's bits go, then the longer side's
      remaining bits above them.
-   - The stage states the game sets (function_35b90): the address modes
+   - The stage states the game sets (interface_quad_set_material): the address modes
      1 (wrap) or 3 (clamp), the filters 1 (point) or 2 (linear).
-   - The pixel program: function_35b90's words for the text (two stages:
+   - The pixel program: interface_quad_set_material's words for the text (two stages:
      the texture times a constant, then times the vertex colour; the final
      combiner takes the result), with its constants packed by
      pack_color4f (alpha in the top byte, then red, green, blue).
-     PSTextureModes holds 5 bits a stage (function_35b90 builds it), 1 for
+     PSTextureModes holds 5 bits a stage (interface_quad_set_material builds it), 1 for
      a stage that reads a 2D texture.
-   - Blending: function_142f0's tables give the source factor (g_450718),
+   - Blending: render_state_set_blend_mode's tables give the source factor (g_450718),
      the destination factor (g_4506e8) and the operation (g_4506b8) of
      each blend mode; mode 0, the text's, is the source alpha, one minus
      the source alpha, added. The values are the public OpenGL
      specification's numbers for those factors and operations, which the
      graphics unit takes as they are.
 
-   - The texture modes: function_023540's own program (PSTextureModes
+   - The texture modes: light_transfer_set_section_offsets's own program (PSTextureModes
      0x2621, PSDotMapping 0x11) reads a flat texture on stage 0, takes a
      dot product on stage 1 (mode 17) and reads stage 2 at two dot
      products (mode 9), both mapping the texel as signed values (mapping
@@ -51,24 +51,24 @@
      the cube map mode (3) and the reflection modes (11 and 12) with it.
    - A cube map's header has bit 2 of the format word set
      (texture_cache_bitmap_build_texture: 0xd for bitmap type 2); the
-     game makes its own cube maps with function_0159b0 and locks a face
+     game makes its own cube maps with texture_build_cubemap and locks a face
      and a level (function_1d7d0). In the whole game a few draws have a
      cube map on a stage whose mode reads a flat texture, with a program
      that takes the stage's texel: read as the first face (a choice,
      port_sampler_setup).
-   - The stencil test: function_15370's modes (always or equal or not
+   - The stencil test: render_state_set_stencil_mode's modes (always or equal or not
      equal to a reference through a mask, keep or replace, a write mask)
-     and unknown_03bcb0.cpp's (always, replace).
+     and render_queue.cpp's (always, replace).
    - The mip levels: texture_cache_bitmap_build_texture gives a map's
      texture one level more than bitmap_get_mipmap_count's number, over
      the map's pixel data, where the levels follow one another with
-     nothing between (function_135a30 finds a level's pixel by adding up
+     nothing between (bitmap_locate_pixel finds a level's pixel by adding up
      the levels before it, each half the size of the one before and never
      below one texel, or one block of four for a compressed bitmap).
-     function_47ea0 sets the mip filter with the other two (1 point or 2
-     linear), function_21a80 and function_023540's draws set it to 0 (no
+     texture_stage_set_sampler_flags sets the mip filter with the other two (1 point or 2
+     linear), render_filter_depth_of_field and light_transfer_set_section_offsets's draws set it to 0 (no
      levels), and the level bias and the largest level are 0 wherever the
-     code gives a value (function_189a0 passes a material's own).
+     code gives a value (shader_state_apply_samplers passes a material's own).
 
    The meaning of the format codes (which channels a texel holds), the
    pixel program's words (inputs, mappings, outputs, the final combiner,
@@ -209,7 +209,7 @@ static enum port_texel_kind port_texel_kind(DWORD format)
 	return PORT_TEXEL_NONE;
 }
 
-/* the offset of a texel in a swizzled level (function_358d0's order;
+/* the offset of a texel in a swizzled level (bitmap_get_swizzled_offsets's order;
    graphics_target.c's swizzled targets use it too) */
 /* a number's low 16 bits spread to the even bits */
 static inline DWORD port_spread_bits(DWORD v)
@@ -264,7 +264,7 @@ DWORD port_swizzle(DWORD x, DWORD y, DWORD width, DWORD height)
    x, y and z dealt in turn from the lowest, each dimension dropping out
    when its bits run out (so a volume one slice deep is port_swizzle's
    order). The game's own volumes are swizzled in its maps' data; the one
-   it makes itself (function_1d0e0's 4 x 4 x 4) it fills word by word with
+   it makes itself (placeholder_textures_create's 4 x 4 x 4) it fills word by word with
    two colours in turn. */
 static DWORD port_swizzle3(DWORD x, DWORD y, DWORD z, DWORD width, DWORD height, DWORD depth)
 {
@@ -371,7 +371,7 @@ static void port_block_texel(struct port_sampler const *s, DWORD x, DWORD y, flo
    always; any other value never), 1 where it holds. The texel's depth is
    on the left: the game draws its shadow map with the depth cleared to
    1.0, the largest depth, and a depth offset of 550 and a slope of 2
-   (function_0495e0), and reads it in the light's pass (render mode 11,
+   (shadow_map_states_begin), and reads it in the light's pass (render mode 11,
    which adds the light) under 0x204, greater: so a place nothing stands in
    front of, where the texel holds the clear or the offset depth of the
    place itself, gives 1, lit (a choice the game's own passes support; see
@@ -834,7 +834,7 @@ static struct port_level_chain const *port_level_chain_of(struct D3DPixelContain
    A pixel that sees a texture at a slant covers a long, narrow strip of
    its texels. The linear filter goes by the longer side alone: it takes a
    level so small that the strip is one texel long, and what lies across it
-   is blurred away. A material's stage can ask for more (function_189a0
+   is blurred away. A material's stage can ask for more (shader_state_apply_samplers
    passes its record's numbers on): the filter 3 with a largest count of
    reads, 4 in every map. (No stage record of any map has a filter value of
    4.) The device then reads several times along the longer side, at the
@@ -1029,7 +1029,7 @@ static void port_sampler_setup_by(DWORD stage, struct port_sampler *s, int kind,
 			return;
 	}
 	/* the data word is a physical address: the device's own memory or
-	   the game's (0x61000 up, function_12b400), both read at | 0x80000000
+	   the game's (0x61000 up, physical_memory_reserve_game_range), both read at | 0x80000000
 	   (the end worked out in 64 bits, so a stray word cannot wrap round) */
 	if (texture->Data < 0x61000u || (unsigned long long)texture->Data + level.offset +
 		(unsigned long long)(faces - 1) * s->face_bytes + level.size > PORT_VIDEO_PHYSICAL_END)
@@ -1056,10 +1056,10 @@ static void port_sampler_setup_by(DWORD stage, struct port_sampler *s, int kind,
 	s->levels = (texture->Format >> 16) & 0xf;
 	s->linear = port_format_linear(format);
 	/* a depth texture: linear where its header has a size word, as entry
-	   9's (function_1df20 sets it for a linear surface alone; function_1d6f0
+	   9's (render_target_create sets it for a linear surface alone; texture_pack_format
 	   gives the format to both kinds); its coordinates are then in texels
 	   (the light's vertex constants scale them by the map's 512,
-	   function_0494b0). One level, and the shadow function the stage reads
+	   shadow_map_fit_window). One level, and the shadow function the stage reads
 	   it under */
 	if (s->kind == PORT_TEXEL_DEPTH24)
 	{
@@ -1096,7 +1096,7 @@ static void port_sampler_setup_by(DWORD stage, struct port_sampler *s, int kind,
 	   more than one (a linear texture has one): in a texture the device
 	   made at the device's own places (graphics_memory.c), in one the game
 	   made over its map's pixel data one after the other with nothing
-	   between (function_135a30's sum); as far as the memory goes and down
+	   between (bitmap_locate_pixel's sum); as far as the memory goes and down
 	   to one texel. A cube map's levels lie so within each of its faces
 	   (port_face_bytes), so a level starts the same number of bytes after
 	   its face's first byte in all six. */
@@ -1370,7 +1370,7 @@ DWORD port_pixel_lookup_needs(DWORD const modes[PORT_TEXTURE_STAGES], DWORD read
 /* ---- the draw's state ---- */
 
 /* the device's near and far clip planes as the depth test reads them
-   (port_pixel_begin below: function_13450 sets them); 1 when they are a
+   (port_pixel_begin below: depth_range_apply_parameters sets them); 1 when they are a
    pair it takes (the far one past the near one, the near one not below 0),
    0 when it keeps its own (no near plane, the largest depth word as the
    far one). A call of its own so that the cull at the assembly
@@ -1417,7 +1417,7 @@ int port_pixel_begin(struct port_pixel_state *state)
 			int known = 1;
 			state->texture_modes[stage] = mode;
 			/* the mapping of the texel a dot-product mode reads: 4 bits a
-			   stage from stage 1 (function_023540's 0x11: stages 1 and 2);
+			   stage from stage 1 (light_transfer_set_section_offsets's 0x11: stages 1 and 2);
 			   the stage it reads: stage 2's choice in bits 16 to 19 and
 			   stage 3's in bits 20 to 23 of PSInputTexture, stage 1 always
 			   stage 0 */
@@ -1455,7 +1455,7 @@ int port_pixel_begin(struct port_pixel_state *state)
 				break;
 			case 9:
 				/* a flat texture at two dot products: stage 2 after a dot
-				   product on stage 1 (function_023540's 0x2621) */
+				   product on stage 1 (light_transfer_set_section_offsets's 0x2621) */
 				known = stage == 2 && state->texture_modes[1] == 17;
 				if (known)
 					port_sampler_setup(stage, &state->samplers[stage], 0);
@@ -1490,7 +1490,7 @@ int port_pixel_begin(struct port_pixel_state *state)
 		}
 		/* the fog register (3) as an input of a general stage's halves or
 		   of the final combiner, with fog on (the game turns it on at
-		   start-up, unknown_01cf50.cpp, and sets no fog table mode, range
+		   start-up, render_device.cpp, and sets no fog table mode, range
 		   or density anywhere: the factor is the vertex program's own fog
 		   output): the register's alpha is then that factor weighed across
 		   the triangle, kept within 0 to 1; counted */
@@ -1557,16 +1557,16 @@ int port_pixel_begin(struct port_pixel_state *state)
 		port_pixel_note("graphics: a blend operation the pixel stage does not know: taken as adding");
 	/* the depth test: D3DRS_ZENABLE 1 tests the window z, 2 (what the
 	   game sets for its 3D draws: function_043a40, function_02b400,
-	   function_023540) tests w. The game scales its projection so w is
-	   in 24-bit depth units: function_13450 sets the far clip plane to
+	   light_transfer_set_section_offsets) tests w. The game scales its projection so w is
+	   in 24-bit depth units: depth_range_apply_parameters sets the far clip plane to
 	   16777215 and the near one to near over far times 16777215, so w at
 	   the far plane is the largest depth word; the word holds w as it is.
 	   On a depth target the device can read (the 0x2a format, 24 bits of
 	   depth above the stencil byte). The stencil test works on that byte:
 	   the reference and the byte go through D3DRS_STENCILMASK and are
-	   compared (the reference on the left: function_15370's modes 3 and 4
+	   compared (the reference on the left: render_state_set_stencil_mode's modes 3 and 4
 	   ask for a byte equal or not equal to 0 under the mask), and one of
-	   three operations follows (function_15370: keep, or replace with the
+	   three operations follows (render_state_set_stencil_mode: keep, or replace with the
 	   reference), within D3DRS_STENCILWRITEMASK */
 	if (D3D__RenderState[D3DRS_ZENABLE] == 1 || D3D__RenderState[D3DRS_ZENABLE] == 2 ||
 		D3D__RenderState[D3DRS_STENCILENABLE])
@@ -1598,7 +1598,7 @@ int port_pixel_begin(struct port_pixel_state *state)
 						state->depth_far = far_plane;
 						/* with the clamp set (D3DRS_DEPTHCLIPCONTROL 0x10) a pixel past
 						   the far plane is held at the end, not left out: the
-						   sky's model (function_4c690) lies far past it */
+						   sky's model (render_model_draw_with_nodes) lies far past it */
 						if (state->depth == 2 && !port_depth_culled())
 							state->depth_far = 3.0e38f;
 						/* the triangles are cut at the near plane before
@@ -1615,9 +1615,9 @@ int port_pixel_begin(struct port_pixel_state *state)
 				}
 				/* the depth offset. The light passes that draw the casters
 				   into the shadow map turn it on with the depth test on z
-				   (function_0495e0: D3DRS_SOLIDOFFSETENABLE 1, the offset
+				   (shadow_map_states_begin: D3DRS_SOLIDOFFSETENABLE 1, the offset
 				   550.0 and the slope 2.0, both floats in the state's word)
-				   and off after them (function_0496a0). Each triangle's
+				   and off after them (shadow_map_states_end). Each triangle's
 				   depth moves by the offset plus the slope times the largest
 				   change of its depth across one pixel, in the depth word's
 				   steps, before it is tested and written: the casters'
@@ -1625,7 +1625,7 @@ int port_pixel_begin(struct port_pixel_state *state)
 				   surfaces themselves, so a surface that reads the map is
 				   not in its own shadow. With the depth test on w the pass
 				   that draws what is laid on a surface sets it
-				   (function_43a40: for every mode but 6 the depth test on
+				   (decal_layer_set_render_state: for every mode but 6 the depth test on
 				   w, less or equal, not written, and the offset on at
 				   -200.0 with the slope 0.0): a mark lies in its surface's
 				   own plane, its depth worked out from other triangles
@@ -2289,7 +2289,7 @@ static float port_lookup_lod(struct port_pixel_state const *state, DWORD stage, 
 /* the vector a dot-product mode makes of the texel it reads (red, green,
    blue as x, y, z), by the stage's mapping: 0 the parts as they are (0 to
    1); 1 each byte as a signed value about 128 (128 is 0, 255 is 1: the
-   mapping function_023540's program asks for, under which the flat normal
+   mapping light_transfer_set_section_offsets's program asks for, under which the flat normal
    0x8080ff is 0, 0, 1); 2 and 3 the byte as a two's complement number,
    over 127.5 with a half added, or over 127; 4 two 16-bit values (alpha
    above red, green above blue) as fractions with a third part of 1; 5 to
@@ -2375,7 +2375,7 @@ DWORD port_pixel_fog_word(void)
    The game draws its water with a program whose stage 0 reads a texture
    of pairs of signed bytes (format 0x28) at two parts, and whose stages 1
    to 3 are of mode 6. What the mode does shows in what the game gives
-   it: function_3c650 (unknown_03bcb0.cpp) sets four numbers on each of
+   it: water_set_ripple_matrices (render_queue.cpp) sets four numbers on each of
    the stages 1, 2 and 3, D3DTSS_BUMPENVMAT00 to 11, which are a rotation
    about the world's up axis by the view's heading, times a strength of
    the stage's own from the water's definition (stage 2's with its sign
@@ -2391,7 +2391,7 @@ DWORD port_pixel_fog_word(void)
    has it at (sin h, cos h), and 00 is cos h, 01 sin h, 10 -sin h, 11 cos
    h); the other way round (m01 and m10 changed over) would turn it by
    twice the heading. a is the texel's low byte and b the next one: the
-   game's own reading of a bitmap of format 22 (function_135ca0) gives
+   game's own reading of a bitmap of format 22 (bitmap_decode_pixel) gives
    the low byte as its first part, the high one as its second. Public
    tests on the console's hardware agree with both (the first part is the
    texel's blue, by 00 across), and find a part's push its signed byte over
@@ -2511,7 +2511,7 @@ int port_pixel_shade(struct port_pixel_state const *state, float const diffuse[4
 		registers[PORT_REG_V0][c] = port_clamp(diffuse[c], 0.0f, 1.0f);
 		registers[PORT_REG_V1][c] = port_clamp(specular[c], 0.0f, 1.0f);
 	}
-	/* the fog register: the fog colour (D3DRS_FOGCOLOR: unknown_03bcb0.cpp
+	/* the fog register: the fog colour (D3DRS_FOGCOLOR: render_queue.cpp
 	   sets it from the scene's fog) and, in its alpha, the fog factor: the
 	   vertex program's fog output weighed across the triangle, within 0 to
 	   1, where 1 leaves the pixel as it is (the program's final combiner
@@ -3060,7 +3060,7 @@ int port_pixel_stencil_passes(struct port_pixel_state const *state, DWORD word)
 		word & state->stencil_mask);
 }
 
-/* a stencil operation: the game's two (function_15370: keep, 0x1e00, and
+/* a stencil operation: the game's two (render_state_set_stencil_mode: keep, 0x1e00, and
    replace with the reference, 0x1e01) and the others of the public OpenGL
    numbers the graphics unit takes as they are (zero; one more or less,
    stopping at the ends or going round; every bit turned) */

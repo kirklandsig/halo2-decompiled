@@ -6,7 +6,7 @@
    name, the game type, a player's gamertag, the time and so on. Emoticons
    become their glyphs too. */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xtl.h>
 #include <xonline.h>
 #include <string.h>
@@ -14,8 +14,8 @@
 #include "globals.h"
 #include "data_array.h"
 #include "screen_widgets.h"
-#include "unknown_234c64.h"
-#include "unknown_x8d43e5.h"
+#include "window_channels.h"
+#include "friends_and_clan_lists.h"
 
 #define NUMBEROF(array) (sizeof(array) / sizeof((array)[0]))
 
@@ -27,12 +27,12 @@ enum
 /* ---- callees ---- */
 
 struct s_name_buffer;
-void function_08cc20(s_name_buffer *buffer, const wchar_t *name);
+void name_buffer_set(s_name_buffer *buffer, const wchar_t *name);
 void unicode_string_copy(word *destination, const word *source, long maximum_count);
 void ascii_string_to_unicode(const char *source, word *destination, long maximum_count);
-word *function_1630e0(word *buffer, const word *format, ...);
-void function_23620d(long string_handle, word *buffer);
-void function_1a0180(long tag_index, long string_handle, word *buffer);
+word *unicode_string_format(word *buffer, const word *format, ...);
+void ui_definition_get_string(long string_handle, word *buffer);
+void localized_text_copy(long tag_index, long string_handle, word *buffer);
 bool unicode_character_is_private_use(word c);
 
 byte *network_session_interface_get_data_4db0(void);
@@ -45,21 +45,21 @@ long network_session_manager_get_value49ac(void);
 bool game_variant_get_name(long index, word *name);
 bool game_variant_get_description(long index, word *description);
 
-bool function_19a84e(long *a, long *b);
-long function_19989d(void);
-long function_199ebc(void);
-long function_199ef8(void);
-byte *function_19aaa5(long player_index);
-bool function_19a902(void);
-long function_19a8d0(void);
-short function_19ac53(void);
+bool session_lobby_get_map(long *a, long *b);
+long session_lobby_get_mode(void);
+long session_party_player_count(void);
+long session_match_player_count(void);
+byte *session_party_get_player_properties(long player_index);
+bool session_lobby_is_starting(void);
+long session_lobby_countdown_seconds(void);
+short session_party_get_leader(void);
 
 struct s_entry_a;
 struct s_entry_b;
 struct s_entry_c;
-s_entry_a *function_148d61();
-s_entry_b *function_19c1f0(long key);
-s_entry_c *function_19c5f0(long key);
+s_entry_a *window_manager_get_campaign_map();
+s_entry_b *level_find_campaign_definition(long key);
+s_entry_c *level_find_multiplayer_map(long key);
 
 struct s_localized_name;
 struct s_localized_description;
@@ -75,22 +75,22 @@ struct s_player_profile
 
 struct s_player_slot_blockb82;
 void player_slot_get_profile(long index, s_player_profile *profile, long *profile_index);
-void function_18ff47(long player, dword *out);
-bool function_18ffc3(long index, s_player_slot_blockb82 *block);
+void player_slot_get_online_user(long player, dword *out);
+bool player_slot_get_online_status(long index, s_player_slot_blockb82 *block);
 
 struct s_window_manager_text;
-void function_14887e(s_screen_settings_54dc6c *settings);
-const char *function_148956(s_window_manager_text *text);
-void function_14896e(s_window_manager_754 *a, s_window_manager_df6 *b);
-long function_14de70(long local_player_index);
+void window_manager_get_target_player(s_window_manager_target_player *settings);
+const char *window_manager_get_target_gamertag(s_window_manager_text *text);
+void window_manager_get_target_clan(s_window_manager_754 *a, s_window_manager_df6 *b);
+long player_get_index(long local_player_index);
 
 long saved_film_size_in_blocks();
 long minimal_storage_size_in_blocks();
 long saved_game_file_type_size_in_blocks(long type);
-real __stdcall function_122dd0(byte *map_name, long mode, long type = 0);
+real __stdcall map_load_get_progress(byte *map_name, long mode, long type = 0);
 struct s_name_buffer;
-void function_13934d(long string_handle, s_name_buffer *buffer);
-void function_15ea80(long string_handle, word *buffer, long maximum_count);
+void new_hud_get_score_text(long string_handle, s_name_buffer *buffer);
+void game_engine_get_clock_text(long string_handle, word *buffer, long maximum_count);
 struct s_friend_request;
 bool friend_request_get(s_friend_request *request);
 void friends_lists_get_user(XUID const *xuid, bool *arg_a721be, bool *is_player, dword *flags, DWORD *title_id, bool *in_session, XONLINE_FRIEND *field_xb3bdcf);
@@ -98,8 +98,8 @@ void title_name_get(wchar_t *name, long name_length, dword title_id);
 
 /* ---- data ---- */
 
-struct s_510c4c;
-extern s_510c4c *g_510c4c;
+struct s_new_hud_visibility_view;
+extern s_new_hud_visibility_view *g_510c4c;
 
 /* the game engine globals' views the hud strings read */
 struct s_game_engine_globals_view
@@ -120,7 +120,7 @@ struct s_button_layout
 	byte unknown1a[2];
 };
 
-/* the input users' button layouts (unknown_217c20.cpp) */
+/* the input users' button layouts (player_input_lifecycle.cpp) */
 extern byte g_51ea18[];
 
 /* a player (0x21c bytes) */
@@ -132,7 +132,7 @@ struct s_player_view
 };
 
 /* the strings the procedures keep (the session's last map, g_54e7c0 and
-   g_54e7c4, is in unknown_234c64.h) */
+   g_54e7c4, is in window_channels.h) */
 wchar_t g_55c2e4[k_parse_buffer_length];
 /* the variant's name and, right behind it (0x55c6e4), the game type's: parse_gametype reaches the second
    as the end of the first, so the game build keeps them in one object. The checker's build needs two
@@ -189,7 +189,7 @@ static inline s_game_variant *get_game_variant()
 
 static inline void parse_copy(word *buffer, const wchar_t *string)
 {
-	function_08cc20((s_name_buffer *)buffer, string);
+	name_buffer_set((s_name_buffer *)buffer, string);
 }
 
 /* ---- the procedures ---- */
@@ -216,11 +216,11 @@ void __stdcall parse_mapname(long string_handle, word *buffer)
 	long map_id;
 	const wchar_t *name;
 
-	if (function_19a84e(&campaign_id, &map_id))
+	if (session_lobby_get_map(&campaign_id, &map_id))
 	{
 		if (campaign_id != NONE)
 		{
-			s_entry_b *level = function_19c1f0(map_id);
+			s_entry_b *level = level_find_campaign_definition(map_id);
 
 			if (!level)
 			{
@@ -230,7 +230,7 @@ void __stdcall parse_mapname(long string_handle, word *buffer)
 		}
 		else
 		{
-			s_entry_c *map = function_19c5f0(map_id);
+			s_entry_c *map = level_find_multiplayer_map(map_id);
 
 			if (!map)
 			{
@@ -249,7 +249,7 @@ fallback:
 		goto done;
 	}
 	{
-		s_entry_b *level = function_19c1f0(g_54e7c4);
+		s_entry_b *level = level_find_campaign_definition(g_54e7c4);
 
 		if (!level)
 		{
@@ -270,7 +270,7 @@ done:
 // @retail 0x22d456
 void __stdcall parse_gametype(long string_handle, word *buffer)
 {
-	s_type_954545 *globals = ui_definition_get();
+	s_ui_globals_definition *globals = ui_definition_get();
 
 	if (globals)
 	{
@@ -309,7 +309,7 @@ void __stdcall parse_gametype(long string_handle, word *buffer)
 		default:
 			goto done;
 		}
-		function_1a0180(tag_index, name_id, (word *)&g_55c4e4[k_parse_buffer_length]);
+		localized_text_copy(tag_index, name_id, (word *)&g_55c4e4[k_parse_buffer_length]);
 	}
 done:
 	parse_copy(buffer, g_55c6e4);
@@ -361,11 +361,11 @@ void __stdcall parse_motion_sensor_enabled(long string_handle, word *volatile bu
 
 	if (variant && TEST_FIELD_BIT(variant->motion_sensor_enabled))
 	{
-		function_23620d(0x2000181, output);
+		ui_definition_get_string(0x2000181, output);
 	}
 	else
 	{
-		function_23620d(0x3000182, output);
+		ui_definition_get_string(0x3000182, output);
 	}
 }
 
@@ -377,11 +377,11 @@ void __stdcall parse_teams_enabled(long string_handle, word *volatile buffer)
 
 	if (variant && TEST_FIELD_BIT(variant->teams_enabled))
 	{
-		function_23620d(0x7000183, output);
+		ui_definition_get_string(0x7000183, output);
 	}
 	else
 	{
-		function_23620d(0x8000184, output);
+		ui_definition_get_string(0x8000184, output);
 	}
 }
 
@@ -394,7 +394,7 @@ void __stdcall parse_nothing(long string_handle, word *buffer)
 // @retail 0x22d67c
 void __stdcall parse_weapon_set(long string_handle, word *buffer)
 {
-	function_23620d(0x60000b8, buffer);
+	ui_definition_get_string(0x60000b8, buffer);
 }
 
 // @retail 0x22d68f
@@ -450,19 +450,19 @@ void __stdcall parse_player_gamertag(long string_handle, word *buffer)
 		player = 3;
 		break;
 	}
-	function_18ff47(player, identity);
+	player_slot_get_online_user(player, identity);
 	ascii_string_to_unicode((const char *)&identity[3], buffer, k_parse_buffer_length);
 }
 
 // @retail 0x22d730
 void __stdcall parse_countdown(long string_handle, word *buffer)
 {
-	if (function_19a902())
+	if (session_lobby_is_starting())
 	{
-		long seconds = function_19a8d0();
+		long seconds = session_lobby_countdown_seconds();
 		long minutes = seconds / 60;
 
-		function_1630e0(buffer, (const word *)L"%d:%02d", minutes, seconds - minutes * 60);
+		unicode_string_format(buffer, (const word *)L"%d:%02d", minutes, seconds - minutes * 60);
 	}
 	else
 	{
@@ -477,7 +477,7 @@ void __stdcall parse_matchmaking_countdown(long string_handle, word *buffer)
 
 	if (seconds != NONE)
 	{
-		function_1630e0(buffer, (const word *)L":%02d", seconds);
+		unicode_string_format(buffer, (const word *)L":%02d", seconds);
 	}
 	else
 	{
@@ -490,7 +490,7 @@ void __stdcall parse_new_content(long string_handle, word *buffer)
 {
 	if (g_51055d)
 	{
-		function_1630e0(buffer, (const word *)L"%c", 0xe007);
+		unicode_string_format(buffer, (const word *)L"%c", 0xe007);
 	}
 	else
 	{
@@ -502,13 +502,13 @@ void __stdcall parse_new_content(long string_handle, word *buffer)
 void __stdcall parse_map_load_percent(long string_handle, word *buffer)
 {
 	real progress = 0.0f;
-	byte *entry = (byte *)function_148d61();
+	byte *entry = (byte *)window_manager_get_campaign_map();
 
 	if (entry)
 	{
-		progress = function_122dd0(entry + 8, 0);
+		progress = map_load_get_progress(entry + 8, 0);
 	}
-	function_1630e0(buffer, (const word *)L"%d", (long)(progress * 100.0f));
+	unicode_string_format(buffer, (const word *)L"%d", (long)(progress * 100.0f));
 }
 
 // @retail 0x22d80b
@@ -518,7 +518,7 @@ void __stdcall parse_name_of_last_person_to_delay_countdown(long string_handle, 
 
 	if (player_index != NONE)
 	{
-		byte *player = function_19aaa5(player_index);
+		byte *player = session_party_get_player_properties(player_index);
 
 		if (player)
 		{
@@ -530,11 +530,11 @@ void __stdcall parse_name_of_last_person_to_delay_countdown(long string_handle, 
 // @retail 0x22d82f
 void __stdcall parse_leader(long string_handle, word *buffer)
 {
-	long player_index = function_19ac53();
+	long player_index = session_party_get_leader();
 
 	if (player_index != NONE)
 	{
-		byte *player = function_19aaa5(player_index);
+		byte *player = session_party_get_player_properties(player_index);
 
 		if (player)
 		{
@@ -597,23 +597,23 @@ void __stdcall parse_qos(long string_handle, word *buffer)
 			break;
 		}
 	}
-	function_1630e0(buffer, (const word *)L"%d", value);
+	unicode_string_format(buffer, (const word *)L"%d", value);
 	return;
 
 print_real:
 	if (kilobits != 0.0f)
 	{
-		function_1630e0(buffer, (const word *)L"%.1f", (double)kilobits);
+		unicode_string_format(buffer, (const word *)L"%.1f", (double)kilobits);
 		return;
 	}
-	function_1630e0(buffer, (const word *)L"%d", value);
+	unicode_string_format(buffer, (const word *)L"%d", value);
 }
 
 // @retail 0x22d93b
 void __stdcall parse_active_multiplayer_protocol(long string_handle, word *buffer)
 {
 	long name_id;
-	switch (function_19989d())
+	switch (session_lobby_get_mode())
 	{
 	case 0:
 		name_id = 0x100005be;
@@ -641,7 +641,7 @@ void __stdcall parse_active_multiplayer_protocol(long string_handle, word *buffe
 	}
 	g_55cae8 = name_id;
 unchanged:
-	function_23620d(g_55cae8, buffer);
+	ui_definition_get_string(g_55cae8, buffer);
 }
 // @retail 0x22d99e
 void __stdcall parse_live_ui_driver_gamertag(long string_handle, word *buffer)
@@ -675,7 +675,7 @@ void __stdcall parse_hud_quantity(long string_handle, word *buffer)
 	{
 		quantity = ((s_game_engine_globals_view *)g_510c4c)->hud_quantity;
 	}
-	function_1630e0(buffer, (const word *)L"%d", quantity);
+	unicode_string_format(buffer, (const word *)L"%d", quantity);
 }
 
 // @retail 0x22da0d
@@ -687,14 +687,14 @@ void __stdcall parse_hud_betraying_player(long string_handle, word *buffer)
 	{
 		player_index = ((s_game_engine_globals_view *)g_510c4c)->betraying_player;
 	}
-	function_1630e0(buffer, (const word *)L"??");
+	unicode_string_format(buffer, (const word *)L"??");
 	if (player_index != NONE)
 	{
 		byte *player = record_pool_lookup(g_4e8c24, player_index);
 
 		if (player)
 		{
-			function_1630e0(buffer, (const word *)L"%s", player + 0x44);
+			unicode_string_format(buffer, (const word *)L"%s", player + 0x44);
 		}
 	}
 }
@@ -702,7 +702,7 @@ void __stdcall parse_hud_betraying_player(long string_handle, word *buffer)
 // @retail 0x22da65
 void __stdcall parse_hud_scoreboard(long string_handle, word *buffer)
 {
-	function_13934d(string_handle, (s_name_buffer *)buffer);
+	new_hud_get_score_text(string_handle, (s_name_buffer *)buffer);
 }
 
 // @retail 0x22da75
@@ -712,7 +712,7 @@ void __stdcall parse_ge_round_time_left(long string_handle, word *buffer)
 
 	if (g_4e6948->state == 2)
 	{
-		function_15ea80(string_handle, time, NUMBEROF(time));
+		game_engine_get_clock_text(string_handle, time, NUMBEROF(time));
 		parse_copy(buffer, time);
 	}
 }
@@ -720,11 +720,11 @@ void __stdcall parse_ge_round_time_left(long string_handle, word *buffer)
 // @retail 0x22daa5
 void __stdcall parse_target_player_gamertag(long string_handle, word *buffer)
 {
-	s_screen_settings_54dc6c settings;
+	s_window_manager_target_player settings;
 	const char *gamertag;
 
-	function_14887e(&settings);
-	gamertag = function_148956((s_window_manager_text *)&settings);
+	window_manager_get_target_player(&settings);
+	gamertag = window_manager_get_target_gamertag((s_window_manager_text *)&settings);
 	if (gamertag)
 	{
 		ascii_string_to_unicode(gamertag, buffer, k_parse_buffer_length);
@@ -754,7 +754,7 @@ void __stdcall parse_game_player_count(long string_handle, word *buffer)
 	names[14] = 0x2000318;
 	names[15] = 0x2000319;
 	names[16] = 0x200031a;
-	count = (function_199ebc() > function_199ef8()) ? function_199ebc() : function_199ef8();
+	count = (session_party_player_count() > session_match_player_count()) ? session_party_player_count() : session_match_player_count();
 	if (count >= 0)
 	{
 		if (count > 0x10)
@@ -766,7 +766,7 @@ void __stdcall parse_game_player_count(long string_handle, word *buffer)
 			g_55cae4 = count;
 		}
 	}
-	function_23620d(names[g_55cae4], buffer);
+	ui_definition_get_string(names[g_55cae4], buffer);
 }
 
 // @retail 0x22db96
@@ -776,10 +776,10 @@ void __stdcall parse_coop_level_name(long string_handle, word *buffer)
 	long map_id = NONE;
 
 	buffer[0] = 0;
-	function_19a84e(&campaign_id, &map_id);
+	session_lobby_get_map(&campaign_id, &map_id);
 	if (campaign_id != NONE && map_id != NONE)
 	{
-		s_entry_b *level = function_19c1f0(map_id);
+		s_entry_b *level = level_find_campaign_definition(map_id);
 
 		if (level)
 		{
@@ -795,10 +795,10 @@ void __stdcall parse_coop_level_description(long string_handle, word *buffer)
 	long map_id = NONE;
 
 	buffer[0] = 0;
-	function_19a84e(&campaign_id, &map_id);
+	session_lobby_get_map(&campaign_id, &map_id);
 	if (campaign_id != NONE && map_id != NONE)
 	{
-		s_entry_b *level = function_19c1f0(map_id);
+		s_entry_b *level = level_find_campaign_definition(map_id);
 
 		if (level)
 		{
@@ -830,7 +830,7 @@ void __stdcall parse_coop_difficulty(long string_handle, word *buffer)
 		name_id = 0x60000b8;
 		break;
 	}
-	function_23620d(name_id, buffer);
+	ui_definition_get_string(name_id, buffer);
 }
 
 /* sizes in blocks */
@@ -857,7 +857,7 @@ void __stdcall parse_blocks(long string_handle, word *buffer)
 		blocks = minimal_storage_size_in_blocks();
 		break;
 	}
-	function_1630e0(buffer, (const word *)L"%d", blocks);
+	unicode_string_format(buffer, (const word *)L"%d", blocks);
 }
 
 // @retail 0x22e1ed
@@ -927,7 +927,7 @@ PRIVATE __forceinline long selected_button_22dcbc(s_button_layout const *layout,
 // @retail 0x22dcbc
 void __stdcall parse_button(long string_handle, word *buffer)
 {
-	long player_index = function_14de70(g_4b9ed8);
+	long player_index = player_get_index(g_4b9ed8);
 	char index;
 	word character[2];
 
@@ -1062,14 +1062,14 @@ void __stdcall parse_button(long string_handle, word *buffer)
 	}
 	else
 	{
-		function_1630e0(buffer, (const word *)L"?");
+		unicode_string_format(buffer, (const word *)L"?");
 	}
 }
 
 // @retail 0x22df04
 void __stdcall parse_stick(long string_handle, word *buffer)
 {
-	long player_index = function_14de70(g_4b9ed8);
+	long player_index = player_get_index(g_4b9ed8);
 	word character[4];
 
 	memset(character, 0, sizeof(character));
@@ -1159,7 +1159,7 @@ void __stdcall parse_target_player_clan_name(long string_handle, word *buffer)
 {
 	s_target_player target;
 
-	function_14887e((s_screen_settings_54dc6c *)&target);
+	window_manager_get_target_player((s_window_manager_target_player *)&target);
 	switch (target.type)
 	{
 	case 1:
@@ -1176,7 +1176,7 @@ selected:
 		s_player_identity_view identity;
 		s_window_manager_df6 clan;
 
-		function_14896e((s_window_manager_754 *)&identity, (s_window_manager_df6 *)&clan);
+		window_manager_get_target_clan((s_window_manager_754 *)&identity, (s_window_manager_df6 *)&clan);
 		if (identity.xuid)
 		{
 			parse_copy(buffer, identity.field_c_3);
@@ -1194,7 +1194,7 @@ void __stdcall parse_target_player_game_title_name(long string_handle, word *buf
 	dword state;
 	{
 		s_target_player target;
-		function_14887e((s_screen_settings_54dc6c *)&target);
+		window_manager_get_target_player((s_window_manager_target_player *)&target);
 		switch (target.type)
 		{
 		case 1:
@@ -1225,7 +1225,7 @@ void __stdcall parse_target_player_clan_level(long string_handle, word *buffer)
 	s_clan_view clan;
 	long name_id = 0;
 
-	function_14896e((s_window_manager_754 *)&identity, (s_window_manager_df6 *)&clan);
+	window_manager_get_target_clan((s_window_manager_754 *)&identity, (s_window_manager_df6 *)&clan);
 	if (identity.xuid && clan.clan_id)
 	{
 		switch (clan.level)
@@ -1244,7 +1244,7 @@ void __stdcall parse_target_player_clan_level(long string_handle, word *buffer)
 			break;
 		}
 	}
-	function_23620d(name_id, buffer);
+	ui_definition_get_string(name_id, buffer);
 }
 
 // @retail 0x22e0df
@@ -1253,7 +1253,7 @@ void __stdcall parse_live_ui_driver_clan_level(long string_handle, word *buffer)
 	s_clan_view clan;
 	long name_id = 0;
 
-	if (function_18ffc3(g_global_4acf62.controller_index, (s_player_slot_blockb82 *)&clan) && clan.clan_id)
+	if (player_slot_get_online_status(g_global_4acf62.controller_index, (s_player_slot_blockb82 *)&clan) && clan.clan_id)
 	{
 		switch (clan.level)
 		{
@@ -1271,7 +1271,7 @@ void __stdcall parse_live_ui_driver_clan_level(long string_handle, word *buffer)
 			break;
 		}
 	}
-	function_23620d(name_id, buffer);
+	ui_definition_get_string(name_id, buffer);
 }
 
 // @retail 0x22e148
@@ -1284,31 +1284,31 @@ void __stdcall parse_hour(long string_handle, word *buffer)
 	{
 		shown = hour - 12;
 	}
-	function_1630e0(buffer, (const word *)L"%d", (word)shown);
+	unicode_string_format(buffer, (const word *)L"%d", (word)shown);
 }
 
 // @retail 0x22e179
 void __stdcall parse_minute(long string_handle, word *buffer)
 {
-	function_1630e0(buffer, (const word *)L"%02d", g_54e7ce.wMinute);
+	unicode_string_format(buffer, (const word *)L"%02d", g_54e7ce.wMinute);
 }
 
 // @retail 0x22e196
 void __stdcall parse_day(long string_handle, word *buffer)
 {
-	function_1630e0(buffer, (const word *)L"%d", g_54e7ce.wDay);
+	unicode_string_format(buffer, (const word *)L"%d", g_54e7ce.wDay);
 }
 
 // @retail 0x22e1b3
 void __stdcall parse_month(long string_handle, word *buffer)
 {
-	function_1630e0(buffer, (const word *)L"%d", g_54e7ce.wMonth);
+	unicode_string_format(buffer, (const word *)L"%d", g_54e7ce.wMonth);
 }
 
 // @retail 0x22e1d0
 void __stdcall parse_year(long string_handle, word *buffer)
 {
-	function_1630e0(buffer, (const word *)L"%d", g_54e7ce.wYear);
+	unicode_string_format(buffer, (const word *)L"%d", g_54e7ce.wYear);
 }
 
 /* ---- the tables ---- */
@@ -1605,7 +1605,7 @@ s_text_parse_entry g_470200[] =
 /* fills in the string's special characters and emoticons, as long as the
    string stays shorter than the maximum length */
 // @retail 0x22d2ee
-void function_22d2ee(word *string, long maximum_length)
+void parse_text_substitutions(word *string, long maximum_length)
 {
 	word *character = string;
 	long length = wcslen(string);
@@ -1675,6 +1675,6 @@ void parse_text(word *string)
 	word buffer[k_parse_buffer_length];
 
 	unicode_string_copy(buffer, string, k_parse_buffer_length);
-	function_22d2ee(buffer, k_parse_buffer_length);
+	parse_text_substitutions(buffer, k_parse_buffer_length);
 	parse_copy(string, buffer);
 }

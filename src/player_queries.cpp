@@ -2,7 +2,7 @@
    of a type a player's unit carries, and announces how far a player is
    from the score to win. */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "camera_storage.h"
 #include "globals.h"
 #include "slot_owner.h"
@@ -12,11 +12,11 @@
 // @flags /O2 /Gr
 
 /* record_pool_iterator_step, as these iterators inline it: once with its call to
-   function_16bc00, then with that inlined too */
+   record_pool_get_next_used_index, then with that inlined too */
 static inline byte *player_iterator_first(s_record_pool_iterator *iterator)
 {
 	s_record_pool *data = iterator->data;
-	long index = function_16bc00(data, iterator->index + 1);
+	long index = record_pool_get_next_used_index(data, iterator->index + 1);
 	byte *result;
 
 	if (index != NONE)
@@ -99,9 +99,9 @@ long player_find_unit_item_of_type(long player_index, long type)
 	return result;
 }
 
-bool function_15eaf0();
+bool game_engine_is_team_game();
 
-/* the event initialize and set cause player functions of unknown_19de80.cpp,
+/* the event initialize and set cause player functions of game_engine_event_responses.cpp,
    which retail inlines here */
 static inline void score_event_initialize(s_event *event, long type, long subtype)
 {
@@ -123,7 +123,7 @@ static inline void score_event_set_cause_player(s_event *event, long player_inde
 }
 
 /* announces that the player is 10, 30 or 60 points from the score to win
-   (function_15eaf0 picks between two events for each) */
+   (game_engine_is_team_game picks between two events for each) */
 // @retail 0x19f470
 void player_announce_points_to_win(long player_index, long score)
 {
@@ -131,36 +131,36 @@ void player_announce_points_to_win(long player_index, long score)
 	{
 		s_event event;
 
-		score_event_initialize(&event, 0, function_15eaf0() ? 0x30 : 0x2f);
+		score_event_initialize(&event, 0, game_engine_is_team_game() ? 0x30 : 0x2f);
 		score_event_set_cause_player(&event, player_index);
 		if (g_4e6948->mode != 4)
 		{
-			function_a7c50(&event);
-			function_19eb30(&event);
+			simulation_event_send_game_engine(&event);
+			game_engine_event_dispatch(&event);
 		}
 	}
 	if (g_4e6948->score_to_win - score == 30)
 	{
 		s_event event;
 
-		score_event_initialize(&event, 0, function_15eaf0() ? 10 : 9);
+		score_event_initialize(&event, 0, game_engine_is_team_game() ? 10 : 9);
 		score_event_set_cause_player(&event, player_index);
 		if (g_4e6948->mode != 4)
 		{
-			function_a7c50(&event);
-			function_19eb30(&event);
+			simulation_event_send_game_engine(&event);
+			game_engine_event_dispatch(&event);
 		}
 	}
 	if (g_4e6948->score_to_win - score == 60)
 	{
 		s_event event;
 
-		score_event_initialize(&event, 0, function_15eaf0() ? 8 : 7);
+		score_event_initialize(&event, 0, game_engine_is_team_game() ? 8 : 7);
 		score_event_set_cause_player(&event, player_index);
 		if (g_4e6948->mode != 4)
 		{
-			function_a7c50(&event);
-			function_19eb30(&event);
+			simulation_event_send_game_engine(&event);
+			game_engine_event_dispatch(&event);
 		}
 	}
 }

@@ -315,7 +315,7 @@ port_wchar *port_wcschr(const port_wchar *text, port_wchar c)
    without the times and the divide sign among them): Microsoft's wide
    tests go by the character's own kind in every locale, both Windows C
    libraries tried under Wine count them, and the game's virtual keyboard
-   has a page of them, which its check of a name (src/unknown_23760b.cpp)
+   has a page of them, which its check of a name (src/screen_text_entry.cpp)
    would refuse otherwise. */
 unsigned short port_towlower(unsigned short c)
 {

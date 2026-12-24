@@ -2,10 +2,10 @@
 # port/runtime's format for a delete the game refuses: the signed-in profile's.
 # The slow presses to the main menu (those of port/play's campaign-slow.txt, at
 # 60, 105 and 150 s, once the title screen is up), then the settings and their
-# profile list (0xc1), which focuses the signed-in profile (function_249fcc); A
+# profile list (0xc1), which focuses the signed-in profile (profile_list_focus_preferred); A
 # on it opens its actions (0xc2), one up reaches delete (the third and last
 # action; the list wraps), and A there gives the OK dialog 0x57 for a profile
-# signed in (c_actions_list::handle_item, function_2ba953) in place of the
+# signed in (c_actions_list::handle_item, actions_list_delete_profile) in place of the
 # actions (the actions close as the dialog opens), which closes only with A,
 # back to the profile list. Then B back out of the profile list and the
 # settings to the main menu; the profile stays (the save folders' count does

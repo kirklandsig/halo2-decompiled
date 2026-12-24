@@ -1,9 +1,9 @@
 /* SOUND_PROMOTIONS.H: the sound globals' permutation sets and promotions, as
-   the sound source callbacks (unknown_18c250.cpp) and 0x218e50 read them */
+   the sound source callbacks (sound_source_updates.cpp) and 0x218e50 read them */
 #ifndef SOUND_PROMOTIONS_H
 #define SOUND_PROMOTIONS_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "geometry_cache.h"
 
 /* a sound tag, as the promotion code reads it */
@@ -73,6 +73,6 @@ struct s_sound_promotion_state
 	byte const *data;
 };
 
-real function_218e50(long tag_index, short set_index, short permutation_index, long sample_index);
+real sound_permutation_sample_weight(long tag_index, short set_index, short permutation_index, long sample_index);
 
 #endif

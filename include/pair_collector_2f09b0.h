@@ -8,6 +8,6 @@
 typedef lane_b_cd_body_pair_collector collector_2f09b0;
 
 // 0x2f09b0
-void __cdecl function_2f09b0(body_2f09b0 const *sphere_body, body_2f09b0 const *capsule_body, void const *input, collector_2f09b0 *collector);
+void __cdecl havok_sphere_capsule_penetrations(s_havok_sphere_capsule_body const *sphere_body, s_havok_sphere_capsule_body const *capsule_body, void const *input, collector_2f09b0 *collector);
 
 #endif

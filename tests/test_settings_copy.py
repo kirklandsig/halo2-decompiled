@@ -128,10 +128,10 @@ class Run:
     ('backward', False, False), ('header', False, False)])
 def test_settings_copy(solver_images, precision, mode, grow, mutate):
     retail, compiled, mapping = solver_images
-    entries = [0x3124c0, symbol(mapping, 'class_312430::function_3124c0')]
+    entries = [0x3124c0, symbol(mapping, 'c_havok_object_property_view::havok_world_object_apply_properties')]
     allocators = [0x480118, symbol(mapping, 'g_480118')]
     helpers = [{0x2d9160: 'grow', 0x2d8db0: 'copy'},
-               {symbol(mapping, 'function_2d9160'): 'grow', symbol(mapping, 'function_2d8db0'): 'copy'}]
+               {symbol(mapping, 'havok_array_set_capacity'): 'grow', symbol(mapping, 'havok_memory_copy_bytes'): 'copy'}]
     for seed in range(96):
         results = [Run(machine, entry, allocator, helper, seed, mode, grow, mutate, precision).run()
                    for machine, entry, allocator, helper in zip((retail, compiled), entries, allocators, helpers)]

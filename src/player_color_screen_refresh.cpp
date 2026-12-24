@@ -1,0 +1,68 @@
+// @flags /O1 /Oi /arch:SSE /Gr
+/* PLAYER_COLOR_SCREEN_REFRESH.CPP: refreshing the player color screen (built with SSE,
+   apart from its neighbours in profile_and_variant_screens.cpp) */
+
+#include <string.h>
+#include "base_definitions.h"
+#include "globals.h"
+#include <xtl.h>
+#include <xonline.h>
+#include "screen_widgets.h"
+#include "dialog_screens.h"
+#include "user_interface_lists.h"
+#include "ui_widget_base.h"
+#include "window_channels.h"
+
+void model_widget_show_player(c_ui_model_view *widget, dword const *appearance, long type);
+
+/* a screen that edits the profile settings, keeping a copy to restore */
+class c_profile_setting_screen : public c_screen_with_menu
+{
+public:
+	c_profile_setting_screen(long screen_id, long a, long b, word user_flags, void *list);
+
+	virtual bool v10(s_widget_event *event);
+	virtual screen_load_proc get_load_proc() = 0;
+
+	bool changed;
+	byte unknown615[3];
+	dword settings[0x78];
+};
+
+/* the player color screen (vtable 0x45d398): one screen for each of the
+   four colors */
+class c_player_color_screen : public c_profile_setting_screen
+{
+public:
+	c_player_color_screen(long a, long b, word user_flags);
+	virtual void v3();
+
+	/* focuses the color the profile has */
+	virtual void v19();
+	virtual screen_load_proc get_load_proc();
+
+	c_choose_player_color_list list;
+	long index;
+};
+
+// @retail 0x2cb350
+void c_player_color_screen::v3()
+{
+	if (!ANIMATION_FLAG(animation, 1))
+	{
+		short color = (short)list.get_focused_datum();
+		long index = this->index;
+		long previous_color = (char)g_54e5d0.settings.colors[index];
+		long valid_color = color < -1 ? -1 : (color > 17 ? 17 : color);
+		if (valid_color == color)
+			previous_color = color;
+		g_54e5d0.settings.colors[index] = (byte)previous_color;
+	}
+	c_ui_model_view *model = (c_ui_model_view *)find_child(7, 0, false);
+	if (model)
+		model_widget_show_player(model, (dword const *)g_54e5d0.settings.colors, 0);
+	model = (c_ui_model_view *)find_child(7, 1, false);
+	if (model)
+		model_widget_show_player(model, (dword const *)g_54e5d0.settings.colors, 1);
+	c_ui_widget::v3();
+}

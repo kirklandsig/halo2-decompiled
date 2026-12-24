@@ -1,14 +1,14 @@
-#include "unknown_4cf790.h"
+#include "transport_and_player_cache.h"
 // @flags /O2 /arch:SSE /Gr
 /* ONLINE_SESSION_SEARCH.CPP: the Xbox Live matchmaking session searches: the
    online tasks that create, find and delete match sessions, the results of a
    search, and the session identifiers already seen. */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "online_tasks.h"
 #include "online_attributes.h"
-#include "unknown_0662e0.h"
+#include "network_configuration_records.h"
 #include "network_qos.h"
 #include <xtl.h>
 #include <xonline.h>
@@ -17,7 +17,7 @@
 
 #define MAXIMUM_SEARCH_RESULTS 50
 
-void function_6b640(long task_index);
+void online_task_close(long task_index);
 long online_task_new_if_logged_on(void);
 void qos_release(long handle);
 
@@ -32,16 +32,16 @@ static inline void free_block(void *block)
 		globals->count--;
 }
 
-static inline s_type_9df9da *online_task_try_and_get(long task_index)
+static inline s_online_operation_record *online_task_try_and_get(long task_index)
 {
-	s_type_9df9da *task = 0;
+	s_online_operation_record *task = 0;
 	if (task_index != NONE)
 	{
 		s_record_pool *data = g_4cf78c;
 		long absolute_index = task_index & 0xffff;
 		if (absolute_index < data->high_water_index)
 		{
-			s_type_9df9da *candidate = (s_type_9df9da *)(data->data + data->size * absolute_index);
+			s_online_operation_record *candidate = (s_online_operation_record *)(data->data + data->size * absolute_index);
 			if (candidate->salt != 0 && candidate->salt == (task_index >> 16))
 				task = candidate;
 		}
@@ -131,7 +131,7 @@ struct s_search_session
 
 
 
-bool function_07a9b0(void);
+bool transport_title_address_update(void);
 
 #define FLOOR(n, floor) ((n) < (floor) ? (floor) : (n))
 #define CEILING(n, ceiling) ((n) > (ceiling) ? (ceiling) : (n))
@@ -139,7 +139,7 @@ bool function_07a9b0(void);
 #define SEARCH_FLAG(object, offset) (*(bool *)((byte *)(object) + (offset)))
 
 typedef bool (__stdcall *t_search_compare)(void const *, void const *, void const *);
-void function_13da70(void *elements, unsigned long count, unsigned long element_size, t_search_compare compare, void const *context);
+void array_quicksort(void *elements, unsigned long count, unsigned long element_size, t_search_compare compare, void const *context);
 
 struct s_long7
 {
@@ -161,10 +161,11 @@ struct s_match_result_data
 void online_match_properties_from_attributes(s_long7 *out, const __int64 *in);
 long online_match_search(s_range_input const *input);
 
+// Gets the first session that a finished lookup found: ids, address, open slots and properties.
 // @retail 0x90160
-bool function_90160(long task_index, s_match_result_data *result)
+bool online_match_get_found_session(long task_index, s_match_result_data *result)
 {
-	s_type_9df9da *task = online_task_try_and_get(task_index);
+	s_online_operation_record *task = online_task_try_and_get(task_index);
 	bool success = false;
 	if (task && online_logon_connected() && (task->flags & 4))
 	{
@@ -203,8 +204,9 @@ static inline void session_search_set_minimum_score(s_session_search *search)
 }
 
 extern "C" void _ReadWriteBarrier(void);
+// Sets the level range and lowest score for the present width of the search and starts an online query.
 // @retail 0x90b30
-void function_90b30(s_session_search *search)
+void session_search_start_query(s_session_search *search)
 {
 	long current = search->unknown1c;
 	if (current != NONE)
@@ -248,7 +250,7 @@ struct s_qos_target
 
 long qos_lookup(long kind, long count, long bits_per_second, s_qos_target *targets);
 
-struct s_90021
+struct s_match_session_id_view
 {
 	byte field_0[0x10];
 	XNKID field_10;
@@ -262,10 +264,10 @@ long online_match_session_delete(s_search_session const *session, bool *unavaila
 	long task_index = online_task_new_if_logged_on();
 	if (task_index != NONE)
 	{
-		s_type_9df9da *task = online_task_try_and_get(task_index);
+		s_online_operation_record *task = online_task_try_and_get(task_index);
 		if (task)
 		{
-			HRESULT result = XOnlineMatchSessionDelete(((s_90021 const *)session)->field_10, NULL, (PXONLINETASK_HANDLE)&task->handle);
+			HRESULT result = XOnlineMatchSessionDelete(((s_match_session_id_view const *)session)->field_10, NULL, (PXONLINETASK_HANDLE)&task->handle);
 			if (SUCCEEDED(result))
 			{
 				task->flags = 1;
@@ -276,7 +278,7 @@ long online_match_session_delete(s_search_session const *session, bool *unavaila
 			{
 				if (result == 0x80155100)
 					service_unavailable = true;
-				function_6b640(task_index);
+				online_task_close(task_index);
 				task_index = NONE;
 			}
 		}
@@ -291,7 +293,7 @@ long online_match_session_find(XNKID const *session_id)
 	if (online_task_exists(9, 0xff) > 2)
 		return NONE;
 	long task_index = online_task_new_if_logged_on();
-	s_type_9df9da *task = function_6b910(task_index);
+	s_online_operation_record *task = online_task_from_index(task_index);
 	if (task)
 	{
 		if (SUCCEEDED(XOnlineMatchSessionFindFromID(*session_id, NULL, (PXONLINETASK_HANDLE)&task->handle)))
@@ -301,7 +303,7 @@ long online_match_session_find(XNKID const *session_id)
 			task->controller_index = NONE;
 			return task_index;
 		}
-		function_6b640(task_index);
+		online_task_close(task_index);
 		return NONE;
 	}
 	return task_index;
@@ -320,7 +322,7 @@ static inline void release_block(void *block, long *info)
 /* stops a session search: cancels its online task and its QoS lookups and
    releases its buffers */
 // @retail 0x90c80
-void __stdcall function_090c80(byte *p)
+void __stdcall session_search_stop(byte *p)
 {
 	/* retail writes each block's size over the parameter, which is dead by
 	   then */
@@ -329,7 +331,7 @@ void __stdcall function_090c80(byte *p)
 		search->state = 2;
 	if (search->task_index != NONE)
 	{
-		function_6b640(search->task_index);
+		online_task_close(search->task_index);
 		search->task_index = NONE;
 	}
 	if (search->qos_handles[0] != NONE)
@@ -373,10 +375,11 @@ bool session_search_seen(s_session_search *search, XNKID const *id)
 }
 
 struct s_online_match_result;
-void function_8fb30(long task_index, s_online_match_result *output, word *capacity);
+void online_match_search_get_results(long task_index, s_online_match_result *output, word *capacity);
 
+// Takes over the sessions that the online query found, and marks those that were seen before.
 // @retail 0x902b0
-void function_902b0(s_session_search *arg_0)
+void session_search_collect_results(s_session_search *arg_0)
 {
 	s_match_result_data local_0[50];
 	long local_1 = arg_0->task_index;
@@ -390,7 +393,7 @@ void function_902b0(s_session_search *arg_0)
 		if (local_2 == 2)
 		{
 			word local_3 = 50;
-			function_8fb30(local_1, (s_online_match_result *)local_0, &local_3);
+			online_match_search_get_results(local_1, (s_online_match_result *)local_0, &local_3);
 			arg_0->result_count = local_3;
 			long local_4 = 0;
 			for (; local_4 < arg_0->result_count; local_4++)
@@ -410,7 +413,7 @@ void function_902b0(s_session_search *arg_0)
 local_5:
 		if (arg_0->task_index != NONE)
 		{
-			function_6b640(arg_0->task_index);
+			online_task_close(arg_0->task_index);
 			arg_0->task_index = NONE;
 		}
 	}
@@ -440,13 +443,14 @@ void session_search_mark_seen(s_session_search *search, s_search_result *result)
 }
 
 struct s_session_message_values;
-bool function_7e080(byte const *data, long size, s_session_message_values *values);
-long function_75870(void);
+bool matchmaking_session_decode_buffer(byte const *data, long size, s_session_message_values *values);
+long network_clock_now(void);
 bool qos_is_complete(long handle);
 long qos_target_status(long handle, long index);
 
+// Stores the replies of the probed sessions, and marks as seen those that failed or sent nothing useful.
 // @retail 0x905a0
-void __stdcall function_905a0(s_session_search *search, long kind)
+void __stdcall session_search_read_probes(s_session_search *search, long kind)
 {
 	if (search->qos_handles[kind] != NONE)
 	{
@@ -476,11 +480,11 @@ void __stdcall function_905a0(s_session_search *search, long kind)
 							else
 							{
 								dword values[0x53];
-								if (function_7e080(entry->qos.data, entry->qos.data_size, (s_session_message_values *)values))
+								if (matchmaking_session_decode_buffer(entry->qos.data, entry->qos.data_size, (s_session_message_values *)values))
 								{
 									memcpy((byte *)entry + 0xa8, values, sizeof(values));
 									SEARCH_FLAG(entry, 0xa4) = true;
-									SEARCH_LONG(entry, 0x1f4) = function_75870();
+									SEARCH_LONG(entry, 0x1f4) = network_clock_now();
 									((bool *)&entry->unknown74)[kind] = true;
 									entry->unknown7c = NONE;
 								}
@@ -629,7 +633,7 @@ bool __stdcall session_search_result_allowed(s_session_search *search, s_search_
 			return false;
 	}
 	if (g_transport_globals.initialized && g_transport_globals.started)
-		function_07a9b0();
+		transport_title_address_update();
 	bool address_valid = g_4cf792;
 	XNADDR address = g_4cf793;
 	if (address_valid && memcmp(&address, (byte *)entry + 0x24, sizeof(address)) == 0)
@@ -725,7 +729,7 @@ void __stdcall session_search_score_and_sort(s_session_search *search)
 			}
 		}
 	}
-	function_13da70(search->results, MAXIMUM_SEARCH_RESULTS, sizeof(s_search_result), session_search_result_precedes, 0);
+	array_quicksort(search->results, MAXIMUM_SEARCH_RESULTS, sizeof(s_search_result), session_search_result_precedes, 0);
 	memcpy(search->unknown90, search->results, search->unknown88);
 }
 
@@ -775,8 +779,9 @@ bool session_search_select(s_session_search *search, s_search_session *session)
 	return result;
 }
 
+// Starts probing the found sessions whose connection quality is unknown or too old.
 // @retail 0x90420
-void __stdcall function_90420(s_session_search *arg_0, long arg_1)
+void __stdcall session_search_start_probes(s_session_search *arg_0, long arg_1)
 {
 	if (arg_0->qos_handles[arg_1] == NONE)
 	{
@@ -819,8 +824,9 @@ void __stdcall function_90420(s_session_search *arg_0, long arg_1)
 	}
 }
 
+// Starts a wider query when the last one gave no fit session, or ends the search at its limit.
 // @retail 0x90f70
-void function_90f70(s_session_search *arg_0)
+void session_search_advance(s_session_search *arg_0)
 {
 	if (arg_0->state != 0 && arg_0->task_index == NONE && arg_0->qos_handles[0] == NONE &&
 		arg_0->qos_handles[1] == NONE && !session_search_select(arg_0, 0))
@@ -851,7 +857,7 @@ void function_90f70(s_session_search *arg_0)
 				goto local_3;
 		}
 local_4:
-		function_90b30(arg_0);
+		session_search_start_query(arg_0);
 	}
 	return;
 local_3:
@@ -860,23 +866,23 @@ local_3:
 
 
 struct s_surface_description;
-s_surface_description *function_192e60(long arg_0);
-long function_193250(s_surface_description *arg_0);
-long function_1931a0(long arg_0, s_surface_description *arg_1);
+s_surface_description *matchmaking_hopper_get(long arg_0);
+long matchmaking_hopper_maximum_party_size(s_surface_description *arg_0);
+long matchmaking_hopper_lowest_matched_rating(long arg_0, s_surface_description *arg_1);
 
-struct s_90880
+struct s_matchmaking_hopper_view
 {
 	long field_0;
 	byte field_4[0x518];
 	char field_51c[128];
 };
 
-struct s_909ff
+struct s_search_team_identity
 {
 	dword field_0[3];
 };
 
-PRIVATE inline void *function_90891(long arg_0)
+PRIVATE inline void *session_search_allocate_block(long arg_0)
 {
 	s_allocator_globals *local_0 = g_4d87f8;
 	void *local_1 = local_0->allocator->allocate(arg_0, 0, 0);
@@ -890,17 +896,18 @@ PRIVATE inline void *function_90891(long arg_0)
 	return local_1;
 }
 
-static __forceinline long function_90882(s_surface_description *description, long limit)
+static __forceinline long session_search_get_lowest_level(s_surface_description *description, long limit)
 {
-	return function_1931a0(limit, description);
+	return matchmaking_hopper_lowest_matched_rating(limit, description);
 }
 
 #pragma intrinsic(_ReadWriteBarrier)
 #pragma inline_depth(0)
+// Allocates the buffers of a search, sets its level range from the playlist and starts the first query.
 // @retail 0x90880
-bool function_90880(s_session_search *arg_0, long arg_1, long arg_2, long arg_3, long arg_4, long arg_5, long arg_6, long arg_7, s_909ff const *arg_8, long arg_9)
+bool session_search_start(s_session_search *arg_0, long arg_1, long arg_2, long arg_3, long arg_4, long arg_5, long arg_6, long arg_7, s_search_team_identity const *arg_8, long arg_9)
 {
-	s_surface_description *local_0 = function_192e60(arg_1);
+	s_surface_description *local_0 = matchmaking_hopper_get(arg_1);
 	_ReadWriteBarrier();
 	arg_0->unknown88 = 50 * sizeof(s_search_result);
 	{
@@ -954,11 +961,11 @@ bool function_90880(s_session_search *arg_0, long arg_1, long arg_2, long arg_3,
 		SEARCH_LONG(arg_0, 0x50) = arg_4;
 		SEARCH_LONG(arg_0, 0x54) = arg_5;
 		SEARCH_LONG(arg_0, 0x10) = *(long volatile *)&arg_1;
-		s_90880 *local_1 = (s_90880 *)local_0;
+		s_matchmaking_hopper_view *local_1 = (s_matchmaking_hopper_view *)local_0;
 		arg_0->flag14 = local_1->field_0 == 5 || local_1->field_0 == 2 || local_1->field_0 == 4;
 		SEARCH_FLAG(arg_0, 0x15) = local_1->field_0 == 5;
-		SEARCH_LONG(arg_0, 0x18) = function_193250(local_0);
-		long local_2 = function_90882(local_0, arg_4);
+		SEARCH_LONG(arg_0, 0x18) = matchmaking_hopper_maximum_party_size(local_0);
+		long local_2 = session_search_get_lowest_level(local_0, arg_4);
 		long highest = local_2;
 		if (arg_5 >= local_2)
 			highest = arg_5;
@@ -977,14 +984,14 @@ bool function_90880(s_session_search *arg_0, long arg_1, long arg_2, long arg_3,
 		bool has_extra = arg_8 != 0;
 		SEARCH_FLAG(arg_0, 0x3c) = has_extra;
 		if (has_extra)
-			*(s_909ff *)((byte *)arg_0 + 0x3d) = *arg_8;
+			*(s_search_team_identity *)((byte *)arg_0 + 0x3d) = *arg_8;
 		SEARCH_LONG(arg_0, 0x58) = arg_6;
 		SEARCH_LONG(arg_0, 0x5c) = arg_7;
 		SEARCH_LONG(arg_0, 0xc) = 0;
 		arg_0->seen_count = 0;
 		arg_0->active = true;
 		arg_0->state = 1;
-		function_90b30(arg_0);
+		session_search_start_query(arg_0);
 	}
 	else
 	{
@@ -1027,17 +1034,18 @@ bool function_90880(s_session_search *arg_0, long arg_1, long arg_2, long arg_3,
 #pragma inline_depth(255)
 #pragma function(_ReadWriteBarrier)
 
+// Runs a session search for a frame: results, probes, scores and the next query.
 // @retail 0x90840
-void function_90840(s_session_search *arg_0)
+void session_search_update(s_session_search *arg_0)
 {
 	if (arg_0->active)
 	{
-		function_902b0(arg_0);
-		function_905a0(arg_0, 0);
-		function_905a0(arg_0, 1);
+		session_search_collect_results(arg_0);
+		session_search_read_probes(arg_0, 0);
+		session_search_read_probes(arg_0, 1);
 		session_search_score_and_sort(arg_0);
-		function_90420(arg_0, 0);
-		function_90420(arg_0, 1);
-		function_90f70(arg_0);
+		session_search_start_probes(arg_0, 0);
+		session_search_start_probes(arg_0, 1);
+		session_search_advance(arg_0);
 	}
 }

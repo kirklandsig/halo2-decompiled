@@ -3,20 +3,20 @@
    drives (include/swarm.h). Creating and deleting a swarm, attaching its
    actor, walking its creatures and the five swarm spawn slots. */
 
-#include "unknown_11c920.h"
-#include "unknown_2551c0.h"
+#include "base_definitions.h"
+#include "ai_object_iterators.h"
 #include "globals.h"
 #include "object_iterator.h"
-#include "unknown_123b30.h"
+#include "game_state_memory.h"
 #include "props.h"
 #include "swarm.h"
 #include <string.h>
 
-typedef char assert_swarm_prop_size[(sizeof(s_type_76cf92) == 0xc4) ? 1 : -1];
+typedef char assert_swarm_prop_size[(sizeof(s_ai_prop) == 0xc4) ? 1 : -1];
 
 /* starts an iterator over the swarms (while the ai is active) */
 // @retail 0x290c50
-void swarm_iterator_new(s_290c50_iterator *iterator)
+void swarm_iterator_new(s_swarm_iterator *iterator)
 {
 	if (g_4f55d0->active)
 	{
@@ -46,14 +46,14 @@ void swarm_creature_initialize(s_object_ai_data *creature)
 	creature->position74 = *g_468788;
 }
 
-point3f *function_b9dd0(long object_index, point3f *result);
+point3f *object_get_world_position(long object_index, point3f *result);
 
 /* takes a creature's position from its object, and whether it has a parent */
 // @retail 0x28f890
 void swarm_creature_reset_position(long object_index, s_object_ai_data *creature)
 {
 	s_swarm_object *object = (s_swarm_object *)handler_object_get(object_index);
-	function_b9dd0(object_index, &creature->position);
+	object_get_world_position(object_index, &creature->position);
 	creature->index20 = NONE;
 	if (object->parent_index != NONE)
 		creature->attached = true;
@@ -142,7 +142,7 @@ void swarm_forget_prop(long swarm_handle, long prop_index)
 	}
 }
 
-void function_b7360(long object_index);
+void object_wake_with_parents(long object_index);
 
 /* sets flag 6 (or flag 5) at +0x10a of each creature object of a swarm */
 // @retail 0x28e2b0
@@ -159,7 +159,7 @@ void swarm_creatures_set_object_flag(long swarm_handle, bool flag6)
 			((s_swarm_object *)object)->flag6 = true;
 		else
 			((s_swarm_object *)object)->flag5 = true;
-		function_b7360(object_index);
+		object_wake_with_parents(object_index);
 		object_index = creature->next_creature_index;
 	}
 }
@@ -182,9 +182,9 @@ bool swarm_creature_get_pending_velocity(long object_index, point3f *velocity)
 
 s_swarm_spawn_slot *g_5044c4;
 
-void function_26ae30(long object_index);
-void __stdcall function_b8540(long object_index);
-void __stdcall function_1e1a00(long actor_index, bool value);
+void clump_on_object_deleted(long object_index);
+void __stdcall object_request_deletion(long object_index);
+void __stdcall actor_release_and_unlink(long actor_index, bool value);
 
 /* deletes a swarm: takes its creatures out of the world and lets go of its
    actor and of the spawn slots that name it */
@@ -237,8 +237,8 @@ bool __stdcall swarm_remove_creature(long swarm_handle, long object_index, bool 
 			creature = object_ai_data_checked(handler_object_get(object_index));
 			if (remove_from_world)
 			{
-				function_26ae30(object_index);
-				function_b8540(object_index);
+				clump_on_object_deleted(object_index);
+				object_request_deletion(object_index);
 			}
 			if (creature)
 			{
@@ -250,7 +250,7 @@ bool __stdcall swarm_remove_creature(long swarm_handle, long object_index, bool 
 			if (swarm->creature_count == 0 && delete_when_empty)
 			{
 				if (swarm->actor_index != NONE)
-					function_1e1a00(swarm->actor_index, 0);
+					actor_release_and_unlink(swarm->actor_index, 0);
 				swarm_delete(swarm_handle);
 			}
 			break;
@@ -262,10 +262,10 @@ bool __stdcall swarm_remove_creature(long swarm_handle, long object_index, bool 
 
 /* creates the swarm data array and the spawn slots */
 // @retail 0x28d930
-void function_28d930(void)
+void swarm_storage_initialize(void)
 {
 	g_5044c8 = data_new_inlined("swarm", 32, sizeof(s_swarm), 0, g_510c2c);
-	g_5044c4 = (s_swarm_spawn_slot *)function_123d40(NULL, NULL, k_maximum_swarm_spawn_slots * sizeof(s_swarm_spawn_slot));
+	g_5044c4 = (s_swarm_spawn_slot *)game_state_reserve_block(NULL, NULL, k_maximum_swarm_spawn_slots * sizeof(s_swarm_spawn_slot));
 	for (long slot_index = 0; slot_index < k_maximum_swarm_spawn_slots; slot_index++)
 	{
 		g_5044c4[slot_index].count = 0;
@@ -377,16 +377,16 @@ s_handler_object_view *swarm_creature_iterator_next(s_ai_object_iterator *iterat
 
 /* unlinks every creature from its swarm and empties the swarm data array */
 // @retail 0x28d9d0
-void function_28d9d0(void)
+void swarm_unlink_all_creatures(void)
 {
-	s_type_f1af8e iterator;
+	s_object_table_cursor iterator;
 	iterator.signature = 0x86868686;
 	iterator.type_mask = 1 << k_object_type_creature;
 	iterator.flags = 0;
 	iterator.index = 0;
 	iterator.object_index = NONE;
 	s_handler_object_view *object;
-	while ((object = (s_handler_object_view *)function_baeb0(&iterator)) != NULL)
+	while ((object = (s_handler_object_view *)object_advance_walk(&iterator)) != NULL)
 	{
 		s_object_ai_data *creature = object_ai_data_checked(object);
 		if (creature)
@@ -399,7 +399,7 @@ void function_28d9d0(void)
 	g_5044c8->valid = false;
 }
 
-void function_b9fc0(long object_index, vector3f *forward, vector3f *up);
+void object_get_facing_in_world(long object_index, vector3f *forward, vector3f *up);
 
 /* gives a creature object the default orientation request (as 0x118f90
    builds it), turned to the object's own facing */
@@ -412,7 +412,7 @@ void swarm_creature_reset_orientation(long object_index)
 	request.name0 = 0x6000086;
 	request.name4 = 0x400000c;
 	request.up = *g_4687b0;
-	function_b9fc0(object_index, &request.forward, &request.up);
+	object_get_facing_in_world(object_index, &request.forward, &request.up);
 	swarm_object_header_get(object_index)->object->orientation = request;
 	swarm_object_header_get(object_index)->object->orientation_pending = false;
 }
@@ -441,7 +441,7 @@ bool swarm_target_get_location(long target_index, short target_type, long *objec
 		{
 			s_swarm_object *object = (s_swarm_object *)handler_object_get(target_index);
 			*object_index = target_index;
-			function_b9dd0(target_index, position);
+			object_get_world_position(target_index, position);
 			*velocity = object->velocity;
 			result = true;
 			break;
@@ -473,7 +473,7 @@ bool swarm_target_get_location(long target_index, short target_type, long *objec
 	return result;
 }
 
-void function_119020(long object_index, vector3f const *impulse);
+void creature_apply_impulse(long object_index, vector3f const *impulse);
 
 /* applies an impulse to each creature of a swarm */
 // @retail 0x2901e0
@@ -483,7 +483,7 @@ void swarm_apply_impulse(long swarm_handle, vector3f const *impulse)
 	while (object_index != NONE)
 	{
 		s_object_ai_data *creature = object_ai_data_checked(handler_object_get(object_index));
-		function_119020(object_index, impulse);
+		creature_apply_impulse(object_index, impulse);
 		if (!creature)
 			break;
 		object_index = creature->next_creature_index;
@@ -512,8 +512,8 @@ void swarm_creature_dispose(long object_index)
 	}
 }
 
-struct s_orientation_request_118f90;
-void function_118f90(s_orientation_request_118f90 *request);
+struct s_creature_control_request;
+void creature_control_set_defaults(s_creature_control_request *request);
 
 /* hands a creature's forward and up vectors and its pending animation to
    its object's orientation request */
@@ -527,7 +527,7 @@ void swarm_creature_apply_orientation(long object_index)
 		if (creature)
 		{
 			s_object_orientation_request request;
-			function_118f90((s_orientation_request_118f90 *)&request);
+			creature_control_set_defaults((s_creature_control_request *)&request);
 			if (creature->velocity_pending)
 				request.flag4 = true;
 			else

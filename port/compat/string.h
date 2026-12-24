@@ -49,14 +49,14 @@ PORT_EXTERN_C_END
    - Microsoft's compiler expands a memcpy of a constant size inline (with
      /Oi, which /O2 includes, or #pragma intrinsic(memcpy)) as a forward
      copy: dwords first (rep movsd), then the bytes left over (rep movsb),
-     each in increasing address order. function_2cb30
-     (src/unknown_03f2b0.cpp) relies on it: it clears an array by copying
+     each in increasing address order. visible_geometry_reset
+     (src/render_visibility_lists.cpp) relies on it: it clears an array by copying
      its cleared first entry over the rest, one entry up, and the forward
      copy carries that entry through the whole array.
    - A memcpy of a size known only when it runs is a call to the library's
      memcpy (the game's call graph: functions in /O2 files call it for
      those sizes only), and the game moves text within one buffer with it:
-     the virtual keyboard's insert and backspace (src/unknown_23760b.cpp)
+     the virtual keyboard's insert and backspace (src/screen_text_entry.cpp)
      shift the text after the cursor one character up or down, and the
      cursor moves, so an insertion inside the text overlaps upward. That
      works on the console, so its library copies overlapping blocks as

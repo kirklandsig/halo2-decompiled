@@ -2,12 +2,12 @@
 /* SCENARIO_RAMPS.CPP: the scenario's named interpolators (the block at +0x3c0
    of g_4e0350) and their state in g_4e6740 (scenario_ramp_globals.cpp) */
 
-#include "unknown_11c920.h"
-#include "unknown_0259d0.h"
+#include "base_definitions.h"
+#include "real_math_types.h"
 #include "globals.h"
 #include "scenario_ramps.h"
 
-/* the head of a tag function's data, as in unknown_13b390.cpp: its type, its
+/* the head of a tag function's data, as in tag_function.cpp: its type, its
    flags (the high nibble: the output kind) and its output bounds */
 struct s_function_header
 {
@@ -21,16 +21,16 @@ struct s_function_header
 	};
 };
 
-/* the function type of a periodic function (unknown_13b390.cpp) */
+/* the function type of a periodic function (tag_function.cpp) */
 enum
 {
 	_function_periodic = 3
 };
 
-real function_134c50(real value); /* unknown_1321f0.cpp: a clamped cosine transition */
-real game_time_get_seconds(void); /* unknown_146240.cpp */
-real function_13b390(void const *function, real input, real range); /* unknown_13b390.cpp: a tag function at an input */
-real function_13bb90(s_tag_data const *function, real input, real range); /* unknown_13b390.cpp: the same, mapped to its bounds */
+real cosine_transition_evaluate(real value); /* visibility_query.cpp: a clamped cosine transition */
+real game_time_get_seconds(void); /* game_time_and_random.cpp */
+real tag_function_evaluate_fraction(void const *function, real input, real range); /* tag_function.cpp: a tag function at an input */
+real tag_function_evaluate(s_tag_data const *function, real input, real range); /* tag_function.cpp: the same, mapped to its bounds */
 
 /* an interpolator's function at a value plus its accumulated input, scaled by
    its scale interpolator's own output and mapped to the function's bounds */
@@ -51,7 +51,7 @@ real __stdcall scenario_ramp_evaluate(long index, real value)
 			if (((s_scenario_interpolators_view *)g_4e0350)->interpolators[scale_index].scale_index == NONE)
 			{
 				s_tag_data *function_data = &definition->function;
-				real output = function_13b390(function_data, value, 0.0f);
+				real output = tag_function_evaluate_fraction(function_data, value, 0.0f);
 				s_interpolator_state *scale_state = &globals->states[definition->scale_index];
 				real scale = 0.0f;
 				if (scale_state)
@@ -68,7 +68,7 @@ real __stdcall scenario_ramp_evaluate(long index, real value)
 			}
 		}
 		else
-			result = function_13bb90(&definition->function, value, 0.0f);
+			result = tag_function_evaluate(&definition->function, value, 0.0f);
 	}
 	return result;
 }
@@ -105,7 +105,7 @@ real scenario_ramp_current_value(long name, bool evaluate)
 __forceinline real interpolator_sample(s_interpolator_state *state, real value)
 {
 	if (state->smooth)
-		value = function_134c50(value);
+		value = cosine_transition_evaluate(value);
 	else
 		value = value < 0.0f ? 0.0f : (value > 1.0f ? 1.0f : value);
 	return (1.0f - value) * state->start_value + state->target_value * value;
@@ -193,7 +193,7 @@ void scenario_ramps_update(real delta)
 						if (fraction < 0.0f)
 							fraction = 0.0f;
 						if (state->smooth)
-							fraction = function_134c50(fraction);
+							fraction = cosine_transition_evaluate(fraction);
 						else
 							fraction = fraction < 0.0f ? 0.0f : (fraction > 1.0f ? 1.0f : fraction);
 						value = (1.0f - fraction) * state->start_value + state->target_value * fraction;
@@ -475,7 +475,7 @@ real scenario_ramp_progress(long name)
 		result = 0.0f > (state->current_time - state->start_time) / (state->end_time - state->start_time) ?
 			0.0f : (state->current_time - state->start_time) / (state->end_time - state->start_time);
 		if (state->smooth)
-			result = function_134c50(result);
+			result = cosine_transition_evaluate(result);
 	}
 	return result;
 }

@@ -81,7 +81,7 @@ The retail call graph has only that caller, and scanning the executable
 found no stored absolute references to the helper. The adjustment restores
 retail's argument registers and preserves the caller's exact match. The
 helper and caller both retain their exact matches on the updated baseline.
-The change is confined to two lines in `src/unknown_214c30.cpp`. Banshee64
+The change is confined to two lines in `src/cache_file_slots.cpp`. Banshee64
 approved this integration adjustment in lane T's range.
 
 ## Matching results

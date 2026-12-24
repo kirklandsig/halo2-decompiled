@@ -5,13 +5,13 @@
    - a file time counts 100-nanosecond units: start_prompt_screen.cpp
      compares a difference of two with a number of seconds times 10000000;
    - CompareFileTime returns exactly 1 when the first is later
-     (unknown_234c64.cpp tests == 1), 0 when equal (font_loading.cpp,
-     unknown_213760.cpp) and less than 0 when earlier (unknown_214c30.cpp
+     (window_channels.cpp tests == 1), 0 when equal (font_loading.cpp,
+     disc_error_overlay.cpp) and less than 0 when earlier (cache_file_slots.cpp
      tests > 0 and <= 0);
    - GetLocalTime fills year +0, month +2, day +6, hour +8, minute +0xa and
-     second +0xc (function_139030);
+     second +0xc (local_time_get);
    - FileTimeToLocalFileTime and FileTimeToSystemTime turn a message's time
-     into a date to show (unknown_2c4e9c.cpp).
+     into a date to show (profile_and_variant_screens.cpp).
    The count starts at 1601-01-01 UTC (the port's choice; the game's code
    only subtracts and compares file times and converts them back through
    these calls). Months count from 1 (January) and days from 1. */

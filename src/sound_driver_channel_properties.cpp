@@ -1,0 +1,384 @@
+#include "bit_vector.h"
+#include "base_definitions.h"
+#include "sound_driver.h"
+#include "sound_mixbins.h"
+#include <math.h>
+#include <stdlib.h>
+#include <string.h>
+
+// @flags /O2 /arch:SSE /Gr
+
+struct s_looping_effect_playback;
+struct s_sound_channel_parameters;
+struct s_mixbin_list;
+
+/* what the game asks of a channel each update */
+struct s_looping_channel_properties
+{
+	dword unknown00;
+	long format;
+	real pitch;
+	s_decibels gain;
+	short sound_class;
+	short mixbin;
+	s_decibels level_offset;
+	s_decibels level;
+	s_decibels left_gain;
+	s_decibels right_gain;
+	short voice_index;
+	byte unknown26[2];
+	s_decibels voice_gain;
+	long controller_index;
+	union
+	{
+		dword flags;
+		struct
+		{
+			dword source_mixed : 1;
+			dword flag1 : 1;
+			dword unknown_2 : 1;
+			dword flag3 : 1;
+			dword flag4 : 1;
+			dword speaker_gains_set : 1;
+			dword flag6 : 1;
+			dword unknown_7 : 25;
+		};
+	};
+	byte unknown34[4];
+	s_decibels speaker_gains[4];
+};
+
+/* a channel's stream (s_sound_stream), with the levels it was last given */
+struct s_sound_channel
+{
+	byte voice_index;
+	char state : 3;
+	char channel_count : 3;
+	char unknown01_6 : 2;
+	byte unknown02;
+	byte initialized : 1;
+	byte unknown03_1 : 4;
+	byte source_mixed : 1;
+	byte unknown03_6 : 2;
+	byte unknown04[4];
+	long pitch;
+	s_decibels gain;
+	s_decibels level;
+	s_decibels voice_gain;
+	s_decibels level_offset;
+	s_sound_chunk *chunks[2];
+	IDirectSoundStream *stream;
+	long controller_index;
+	long offset;
+	c_sound_stream_codec *codec;
+};
+
+/* the levels the effects processor turns into mix bins */
+struct s_sound_send_parameters
+{
+	union
+	{
+		dword flags;
+		struct
+		{
+			dword effect_sends : 1;
+			dword voice_send : 1;
+			dword flag2 : 1;
+			dword flag3 : 1;
+			dword flag4 : 1;
+			dword speaker_sends : 1;
+			dword flag6 : 1;
+			dword unknown_7 : 25;
+		};
+	};
+	s_decibels level;
+	s_decibels level_offset;
+	s_decibels left_gain;
+	s_decibels right_gain;
+	s_decibels voice_gain;
+	s_decibels speaker_gains[4];
+};
+
+class c_channel_effects_view
+{
+public:
+	virtual void initialize(void *settings, void *buffers, bool rear) = 0;
+	virtual void dispose() = 0;
+	virtual void set_i3dl2(void *parameters, long unused) = 0;
+	virtual void add_effect_sends(s_sound_send_parameters *parameters, bool rear, long mode, s_mixbin_settings *mixbins) = 0;
+	virtual void add_send(long mixbin, long mode, s_decibels gain, s_mixbin_settings *mixbins) = 0;
+	virtual void add_source_mixbins(s_looping_channel_properties const *source, bool rear, long mode, s_mixbin_settings *mixbins) = 0;
+	virtual void add_sends(s_sound_send_parameters *parameters, bool rear, long mode, s_mixbin_settings *mixbins) = 0;
+};
+
+void sound_driver_apply_channel_effects(long channel_index, s_sound_channel_parameters const *parameters, bool force);
+
+/* silence again, the word whose address the gain takes when it is below the floor */
+extern s_decibel_constant const g_44a23c = { -64.0f };
+
+#define PIN(n, floor, ceiling) ((n) < (floor) ? (floor) : ((n) > (ceiling) ? (ceiling) : (n)))
+#define CHANNEL_EFFECTS() ((c_channel_effects_view *)SOUND_DRIVER_GLOBALS->effects)
+
+/* how far apart two levels are */
+PRIVATE inline real decibels_distance(real a, real b)
+{
+	return (real)fabs(b - a);
+}
+/* the same, the difference rounded to a real first: retail stores it (subss, movss, fld at +0x78)
+   where the levels are subtracted on the x87 stack (+0x1b5) */
+PRIVATE inline real decibels_change(real a, real b)
+{
+	real difference = a - b;
+
+	return (real)fabs(difference);
+}
+/* a gain held between silence and full */
+PRIVATE inline s_decibels decibels_pin(s_decibels decibels)
+{
+	if (decibels.value < -64.0f)
+		decibels = s_decibels(0xc2800000ul);
+	else if (decibels.value > 0.0f)
+		decibels = s_decibels(0ul);
+	return decibels;
+}
+
+/* a gain in decibels to a linear gain (sound_decibels_to_gain) */
+PRIVATE inline real decibels_to_gain(s_decibels decibels)
+{
+	s_decibels pinned = decibels_pin(decibels);
+	real scaled = pinned.value * 0.05f;
+
+	return (real)exp(scaled * 2.3025851f);
+}
+
+/* a linear gain to decibels (sound_gain_to_decibels) */
+PRIVATE inline s_decibels gain_to_decibels(real gain)
+{
+	real clamped = gain < 0.0f ? 0.0f : (gain > 1.0f ? 1.0f : gain);
+	real value;
+	real decibels;
+
+	if (gain > 0.0f && (value = (real)(20.0f * log10(clamped)), !(value < -64.0f)))
+		decibels = value > 0.0f ? 0.0f : value;
+	else
+		decibels = -64.0f;
+	return decibels_pin(decibels);
+}
+
+/* a channel's update: its gain, the levels of its mix bins and its pitch go to the stream, or to the
+   voice's buffer and submix, only where they moved by a tenth of a decibel (1.5 for the pitch) */
+// @retail 0x21fa80
+void sound_driver_channel_update(long channel_index, s_looping_channel_properties const *properties,
+	s_looping_effect_playback const *effects, bool keep_pitch)
+{
+	s_sound_channel *channel = (s_sound_channel *)&SOUND_DRIVER_GLOBALS->channels[channel_index];
+	bool force = !channel->initialized || !SOUND_DRIVER_GLOBALS->unknown0000;
+	s_decibels gain = properties->gain.value > g_44a0b4.value ? properties->gain : (s_decibels const &)g_44a23c;
+	s_decibels new_gain = gain;
+	bool source_mixed = properties->source_mixed;
+	long mode = channel->channel_count;
+	real zero = 0.0f;
+	s_mixbin_settings mixbins;
+	s_mixbin_settings unused_mixbins;
+	DSVOICEPROPS buffer_properties;
+	DSVOICEPROPS submix_properties;
+
+	if (force || !(decibels_change(new_gain.value, channel->gain.value) < 0.1f))
+	{
+		if (properties->voice_index >= SOUND_DRIVER_GLOBALS->unknown0008)
+		{
+			DSVOICEPROPS voice_properties;
+			s_mixbin_settings mixbins;
+			s_sound_driver_voice const *voice;
+
+			channel->stream->GetVoiceProperties(&voice_properties);
+			voice = &SOUND_DRIVER_GLOBALS->voices[properties->voice_index];
+			sound_mixbins_initialize(&mixbins);
+			switch (mode)
+			{
+			case 0:
+				sound_mixbins_add(&mixbins, voice->unknown00, gain);
+				break;
+			case 1:
+				sound_mixbins_add(&mixbins, voice->unknown00, gain);
+				sound_mixbins_add(&mixbins, voice->unknown00, gain);
+				break;
+			}
+			mixbins.set_on_stream((s_mixbin_list *)&voice_properties, channel->stream);
+			channel->stream->SetVolume(sound_decibels_to_volume(s_decibels(0ul)));
+		}
+		else
+		{
+			channel->stream->SetVolume(sound_decibels_to_volume(gain));
+		}
+		channel->gain = gain;
+	}
+
+	if (force || source_mixed != TEST_FIELD_BIT(channel->source_mixed) ||
+		(!source_mixed && !((decibels_distance(channel->level.value, properties->level.value) < 0.1f) &&
+			(decibels_distance(channel->level_offset.value, properties->level_offset.value) < 0.1f) &&
+			(decibels_change(properties->left_gain.value, zero) < 0.1f) &&
+			(decibels_change(properties->right_gain.value, zero) < 0.1f))) ||
+		(properties->voice_index != NONE && !(decibels_distance(channel->voice_gain.value, properties->voice_gain.value) < 0.1f)))
+	{
+		s_sound_send_parameters parameters;
+
+		parameters.flags = 0;
+		bit_vector_set(&parameters.flags, 2, field_bit_test(properties->flags, 1));
+		bit_vector_set(&parameters.flags, 3, field_bit_test(properties->flags, 3));
+		bit_vector_set(&parameters.flags, 4, field_bit_test(properties->flags, 4));
+		bit_vector_set(&parameters.flags, 6, field_bit_test(properties->flags, 6));
+		byte channel_flags = ((byte *)channel)[3];
+
+		if (source_mixed)
+			channel_flags |= 0x20;
+		else
+			channel_flags &= ~0x20;
+		((byte *)channel)[3] = channel_flags;
+
+		if (field_bit_test(properties->flags, 5))
+		{
+			memcpy(parameters.speaker_gains, properties->speaker_gains, sizeof(parameters.speaker_gains));
+
+			real power = 0.0f;
+			for (long i = 0; i < 4; i++)
+			{
+				real speaker_gain = decibels_to_gain(parameters.speaker_gains[i]);
+
+				power += speaker_gain * speaker_gain;
+			}
+			parameters.level = gain_to_decibels((real)sqrt(power));
+			parameters.level_offset = properties->level_offset;
+			parameters.flags |= 0x20;
+		}
+		else
+		{
+			bool mixed = properties->source_mixed;
+
+			if (!mixed)
+			{
+				parameters.level = properties->level;
+				parameters.level_offset = properties->level_offset;
+				parameters.left_gain = properties->left_gain;
+				parameters.right_gain = properties->right_gain;
+				parameters.flags |= 1;
+				channel->level = properties->level;
+				channel->level_offset = properties->level_offset;
+			}
+			if (properties->voice_index != NONE)
+			{
+				parameters.voice_gain = properties->voice_gain;
+				parameters.flags |= 2;
+				channel->voice_gain = properties->voice_gain;
+			}
+		}
+
+		if (properties->voice_index >= SOUND_DRIVER_GLOBALS->unknown0008 && !field_bit_test(parameters.flags, 5))
+		{
+			DWORD status;
+
+			sound_mixbins_initialize(&unused_mixbins); /* never read, but retail sets it up (+0x4be) */
+			s_sound_driver_voice *voice = &SOUND_DRIVER_GLOBALS->voices[properties->voice_index];
+			voice->buffer->GetVoiceProperties(&buffer_properties);
+			voice->submix->GetVoiceProperties(&submix_properties);
+			if (field_bit_test(parameters.flags, 1))
+			{
+				long volume = sound_decibels_to_volume(parameters.voice_gain);
+
+				voice->buffer->SetVolume(volume);
+			}
+			else
+				voice->buffer->SetVolume(-10000);
+			if (field_bit_test(parameters.flags, 0))
+			{
+				c_channel_effects_view *effects_view = CHANNEL_EFFECTS();
+				long surround = SOUND_DRIVER_GLOBALS->surround;
+
+				sound_mixbins_initialize(&mixbins);
+				effects_view->add_effect_sends(&parameters, false, surround, &mixbins);
+				/* a member: retail forms the address of mixbins again (+0x574) although ebp still holds it */
+				mixbins.set_on_buffer((s_mixbin_list *)&submix_properties, voice->submix);
+				voice->submix->GetStatus(&status);
+				if (!(status & DSBSTATUS_PLAYING))
+					voice->submix->Play(0, 0, 0);
+			}
+			else
+			{
+				voice->submix->GetStatus(&status);
+				if (status & DSBSTATUS_PLAYING)
+					voice->submix->StopEx(0, 0);
+			}
+		}
+		else
+		{
+			sound_mixbins_initialize(&mixbins);
+			if (field_bit_test(parameters.flags, 0))
+				CHANNEL_EFFECTS()->add_effect_sends(&parameters, SOUND_DRIVER_GLOBALS->surround, mode, &mixbins);
+			if (field_bit_test(parameters.flags, 1))
+				CHANNEL_EFFECTS()->add_send(0x1f, mode, parameters.voice_gain, &mixbins);
+			if (field_bit_test(parameters.flags, 5))
+				CHANNEL_EFFECTS()->add_sends(&parameters, SOUND_DRIVER_GLOBALS->surround, mode, &mixbins);
+			CHANNEL_EFFECTS()->add_source_mixbins(properties, SOUND_DRIVER_GLOBALS->surround, mode, &mixbins);
+			mixbins.set_on_stream(NULL, channel->stream);
+		}
+	}
+
+	if (!keep_pitch)
+	{
+		long base;
+		real cents;
+		long pitch;
+
+		switch (properties->format)
+		{
+		case 0:
+			base = -0x11f5;
+			break;
+		case 1:
+			base = -0x1f5;
+			break;
+		case 2:
+			base = -0x95c;
+			break;
+		default:
+			__assume(0); /* three formats; retail tests only for 0 and 1 */
+			break;
+		}
+		cents = properties->pitch * 3.41333334f + (real)base;
+		pitch = (long)PIN(cents, -32767.0f, 8191.0f);
+		if (force || (real)abs(pitch - channel->pitch) >= 1.5f)
+		{
+			channel->stream->SetPitch(pitch);
+			channel->pitch = pitch;
+		}
+	}
+	sound_driver_apply_channel_effects(channel_index, (s_sound_channel_parameters const *)effects, false);
+}
+
+// Sets the controller, pause state, envelope and output voice and applies the initial channel settings.
+// @retail 0x21f8a0
+void sound_driver_channel_prepare(long channel_index,s_looping_channel_properties const *properties,
+	s_looping_effect_playback const *effects)
+{
+	s_sound_channel *stream=(s_sound_channel *)&SOUND_DRIVER_GLOBALS->channels[channel_index];
+	*((byte *)stream+3)|=0x10;
+	stream->controller_index=properties->controller_index;
+	stream->offset=0;
+	if(stream->controller_index!=NONE) stream->stream->Pause(1);
+	else stream->stream->Pause(0);
+	sound_stream_set_envelope((s_sound_stream *)stream,0.0f,0.1f);
+	if(properties->voice_index!=NONE)
+	{
+		stream->stream->SetOutputBuffer(SOUND_DRIVER_GLOBALS->voices[properties->voice_index].buffer);
+		stream->voice_index=(byte)properties->voice_index;
+	}
+	else
+	{
+		stream->stream->SetOutputBuffer(NULL);
+		stream->voice_index=0xff;
+	}
+	sound_driver_apply_channel_effects(channel_index,(s_sound_channel_parameters const *)effects,true);
+	*((byte *)stream+3)&=~1;
+	sound_driver_channel_update(channel_index,properties,NULL,false);
+	*((byte *)stream + 3) |= 1;
+}

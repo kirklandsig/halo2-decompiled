@@ -288,7 +288,7 @@ static void test_push(DWORD const *words, int count)
 
 static void test_push_order(void)
 {
-	/* register 9 as four bytes (function_1ed70's word), and as floats */
+	/* register 9 as four bytes (immediate_draw_line_strip's word), and as floats */
 	static DWORD const color[2] = { 0x41964, 0xff804020 }, other[2] = { 0x41964, 0xff0000ff };
 	unsigned long read0, read1, passed;
 	float const *nine = port_graphics.vertex_registers[9];

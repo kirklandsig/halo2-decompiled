@@ -2,21 +2,21 @@
 /* AI.CPP: the ai globals, the ai's view of the players and units, and small
    ai helpers (0x1c7790..0x1caxxx) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "segment_sphere.h"
 #include "globals.h"
 #include "slot_handler.h"
-#include "unknown_123b30.h"
+#include "game_state_memory.h"
 #include "data_array.h"
-#include "unknown_0259a0.h"
-#include "unknown_1e46c0.h"
-#include "unknown_0d0690.h"
+#include "actor_shared_records.h"
+#include "ai_actor_traversal.h"
+#include "object_surface_lighting.h"
 #include <string.h>
 #include <math.h>
 
 s_ai_player *g_4f55cc;
 
-void __stdcall function_df5f0(long object_index, point3f *center, real *height, real *radius);
+void __stdcall biped_get_collision_capsule(long object_index, point3f *center, real *height, real *radius);
 
 struct s_ai_capsule_view
 {
@@ -31,12 +31,13 @@ struct s_ai_capsule_view
 	real radius;
 };
 
+// Builds a shot blocker from the biped collision capsule with 0.15 added to the radius.
 // @retail 0x1c8940
-inline void function_1c8940(long value, long object_index, s_ai_capsule_view *capsule)
+inline void ai_build_biped_capsule(long value, long object_index, s_ai_capsule_view *capsule)
 {
 	real height;
 	real radius;
-	function_df5f0(object_index, &capsule->center, &height, &radius);
+	biped_get_collision_capsule(object_index, &capsule->center, &height, &radius);
 	capsule->active = height == 0.0f ? 1 : 0;
 	vector3f_assign((vector3f *)&capsule->value10, 0.0f, 0.0f, height);
 	capsule->radius = radius + 0.15f;
@@ -168,8 +169,8 @@ void ai_players_unit_deleted(long unit_index)
 
 /* the objects (0bad50.cpp) */
 struct s_object;
-s_object *function_badc0(long object_index, dword type_mask);
-long function_baf40(long object_index);
+s_object *object_try_get(long object_index, dword type_mask);
+long object_get_controlling_parent(long object_index);
 
 struct s_ai_object_header
 {
@@ -193,26 +194,27 @@ struct s_ai_impulse_unit
 	long actor_index;
 };
 
-void function_1e28b0(long actor_index, vector3f const *direction, real magnitude);
+void actor_record_impulse(long actor_index, vector3f const *direction, real magnitude);
 
+// Passes the direction and strength of a damage impulse to the actor controlling the unit.
 // @retail 0x1c9e10
-void function_1c9e10(long unit_index, real shake, vector3f const *direction)
+void ai_on_unit_damage_impulse(long unit_index, real shake, vector3f const *direction)
 {
 	if (g_4f55d0->active)
 	{
 		s_ai_impulse_unit *unit = (s_ai_impulse_unit *)((s_ai_object_header *)g_4e0300->data)[unit_index & 0xffff].object;
 		if (unit->actor_index != NONE)
-			function_1e28b0(unit->actor_index, direction, shake);
+			actor_record_impulse(unit->actor_index, direction, shake);
 	}
 }
 
-bool function_1df560(short team_a, short team_b);
-void function_25c050(long player_index, long actor_index);
+bool game_is_team_hostile(short team_a, short team_b);
+void actor_yield_vehicle_seat(long player_index, long actor_index);
 
 /* whether the unit is a player's unit friendly to the actor; if so and asked
    to, tells the actor about the player */
 // @retail 0x1c9500
-bool function_1c9500(long unit_index, long actor_index, bool notify)
+bool ai_unit_is_friendly_player(long unit_index, long actor_index, bool notify)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	bool result = false;
@@ -221,12 +223,12 @@ bool function_1c9500(long unit_index, long actor_index, bool notify)
 	{
 		s_slot_object_view *unit = object_get(unit_index);
 
-		if (unit->player_index != NONE && !function_1df560(unit->team, actor->unknown024))
+		if (unit->player_index != NONE && !game_is_team_hostile(unit->team, actor->unknown024))
 		{
 			result = true;
 			if (notify)
 			{
-				function_25c050(unit->player_index, actor_index);
+				actor_yield_vehicle_seat(unit->player_index, actor_index);
 			}
 		}
 	}
@@ -235,14 +237,15 @@ bool function_1c9500(long unit_index, long actor_index, bool notify)
 
 extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
+// Returns the gunner when requested and available, otherwise the driver or the unit itself.
 // @retail 0x1c9580
-long function_1c9580(long object_index, bool a)
+long ai_resolve_damage_source(long object_index, bool a)
 {
 	long result = NONE;
 
 	if (object_index != NONE)
 	{
-		s_ai_unit *unit = (s_ai_unit *)function_badc0(object_index, 3);
+		s_ai_unit *unit = (s_ai_unit *)object_try_get(object_index, 3);
 
 		/* retail's callers read object fields again after this call */
 		_ReadWriteBarrier();
@@ -299,7 +302,7 @@ struct s_ai_mask_actor
 
 /* sets the bit of each actor's index at +0x254 in a mask of count bits */
 // @retail 0x1c9b50
-bool function_1c9b50(dword *mask, short count)
+bool ai_build_actor_cluster_mask(dword *mask, short count)
 {
 	memset(mask, 0, ((count + 31) >> 5) * sizeof(dword));
 	if (g_4f55d0->active)
@@ -307,8 +310,8 @@ bool function_1c9b50(dword *mask, short count)
 		s_actor_iterator iterator;
 		s_ai_mask_actor *actor;
 
-		function_x66da2b(&iterator, true);
-		while ((actor = (s_ai_mask_actor *)function_1e46c0(&iterator)) != NULL)
+		actor_iterator_initialize(&iterator, true);
+		while ((actor = (s_ai_mask_actor *)actor_iterator_advance(&iterator)) != NULL)
 		{
 			if (actor->unknown254 >= 0 && actor->unknown254 < count)
 			{
@@ -319,8 +322,9 @@ bool function_1c9b50(dword *mask, short count)
 	return true;
 }
 
+// Looks up the threat threshold for a dialogue request level, returning zero if unavailable.
 // @retail 0x1c9e50
-real function_1c9e50(short index)
+real ai_get_threat_threshold(short index)
 {
 	s_ai_tag_header_globals *globals = (s_ai_tag_header_globals *)g_4e034c;
 	real result = 0.0f;
@@ -363,8 +367,9 @@ real function_1c9e50(short index)
 	return result;
 }
 
+// Clamps a one-second probability and converts it to the equivalent probability for one game tick.
 // @retail 0x1c9ee0
-real function_1c9ee0(real fraction)
+real ai_probability_per_tick(real fraction)
 {
 	if (fraction < 0.0f)
 	{
@@ -377,10 +382,11 @@ real function_1c9ee0(real fraction)
 	return 1.0f - (real)pow(1.0f - fraction, g_510c54->rate);
 }
 
+// Returns the controlling parent if it is a vehicle, otherwise the original object.
 // @retail 0x1caa10
-long function_1caa10(long object_index)
+long ai_resolve_vehicle_parent(long object_index)
 {
-	long parent_index = function_baf40(object_index);
+	long parent_index = object_get_controlling_parent(object_index);
 
 	if (((s_ai_object_header *)g_4e0300->data)[parent_index & 0xffff].type != 1)
 	{
@@ -396,8 +402,9 @@ struct s_ai_scale_source
 	byte flags;
 };
 
+// Scales outgoing damage by the positive multiplier of the attacking actor when the event allows it.
 // @retail 0x1c8440
-bool function_1c8440(long actor_index, real *value, s_ai_scale_source const *source)
+bool ai_scale_outgoing_damage(long actor_index, real *value, s_ai_scale_source const *source)
 {
 	bool result = false;
 
@@ -422,59 +429,61 @@ void *g_5044d0;
 void *g_5047f4;
 short g_4f5768;
 
-void function_1dfae0(void);
+void actor_storage_initialize(void);
 
 struct s_output_entry;
 extern s_output_entry *g_4f93a0;
 struct hash_table;
-__declspec(noinline) hash_table *function_13e1a0(char const *name, long data_size, long bucket_count,
+__declspec(noinline) hash_table *fixed_hash_table_allocate(char const *name, long data_size, long bucket_count,
 	dword (__stdcall *hash_proc)(void const *), bool (__stdcall *compare_proc)(void const *, void const *),
 	long maximum_count, c_data_allocator *allocator);
-long __stdcall function_25dd20(long key);
-bool __stdcall function_25dd30(long a, long b);
+long __stdcall firing_position_hash_owner_key(long key);
+bool __stdcall firing_position_is_same_key(long a, long b);
 
+// Allocates the actor pool, output entries and hash table of firing position owners.
 // @retail 0x1dfae0
-void function_1dfae0(void)
+void actor_storage_initialize(void)
 {
 	g_4f55f0 = data_new_inlined("actor", 0x100, 0x888, 0, g_510c2c);
-	g_4f93a0 = (s_output_entry *)function_123d40(NULL, NULL, 0x640);
-	g_557c6c = (s_game_proc_table_557c6c *)function_13e1a0("actor firing-position owners", 4, 0x400,
-		(dword (__stdcall *)(void const *))function_25dd20,
-		(bool (__stdcall *)(void const *, void const *))function_25dd30, 0x100, g_510c2c);
+	g_4f93a0 = (s_output_entry *)game_state_reserve_block(NULL, NULL, 0x640);
+	g_557c6c = (s_firing_position_owner_table *)fixed_hash_table_allocate("actor firing-position owners", 4, 0x400,
+		(dword (__stdcall *)(void const *))firing_position_hash_owner_key,
+		(bool (__stdcall *)(void const *, void const *))firing_position_is_same_key, 0x100, g_510c2c);
 }
-void function_28d930(void);
-void function_25c170(void);
-void function_200930(void);
-void function_257d00(void);
-void function_20b930(void);
-void function_292130(void);
-void function_1a6d80(void);
-void function_28d9d0(void);
-void function_292e00(void);
-void function_292f60(void);
+void swarm_storage_initialize(void);
+void prop_pools_initialize(void);
+void squad_storage_initialize(void);
+void command_script_pools_initialize(void);
+void vocalization_queues_initialize(void);
+void ai_initialize_direction_tables(void);
+void actor_behavior_tables_initialize(void);
+void swarm_unlink_all_creatures(void);
+void flock_invalidate_map_storage(void);
+void flock_dispose_from_old_bsp(void);
 
+// Allocates AI globals, player records and storage for actors, clumps, firing points, joints and flocks.
 // @retail 0x1c7790
-void function_1c7790(void)
+void ai_allocate_game_state(void)
 {
-	g_4f55d0 = (s_ai_globals *)function_123d40("ai globals", NULL, sizeof(s_ai_globals));
-	g_4f55cc = (s_ai_player *)function_123d40("ai players", NULL, MAXIMUM_AI_PLAYERS * sizeof(s_ai_player));
+	g_4f55d0 = (s_ai_globals *)game_state_reserve_block("ai globals", NULL, sizeof(s_ai_globals));
+	g_4f55cc = (s_ai_player *)game_state_reserve_block("ai players", NULL, MAXIMUM_AI_PLAYERS * sizeof(s_ai_player));
 	ai_globals_clear();
-	function_1dfae0();
-	function_28d930();
-	function_25c170();
-	function_200930();
-	g_5044cc = function_123d40("ai 5044cc", NULL, 0x20);
+	actor_storage_initialize();
+	swarm_storage_initialize();
+	prop_pools_initialize();
+	squad_storage_initialize();
+	g_5044cc = game_state_reserve_block("ai 5044cc", NULL, 0x20);
 	g_502420 = data_new_inlined("clump", 20, 0x50, 0, g_510c2c);
 	g_502424 = data_new_inlined("joint state", 20, 0xbc, 0, g_510c2c);
 	g_4f5768 = NONE;
 	g_51eca4 = data_new_inlined("dynamic firing points", 15, 0x484, 0, g_510c2c);
-	function_257d00();
-	function_20b930();
-	g_5044d0 = function_123d40("ai 5044d0", NULL, 0x10);
-	function_292130();
-	function_1a6d80();
+	command_script_pools_initialize();
+	vocalization_queues_initialize();
+	g_5044d0 = game_state_reserve_block("ai 5044d0", NULL, 0x10);
+	ai_initialize_direction_tables();
+	actor_behavior_tables_initialize();
 	g_51ecb4 = data_new_inlined("flocks", 10, 0x28, 0, g_510c2c);
-	g_5047f4 = function_123d40("ai 5047f4", NULL, 0x24);
+	g_5047f4 = game_state_reserve_block("ai 5047f4", NULL, 0x24);
 }
 
 // @retail 0x1c7b20
@@ -493,9 +502,9 @@ void ai_dispose_from_old_map(void)
 		g_502418->valid = false;
 		g_502414->valid = false;
 		g_4f55f0->valid = false;
-		function_28d9d0();
+		swarm_unlink_all_creatures();
 		g_4f9398->valid = false;
-		function_292e00();
+		flock_invalidate_map_storage();
 		g_4f55d0->active = false;
 	}
 }
@@ -515,44 +524,45 @@ struct s_ai_rider_actor
 	short unknown03e;
 };
 
-long function_baf80(long object_index);
-bool function_e68c0(long unit_index, long type);
+long object_get_root(long object_index);
+bool unit_request_by_type(long unit_index, long type);
 
 /* when the player's unit rides a biped or vehicle, sends request 0x1e to
    each rider whose actor's value at +0x3e differs */
 // @retail 0x1c7e70
-void function_1c7e70(long player_index, short value)
+void ai_dismount_other_bsp_riders(long player_index, short value)
 {
 	s_ai_player_datum *player = &((s_ai_player_datum *)g_4e8c24->data)[player_index & 0xffff];
 
 	if (player->unit_index != NONE && object_get(player->unit_index)->unknown1fc != NONE)
 	{
-		long parent_index = function_baf80(player->unit_index);
+		long parent_index = object_get_root(player->unit_index);
 
 		if (parent_index != NONE && ((1 << object_get(parent_index)->type) & 3))
 		{
 			s_object_child_iterator iterator;
 
-			function_d0620(&iterator, parent_index);
-			while (function_d0690(&iterator))
+			unit_rider_iterator_begin(&iterator, parent_index);
+			while (unit_rider_iterator_next(&iterator))
 			{
 				long actor_index = object_get(iterator.child_index)->actor_index;
 
 				if (actor_index != NONE && ((s_ai_rider_actor *)actor_get(actor_index))->unknown03e != value)
 				{
-					function_e68c0(iterator.child_index, 0x1e);
+					unit_request_by_type(iterator.child_index, 0x1e);
 				}
 			}
 		}
 	}
 }
 
+// Deletes flock members and frees flock records when active AI leaves a structure BSP.
 // @retail 0x1c7f60
-void function_1c7f60(void)
+void ai_clear_structure_flocks(void)
 {
 	if (g_4f55d0->active)
 	{
-		function_292f60();
+		flock_dispose_from_old_bsp();
 	}
 }
 /* two scratch buffers the ai borrows (0x22974 bytes each, carved from
@@ -575,8 +585,8 @@ long g_51e9b0;
 byte *g_510c44;
 bool g_510c48;
 
-void function_146de0(void);
-void function_146b80(void);
+void havok_overflow_pools_dispose(void);
+void havok_scratch_pool_initialize(void);
 
 inline bool ai_physics_work_list_running(void)
 {
@@ -596,7 +606,7 @@ byte *ai_scratch_buffer_get(void)
 		g_51e9b0 = ai_physics_work_list_running();
 		if (g_51e9b0)
 		{
-			function_146de0();
+			havok_overflow_pools_dispose();
 		}
 		address = g_510c44;
 		g_510c48 = true;
@@ -647,7 +657,7 @@ void ai_scratch_buffer_release(byte *address)
 		g_510c48 = false;
 		if (g_51e9b0)
 		{
-			function_146b80();
+			havok_scratch_pool_initialize();
 		}
 	}
 }
@@ -692,7 +702,7 @@ struct s_ai_importance_squad
 };
 
 typedef bool (__stdcall *t_sort_compare_function)(void const *a, void const *b, void const *context);
-void function_13da70(void *elements, unsigned long count, unsigned long element_size, t_sort_compare_function compare, void const *context);
+void array_quicksort(void *elements, unsigned long count, unsigned long element_size, t_sort_compare_function compare, void const *context);
 
 // @retail 0x1c86d0
 bool __stdcall ai_importance_compare(void const *a, void const *b, void const *context)
@@ -745,7 +755,7 @@ PRIVATE inline s_ai_importance_actor *ai_importance_actor_iterator_next(s_ai_imp
 	return actor;
 }
 
-/* the squads, as the squad iterator of src/unknown_2003a0.cpp walks them */
+/* the squads, as the squad iterator of src/squad_management.cpp walks them */
 struct s_ai_importance_squad_iterator
 {
 	s_ai_importance_squad *squad;
@@ -821,7 +831,7 @@ void __stdcall ai_importance_list_build(long unused, s_ai_importance_list *list,
 	}
 	if (list->count > 0)
 	{
-		function_13da70(list->entries, list->count, sizeof(s_ai_importance_entry), ai_importance_compare, NULL);
+		array_quicksort(list->entries, list->count, sizeof(s_ai_importance_entry), ai_importance_compare, NULL);
 	}
 }
 
@@ -838,29 +848,29 @@ struct s_ai_position_object
 	long havok_component_index;
 };
 
-point3f *function_b9ef0(long object_index, point3f *position);
-void function_caf90(long unit_index, point3f *position);
+point3f *object_get_center_of_mass(long object_index, point3f *position);
+void unit_get_body_marker_position(long unit_index, point3f *position);
 
 /* where the ai looks at an object: the head marker (0xcaf90) of types 0 and
    1 and, in its own arm, of type 12; the center of mass of a free physics
    object; otherwise its center */
 // @retail 0x1caa40
-void function_1caa40(long object_index, point3f *position)
+void ai_object_get_position(long object_index, point3f *position)
 {
 	s_ai_position_object *object = (s_ai_position_object *)((s_ai_object_header *)g_4e0300->data)[object_index & 0xffff].object;
 	long type_mask = 1 << object->type;
 
 	if (type_mask & 3)
 	{
-		function_caf90(object_index, position);
+		unit_get_body_marker_position(object_index, position);
 	}
 	else if (type_mask & 0x1000)
 	{
-		function_caf90(object_index, position);
+		unit_get_body_marker_position(object_index, position);
 	}
 	else if (object->parent_index == NONE && object->havok_component_index != NONE)
 	{
-		function_b9ef0(object_index, position);
+		object_get_center_of_mass(object_index, position);
 	}
 	else
 	{
@@ -929,10 +939,10 @@ struct s_ai_weapon_properties
 };
 
 struct s_prop_node;
-struct s_type_f95cd3;
-s_type_f95cd3 *function_25d740(s_prop_node *node);
-long function_1e1f20(long actor_index); /* unknown_1e1f20.cpp */
-point3f *function_b9dd0(long object_index, point3f *result);
+struct s_prop_tracking_view;
+s_prop_tracking_view *prop_view_get_from_node(s_prop_node *node);
+long actor_find_active_weapon(long actor_index); /* actor_unit_management.cpp */
+point3f *object_get_world_position(long object_index, point3f *result);
 
 /* game ticks in the given number of seconds, rounded */
 static __forceinline long real_to_long(real value);
@@ -941,25 +951,25 @@ static inline long ai_seconds_to_ticks(real seconds)
 {
 	return real_to_long(g_510c54->field_2_3 * seconds);
 }
-void *function_1e5280(long actor_index, long key); /* unknown_1e5240.cpp */
+void *actor_get_character_weapon_settings(long actor_index, long key); /* unknown_1e5240.cpp */
 
 static inline s_ai_conversation_object *ai_conversation_object_get(long object_index)
 {
 	return (s_ai_conversation_object *)((s_ai_object_header *)g_4e0300->data)[object_index & 0xffff].object;
 }
 
-long function_1e4990(long index);
-void __stdcall function_290250(long tag_index, long ticks, long object_index, long node_index, real lower, real upper,
+long character_general_settings_get(long index);
+void __stdcall swarm_request_effect_spawn(long tag_index, long ticks, long object_index, long node_index, real lower, real upper,
 	transform4x3f const *matrix);
 
 /* passes an effect's request on to the ai when the ai is running and the
    tag's first flag is set */
 // @retail 0x1ca290
-void function_1ca290(long tag_index, long ticks, long object_index, long node_index, real lower, real upper, transform4x3f const *matrix)
+void ai_spawn_swarm_from_effect(long tag_index, long ticks, long object_index, long node_index, real lower, real upper, transform4x3f const *matrix)
 {
-	if (g_4f55d0->active && (*(byte *)function_1e4990(tag_index) & 1))
+	if (g_4f55d0->active && (*(byte *)character_general_settings_get(tag_index) & 1))
 	{
-		function_290250(tag_index, ticks, object_index, node_index, lower, upper, matrix);
+		swarm_request_effect_spawn(tag_index, ticks, object_index, node_index, lower, upper, matrix);
 	}
 }
 
@@ -986,8 +996,9 @@ static inline bool data_datum_iterator_next_inlined(s_data_datum_iterator *itera
 	return datum != 0;
 }
 
+// Finds an enemy actor threatening a player by distance, recent awareness and weapon range, or returns -1.
 // @retail 0x1ca2d0
-long function_1ca2d0(bool unknown)
+long ai_find_actor_threatening_player(bool unknown)
 {
 	long game_time = g_510c54->game_time;
 	s_data_datum_iterator iterator;
@@ -1034,8 +1045,8 @@ long function_1ca2d0(bool unknown)
 		{
 			continue;
 		}
-		view = (s_ai_conversation_view *)function_25d740((s_prop_node *)node);
-		function_b9dd0(node->object_index, &position);
+		view = (s_ai_conversation_view *)prop_view_get_from_node((s_prop_node *)node);
+		object_get_world_position(node->object_index, &position);
 		distance = (real)sqrt((position.z - actor->position.z) * (position.z - actor->position.z) +
 			(position.y - actor->position.y) * (position.y - actor->position.y) +
 			(position.x - actor->position.x) * (position.x - actor->position.x));
@@ -1054,11 +1065,11 @@ long function_1ca2d0(bool unknown)
 		}
 		range = 15.0f;
 		{
-			long weapon_index = function_1e1f20(actor_index);
+			long weapon_index = actor_find_active_weapon(actor_index);
 
 			if (weapon_index != NONE)
 			{
-				s_ai_weapon_properties *properties = (s_ai_weapon_properties *)function_1e5280(actor_index, ai_conversation_object_get(weapon_index)->definition_index);
+				s_ai_weapon_properties *properties = (s_ai_weapon_properties *)actor_get_character_weapon_settings(actor_index, ai_conversation_object_get(weapon_index)->definition_index);
 
 				if (properties && (properties->flags & 4))
 				{
@@ -1077,7 +1088,7 @@ long function_1ca2d0(bool unknown)
 		}
 		if (node->unknown24 >= 3)
 		{
-			view = (s_ai_conversation_view *)function_25d740((s_prop_node *)node);
+			view = (s_ai_conversation_view *)prop_view_get_from_node((s_prop_node *)node);
 			if (view && 12.0f > distance && game_time - view->time < ai_seconds_to_ticks(5.0f))
 			{
 				return actor_index;
@@ -1087,10 +1098,11 @@ long function_1ca2d0(bool unknown)
 	return NONE;
 }
 
+// Reports whether an enemy prevents a checkpoint and returns its unit index if so.
 // @retail 0x1ca630
-bool function_1ca630(long *unit_index)
+bool ai_has_checkpoint_threat(long *unit_index)
 {
-	long actor_index = function_1ca2d0(false);
+	long actor_index = ai_find_actor_threatening_player(false);
 
 	if (actor_index != NONE)
 	{
@@ -1100,29 +1112,31 @@ bool function_1ca630(long *unit_index)
 	return false;
 }
 
+// Tests whether an enemy threatens a player closely enough to prevent cooperative respawn.
 // @retail 0x1ca670
-bool function_1ca670(void)
+bool ai_is_respawn_blocked(void)
 {
-	return function_1ca2d0(true) != NONE;
+	return ai_find_actor_threatening_player(true) != NONE;
 }
 
 
-void function_200240(long object_index, long target_index);
+void actor_on_projectile_impact(long object_index, long target_index);
 
 #pragma optimize("gy", off)
+// Reports a projectile collision to the firing actor so it can track shots that miss the target.
 // @retail 0x1ca9f0
-void __stdcall function_1ca9f0(long object_index, long target_index)
+void __stdcall ai_on_projectile_impact(long object_index, long target_index)
 {
 	if (g_4f55d0->active)
-		function_200240(object_index, target_index);
+		actor_on_projectile_impact(object_index, target_index);
 }
 #pragma optimize("gy", on)
 
 
 void hash_table_initialize(hash_table *table);
-void function_200b30(void);
-void function_20b9b0(void);
-void function_295970(void);
+void squad_load_scenario_definitions(void);
+void vocalization_queues_initialize_for_map(void);
+void ai_assault_reset(void);
 extern s_record_pool *g_5044c8;
 extern long g_502428;
 extern long g_50242c;
@@ -1133,8 +1147,9 @@ PRIVATE inline void ai_pool_reset(s_record_pool *pool)
 	record_pool_release_all(pool);
 }
 
+// Disables AI in multiplayer and otherwise resets the players, actors, squads and other AI state.
 // @retail 0x1c79e0
-void function_1c79e0(void)
+void ai_reset_map_state(void)
 {
 	if (g_4e6948->state == 2)
 		g_4f55d0->active = false;
@@ -1147,7 +1162,7 @@ void function_1c79e0(void)
 		ai_pool_reset(g_50241c);
 		ai_pool_reset(g_502418);
 		ai_pool_reset(g_502414);
-		function_200b30();
+		squad_load_scenario_definitions();
 		memset(g_5044cc, 0, 0x20);
 		ai_pool_reset(g_502420);
 		ai_pool_reset(g_502424);
@@ -1156,10 +1171,10 @@ void function_1c79e0(void)
 		ai_pool_reset(g_502404);
 		g_502428 = NONE;
 		g_50242c = NONE;
-		function_20b9b0();
+		vocalization_queues_initialize_for_map();
 		memset(g_5044d0, 0, 0x10);
 		ai_pool_reset(g_51ecb4);
-		function_295970();
+		ai_assault_reset();
 		*(short *)((byte *)g_4f55d0 + 0x3e) = 0;
 		*(short *)((byte *)g_4f55d0 + 0x3c) = 0;
 		memset((byte *)g_4f55d0 + 0x40, 0, 0x300);
@@ -1195,16 +1210,17 @@ PRIVATE __forceinline s_prop_node_view *actor_next_prop(s_actor_prop_iterator *i
 	return node;
 }
 
-long function_25d810(long object_index, long actor_index, bool create);
+long actor_resolve_object_prop(long object_index, long actor_index, bool create);
 
+// Collects shot blockers from the clump, nonhostile biped contacts and friendly player units.
 // @retail 0x1c89b0
-short __stdcall function_1c89b0(long actor_index, short maximum_count, s_ai_capsule_view *capsules)
+short __stdcall ai_collect_friendly_fire_capsules(long actor_index, short maximum_count, s_ai_capsule_view *capsules)
 {
  s_actor_view *actor = actor_get(actor_index);
  long count = 0;
  if (actor->unknown07c != NONE)
  {
-  s_element_502420_member_iterator iterator;
+  s_clump_member_iterator iterator;
   s_actor_view *other;
   iterator.next_index = element_502420_get(actor->unknown07c)->first_actor_index;
   iterator.index = NONE;
@@ -1214,7 +1230,7 @@ short __stdcall function_1c89b0(long actor_index, short maximum_count, s_ai_caps
    {
     long object_index = other->unknown018;
     if (((s_ai_object_header *)g_4e0300->data)[object_index & 0xffff].type == 0)
-     function_1c8940(NONE, object_index, &capsules[(short)count++]);
+     ai_build_biped_capsule(NONE, object_index, &capsules[(short)count++]);
    }
   }
  }
@@ -1231,7 +1247,7 @@ short __stdcall function_1c89b0(long actor_index, short maximum_count, s_ai_caps
    if (((1 << object_get(object_index)->type) & 1) && (short)count < maximum_count)
    {
     /* retail keeps the current prop index in memory across prop_node_state */
-    function_1c8940(prop_iterator.index, object_index, &capsules[(short)count]);
+    ai_build_biped_capsule(prop_iterator.index, object_index, &capsules[(short)count]);
     ++count;
    }
   }
@@ -1255,14 +1271,14 @@ short __stdcall function_1c89b0(long actor_index, short maximum_count, s_ai_caps
    if (object->parent_index != NONE)
    {
     long parent = object->parent_index;
-    long root = function_baf40(parent);
+    long root = object_get_controlling_parent(parent);
     if (headers[root & 0xffff].type == 1)
      parent = root;
     if (parent == actor->unknown26c)
      continue;
    }
-   long prop_index = function_25d810(object_index, actor_index, false);
-   function_1c8940(prop_index, player->unit_index, &capsules[(short)count]);
+   long prop_index = actor_resolve_object_prop(object_index, actor_index, false);
+   ai_build_biped_capsule(prop_index, player->unit_index, &capsules[(short)count]);
    ++count;
   }
  }
@@ -1284,11 +1300,11 @@ struct s_actor_creation_tag
     dword *flags;
 };
 
-bool function_1a80e0(long index, short type, s_slot *data, short slot);
+bool actor_behavior_start_at_level(long index, short type, s_slot *data, short slot);
 
 // Allocates and initializes an actor for the supplied definition
 // @retail 0x1dfb90
-long __stdcall function_1dfb90(long definition_index)
+long __stdcall actor_create(long definition_index)
 {
 	long const *definition_reference = &definition_index;
 	long result = NONE;
@@ -1300,7 +1316,7 @@ long __stdcall function_1dfb90(long definition_index)
 		{
 			long actor_offset = (result & 0xffff) * 0x888;
 			byte *actor = pool->data + actor_offset;
-			s_actor_creation_definition *definition = (s_actor_creation_definition *)function_1e4990(*definition_reference);
+			s_actor_creation_definition *definition = (s_actor_creation_definition *)character_general_settings_get(*definition_reference);
 			*(long *)(actor + 0x54) = *definition_reference;
 			dword tmp2 = definition->flags & 1;
 			*(bool *)(actor + 7) = (bool)tmp2;
@@ -1368,9 +1384,9 @@ long __stdcall function_1dfb90(long definition_index)
 			while (slot_index < 4);
 			*(short *)(actor + 0x190) = NONE;
 			if (!*(bool *)(actor + 7))
-				function_1a80e0(result, 1, NULL, 0);
+				actor_behavior_start_at_level(result, 1, NULL, 0);
 			else
-				function_1a80e0(result, 0x72, NULL, 0);
+				actor_behavior_start_at_level(result, 0x72, NULL, 0);
 			for (long i = 0; i < 14; ++i)
 				((long *)(actor + 0x1e8))[i] = NONE;
 			long memory_index = 0;
@@ -1505,25 +1521,26 @@ long __stdcall function_1dfb90(long definition_index)
 }
 
 
-long function_11ea30(point3f const *a, vector3f const *u, point3f const *b, vector3f const *v, real radius);
+long segments_are_within_radius(point3f const *a, vector3f const *u, point3f const *b, vector3f const *v, real radius);
 
+// Checks the shot segment against friendly capsules and reports the first blocking prop when known.
 // @retail 0x1c8d20
-bool function_1c8d20(long actor_index, long excluded_object, point3f const *origin,
+bool ai_firing_line_is_clear(long actor_index, long excluded_object, point3f const *origin,
     vector3f const *direction, long *blocking_index)
 {
     bool result = true;
     long blocker = NONE;
     s_ai_capsule_view capsules[32];
-    short count = function_1c89b0(actor_index, 32, capsules);
+    short count = ai_collect_friendly_fire_capsules(actor_index, 32, capsules);
     for (short i = 0; i < count; i++)
     {
         if (capsules[i].object_index == excluded_object)
             continue;
         char intersects;
         if (capsules[i].active)
-            intersects = function_11e5e0(origin, direction, &capsules[i].center, capsules[i].radius);
+            intersects = segment_intersects_sphere(origin, direction, &capsules[i].center, capsules[i].radius);
         else
-            intersects = (char)function_11ea30(origin, direction,
+            intersects = (char)segments_are_within_radius(origin, direction,
                 &capsules[i].center, (vector3f *)&capsules[i].value10, capsules[i].radius);
         if (intersects)
         {
@@ -1538,18 +1555,18 @@ bool function_1c8d20(long actor_index, long excluded_object, point3f const *orig
 }
 
 
-bool function_1df5d0(short team_a, short team_b);
-real __stdcall function_265d30(long actor_index, long prop_index);
+bool game_has_team_alliance(short team_a, short team_b);
+real __stdcall actor_score_target(long actor_index, long prop_index);
 
 /* for each active actor's props: copies the object's team into the prop
    target, refreshes the target's two team tests and the view's 0x3c value */
 // @retail 0x1c9a00
-void function_1c9a00(void)
+void ai_refresh_prop_teams(void)
 {
     s_actor_iterator iterator;
-    function_x66da2b(&iterator, true);
+    actor_iterator_initialize(&iterator, true);
     s_actor_view *actor;
-    while ((actor = (s_actor_view *)function_1e46c0(&iterator)) != NULL)
+    while ((actor = (s_actor_view *)actor_iterator_advance(&iterator)) != NULL)
     {
         s_actor_prop_iterator prop_iterator;
         s_prop_node_view *node;
@@ -1560,10 +1577,10 @@ void function_1c9a00(void)
             s_ai_prop_target *target = &((s_ai_prop_target *)g_50241c->data)[node->unknown08 & 0xffff];
             s_prop_view_fields *view = prop_node_view(node);
             *(short *)((byte *)target + 0x20) = *(short *)(object + 0x138);
-            target->unknown23 = function_1df560(actor->unknown024, *(short *)((byte *)target + 0x20));
-            target->unknown24 = function_1df5d0(actor->unknown024, *(short *)((byte *)target + 0x20));
+            target->unknown23 = game_is_team_hostile(actor->unknown024, *(short *)((byte *)target + 0x20));
+            target->unknown24 = game_has_team_alliance(actor->unknown024, *(short *)((byte *)target + 0x20));
             if (view)
-                view->unknown3c = function_265d30(iterator.actor_index, prop_iterator.index);
+                view->unknown3c = actor_score_target(iterator.actor_index, prop_iterator.index);
         }
     }
 }

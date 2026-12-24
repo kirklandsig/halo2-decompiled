@@ -1,0 +1,64 @@
+// @flags /O2 /GL- /GX
+// Havok (third-party physics library): an array of four-byte values whose
+// storage comes from the allocator's stack area: its constructor and
+// destructor (the same shape as the arrays in havok_axis_sweep.cpp).
+#include "reference_counted_2d88a0.h"
+
+// a block from the top of the allocator's stack area, or from its slot 9 when
+// the area is too small
+inline void *havok_constraint_stack_allocate(long size)
+{
+	c_havok_memory_allocator *memory = g_memory_2d88a0;
+	long free = memory->stack_free;
+	if (size > free)
+	{
+		return memory->allocate_stack_overflow(size);
+	}
+	char *block = memory->stack_cursor;
+	memory->stack_cursor = block + size;
+	memory->stack_free = free - size;
+	return block;
+}
+
+struct s_havok_detached_constraint_array
+{
+	long *data;
+	long size;
+	unsigned long capacity_and_flags;
+
+	s_havok_detached_constraint_array() : data(0), size(0), capacity_and_flags(0x80000000) {}
+	~s_havok_detached_constraint_array()
+	{
+		if ((capacity_and_flags & 0x80000000) == 0)
+		{
+			g_memory_2d88a0->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(long), 0x12);
+		}
+	}
+};
+
+struct s_havok_constraint_stack_array : s_havok_detached_constraint_array
+{
+	long *stack_block;
+	long stack_capacity;
+
+	s_havok_constraint_stack_array(long capacity);
+	~s_havok_constraint_stack_array();
+};
+
+// Borrows stack space for constraints that will be reattached after a motion change.
+// @retail 0x311d10
+s_havok_constraint_stack_array::s_havok_constraint_stack_array(long capacity)
+{
+	void *block = havok_constraint_stack_allocate((capacity * sizeof(long) + 15) & ~15);
+	data = (long *)block;
+	capacity_and_flags = capacity | 0x80000000;
+	stack_block = (long *)block;
+	stack_capacity = capacity;
+}
+
+// Borrows stack space for constraints that will be reattached after a motion change.
+// @retail 0x311da0
+s_havok_constraint_stack_array::~s_havok_constraint_stack_array()
+{
+	g_memory_2d88a0->release_stack(stack_block, (stack_capacity * sizeof(long) + 15) & ~15);
+}

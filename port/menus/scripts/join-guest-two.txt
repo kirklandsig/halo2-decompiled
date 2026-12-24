@@ -11,7 +11,7 @@
 # gamepad's A goes on to the games list, a move down to the host's game and A
 # joins it with two players (with the third copy in too, the host's B opens the
 # squad leader screen). The second player's B signs it out (two signed in here:
-# function_251242); once the host has handed the lead over and left and the
+# session_lobby_remove_controller); once the host has handed the lead over and left and the
 # third copy has left too, the first player's B leaves (alone in the session:
 # no choice dialog); B back out of each screen to the main menu, B there (the
 # sign-out dialog) and B again (the profile stays signed in). A step for the

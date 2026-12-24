@@ -146,7 +146,7 @@ static void store_blocks(byte *out, const byte *in, size_t size)
     } while (size);
 }
 
-long __stdcall function_2cb510(byte *destination, long *destination_size, const byte *source, long source_size,
+long __stdcall zlib_pack_buffer(byte *destination, long *destination_size, const byte *source, long source_size,
                                long level, block_allocate allocate, block_free release, void *opaque)
 {
     if (level == -1)

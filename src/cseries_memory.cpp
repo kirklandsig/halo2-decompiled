@@ -5,10 +5,10 @@
    retail (a full three-way comparison even where callers test only for
    equality). */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <string.h>
 
-long function_xf5684f(void const *a, void const *b, long size)
+long memory_compare_blocks(void const *a, void const *b, long size)
 {
 	return memcmp(a, b, size);
 }

@@ -1,0 +1,22 @@
+// @flags /O2 /Gr
+#include "base_definitions.h"
+#include "slot_handler.h"
+
+/* slot type 3 */
+
+// Always reports that the current behavior has finished.
+// @retail 0x1b2d90
+short __stdcall actor_behavior_evaluate_finish(long actor_index, s_slot *slot, bool active)
+{
+	return g_46fbe4;
+}
+
+s_slot_handler_2 g_47e120 =
+{
+	{
+		3, 2, NONE, -2, 0,
+		actor_behavior_priority_minimum, actor_behavior_evaluate_finish, 0, 0, NONE, {0},
+		0, 0, 0, 0, 0, 0, 0
+	},
+	0, 0, 0
+};

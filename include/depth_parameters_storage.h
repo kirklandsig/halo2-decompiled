@@ -2,21 +2,21 @@
 #define DEPTH_PARAMETERS_STORAGE_H
 
 #include <stddef.h>
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
-struct s_depth_parameters_13450
+struct s_render_depth_layer
 {
     long identifier, mode;
     real distance;
 };
 
-extern s_depth_parameters_13450 g_4850c4;
+extern s_render_depth_layer g_4850c4;
 #define g_4850c8 (g_4850c4.mode)
 
 typedef char assert_depth_parameters_size[(
-    offsetof(s_depth_parameters_13450, mode) == 4 &&
-    offsetof(s_depth_parameters_13450, distance) == 8 &&
-    sizeof(s_depth_parameters_13450) == 12) ? 1 : -1];
+    offsetof(s_render_depth_layer, mode) == 4 &&
+    offsetof(s_render_depth_layer, distance) == 8 &&
+    sizeof(s_render_depth_layer) == 12) ? 1 : -1];
 
 /* stores a depth-buffer value, clamped to the buffer's range (0x13450 and 0x12a50). Retail treats the two plane
    globals as globals whose address is taken: it keeps the far plane's store ahead of the mode read and loads both

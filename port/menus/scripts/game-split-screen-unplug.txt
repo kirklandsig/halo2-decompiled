@@ -4,7 +4,7 @@
 # split screen, the sign-in and A on the lobby's start entry, then in the game
 # (steps counted from the level's start): start opens the pause screen and B
 # closes it; the first gamepad comes out (the game opens its reconnect dialog,
-# an OK dialog in channel 0, function_18f9be; in a multiplayer game the game
+# an OK dialog in channel 0, controller_reconnect_dialog_update; in a multiplayer game the game
 # time goes on) and goes back in, and A closes the dialog; a third gamepad goes
 # in and presses start and A (a controller with no player in the game); then
 # the first player's end game, the post-game statistics' B back to the lobby,

@@ -9,10 +9,10 @@
 # first gamepad's A goes on to the lobby with one player. There the second
 # gamepad's A (a controller not signed in) opens its own profile choice
 # (c_session_lobby_screen's v10), which with a session lists only the saved
-# profiles no player is using (function_24a190) and opens on the profile that
-# controller used last (function_249fcc): the one it made. Its A signs it in
-# with it (function_24a30e). Its B on the lobby then signs it out
-# (function_2511b6, function_251242). Then the first player's B leaves the
+# profiles no player is using (profile_list_rebuild) and opens on the profile that
+# controller used last (profile_list_focus_preferred): the one it made. Its A signs it in
+# with it (profile_list_on_selection). Its B on the lobby then signs it out
+# (session_lobby_back_pressed, session_lobby_remove_controller). Then the first player's B leaves the
 # lobby, B back to the main menu, B there (the sign-out dialog) and B again
 # (the profile stays signed in). A step for the second gamepad has "pad 2"
 # (port/menus/README.md, "A second player"). Times are seconds after the game's

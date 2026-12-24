@@ -7,13 +7,13 @@
 #include "child_list_2edd00.h"
 
 // room for a child shape the collection builds on request
-struct child_buffer_2ec680
+struct s_havok_collection_child_buffer
 {
 	__m128 storage[16];
 };
 
 // a shape holding children it hands out by key
-class collection_2ec680
+class c_havok_keyed_shape_collection
 {
 public:
 	virtual void slot_0() {}
@@ -29,67 +29,67 @@ public:
 	virtual long child_count() const { return 0; }
 	virtual long first_key() const { return 0; }
 	virtual long next_key(long key) const { return 0; }
-	virtual typed_2edd00 const *child(long key, child_buffer_2ec680 *buffer) const { return 0; }
+	virtual c_havok_child_dispatch_shape const *child(long key, s_havok_collection_child_buffer *buffer) const { return 0; }
 };
 
-struct keyed_child_2ec680
+struct s_havok_keyed_child_agent
 {
 	long key;
 	child_2edd00 *child;
 };
 
 // an array that starts out in the room for four children held inside it
-struct keyed_children_2ec680
+struct s_havok_keyed_agent_array
 {
-	ELEMENTS_2D91D0_MEMBERS(keyed_child_2ec680)
-	keyed_child_2ec680 embedded[4];
+	ELEMENTS_2D91D0_MEMBERS(s_havok_keyed_child_agent)
+	s_havok_keyed_child_agent embedded[4];
 
-	keyed_children_2ec680()
+	s_havok_keyed_agent_array()
 	{
 		data = embedded;
 		size = 0;
 		capacity_and_flags = 0x80000004;
 	}
 	// a new last element, the array grown first when full
-	keyed_child_2ec680 &added_slot()
+	s_havok_keyed_child_agent &added_slot()
 	{
 		if (size == (capacity_and_flags & 0x7fffffff))
 		{
-			function_2d91d0(this, sizeof(keyed_child_2ec680));
+			havok_array_double_capacity(this, sizeof(s_havok_keyed_child_agent));
 		}
 		long const grown = size + 1;
 		size = grown;
 		return data[grown - 1];
 	}
-	keyed_child_2ec680 &last_slot()
+	s_havok_keyed_child_agent &last_slot()
 	{
 		return data[size - 1];
 	}
-	~keyed_children_2ec680()
+	~s_havok_keyed_agent_array()
 	{
 		if ((capacity_and_flags & 0x80000000) == 0)
 		{
-			g_memory_2d88a0->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(keyed_child_2ec680), 0x12);
+			g_memory_2d88a0->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(s_havok_keyed_child_agent), 0x12);
 		}
 	}
 };
 
 // the two sides of a query and what the queries fill in (0x2ebc50's file and
 // 0x2ec820's)
-struct body_2ebc80;
-struct collector_2ebc80;
-struct hit_list_2ec940;
-struct query_2eca50;
+struct s_havok_collection_query_side;
+struct s_havok_early_out_collector;
+struct s_havok_collection_contact_output;
+struct s_havok_collection_cast_query;
 
 // Retail's table 0x412b60 (verified at 0x412b60): the deleting destructor
 // (0x2eca20), the four queries passed on to the object of every child
 // (0x2ec130, 0x2ebd60, 0x2ebf50, 0x2ebc80), the collection's shared release
 // (0x2ebc50, also slot 5 of the multisphere agents' tables), the shared
 // "not symmetric" answer (0x2fe820) and the refresh (0x2ec3d0).
-class keyed_list_2ec680 : public sized_2edd00
+class c_havok_collection_agent : public c_havok_collection_agent_base
 {
 public:
-	keyed_children_2ec680 children;
+	s_havok_keyed_agent_array children;
 
 	// the index of the child kept with the key, or -1 (the count read once,
 	// the children reached through the list)
@@ -106,15 +106,15 @@ public:
 		return -1;
 	}
 
-	keyed_list_2ec680(description_2edd00 const *description, typed_2edd00 **other, context_2edd00 const *context, long arg_3);
+	c_havok_collection_agent(s_havok_list_parent_body const *description, c_havok_child_dispatch_shape **other, s_havok_list_agent_context const *context, long arg_3);
 
-	virtual void function_2ec130(body_2ebc80 const *body, body_2ebc80 const *arg_1, void const *arg_2, collector_2ebc80 *collector);
-	virtual void function_2ebd60(body_2ebc80 const *body, body_2ebc80 const *arg_1, void const *arg_2, void *arg_3);
-	virtual void function_2ebf50(body_2ebc80 const *body, body_2ebc80 const *arg_1, query_2eca50 const *arg_2, void *arg_3, void *arg_4);
-	virtual void function_2ebc80(body_2ebc80 const *body, body_2ebc80 const *arg_1, void const *arg_2, hit_list_2ec940 *arg_3);
+	virtual void havok_collection_agent_penetrations(s_havok_collection_query_side const *body, s_havok_collection_query_side const *arg_1, void const *arg_2, s_havok_early_out_collector *collector);
+	virtual void havok_collection_agent_closest_points(s_havok_collection_query_side const *body, s_havok_collection_query_side const *arg_1, void const *arg_2, void *arg_3);
+	virtual void havok_collection_agent_linear_cast(s_havok_collection_query_side const *body, s_havok_collection_query_side const *arg_1, s_havok_collection_cast_query const *arg_2, void *arg_3, void *arg_4);
+	virtual void havok_collection_agent_collect_contacts(s_havok_collection_query_side const *body, s_havok_collection_query_side const *arg_1, void const *arg_2, s_havok_collection_contact_output *arg_3);
 	virtual void cleanup();
 	virtual void is_symmetric(bool *result) { *result = false; }
-	virtual void function_2ec3d0(description_2edd00 const *description, typed_2edd00 **other, context_2edd00 const *context);
+	virtual void havok_collection_agent_update_filter(s_havok_list_parent_body const *description, c_havok_child_dispatch_shape **other, s_havok_list_agent_context const *context);
 };
 
 #endif

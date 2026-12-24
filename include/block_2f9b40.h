@@ -4,7 +4,7 @@
 // flags.
 #include <xmmintrin.h>
 
-struct block_2f9b40
+struct s_havok_weld_entry_block
 {
 	__m128 field_0;
 	__m128 field_10;
@@ -20,7 +20,7 @@ struct block_2f9b40
 	bool field_7c;
 	bool field_7d;
 
-	block_2f9b40(block_2f9b40 const &other);
+	s_havok_weld_entry_block(s_havok_weld_entry_block const &other);
 };
 
 #endif

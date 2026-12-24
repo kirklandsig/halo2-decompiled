@@ -36,15 +36,15 @@ SYMBOLS = ("g_4e0348", "g_4e0340", "g_4e8c24", "g_4e8c20", "g_4e0300", "g_4ed284
            "g_510c54", "g_render_view_storage", "menu_pad_reads")
 
 # the structure (g_4e0348): its instances' definitions and the instances
-# (src/unknown_1689b0.cpp's s_168ce0_bsp_view and s_168d60_instance)
+# (src/collision_queries.cpp's s_structure_instance_sections_view and s_collision_geometry_instance)
 SECTIONS, SECTION_SIZE, SECTION_MESH = 0x13c, 0xc8, 0x70
 INSTANCES, INSTANCE_SIZE, INSTANCE_SECTION = 0x140, 0x58, 0x34
 # a collision mesh (g_4e0340, and a section's + 0x70): planes, surfaces of 8
-# bytes, edges of 12, vertices of 16 (src/unknown_17d9a0.cpp's
+# bytes, edges of 12, vertices of 16 (src/decal_placement.cpp's
 # s_decal_mesh_view and its records)
 MESH_PLANES, MESH_FACES, MESH_EDGES, MESH_VERTICES = 0x08, 0x28, 0x30, 0x38
 # the data arrays (include/data_array.h), a player (include/player_queries.h)
-# and an object (src/damage.cpp, src/unknown_0b7740.cpp)
+# and an object (src/damage.cpp, src/object_transforms.cpp)
 POOL_HIGH, POOL_DATA = 0x38, 0x44
 PLAYER_SIZE, PLAYER_UNIT = 0x21c, 0x2c
 HEADER_SIZE, HEADER_OBJECT = 12, 8
@@ -53,16 +53,16 @@ OBJECT_CENTRE, OBJECT_POSITION, OBJECT_VITALITY = 0x30, 0x64, 0xe4
 # rounds not loaded and loaded (src/weapons.cpp)
 UNIT_WEAPONS, WEAPON_ROUNDS = 0x218, 0x22a
 # the first local player's control entry: its view's angles
-# (src/unknown_185b00.cpp's s_player_control_globals)
+# (src/player_control_view.cpp's s_player_control_globals)
 CONTROL_ENTRY, CONTROL_FACING = 0x14, 0x10
-# the engine's globals: each player's score (include/unknown_157450.h), and
+# the engine's globals: each player's score (include/game_engine_shared_rules.h), and
 # the game's options: its score and time limits (include/globals.h,
-# src/unknown_162060.cpp)
+# src/game_engine_authority_transfer.cpp)
 SCORES, SCORE_SIZE, SCORE_PLAYERS = 0x304 + 4, 0x1c, 16
 OPTIONS_SCORE = 0x18c   # and the time limit, in seconds, behind it
-# the round's state: the first is 1 while it is played (src/unknown_157450.cpp's
-# function_15b7c0 gives no point in any other), and the second becomes 2 when a
-# player or the time ends the game (function_15b3a0); nothing is pressed after
+# the round's state: the first is 1 while it is played (src/game_engine_shared_rules.cpp's
+# game_engine_add_player_score gives no point in any other), and the second becomes 2 when a
+# player or the time ends the game (game_engine_win_round); nothing is pressed after
 # either
 ROUND_STATE, ROUND_PLAYED = 0x6c, 1
 FINISH_STATE, FINISHED = 0xc04, 2

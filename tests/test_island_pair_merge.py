@@ -213,14 +213,14 @@ class Run:
 def test_island_pair_merge(solver_images, precision, mode, overflow, mutate):
     retail, compiled, mapping = solver_images
     entries = [{'pairs': 0x30ed40, 'island': 0x30f030},
-               {'pairs': symbol(mapping, 'function_30ed40'), 'island': symbol(mapping, 'class_30f030::function_30f030')}]
-    names = [(0x30d9a0, 'vectors_30d9a0::vectors_30d9a0', 'construct'),
-             (0x30da30, 'vectors_30d9a0::~vectors_30d9a0', 'destroy'),
-             (0x2d9160, 'function_2d9160', 'grow'), (0x2d8db0, 'function_2d8db0', 'copy')]
+               {'pairs': symbol(mapping, 'havok_island_merge_pairs'), 'island': symbol(mapping, 'c_havok_island_merger::havok_world_merge_islands')}]
+    names = [(0x30d9a0, 's_havok_stack_vector_buffer::s_havok_stack_vector_buffer', 'construct'),
+             (0x30da30, 's_havok_stack_vector_buffer::~s_havok_stack_vector_buffer', 'destroy'),
+             (0x2d9160, 'havok_array_set_capacity', 'grow'), (0x2d8db0, 'havok_memory_copy_bytes', 'copy')]
     helpers = [{va: label for va, name, label in names}, {symbol(mapping, name): label for va, name, label in names}]
     for seed in range(144):
         result = [Run(uc, entry, allocator, activate, helper, seed, mode, overflow, mutate, precision).run()
                   for uc, entry, allocator, activate, helper in zip((retail, compiled), entries,
                       (0x480118, symbol(mapping, 'g_480118')),
-                      (0x30ccd0, symbol(mapping, 'hkWorld::function_30ccd0')), helpers)]
+                      (0x30ccd0, symbol(mapping, 'hkWorld::havok_world_activate_island')), helpers)]
         assert result[0] == result[1], (seed, mode, overflow, mutate, precision)

@@ -1,11 +1,11 @@
 // @flags /O2 /arch:SSE /Gr /Ob1
 /* SOUND_STREAM_FLUSH.CPP: flushing a streamed sound (moved out of
-   src/unknown_2ae170.cpp: retail calls it out of line from 0x12a5d0 and
+   src/sound_stream_codecs.cpp: retail calls it out of line from 0x12a5d0 and
    0x2ae750, and /Ob1 keeps LTCG from inlining it) */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xtl.h>
-#include "unknown_2ae170.h"
+#include "sound_stream_codecs.h"
 
 // @retail 0x2ae4b0
 void sound_stream_flush(s_sound_stream *stream)

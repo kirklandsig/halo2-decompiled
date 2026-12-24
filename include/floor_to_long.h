@@ -3,7 +3,7 @@
 #ifndef FLOOR_TO_LONG_H
 #define FLOOR_TO_LONG_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 
 __forceinline long floor_to_long_inline(real value)

@@ -49,7 +49,7 @@ import test_settings  # noqa: E402  (port/test_settings.py)
 OUT = ROOT / "build" / "port" / "first-start-test"
 SECTOR, MARK = 2048, b"MICROSOFT*XBOX*MEDIA"
 WHOLE_DISC, FAR = 0x18300000, 3200000   # where the game's part begins in an image of all of a disc; sectors, 6.5 GB
-BUILD = b"02.09.27.09809"               # the build of the game these sources are (src/unknown_012130.cpp)
+BUILD = b"02.09.27.09809"               # the build of the game these sources are (src/version_compatibility.cpp)
 NO_COPY = 6
 SAID = "port link: disc image: "
 

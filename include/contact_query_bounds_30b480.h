@@ -34,11 +34,11 @@ struct c_query_body_list : public values_30b2a0
 };
 
 // The bounds, followed by the array of reported bodies, follow the listened object.
-class c_contact_query_bounds_volume : public class_315950
+class c_contact_query_bounds_volume : public c_havok_observed_query_volume
 {
 public:
 	c_contact_query_bounds_volume(c_contact_query_bounds_info const *info);
-	REFERENCED_NEW_WITH_RELEASE(0x2c, s_30b620, function_30b620)
+	REFERENCED_NEW_WITH_RELEASE(0x2c, s_havok_volume_allocation_header, havok_query_volume_free_block)
 	virtual ~c_contact_query_bounds_volume();
 	virtual unsigned int v1(char *buffer, unsigned int size);
 	virtual void v2(char const *name);
@@ -46,16 +46,16 @@ public:
 	virtual void v4(unsigned long) {}
 	virtual long kind() { return 0; }
 	virtual void get_bounds(__m128 *out) const;
-	virtual void add_body(void *body, bool check) { function_30b2a0((value_30b2a0 *)body, check); }
-	void function_30b2a0(value_30b2a0 *value, bool check);
+	virtual void add_body(void *body, bool check) { havok_bounds_volume_add_body((value_30b2a0 *)body, check); }
+	void havok_bounds_volume_add_body(value_30b2a0 *value, bool check);
 	virtual void remove_body(void *body);
 	virtual void slot_9() {}
 
 	union { struct { __m128 lower; __m128 upper; }; __m128 bounds[2]; };
 	c_query_body_list values;
-	int function_30af20(long value, flag_30af20 flag)
+	int havok_volume_is_overlap_rejected(long value, s_havok_prior_overlap_flag flag)
 	{
-		return ((class_30af20 *)this)->function_30af20(value, flag);
+		return ((c_havok_overlap_admission_query *)this)->havok_volume_is_overlap_rejected(value, flag);
 	}
 };
 

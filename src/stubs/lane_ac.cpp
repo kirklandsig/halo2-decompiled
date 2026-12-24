@@ -1,12 +1,12 @@
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
-class c_2784c4
+class c_havok_boundary_world_view
 {
 public:
-    void function_30cb30(void *arg_0);
+    void havok_world_add_destruction_listener(void *arg_0);
 };
 
-#include "unknown_0259d0.h"
+#include "real_math_types.h"
 
 class hkEntity;
 

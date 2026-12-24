@@ -1,14 +1,14 @@
 // @flags /O2 /Gr
 /* STRING_ID_NUMBERS.CPP: the string ids of the numbers 0 to 100, which the
-   team name and default player name lookups pass to function_1a0180. Moved
+   team name and default player name lookups pass to localized_text_copy. Moved
    here from unknown_19fc70.cpp. */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 /* the string id of a number from 0 to 100, or 0 out of range: ids 0x30a to
    0x36e, with the number of digits (1, 2 or 3) in the top byte */
 // @retail 0x19fd00
-long function_19fd00(long index)
+long string_get_text_handle(long index)
 {
 	long result = 0;
 	long table[101] =

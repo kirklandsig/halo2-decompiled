@@ -8,7 +8,7 @@
 # one down and A join the host's lobby at 445 s, after the third copy; the
 # host's squad leader screen makes this copy (the last to join) the leader at
 # about 505 s. B on the lobby then opens this copy's own squad leader screen
-# (0xb1: a leader with one player and three copies in, function_2511b6), whose
+# (0xb1: a leader with one player and three copies in, session_lobby_back_pressed), whose
 # list holds the other copies' players, the last record first
 # (c_potential_squad_leader_player_list::fill): the third copy's, then the
 # host's. Down and A on the second entry ask the host to make its own copy the

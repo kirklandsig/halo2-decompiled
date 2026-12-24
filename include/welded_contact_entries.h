@@ -4,9 +4,9 @@
 #include "block_2f9b40.h"
 #include "growable_array_2d91d0.h"
 
-struct entry_2fa0d0;
-ELEMENTS_2D91D0_ALIGNED(blocks_2f9e80, block_2f9b40);
-class class_2f9e80
+struct s_havok_weld_candidate;
+ELEMENTS_2D91D0_ALIGNED(blocks_2f9e80, s_havok_weld_entry_block);
+class c_havok_weld_entry_array
 {
 public:
 	// The array appends a raw 0x80-byte block and the solver reads its contact fields.
@@ -15,30 +15,30 @@ public:
 		blocks_2f9e80 blocks;
 		struct
 		{
-			entry_2fa0d0 *data;
+			s_havok_weld_candidate *data;
 			long size;
 			union { unsigned long capacity_and_flags; unsigned long capacity; };
 		};
 	};
 
-	block_2f9b40 *function_2f9e80();
+	s_havok_weld_entry_block *havok_weld_entry_append();
 };
 
 // the entries, held in place while there are four or fewer (raw storage: the
 // entries are not constructed)
-struct welded_2fa2f0 : class_2f9e80
+struct s_havok_inline_weld_array : c_havok_weld_entry_array
 {
 	__declspec(align(16)) float storage[4 * 0x80 / sizeof(float)];
 
-	welded_2fa2f0()
+	s_havok_inline_weld_array()
 	{
-		data = (entry_2fa0d0 *)storage;
+		data = (s_havok_weld_candidate *)storage;
 		size = 0;
 		capacity_and_flags = 0x80000004;
 	}
-	~welded_2fa2f0();
+	~s_havok_inline_weld_array();
 };
 
-typedef char assert_welded_block_stride[sizeof(block_2f9b40) == 0x80 ? 1 : -1];
-#include "../src/unknown_2f9ef0.cpp"
+typedef char assert_welded_block_stride[sizeof(s_havok_weld_entry_block) == 0x80 ? 1 : -1];
+#include "../src/havok_weld_array_release.cpp"
 #endif

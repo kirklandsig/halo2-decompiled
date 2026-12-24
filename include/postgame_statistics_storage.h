@@ -1,7 +1,7 @@
 #ifndef POSTGAME_STATISTICS_STORAGE_H
 #define POSTGAME_STATISTICS_STORAGE_H
 
-#include "unknown_19b516.h"
+#include "ui_widget_base.h"
 
 struct s_postgame_player
 {

@@ -1,11 +1,11 @@
 /* ONLINE_MESSAGE_ENTRIES.H: the views of a message summary, of the game's
-   copy of it and of a message being read, shared by src/unknown_08ebc0.cpp
+   copy of it and of a message being read, shared by src/online_message_entry.cpp
    (0x8ebd0, 0x8eda0) and src/online_messages.cpp */
 
 #ifndef ONLINE_MESSAGE_ENTRIES_H
 #define ONLINE_MESSAGE_ENTRIES_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 struct s_entry_source
 {

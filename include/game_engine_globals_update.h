@@ -1,10 +1,10 @@
 /* GAME_ENGINE_GLOBALS_UPDATE.H: the fields every game engine's globals
-   entity updates (src/unknown_0a4ab0.cpp) */
+   entity updates (src/game_engine_state_sync.cpp) */
 
 #ifndef GAME_ENGINE_GLOBALS_UPDATE_H
 #define GAME_ENGINE_GLOBALS_UPDATE_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "bitstream.h"
 
 struct s_game_engine_globals_update

@@ -2,11 +2,11 @@
 /* CRC.CPP: CRC-32 checksums (from Halo CE's crc.c, punpckhdq/halo, CC0)
 
 The loop counters must be short: with long ones the compiler unrolls
-function_163c00's inner loop. crc.cpp is compiled /Ob1: with /Ob2 the
-compiler inlines function_163ba0 into function_123d40, which retail
+crc32_build_table's inner loop. crc.cpp is compiled /Ob1: with /Ob2 the
+compiler inlines crc32_add_bytes into game_state_reserve_block, which retail
 does not. */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "crc.h"
 
 enum
@@ -16,16 +16,17 @@ enum
 	CRC32_POLYNOMIAL = 0xEDB88320
 };
 
-PRIVATE void function_163c00(dword *crc_table);
+PRIVATE void crc32_build_table(dword *crc_table);
 
-void function_x86aaf2(
+void crc32_begin(
 	dword *crc_reference)
 {
 	*crc_reference = CRC_NEW;
 }
 
+// Runs a buffer through a CRC-32 checksum, building the table on the first call.
 // @retail 0x163ba0
-void function_163ba0(
+void crc32_add_bytes(
 	dword *crc_reference,
 	void const *buffer,
 	long buffer_size)
@@ -39,7 +40,7 @@ void function_163ba0(
 
 	if (!crc_table_built)
 	{
-		function_163c00(crc_table);
+		crc32_build_table(crc_table);
 		crc_table_built = true;
 	}
 
@@ -56,8 +57,9 @@ void function_163ba0(
 	*crc_reference = crc;
 }
 
+// Fills the table of 256 values that the CRC-32 checksum looks up.
 // @retail 0x163c00
-PRIVATE void function_163c00(
+PRIVATE void crc32_build_table(
 	dword *crc_table)
 {
 	short table_index;

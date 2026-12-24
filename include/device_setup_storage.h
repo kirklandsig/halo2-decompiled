@@ -2,10 +2,10 @@
 #define DEVICE_SETUP_STORAGE_H
 
 #include <stddef.h>
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 
 
-struct s_128c0_settings
+struct s_render_device_settings
 {
     byte depth_format, interval_flag;
     short interval;
@@ -17,7 +17,7 @@ struct s_device_setup_storage
     union
     {
         byte data[0xc];
-        struct { s_128c0_settings value; } field_0;
+        struct { s_render_device_settings value; } field_0;
     };
 };
 

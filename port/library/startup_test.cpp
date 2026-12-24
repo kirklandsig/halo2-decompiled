@@ -11,7 +11,7 @@ extern "C" void __cdecl _Exit(int);
 extern "C" int __cdecl port_startup_values_missing(void);
 
 /* A game error immediately fails the fixture without emitting its message. */
-void __cdecl function_2d97d0(char const *)
+void __cdecl havok_report_error_message(char const *)
 {
     _Exit(1);
 }
@@ -88,12 +88,12 @@ int main(int argc, char **argv)
     if (!g_46fbf0)
         return 1;
 
-    solver_step_31c940 step = {};
-    solver_velocity_31c940 last_body = {};
-    solver_velocity_31c940 pair[2] = {};
+    s_havok_solver_step step = {};
+    s_havok_solver_velocity_accumulator last_body = {};
+    s_havok_solver_velocity_accumulator pair[2] = {};
     __m128 terms[8] = {};
     struct {
-        solver_header_31c940 header;
+        s_havok_constraint_operation_header header;
         unsigned char end[4];
     } batch = {};
     step.iterations = 1;
@@ -102,5 +102,5 @@ int main(int argc, char **argv)
     batch.header.bodies.a = &pair[0];
     batch.header.bodies.b = &pair[1];
     float impulse = 0;
-    return solve_operations_31c940(&step, reinterpret_cast<unsigned char *>(&batch), &last_body, &impulse) == 1 ? 0 : 1;
+    return havok_solver_execute_constraints(&step, reinterpret_cast<unsigned char *>(&batch), &last_body, &impulse) == 1 ? 0 : 1;
 }

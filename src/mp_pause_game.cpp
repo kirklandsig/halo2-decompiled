@@ -2,13 +2,13 @@
 /* MP_PAUSE_GAME.CPP: the multiplayer pause screen, which the window manager
    loads itself, and its list */
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include "globals.h"
 #include "screen_widgets.h"
 #include "user_interface_lists.h"
-#include "unknown_24b5bc.h"
-#include "unknown_19b510.h"
-#include "unknown_19b516.h"
+#include "player_slot_sign_in.h"
+#include "dialog_screens.h"
+#include "ui_widget_base.h"
 #include "mp_pause_game.h"
 
 /* the multiplayer pause screen (vtable 0x453898) */
@@ -27,12 +27,12 @@ public:
 
 /* creates the multiplayer pause screen */
 // @retail 0x1475c7
-c_class_1473c9 *__stdcall mp_pause_game_open(s_screen_parameters *parameters)
+c_ui_screen *__stdcall mp_pause_game_open(s_screen_parameters *parameters)
 {
 	c_mp_pause_game_screen *screen = new c_mp_pause_game_screen(parameters->a, parameters->b, parameters->user_flags);
 
 	screen->m6c = true;
-	screen->function_147f6d(parameters);
+	screen->screen_queue_in_window(parameters);
 	return screen;
 }
 
@@ -64,12 +64,12 @@ bool c_mp_pause_game_screen::v10(s_widget_event *event)
 	}
 	else
 	{
-		result = c_class_1473c9::v10(event);
+		result = c_ui_screen::v10(event);
 	}
 	return result;
 }
 
-void function_253bc9(c_text_widget_458940 *widget, long subtitle_type);
+void widget_text_set_subtitle(c_long_label_widget *widget, long subtitle_type);
 
 /* the subtitle of a player who is not signed in to Live (the same body as
    c_pause_game_screen's, which it folds onto) */
@@ -77,10 +77,10 @@ void c_mp_pause_game_screen::v18(void *parameters)
 {
 	c_screen_with_menu::v18(parameters);
 
-	c_text_widget_458940 *text = (c_text_widget_458940 *)find_child(6, 1, false);
-	if (text && function_6c7e0() && !function_1900a5(get_controller_index()))
+	c_long_label_widget *text = (c_long_label_widget *)find_child(6, 1, false);
+	if (text && online_is_logged_on() && !player_slot_is_guest(get_controller_index()))
 	{
-		function_253bc9(text, 14);
+		widget_text_set_subtitle(text, 14);
 	}
 }
 
@@ -93,7 +93,7 @@ void c_mp_pause_game_screen::v18(void *parameters)
 
 /* the text of a pause list item */
 // @retail 0x23284e
-void c_mp_pause_game_list::v20(c_class_1a2c81 *item, long unused)
+void c_mp_pause_game_list::v20(c_ui_widget *item, long unused)
 {
 	s_list_item_text table[6];
 
@@ -109,42 +109,42 @@ void c_mp_pause_game_list::v20(c_class_1a2c81 *item, long unused)
 	table[4].string_handle = 0x1c0001bb;
 	table[5].item = 5;
 	table[5].string_handle = 0x80001bd;
-	function_24c75c(this, item, table, 0, 6);
+	list_item_set_table_text(this, item, table, 0, 6);
 }
 
-long function_199ebc(void);
-long function_199f34(void);
-bool function_1999f9(void);
-bool function_1900a5(long index);
-short function_1900be(void);
-short function_1900ff(long controller);
-bool function_199971(void);
-bool function_19a0c5(void);
-long function_19989d(void);
-void function_199e3c(long controller);
-long function_199f6d(void);
-bool function_1906da(long index);
-bool function_199967(void);
-bool function_19a1bd(void);
-bool function_592f0(void);
-bool function_6c7e0();
-bool function_1999b3(void);
+long session_party_player_count(void);
+long session_party_machine_count(void);
+bool session_lobby_is_online(void);
+bool player_slot_is_guest(long index);
+short player_slots_count_online_accounts(void);
+short player_slot_count_guests(long controller);
+bool session_lobby_is_matchmaking(void);
+bool session_hopper_has_party_limits(void);
+long session_lobby_get_mode(void);
+void session_lobby_begin_leave(long controller);
+long session_party_local_player_count(void);
+bool player_slot_can_use_voice(long index);
+bool session_lobby_is_custom_game(void);
+bool session_party_request_game_end(void);
+bool network_session_manager_is_leader(void);
+bool online_is_logged_on();
+bool session_lobby_is_offline(void);
 byte *network_session_interface_get_data_4db0(void);
-c_class_1473c9 *__stdcall function_231db5(s_screen_parameters *parameters);
-c_class_1473c9 *__stdcall function_23252e(s_screen_parameters *parameters);
-c_class_1473c9 *__stdcall function_2323c3(s_screen_parameters *parameters);
-c_class_1473c9 *__stdcall function_23246a(s_screen_parameters *parameters);
-c_class_1473c9 *__stdcall function_2325fb(s_screen_parameters *parameters);
+c_ui_screen *__stdcall mp_controller_settings_screen_load(s_screen_parameters *parameters);
+c_ui_screen *__stdcall mp_player_settings_screen_load(s_screen_parameters *parameters);
+c_ui_screen *__stdcall handicap_settings_screen_load(s_screen_parameters *parameters);
+c_ui_screen *__stdcall mp_change_teams_screen_load(s_screen_parameters *parameters);
+c_ui_screen *__stdcall squad_privacy_screen_load(s_screen_parameters *parameters);
 
 /* quits the game: the player leaves, or the whole game ends */
 // @retail 0x232c9e
 bool __stdcall mp_pause_game_quit_confirmed(long controller_index)
 {
-	bool alone = function_199f6d() == 1;
+	bool alone = session_party_local_player_count() == 1;
 
-	if (!function_1900a5(controller_index) && (alone || function_1900be() == 1))
+	if (!player_slot_is_guest(controller_index) && (alone || player_slots_count_online_accounts() == 1))
 	{
-		function_199e3c(controller_index);
+		session_lobby_begin_leave(controller_index);
 		g_4ee4e0 = true;
 	}
 	else
@@ -161,39 +161,39 @@ bool __stdcall mp_pause_game_quit_confirmed(long controller_index)
 // @retail 0x232cfc
 bool __stdcall mp_pause_game_end_game_confirmed(long controller_index)
 {
-	function_19a1bd();
+	session_party_request_game_end();
 	return true;
 }
 
 /* asks whether to quit, in the words that fit the game */
 // @retail 0x2329a7
-void mp_pause_game_list_choose_quit(c_class_1473c9 *screen, s_controller_reference **controller)
+void mp_pause_game_list_choose_quit(c_ui_screen *screen, s_controller_reference **controller)
 {
-	bool host = function_199ebc() == 1;
-	bool live = function_592f0();
-	bool alone = function_199f34() == 1;
+	bool host = session_party_player_count() == 1;
+	bool live = network_session_manager_is_leader();
+	bool alone = session_party_machine_count() == 1;
 	long dialog_id;
 
-	if (function_1999f9())
+	if (session_lobby_is_online())
 	{
 		long controller_index = (*controller)->controller_index;
 
-		if (function_1900a5(controller_index))
+		if (player_slot_is_guest(controller_index))
 		{
 			dialog_id = 0xba;
 		}
-		else if (function_1900be() != 1)
+		else if (player_slots_count_online_accounts() != 1)
 		{
-			if (function_1900ff(controller_index) > 0)
+			if (player_slot_count_guests(controller_index) > 0)
 			{
 				dialog_ok_show(screen->v20(), 0x88, screen->v21(), 1 << controller_index, 0, 0);
 				return;
 			}
 			dialog_id = 7;
 		}
-		else if (function_199971())
+		else if (session_lobby_is_matchmaking())
 		{
-			if (function_19a0c5())
+			if (session_hopper_has_party_limits())
 			{
 				if (host)
 				{
@@ -240,13 +240,13 @@ bool __stdcall mp_pause_game_controller_settings_only(long controller_index)
 {
 	bool result = true;
 
-	if (!function_1900a5(controller_index))
+	if (!player_slot_is_guest(controller_index))
 	{
-		if (function_1906da(controller_index))
+		if (player_slot_can_use_voice(controller_index))
 		{
 			result = false;
 		}
-		if (function_6c7e0())
+		if (online_is_logged_on())
 		{
 			result = false;
 		}
@@ -256,7 +256,7 @@ bool __stdcall mp_pause_game_controller_settings_only(long controller_index)
 
 /* the player settings */
 // @retail 0x232aff
-void mp_pause_game_list_choose_settings(c_class_1473c9 *screen, s_controller_reference **controller)
+void mp_pause_game_list_choose_settings(c_ui_screen *screen, s_controller_reference **controller)
 {
 	s_screen_parameters parameters;
 	long window;
@@ -267,20 +267,20 @@ void mp_pause_game_list_choose_settings(c_class_1473c9 *screen, s_controller_ref
 	{
 		window = screen->v21();
 		channel = screen->v20();
-		function_149f49((s_message *)&parameters, 0, 0, 1 << (*controller)->controller_index, channel, window, (long)function_231db5);
+		screen_parameters_initialize((s_message *)&parameters, 0, 0, 1 << (*controller)->controller_index, channel, window, (long)mp_controller_settings_screen_load);
 	}
 	else
 	{
 		window = screen->v21();
 		channel = screen->v20();
-		function_149f49((s_message *)&parameters, 0, 0, 1 << (*controller)->controller_index, channel, window, (long)function_23252e);
+		screen_parameters_initialize((s_message *)&parameters, 0, 0, 1 << (*controller)->controller_index, channel, window, (long)mp_player_settings_screen_load);
 	}
 	parameters.load(&parameters);
 }
 
 /* the handicap */
 // @retail 0x232b63
-void mp_pause_game_list_choose_handicap(c_class_1473c9 *screen, s_controller_reference **controller)
+void mp_pause_game_list_choose_handicap(c_ui_screen *screen, s_controller_reference **controller)
 {
 	s_screen_parameters parameters;
 	long window;
@@ -290,7 +290,7 @@ void mp_pause_game_list_choose_handicap(c_class_1473c9 *screen, s_controller_ref
 	parameters.field_c = 0;
 	window = screen->v21();
 	channel = screen->v20();
-	function_149f49((s_message *)&parameters, 0, 0, 1 << (*controller)->controller_index, channel, window, (long)function_2323c3);
+	screen_parameters_initialize((s_message *)&parameters, 0, 0, 1 << (*controller)->controller_index, channel, window, (long)handicap_settings_screen_load);
 	parameters.load(&parameters);
 }
 
@@ -301,7 +301,7 @@ bool mp_pause_game_can_change_teams()
 	bool result = false;
 	s_mp_pause_session_view *session = (s_mp_pause_session_view *)network_session_interface_get_data_4db0();
 
-	if (session && function_199967())
+	if (session && session_lobby_is_custom_game())
 	{
 		if ((TEST_FIELD_BIT(session->flag0) || TEST_FIELD_BIT(session->flag5)) && TEST_FIELD_BIT(session->flag6))
 		{
@@ -313,7 +313,7 @@ bool mp_pause_game_can_change_teams()
 
 /* change teams */
 // @retail 0x232bb4
-void mp_pause_game_list_choose_change_teams(c_class_1473c9 *screen, s_controller_reference **controller)
+void mp_pause_game_list_choose_change_teams(c_ui_screen *screen, s_controller_reference **controller)
 {
 	if (mp_pause_game_can_change_teams())
 	{
@@ -324,14 +324,14 @@ void mp_pause_game_list_choose_change_teams(c_class_1473c9 *screen, s_controller
 		parameters.field_c = 0;
 		window = screen->v21();
 		channel = screen->v20();
-		function_149f49((s_message *)&parameters, 0, 0, 1 << (*controller)->controller_index, channel, window, (long)function_23246a);
+		screen_parameters_initialize((s_message *)&parameters, 0, 0, 1 << (*controller)->controller_index, channel, window, (long)mp_change_teams_screen_load);
 		parameters.load(&parameters);
 	}
 }
 
 /* the controller settings */
 // @retail 0x232c05
-void mp_pause_game_list_choose_squad_privacy(c_class_1473c9 *screen, s_controller_reference **controller)
+void mp_pause_game_list_choose_squad_privacy(c_ui_screen *screen, s_controller_reference **controller)
 {
 	s_screen_parameters parameters;
 	long window;
@@ -340,17 +340,17 @@ void mp_pause_game_list_choose_squad_privacy(c_class_1473c9 *screen, s_controlle
 	parameters.field_c = 0;
 	window = screen->v21();
 	channel = screen->v20();
-	function_149f49((s_message *)&parameters, 0, 0, 1 << (*controller)->controller_index, channel, window, (long)function_2325fb);
+	screen_parameters_initialize((s_message *)&parameters, 0, 0, 1 << (*controller)->controller_index, channel, window, (long)squad_privacy_screen_load);
 	parameters.load(&parameters);
 }
 
 /* asks whether to end the game */
 // @retail 0x232c4d
-void mp_pause_game_list_choose_end_game(c_class_1473c9 *screen, s_controller_reference **controller)
+void mp_pause_game_list_choose_end_game(c_ui_screen *screen, s_controller_reference **controller)
 {
-	long state = function_19989d();
+	long state = session_lobby_get_mode();
 
-	if (function_592f0() && state != 6)
+	if (network_session_manager_is_leader() && state != 6)
 	{
 		dialog_choice_show_default(screen->v20(), screen->v21(), 1 << (*controller)->controller_index, mp_pause_game_end_game_confirmed, 0xaf);
 		screen->start_animation(3);
@@ -372,21 +372,21 @@ bool c_mp_pause_game_list_item::v10(s_widget_event *event)
 		get_screen()->start_animation(3);
 		return true;
 	}
-	return c_class_14750b::v10(event);
+	return c_ui_list_entry::v10(event);
 }
 
 /* the pause list's items: quit, settings, handicap, change teams (when
    allowed), squad privacy (on Xbox Live) and end game (when it may end) */
 // @retail 0x232708
 c_mp_pause_game_list::c_mp_pause_game_list(word user_flags) :
-	c_class_1474e8(user_flags),
+	c_ui_item_list(user_flags),
 	handler(this, (list_item_method)&c_mp_pause_game_list::handle_item)
 {
-	long state = function_19989d();
-	bool can_end = function_592f0() && state != 6;
+	long state = session_lobby_get_mode();
+	bool can_end = network_session_manager_is_leader() && state != 6;
 
 	data = user_interface_data_new("mp pause game list", 6, 4);
-	function_16b790(data);
+	record_pool_activate(data);
 	((s_list_item_datum *)data->data)[record_pool_allocate(data) & 0xffff].item = 0;
 	((s_list_item_datum *)data->data)[record_pool_allocate(data) & 0xffff].item = 1;
 	((s_list_item_datum *)data->data)[record_pool_allocate(data) & 0xffff].item = 2;
@@ -394,7 +394,7 @@ c_mp_pause_game_list::c_mp_pause_game_list(word user_flags) :
 	{
 		((s_list_item_datum *)data->data)[record_pool_allocate(data) & 0xffff].item = 3;
 	}
-	if (function_592f0() && !function_1999b3())
+	if (network_session_manager_is_leader() && !session_lobby_is_offline())
 	{
 		((s_list_item_datum *)data->data)[record_pool_allocate(data) & 0xffff].item = 4;
 	}
@@ -411,7 +411,7 @@ void c_mp_pause_game_list::handle_item(s_controller_reference **controller, long
 {
 	if (*item != NONE)
 	{
-		c_class_1473c9 *screen = get_screen();
+		c_ui_screen *screen = get_screen();
 		s_list_item_datum *datum = &((s_list_item_datum *)data->data)[*item & 0xffff];
 
 		s_list_item_datum *const *datum_reference = &datum;
@@ -443,7 +443,7 @@ void c_mp_pause_game_list::handle_item(s_controller_reference **controller, long
 // @retail 0x23296e
 void c_mp_pause_game_screen::v3()
 {
-	c_class_1a2c81 *bitmap = find_child(8, 4, false);
+	c_ui_widget *bitmap = find_child(8, 4, false);
 
 	if (bitmap)
 	{
@@ -454,5 +454,5 @@ void c_mp_pause_game_screen::v3()
 			bitmap->value6e = ((s_player_slot_pause_view *)g_54e8e0)[controller].bitmap_shown;
 		}
 	}
-	c_class_1a2c81::v3();
+	c_ui_widget::v3();
 }

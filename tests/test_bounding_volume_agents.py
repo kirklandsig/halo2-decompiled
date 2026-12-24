@@ -23,11 +23,11 @@ ENTRIES = {
     0x2e6d70: 'lane_b_bv_agent::lane_b_bv_agent',
     0x2e6e90: 'lane_b_bv_agent::process_collision',
     0x2e7030: 'lane_b_bv_agent::linear_cast',
-    0x2e71f0: 'function_2e71f0',
+    0x2e71f0: 'havok_bounding_volume_query_linear_cast',
     0x2e7370: 'lane_b_bv_agent::get_closest_points',
-    0x2e7510: 'function_2e7510',
+    0x2e7510: 'havok_bounding_volume_query_closest_points',
     0x2e7670: 'lane_b_bv_agent::get_penetrations',
-    0x2e7710: 'function_2e7710',
+    0x2e7710: 'havok_bounding_volume_query_penetrations',
     0x2e77d0: 'lane_b_bv_agent::update_filter',
 }
 
@@ -35,7 +35,7 @@ ENTRIES = {
 def symbol(symbols, name):
     found = {s.va for s in symbols.find(name)}
     if name == 'lane_b_bv_agent::lane_b_bv_agent':
-        found = {s.va for s in symbols.find(name) if 'PBUbody_2ea940@@' in s.name}
+        found = {s.va for s in symbols.find(name) if 'PBUs_havok_child_query_body@@' in s.name}
     assert len(found) == 1, (name, found)
     return found.pop()
 

@@ -1,35 +1,35 @@
 /* PHYSICS_PART_TABLES.H: the shape objects that tags hold in place
    (physics_part_tables.cpp constructs the biped and creature ones,
-   unknown_1ea960.cpp those of a physics model). */
+   physics_model_shapes.cpp those of a physics model). */
 
 #ifndef PHYSICS_PART_TABLES_H
 #define PHYSICS_PART_TABLES_H
 
-#include "unknown_11c920.h"
+#include "base_definitions.h"
 #include <xmmintrin.h>
 #include <stddef.h>
 
 struct s_extent_transform;
-struct ray_2de9e0;
-struct hit_2de9e0;
-struct description_2deb20;
+struct s_havok_child_ray;
+struct s_havok_child_ray_hit;
+struct s_havok_child_collidable;
 
-class answer_2de9e0
+class c_havok_child_ray_result
 {
 public:
-	answer_2de9e0() {}
+	c_havok_child_ray_result() {}
 	char value;
 };
 
-struct descriptor_2decd0;
-struct descriptor_2ddca0;
-struct transform_2de0f0;
-struct bounds_2de0f0;
-struct answer_2deda0;
-struct segment_2deda0;
-struct hit_2deda0;
-struct body_2df110;
-class collector_2df110;
+struct s_havok_sphere_vertex_layout;
+struct s_havok_capsule_vertex_layout;
+struct s_havok_shape_transform;
+struct s_havok_shape_bounds;
+struct s_havok_sphere_cast_answer;
+struct s_havok_sphere_cast_segment;
+struct s_havok_sphere_ray_hit;
+struct s_havok_hit_body_view;
+class c_havok_ray_hit_collector;
 
 /* a shape object: a virtual table, the value 0x80 at +6 and 0 (or the tag
    element it belongs to) at +8 */
@@ -66,10 +66,10 @@ public:
 	float radius;
 
 	virtual long shape_kind() const = 0;
-	virtual void get_bounds(transform_2de0f0 const &transform, float tolerance, bounds_2de0f0 &out) const = 0;
+	virtual void get_bounds(s_havok_shape_transform const &transform, float tolerance, s_havok_shape_bounds &out) const = 0;
 	virtual float reach(__m128 const *direction) const;
-	virtual answer_2deda0 cast_ray(segment_2deda0 const *segment, hit_2deda0 *hit) const = 0;
-	virtual void collect_hit(void const *query, body_2df110 const *body, collector_2df110 *collector) const;
+	virtual s_havok_sphere_cast_answer cast_ray(s_havok_sphere_cast_segment const *segment, s_havok_sphere_ray_hit *hit) const = 0;
+	virtual void collect_hit(void const *query, s_havok_hit_body_view const *body, c_havok_ray_hit_collector *collector) const;
 };
 
 /* the first shape of a pair */
@@ -82,9 +82,9 @@ public:
 
 	virtual void *v3();
 	virtual long shape_kind() const { return 4; }
-	virtual void get_bounds(transform_2de0f0 const &transform, float tolerance, bounds_2de0f0 &out) const;
-	virtual answer_2deda0 cast_ray(segment_2deda0 const *segment, hit_2deda0 *hit) const;
-	virtual descriptor_2decd0 get_descriptor() const;
+	virtual void get_bounds(s_havok_shape_transform const &transform, float tolerance, s_havok_shape_bounds &out) const;
+	virtual s_havok_sphere_cast_answer cast_ray(s_havok_sphere_cast_segment const *segment, s_havok_sphere_ray_hit *hit) const;
+	virtual s_havok_sphere_vertex_layout get_descriptor() const;
 	virtual __m128 *get_vertices(__m128 *out) const;
 	virtual void get_support(__m128 const *direction, __m128 *out) const;
 	virtual void gather(unsigned short const *indices, int count, __m128 *out) const;
@@ -116,8 +116,8 @@ public:
 	virtual long shape_kind() const;
 	virtual void get_bounds(s_extent_transform const *transform, float tolerance, __m128 *bounds);
 	virtual float reach(__m128 const &direction) const;
-	virtual answer_2de9e0 cast_ray(ray_2de9e0 const *ray, hit_2de9e0 *hit) const;
-	virtual void collect_hit(ray_2de9e0 const *ray, description_2deb20 const *body, void *collector) const;
+	virtual c_havok_child_ray_result cast_ray(s_havok_child_ray const *ray, s_havok_child_ray_hit *hit) const;
+	virtual void collect_hit(s_havok_child_ray const *ray, s_havok_child_collidable const *body, void *collector) const;
 };
 
 /* The segment's two endpoints occupy the last 32 bytes of the tag element. */
@@ -135,9 +135,9 @@ public:
 
 	virtual void *v3();
 	virtual long shape_kind() const { return 7; }
-	virtual void get_bounds(transform_2de0f0 const &transform, float tolerance, bounds_2de0f0 &out) const;
-	virtual answer_2deda0 cast_ray(segment_2deda0 const *segment, hit_2deda0 *hit) const;
-	virtual descriptor_2ddca0 get_descriptor() const;
+	virtual void get_bounds(s_havok_shape_transform const &transform, float tolerance, s_havok_shape_bounds &out) const;
+	virtual s_havok_sphere_cast_answer cast_ray(s_havok_sphere_cast_segment const *segment, s_havok_sphere_ray_hit *hit) const;
+	virtual s_havok_capsule_vertex_layout get_descriptor() const;
 	virtual long *get_vertex_storage(long index);
 	virtual void get_support(__m128 const *direction, __m128 *out) const;
 	virtual void gather(unsigned short const *offsets, int count, __m128 *out) const;

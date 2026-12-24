@@ -1,0 +1,109 @@
+// @flags /O2 /GL- /GX
+// Havok (third-party physics library): destroying and creating the
+// multisphere agent, and its kind used with the two bodies the other way round.
+#include "lane_b_multisphere_agents.h"
+#include <stddef.h>
+
+extern __declspec(align(16)) const unsigned long g_4124a0[4];
+
+struct s_havok_collection_agent_entry;
+class c_havok_keyed_agent_owner
+{
+public:
+	virtual void slot0(int flags) = 0;
+	long field_4;
+	long field_8;
+	s_havok_collection_agent_entry *entries;
+	int count;
+	void havok_collection_agent_cleanup();
+};
+
+typedef char assert_multisphere_children[
+	offsetof(lane_a_multisphere_agent, agents) == offsetof(c_havok_keyed_agent_owner, entries) &&
+	offsetof(lane_a_multisphere_agent, agents) + offsetof(lane_a_entry_storage, entry_count) == offsetof(c_havok_keyed_agent_owner, count) &&
+	sizeof(lane_a_sphere_entry) == 8 && offsetof(lane_a_sphere_entry, agent) == 4 ? 1 : -1];
+
+// Both sphere tables use the collection operation that releases every child,
+// then destroys the collection through its own deleting slot.
+void lane_a_multisphere_agent::cleanup()
+{
+	((c_havok_keyed_agent_owner *)this)->havok_collection_agent_cleanup();
+}
+
+// Tests each sphere for overlap through the agent kept for it until the collector has enough.
+// @retail 0x2e8c80 destructor lane_a_multisphere_agent
+
+// Tests each sphere for overlap through the agent kept for it until the collector has enough.
+// @retail 0x2e8e60 deleting lane_a_multisphere_agent
+
+// Tests each sphere for overlap through the agent kept for it until the collector has enough.
+// @retail 0x2e8ce0
+void lane_b_symmetric_multisphere_agent::havok_multisphere_agent_penetrations(s_havok_child_query_body const *a, void const *b, void const *input, void *collector)
+{
+	lane_b_flip_body_pair_collector flipped((lane_b_cd_body_pair_collector *)collector);
+	lane_a_multisphere_agent::havok_multisphere_agent_penetrations((s_havok_child_query_body const *)b, a, input, &flipped);
+}
+
+// Finds the closest points of each sphere through the agent kept for it.
+// @retail 0x2e8d40
+void lane_b_symmetric_multisphere_agent::havok_multisphere_agent_closest_points(s_havok_child_query_body const *a, void const *b, void const *input, void *collector)
+{
+	lane_b_flip_point_collector flipped((lane_b_cd_point_collector *)collector);
+	lane_a_multisphere_agent::havok_multisphere_agent_closest_points((s_havok_child_query_body const *)b, a, input, &flipped);
+}
+
+// Collects the contacts of each sphere through the agent kept for it.
+// @retail 0x2e8da0
+void lane_b_symmetric_multisphere_agent::havok_multisphere_agent_collect_contacts(s_havok_child_query_body const *a, void const *b, void const *input, void *collector)
+{
+	lane_b_collision_output *output = (lane_b_collision_output *)collector;
+	long i = output->points->count;
+	lane_a_multisphere_agent::havok_multisphere_agent_collect_contacts((s_havok_child_query_body const *)b, a, input, collector);
+	for (; i < output->points->count; ++i)
+	{
+		__m128 &normal = output->points->data[i].normal;
+		normal = _mm_xor_ps(normal, *(const __m128 *)g_4124a0);
+	}
+}
+
+// Creates the agent for a multisphere against another shape.
+// @retail 0x2e8e00
+lane_a_multisphere_agent *__cdecl havok_multisphere_agent_create(s_havok_child_query_body const *a, s_havok_child_query_body const *b, lane_a_dispatch *const *input, void *manager)
+{
+	return new lane_a_multisphere_agent(a, b, input, manager);
+}
+
+// Casts each sphere along the path, always through the agent kept for the first sphere.
+// @retail 0x2e8e90
+void lane_b_symmetric_multisphere_agent::havok_multisphere_agent_linear_cast(s_havok_child_query_body const *a, void const *b, void const *input, void *collector, void *start_collector)
+{
+	lane_b_linear_cast_input const *cast_input = (lane_b_linear_cast_input const *)input;
+	lane_b_linear_cast_input flipped_input;
+	flipped_input.collision = cast_input->collision;
+	flipped_input.unknown20 = cast_input->unknown20;
+	flipped_input.unknown24 = cast_input->unknown24;
+	flipped_input.path = _mm_xor_ps(cast_input->path, *(const __m128 *)g_4124a0);
+	lane_b_flip_cast_collector flipped(cast_input->path, (lane_b_cd_point_collector *)collector);
+	if (start_collector)
+	{
+		lane_b_flip_cast_collector flipped_start(cast_input->path, (lane_b_cd_point_collector *)start_collector);
+		lane_a_multisphere_agent::havok_multisphere_agent_linear_cast((s_havok_child_query_body const *)b, a, &flipped_input, &flipped, &flipped_start);
+	}
+	else
+	{
+		lane_a_multisphere_agent::havok_multisphere_agent_linear_cast((s_havok_child_query_body const *)b, a, &flipped_input, &flipped, 0);
+	}
+}
+
+// Creates the agent for a shape pair with a multisphere as the second shape.
+// @retail 0x2e8fb0 destructor lane_b_symmetric_multisphere_agent
+
+// Creates the agent for a shape pair with a multisphere as the second shape.
+// @retail 0x2e8f80 deleting lane_b_symmetric_multisphere_agent
+
+// Creates the agent for a shape pair with a multisphere as the second shape.
+// @retail 0x2e8fc0
+lane_a_multisphere_agent *__cdecl havok_multisphere_agent_create_swapped(s_havok_child_query_body const *a, s_havok_child_query_body const *b, lane_a_dispatch *const *input, void *manager)
+{
+	return new lane_b_symmetric_multisphere_agent(a, b, input, manager);
+}

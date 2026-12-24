@@ -1,0 +1,28 @@
+// @flags /O2 /Gr
+/* ACTOR_FIRING_POSITION_REQUEST.CPP: choosing a reference for an actor to follow */
+
+#include "base_definitions.h"
+#include "globals.h"
+#include "slot_handler.h"
+#include "actor_firing_position_request.h"
+
+void __stdcall firing_position_search_prepare(long actor_index, s_firing_position_request const *request);
+s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_firing_position_request const *request, s_firing_position_candidate_view *entries, short count, s_firing_position_candidate_view *reported_entry, long *reported_owner, byte *scratch, bool *unknown3);
+
+// Prepares the search, gathers up to 512 candidates and returns the selected firing position or none.
+// @retail 0x2605d0
+s_reference actor_find_firing_position(long actor_index, s_firing_position_request const *request, s_firing_position_candidate_view *reported_entry, long *reported_owner, byte *scratch, bool *unknown3)
+{
+	s_actor_view *actor = actor_get(actor_index);
+	s_firing_position_candidate_view entries[0x200];
+
+	if (actor->unknown007)
+		return g_470fa0;
+
+	firing_position_search_prepare(actor_index, request);
+	if (actor->unknown220)
+		actor->unknown3f2 = true;
+
+	short count = firing_position_collect_candidates(actor_index, entries, 0x200, request);
+	return firing_position_select_best_candidate(actor_index, request, entries, count, reported_entry, reported_owner, scratch, unknown3);
+}

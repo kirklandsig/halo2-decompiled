@@ -1,0 +1,276 @@
+// @flags /O2 /arch:SSE /Gr
+/* UNIT_EYE_POSITION.CPP: the point a unit sees from (its eyes, its seat's
+   camera marker, or its head marker) */
+
+#include "base_definitions.h"
+#include "globals.h"
+#include "real_math_types.h"
+#include "actor_shared_records.h"
+
+/* the unit as this file reads it */
+struct s_unit_eye_object
+{
+	long definition_index;
+	byte unknown04[0x14 - 0x4];
+	long parent_index;
+	byte unknown18[0xa0 - 0x18];
+	real scale;
+	byte unknowna4[0xaa - 0xa4];
+	byte type;
+	byte unknownab[0xb4 - 0xab];
+	long attachment_index;
+	byte unknownb8[0x10a - 0xb8];
+	word flags10a_0 : 1;
+	word flags10a_1 : 1;
+	word flags10a_2 : 1;
+	word : 13;
+	byte unknown10c[0x168 - 0x10c];
+	vector3f forward;
+	byte unknown174[0x1fc - 0x174];
+	short seat_index;
+	byte unknown1fe[0x24c - 0x1fe];
+	long unknown24c;
+	byte unknown250[0x2c4 - 0x250];
+	real crouch;
+	byte unknown2c8[0x348 - 0x2c8];
+	word : 13;
+	word flags348_13 : 1;
+	word : 2;
+	byte unknown34a[0x3dc - 0x34a];
+	byte unknown3dc;
+	byte unknown3dd[0x3f8 - 0x3dd];
+	bool unknown3f8;
+};
+
+struct s_unit_eye_object_header
+{
+	byte unknown00[8];
+	s_unit_eye_object *object;
+};
+
+/* a seat of a unit's tag (0xb0 bytes) */
+struct s_unit_eye_seat
+{
+	byte unknown00[8];
+	long marker_name;
+	byte unknown0c[0x60 - 0xc];
+	long camera_marker_name;
+	byte unknown64[0xb0 - 0x64];
+};
+
+/* a unit's tag */
+struct s_unit_eye_definition
+{
+	byte unknown00[0x1c8];
+	long seat_count;
+	s_unit_eye_seat *seats;
+	byte unknown1d0[0x218 - 0x1d0];
+	real standing_height;
+	real crouching_height;
+};
+
+/* an entry of g_51e9b8 (0xa0 bytes) */
+struct s_unit_eye_attachment
+{
+	byte unknown00[0x18];
+	char index;
+	byte unknown19[0x70 - 0x19];
+	struct s_unit_eye_attachment_element
+	{
+		byte unknown00[0x40];
+		struct
+		{
+			byte unknown00[0x3c];
+			struct
+			{
+				byte unknown00[0x70];
+				point3f position;
+			} *data;
+		} *definition;
+		byte unknown44[0x60 - 0x44];
+	} *elements;
+	long element_count;
+	byte unknown78[0xa0 - 0x78];
+};
+
+#define EYE_OBJECT(index) (((s_unit_eye_object_header *)g_4e0300->data)[(index) & 0xffff].object)
+#define EYE_DEFINITION(index) ((s_unit_eye_definition *)g_4e3b44[(index) & 0xffff].bytes)
+
+point3f *object_get_world_position(long object_index, point3f *result);
+vector3f *vector3f_get_up_for_forward(vector3f const *v, vector3f *out);
+real vector3f_normalize_get_length(vector3f *v);
+void biped_camera_apply_pitch_offset(long unit_index, point3f *origin, vector3f *forward, vector3f *up);
+
+// Checks whether a biped is in its sixth physics mode with that mode's two flags set.
+// @retail 0xe0dc0
+bool biped_is_grabbing(long unit_index)
+{
+	s_unit_eye_object *unit = EYE_OBJECT(unit_index);
+	bool result = false;
+
+	if (unit->unknown3dc == 6 && unit->unknown3f8 && TEST_FIELD_BIT(unit->flags348_13))
+	{
+		result = true;
+	}
+	return result;
+}
+
+/* the attachment's selected element, or NONE */
+static __forceinline short attachment_element_index_b9ef0(s_unit_eye_attachment const *attachment)
+{
+	if (attachment->index >= 0 && attachment->index < attachment->element_count)
+		return attachment->index;
+	return NONE;
+}
+
+/* the outermost parent of an object */
+static __forceinline long root_object_index_b9ef0(long object_index)
+{
+	long root_index = NONE;
+	long index = object_index;
+
+	while (index != NONE)
+	{
+		root_index = index;
+		index = EYE_OBJECT(index)->parent_index;
+	}
+	return root_index;
+}
+
+// Gets the center of the physics body of an object's topmost parent, or the object's own position.
+// @retail 0xb9ef0
+point3f *object_get_center_of_mass(long object_index, point3f *result)
+{
+	long root_index = root_object_index_b9ef0(object_index);
+	long attachment_index;
+
+	s_unit_eye_object *root_object = EYE_OBJECT(root_index);
+	s_unit_eye_object *const *root_reference = &root_object;
+	attachment_index = (*root_reference)->attachment_index;
+	if (attachment_index != NONE)
+	{
+		s_unit_eye_attachment *attachment = &((s_unit_eye_attachment *)g_51e9b8->data)[attachment_index & 0xffff];
+		long element_index = attachment_element_index_b9ef0(attachment);
+
+		if (element_index != NONE)
+		{
+			point3f const *position = &attachment->elements[element_index].definition->data->position;
+			return real_point3d_set(result, position->x, position->y, position->z);
+		}
+	}
+	object_get_world_position(object_index, result);
+	return result;
+}
+
+/* a compiler barrier after the eye-height raise: retail schedules the raise as a block of its own
+   (the constant one is loaded ahead of the crouching height only when the block ends at the z store) */
+extern "C" void _ReadWriteBarrier(void);
+#pragma intrinsic(_ReadWriteBarrier)
+// Finds the point a unit sees from: its eyes, its seat's camera marker or its head marker.
+// @retail 0xcafc0
+void unit_get_eye_position(long unit_index, point3f *position)
+{
+	s_unit_eye_object_header *objects = (s_unit_eye_object_header *)g_4e0300->data;
+	s_unit_eye_object *unit = objects[unit_index & 0xffff].object;
+	s_unit_eye_definition *definition = EYE_DEFINITION(objects[unit_index & 0xffff].object->definition_index);
+
+	if (unit->parent_index == NONE && !TEST_FIELD_BIT(unit->flags10a_2) && !unit->type)
+	{
+		s_unit_eye_definition *local_98b918 = EYE_DEFINITION(unit->definition_index);
+		real crouch;
+		point3f origin;
+		vector3f forward;
+		vector3f offset;
+		s_collision_test_result collision;
+
+		object_get_world_position(unit_index, position);
+		crouch = biped_is_grabbing(unit_index) ? 0.0f : unit->crouch;
+		real standing_height = (1.0f - crouch) * local_98b918->standing_height;
+		real crouching_height = local_98b918->crouching_height * crouch;
+		position->z += (standing_height + crouching_height) * unit->scale;
+		_ReadWriteBarrier();
+		origin = *position;
+		collision.unknown24 = NONE;
+		forward = unit->forward;
+		{
+			vector3f up;
+
+			vector3f_get_up_for_forward(&forward, &up);
+			biped_camera_apply_pitch_offset(unit_index, &origin, &forward, &up);
+		}
+		offset.i = origin.x - position->x;
+		offset.j = origin.y - position->y;
+		offset.k = origin.z - position->z;
+		if (vector3f_normalize_get_length(&offset) > g_45dbd8)
+		{
+			point3f point;
+
+			vector3f_assign(&forward, offset.i * -0.25f, offset.j * -0.25f, offset.k * -0.25f);
+			if (collision_trace_line(0x4808c2d, position, &forward, NONE, NONE, &collision))
+			{
+				real t = *(real *)&collision.unknown00[4] * 0.9f;
+
+				point.x = forward.i * t + position->x;
+				point.y = forward.j * t + position->y;
+				point.z = forward.k * t + position->z;
+			}
+			else
+			{
+				point = collision.point;
+			}
+			if (collision_trace_line(0x4808c2d, &point, &offset, NONE, NONE, &collision))
+			{
+				vector3f to_origin;
+				vector3f to_collision;
+
+				vector3d_from_points3d(&point, &collision.point, &to_collision);
+				vector3d_from_points3d(&point, &origin, &to_origin);
+				if (dot3f(&to_collision, &offset) < dot3f(&to_origin, &offset) + 0.05f)
+				{
+					position->x = collision.point.x - offset.i * 0.05f;
+					position->y = collision.point.y - offset.j * 0.05f;
+					position->z = collision.point.z - offset.k * 0.05f;
+					return;
+				}
+			}
+			*position = origin;
+		}
+	}
+	else if (unit->parent_index == NONE)
+	{
+		s_object_marker marker;
+
+		if (unit->unknown24c != NONE)
+		{
+			s_unit_eye_object *seated = objects[unit->unknown24c & 0xffff].object;
+
+			if (seated->seat_index != NONE)
+			{
+				object_find_markers(unit_index, definition->seats[seated->seat_index].marker_name, &marker, 1, false);
+				*position = marker.matrix.position;
+				return;
+			}
+		}
+		object_find_markers(unit_index, 0x4000095, &marker, 1, false);
+		*position = marker.matrix.position;
+	}
+	else
+	{
+		object_get_center_of_mass(unit->parent_index, position);
+		if (unit->seat_index != NONE)
+		{
+			long parent_index = unit->parent_index;
+			s_unit_eye_object *parent = EYE_OBJECT(parent_index);
+			s_unit_eye_seat *seat = &EYE_DEFINITION(parent->definition_index)->seats[unit->seat_index];
+
+			if (parent->type != 1 || seat->camera_marker_name)
+			{
+				s_object_marker marker;
+
+				object_find_markers(parent_index, seat->camera_marker_name, &marker, 1, false);
+				*position = marker.matrix.position;
+			}
+		}
+	}
+}
+#pragma function(_ReadWriteBarrier)

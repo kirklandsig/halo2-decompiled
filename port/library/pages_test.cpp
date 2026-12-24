@@ -1,6 +1,6 @@
 /* Exercise the real network holder, derived constructor, heap and game virtual callers. */
-#include "unknown_096ed0.h"
-#include "unknown_1a1940.h"
+#include "replication_entity_channel.h"
+#include "ring_buffer_and_page_heap.h"
 #include <new>
 #include "checks.h"
 
@@ -19,7 +19,7 @@ extern "C" void __cdecl observe_page_delete(void *block)
 }
 
 s_network_heap_globals g_network_heap;
-void *function_96e90(long size);
+void *network_heap_allocate(long size);
 static byte arena[0x25000] __attribute__((aligned(4096)));
 static byte tiny[0x2000] __attribute__((aligned(4096)));
 
@@ -40,8 +40,8 @@ static void normal_heap()
         return;
     g_4d87f8 = g;
     CHECK("holder starts empty", g->allocator && !g->count && !*counter);
-    byte *a = (byte *)function_96e90(13);
-    byte *b = (byte *)function_96e90(15);
+    byte *a = (byte *)network_heap_allocate(13);
+    byte *b = (byte *)network_heap_allocate(15);
     CHECK("game allocation counts both", a && b && a != b && g->count == 2);
     if (!a || !b)
         return;
@@ -64,19 +64,19 @@ static void normal_heap()
     g->allocator->release(a, -1);
     g->allocator->compact(0);
     CHECK("partial page survives compact", *counter == 1 && b[14] == 0xa6);
-    byte *again = (byte *)function_96e90(16);
+    byte *again = (byte *)network_heap_allocate(16);
     CHECK("released slot reused", again == a && g->count == 2);
     query_and_release(g, again, 16);
     query_and_release(g, b, 15);
     g->allocator->compact(0);
     CHECK("empty page returned", !*counter && !g->count);
-    byte *empty = (byte *)function_96e90(0);
+    byte *empty = (byte *)network_heap_allocate(0);
     CHECK("empty state has a releasable address", empty && g->allocator->get_info(empty, &info) && info == 0);
     query_and_release(g, empty, 0);
-    CHECK("invalid requests leave count intact", !function_96e90(-1) && !function_96e90(0x7fffffff) && !g->count);
+    CHECK("invalid requests leave count intact", !network_heap_allocate(-1) && !network_heap_allocate(0x7fffffff) && !g->count);
 
-    byte *medium = (byte *)function_96e90(1025);
-    byte *large = (byte *)function_96e90(65537);
+    byte *medium = (byte *)network_heap_allocate(1025);
+    byte *large = (byte *)network_heap_allocate(65537);
     CHECK("two page classes", medium && large && medium != large && *counter >= 19);
     if (medium && large) {
         memset(medium, 0x6f, 1025);
@@ -105,17 +105,17 @@ static void exhaustion()
     void *blocks[128] = {};
     bool all = true;
     for (unsigned i = 0; i < 128; ++i) {
-        blocks[i] = function_96e90(32);
+        blocks[i] = network_heap_allocate(32);
         all &= blocks[i] != 0;
     }
     CHECK("one hundred twenty eight slots on one page", all && *counter == 1 && g->count == 128);
-    CHECK("game compact and retry fails cleanly when full", !function_96e90(32) && g->count == 128);
+    CHECK("game compact and retry fails cleanly when full", !network_heap_allocate(32) && g->count == 128);
     for (unsigned i = 0; i < 128; ++i)
         allocator_globals_release(g, blocks[i]);
     CHECK("empty span is cached for its class", !g->count && *counter == 1);
-    byte *whole = (byte *)function_96e90(4096);
+    byte *whole = (byte *)network_heap_allocate(4096);
     CHECK("game compact and retry lends the page to another class", whole == tiny + 4096 && g->count == 1 && *counter == 1);
-    CHECK("oversize fails without losing existing block", !function_96e90(4097) && g->allocator->get_info(whole, 0));
+    CHECK("oversize fails without losing existing block", !network_heap_allocate(4097) && g->allocator->get_info(whole, 0));
     query_and_release(g, whole, 4096);
     g->~s_allocator_globals();
     CHECK("small heap balanced at teardown", !*counter);
@@ -152,7 +152,7 @@ static void startup_heap()
     if (!g || !g->allocator || !counter)
         return;
     g_4d87f8 = g;
-    CHECK("empty provider refuses the game retry", !function_96e90(16) && !g->count && !*counter);
+    CHECK("empty provider refuses the game retry", !network_heap_allocate(16) && !g->count && !*counter);
     g->~s_allocator_globals();
     CHECK("empty provider balances teardown", !storage[0] && !*counter);
     g_4d87f8 = 0;

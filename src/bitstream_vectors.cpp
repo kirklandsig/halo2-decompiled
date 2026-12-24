@@ -1,0 +1,182 @@
+/* BITSTREAM_VECTORS.CPP: the bit stream module's codecs that retail compiled
+   with the small helpers (a boolean write, vector normalization, the
+   direction decode) expanded inline. The stream primitives they call are in
+   bitstream_reading_and_writing.cpp */
+
+#include "base_definitions.h"
+#include "real_math_types.h"
+#include "globals.h"
+#include "bitstream.h"
+#include "bitstream_vectors.h"
+#include "normalize3d.h"
+#include "slot_handler.h"
+#include <math.h>
+
+static __forceinline long real_to_long(real value);
+#include <string.h>
+
+// @flags /O2 /Gr /arch:SSE
+
+/* the 20 icosahedron faces (retail 0x475480..0x475890) */
+s_direction_face g_475480[20] =
+{
+	{ 1.0f, { { { 0.0f, 0.0f, 1.0f } }, { { 0.934171975f, -0.356822014f, 0.0f } }, { { 0.356822014f, 0.934171975f, 0.0f } } }, { { 0.0f, 1.61803401f, -1.0f } } },
+	{ 1.0f, { { { 0.0f, 0.0f, -1.0f } }, { { -0.934171975f, -0.356822014f, 0.0f } }, { { -0.356822014f, 0.934171975f, 0.0f } } }, { { 0.0f, 1.61803401f, 1.0f } } },
+	{ 1.0f, { { { -0.5f, 0.809017003f, -0.309017003f } }, { { -0.866024971f, -0.467085987f, 0.178411007f } }, { { 0.0f, 0.356822014f, 0.934171975f } } }, { { 1.0f, 0.0f, 1.61803401f } } },
+	{ 1.0f, { { { 0.5f, -0.809017003f, 0.309017003f } }, { { 0.645497024f, 0.110264003f, -0.755761027f } }, { { 0.57735002f, 0.57735002f, 0.57735002f } } }, { { 0.0f, 1.61803401f, 1.0f } } },
+	{ 1.0f, { { { 0.5f, 0.809017003f, -0.309017003f } }, { { -0.645497024f, 0.110264003f, -0.755761027f } }, { { -0.57735002f, 0.57735002f, 0.57735002f } } }, { { -1.0f, 0.0f, 1.61803401f } } },
+	{ 1.0f, { { { 0.5f, -0.809017003f, -0.309017003f } }, { { -0.866024971f, -0.467085987f, -0.178411007f } }, { { 0.0f, 0.356822014f, -0.934171975f } } }, { { 0.0f, 1.61803401f, -1.0f } } },
+	{ 1.0f, { { { -0.5f, 0.809017003f, 0.309017003f } }, { { 0.645497024f, 0.110264003f, 0.755761027f } }, { { 0.57735002f, 0.57735002f, -0.57735002f } } }, { { 1.0f, 0.0f, -1.61803401f } } },
+	{ 1.0f, { { { -0.5f, -0.809017003f, -0.309017003f } }, { { -0.645497024f, 0.110264003f, 0.755761027f } }, { { -0.57735002f, 0.57735002f, -0.57735002f } } }, { { 0.0f, 1.61803401f, -1.0f } } },
+	{ 1.0f, { { { 0.0f, 0.0f, -1.0f } }, { { 0.934171975f, 0.356822014f, 0.0f } }, { { 0.356822014f, -0.934171975f, 0.0f } } }, { { 0.0f, -1.61803401f, 1.0f } } },
+	{ 1.0f, { { { 0.0f, 0.0f, 1.0f } }, { { -0.934171975f, 0.356822014f, 0.0f } }, { { -0.356822014f, -0.934171975f, 0.0f } } }, { { 0.0f, -1.61803401f, -1.0f } } },
+	{ 1.0f, { { { 0.5f, 0.809017003f, 0.309017003f } }, { { -0.866024971f, 0.467085987f, 0.178411007f } }, { { 0.0f, -0.356822014f, 0.934171975f } } }, { { 0.0f, -1.61803401f, 1.0f } } },
+	{ 1.0f, { { { -0.5f, -0.809017003f, -0.309017003f } }, { { 0.645497024f, -0.110264003f, -0.755761027f } }, { { 0.57735002f, -0.57735002f, 0.57735002f } } }, { { 1.0f, 0.0f, 1.61803401f } } },
+	{ 1.0f, { { { -0.5f, 0.809017003f, 0.309017003f } }, { { -0.645497024f, -0.110264003f, -0.755761027f } }, { { -0.57735002f, -0.57735002f, 0.57735002f } } }, { { 0.0f, -1.61803401f, 1.0f } } },
+	{ 1.0f, { { { -0.5f, -0.809017003f, 0.309017003f } }, { { -0.866024971f, 0.467085987f, -0.178411007f } }, { { 0.0f, -0.356822014f, -0.934171975f } } }, { { 1.0f, 0.0f, -1.61803401f } } },
+	{ 1.0f, { { { 0.5f, 0.809017003f, -0.309017003f } }, { { 0.645497024f, -0.110264003f, 0.755761027f } }, { { 0.57735002f, -0.57735002f, -0.57735002f } } }, { { 0.0f, -1.61803401f, -1.0f } } },
+	{ 1.0f, { { { 0.5f, -0.809017003f, 0.309017003f } }, { { -0.645497024f, -0.110264003f, 0.755761027f } }, { { -0.57735002f, -0.57735002f, -0.57735002f } } }, { { -1.0f, 0.0f, -1.61803401f } } },
+	{ 1.0f, { { { -0.309017003f, -0.5f, 0.809017003f } }, { { 0.178411007f, -0.866024971f, -0.467085987f } }, { { 0.934171975f, 0.0f, 0.356822014f } } }, { { 1.61803401f, 1.0f, 0.0f } } },
+	{ 1.0f, { { { 0.309017003f, 0.5f, 0.809017003f } }, { { 0.178411007f, -0.866024971f, 0.467085987f } }, { { 0.934171975f, 0.0f, -0.356822014f } } }, { { 1.0f, 0.0f, -1.61803401f } } },
+	{ 1.0f, { { { -0.309017003f, 0.5f, -0.809017003f } }, { { -0.178411007f, -0.866024971f, -0.467085987f } }, { { -0.934171975f, 0.0f, 0.356822014f } } }, { { -1.0f, 0.0f, 1.61803401f } } },
+	{ 1.0f, { { { 0.309017003f, -0.5f, -0.809017003f } }, { { -0.178411007f, -0.866024971f, 0.467085987f } }, { { -0.934171975f, 0.0f, -0.356822014f } } }, { { -1.61803401f, 1.0f, 0.0f } } }
+};
+
+/* the decode path's normalization: the length of the stored components,
+   then each component scaled by its inverse */
+static __forceinline real normalize_decoded_direction(vector3f *v)
+{
+	real m = (real)sqrt(v->i * v->i + (v->j * v->j + v->k * v->k));
+	if (!(fabs(m) < k_real_epsilon))
+	{
+		real inv = 1.f / m;
+		v->i = inv * v->i;
+		v->j = inv * v->j;
+		v->k = v->k * inv;
+		return m;
+	}
+	return 0.f;
+}
+
+// Writes one bit if there is room, and moves the position on in any case.
+// @retail 0x194830
+void bitstream_write_flag(s_bitstream *stream, bool value)
+{
+	if (stream->size_in_bytes * 8 - stream->bit_position >= 1 && value)
+		stream->data[stream->bit_position / 8] |= (byte)(1 << (stream->bit_position % 8));
+	stream->bit_position++;
+}
+
+// Writes a vector as its direction and its length, or one bit if it is too short to matter.
+// @retail 0x194c10
+void bitstream_write_direction_and_length(s_bitstream *stream, vector3f const *vector, real lo, real hi, long bits)
+{
+	vector3f direction = *vector;
+	real magnitude = normalize3d(&direction);
+	if (magnitude > hi)
+		magnitude = hi;
+	if (magnitude >= lo)
+	{
+		bitstream_write_flag(stream, false);
+		bitstream_write_direction(stream, &direction);
+		bitstream_write_logarithmic_real(stream, magnitude, lo, hi, bits);
+	}
+	else
+		bitstream_write_flag(stream, true);
+}
+
+/* the direction an index names: a 64 x 64 grid point on one face of the
+   direction table, built in the output itself (its third component zero),
+   then that face's scale, axes and origin applied to it */
+static __forceinline void decode_direction(long index, vector3f *direction)
+{
+	direction->k = 0.f;
+	direction->i = (real)(index & 0x3f) * (1.f / 63.f);
+	direction->j = (real)((index >> 6) & 0x3f) * (1.f / 63.f);
+	direction->i = direction->i * 2.f;
+	direction->j = direction->j * 2.f;
+	real x = direction->i;
+	real y = direction->j;
+	real z = direction->k;
+	s_direction_face const *face = &g_475480[index >> 12];
+	if (face->scale != 1.f)
+	{
+		x = face->scale * x;
+		y = face->scale * y;
+		z = face->scale * z;
+	}
+	direction->i = z * face->axes[2].i + y * face->axes[1].i + x * face->axes[0].i + face->origin.i;
+	direction->j = z * face->axes[2].j + y * face->axes[1].j + x * face->axes[0].j + face->origin.j;
+	direction->k = z * face->axes[2].k + y * face->axes[1].k + x * face->axes[0].k + face->origin.k;
+}
+
+// Writes a forward direction and the angle of the up vector around it.
+// @retail 0x194d30
+void bitstream_write_forward_and_up(s_bitstream *stream, vector3f const *up, vector3f const *forward)
+{
+	vector3f direction;
+	if (!(fabs(forward->i - g_4687b0->i) < k_real_epsilon && fabs(forward->j - g_4687b0->j) < k_real_epsilon && fabs(forward->k - g_4687b0->k) < k_real_epsilon))
+	{
+		long index = direction_pack_unit_vector(forward);
+		bitstream_write_flag(stream, false);
+		if ((dword)index >= k_direction_limit)
+		{
+			char message[256];
+			message[0] = 0;
+			csprintf_256(message, "%u exceeds max value of %u", index, k_direction_limit);
+		}
+		bitstream_write_number(stream, index, k_direction_bits);
+		decode_direction(index, &direction);
+		normalize_decoded_direction(&direction);
+	}
+	else
+	{
+		bitstream_write_flag(stream, true);
+		direction = *g_4687b0;
+	}
+	real angle = direction_get_roll_angle(&direction, up);
+	bitstream_write_number(stream, real_to_long((angle - -k_pi) * 40.42535400390625f), 8);
+}
+
+// Reads a vector that was written as its direction and its length.
+// @retail 0x195070
+void bitstream_read_direction_and_length(s_bitstream *stream, vector3f *out, real lo, real hi, long bits)
+{
+	if (!bitstream_read_flag(stream))
+	{
+		long index = (long)bitstream_read_number(stream, k_direction_bits);
+		vector3f direction;
+		decode_direction(index, &direction);
+		normalize_inline(&direction);
+		real magnitude = bitstream_read_logarithmic_real(stream, lo, hi, bits);
+		vector3f_assign(out, magnitude * direction.i, magnitude * direction.j, magnitude * direction.k);
+	}
+	else
+		*out = *g_4687a4;
+}
+
+// Tells whether two vectors have the same direction and length once written to a stream.
+// @retail 0x195370
+bool __fastcall vectors_match_when_encoded(vector3f const *a, vector3f const *b, real lo, real hi, long bits)
+{
+	vector3f direction_a = *a;
+	vector3f direction_b = *b;
+	real magnitude_a = normalize3d(&direction_a);
+	real magnitude_b = normalize3d(&direction_b);
+	bool short_a = lo > magnitude_a;
+	bool short_b = lo > magnitude_b;
+	bool near_a = !short_a && logarithmic_reals_match(magnitude_a, lo, lo, hi, bits);
+	bool near_b = !short_b && logarithmic_reals_match(magnitude_b, lo, lo, hi, bits);
+	if (!short_a || !short_b)
+	{
+		if (short_a || short_b)
+		{
+			bool other_near = short_a ? near_b : near_a;
+			if (!other_near)
+				return false;
+		}
+		if (!direction_a.quantized_equal(&direction_b) || !logarithmic_reals_match(magnitude_a, magnitude_b, lo, hi, bits))
+			return false;
+	}
+	return true;
+}

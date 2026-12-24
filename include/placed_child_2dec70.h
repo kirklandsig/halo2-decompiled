@@ -8,7 +8,7 @@
 #include "child_transform.h"
 #endif
 
-struct child_info_2dec70 : shape_info_2de750
+struct s_havok_transform_shape_input : s_havok_shape_description_header
 {
 	c_havok_reference_counted *child;
 	long unknown8;
@@ -16,9 +16,9 @@ struct child_info_2dec70 : shape_info_2de750
 	__m128 transform[4];
 };
 
-void __cdecl function_1c2480(void *object);
+void __cdecl havok_child_transform_free(void *object);
 
-class placed_child_2dec70 : public shape_2de750
+class c_havok_transform_shape : public c_havok_shape_base
 {
 public:
 	// the class's own operator new: a block with the class's tag; unlike
@@ -30,7 +30,7 @@ public:
 	}
 	static void __cdecl operator delete(void *object, allocation_category)
 	{
-		function_1c2480(object);
+		havok_child_transform_free(object);
 	}
 	static void operator delete(void *object)
 	{
@@ -38,19 +38,19 @@ public:
 		/* operator new records no size here, so the block is given back by the constant size, as retail's 0x1c24a0 does */
 		g_memory_2d88a0->release_block(object, 0x50, 0x22);
 #else
-		g_memory_2d88a0->release_block(object, ((referenced_2d88a0 *)object)->memory_size, 0x22);
+		g_memory_2d88a0->release_block(object, ((c_havok_referenced_object *)object)->memory_size, 0x22);
 #endif
 	}
 
 	c_havok_reference_counted *child;
 	__m128 transform[4];
 
-	placed_child_2dec70(child_info_2dec70 const &info);
+	c_havok_transform_shape(s_havok_transform_shape_input const &info);
 #if GAME_BUILD
 	/* The physics calls a shape through its table, so the whole game needs retail's ten slots: the destructor that
 	   drops the child (0x1c24a0) and the nine below, the functions of the child transform (c_child_transform,
 	   c_part_b), which has the same layout. verified at 0x4553f0 */
-	virtual ~placed_child_2dec70() { ((c_child_transform *)this)->c_child_transform::~c_child_transform(); }
+	virtual ~c_havok_transform_shape() { ((c_child_transform *)this)->c_child_transform::~c_child_transform(); }
 	virtual unsigned int v1(char *buffer, unsigned int size) { return part()->c_part_registry::v1(buffer, size); }  /* 0x2d7210 */
 	virtual void v2(char const *name) { part()->c_part_registry::v2(name); }                                        /* 0x2d7240 */
 	virtual void *v3() { return part()->c_part_b::v3(); }                                                           /* 0x2df4b0 */
@@ -61,11 +61,11 @@ public:
 		part()->c_part_b::get_bounds(matrix, tolerance, bounds);
 	}
 	virtual float reach(__m128 const &direction) const { return part()->c_part_b::reach(direction); }               /* 0x2de8e0 */
-	virtual answer_2de9e0 cast_ray(ray_2de9e0 const *ray, hit_2de9e0 *hit) const                                    /* 0x2de9e0 */
+	virtual c_havok_child_ray_result cast_ray(s_havok_child_ray const *ray, s_havok_child_ray_hit *hit) const                                    /* 0x2de9e0 */
 	{
 		return part()->c_part_b::cast_ray(ray, hit);
 	}
-	virtual void collect_hit(ray_2de9e0 const *ray, description_2deb20 const *body, void *collector) const          /* 0x2deb20 */
+	virtual void collect_hit(s_havok_child_ray const *ray, s_havok_child_collidable const *body, void *collector) const          /* 0x2deb20 */
 	{
 		part()->c_part_b::collect_hit(ray, body, collector);
 	}
@@ -73,12 +73,12 @@ public:
 private:
 	c_part_b *part() const
 	{
-		typedef char assert_same_places[offsetof(placed_child_2dec70, child) == offsetof(c_part_b, owner) &&
-			offsetof(placed_child_2dec70, transform) == offsetof(c_part_b, transform) ? 1 : -1];
+		typedef char assert_same_places[offsetof(c_havok_transform_shape, child) == offsetof(c_part_b, owner) &&
+			offsetof(c_havok_transform_shape, transform) == offsetof(c_part_b, transform) ? 1 : -1];
 		return (c_part_b *)(void *)this;
 	}
 #endif
 };
 
-typedef char assert_placed_child_allocation[sizeof(placed_child_2dec70) == 0x50 ? 1 : -1];
+typedef char assert_placed_child_allocation[sizeof(c_havok_transform_shape) == 0x50 ? 1 : -1];
 #endif

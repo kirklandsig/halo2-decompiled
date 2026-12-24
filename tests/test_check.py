@@ -3,9 +3,9 @@ import json
 import pytest
 
 from build import Marked
-from check import (Identity, Targets, check_function, check_unique_markers, compare, difference_score, extract,
-                   function_targets, literal_size, masked_offsets, parse_addresses, relative_ok, resolve,
-                   settle_statuses, settle_targets, StandinCalls, targets_summary, write_report)
+from check import (Identity, StandinCalls, Targets, check_function, check_unique_markers, compare, difference_score,
+                   extract, function_targets, index_scale, literal_size, masked_offsets, parse_addresses, relative_ok,
+                   resolve, settle_statuses, settle_targets, targets_summary, write_report)
 from linkmap import LinkMap
 
 MAP = """ Preferred load address is 00400000
@@ -222,7 +222,7 @@ def test_call_elsewhere_inside_retail_is_a_difference():
 def test_parse_addresses_rejects_non_hex():
     assert parse_addresses(['163ba0', '0x259d0']) == {0x163ba0, 0x259d0}
     with pytest.raises(SystemExit) as e:
-        parse_addresses(['function_163ba0'])
+        parse_addresses(['crc32_add_bytes'])
     assert 'not a hexadecimal' in str(e.value)
 
 
@@ -261,11 +261,11 @@ def test_filtered_run_merges_into_the_report(tmp_path):
 IDENT_MAP = """ Preferred load address is 00400000
  0001:00000000 00000300H .text                   CODE
  0001:00000000       ?caller@@YAXXZ             00401000 f   a.obj
- 0001:00000100       ?function_163ba0@@YIXPAK@Z 00401100 f   a.obj
+ 0001:00000100       ?crc32_add_bytes@@YIXPAK@Z 00401100 f   a.obj
  0001:00000200       _strncmp                   00401200 f   libcmt:strncmp.obj
 """
 CALL_START = 0x401000
-CALLEE = Marked('src/a.cpp', 0x2100, 'function_163ba0', 'void', ['unsigned long *'])
+CALLEE = Marked('src/a.cpp', 0x2100, 'crc32_add_bytes', 'void', ['unsigned long *'])
 
 
 def call_to(base, target):
@@ -476,7 +476,7 @@ TARGET_MAP = """ Preferred load address is 00400000
  0001:00000000 00000300H .text                   CODE
  0002:00000000 00000100H .data                   DATA
  0001:00000000       ?caller@@YAXXZ             00401000 f   a.obj
- 0001:00000100       ?function_163ba0@@YIXPAK@Z 00401100 f   a.obj
+ 0001:00000100       ?crc32_add_bytes@@YIXPAK@Z 00401100 f   a.obj
  0001:00000200       ?helper@@YIXXZ             00401200 f   a.obj
  0001:00000280       _strncmp                   00401280 f   libcmt:strncmp.obj
  0002:00000000       ?g_4e0300@@3PAJA           00402000     a.obj
@@ -513,12 +513,12 @@ def targets(text=TARGET_MAP, rows=None):
 
 
 @pytest.mark.parametrize('mine, value, result', [
-    (0x401100, 0x2100, ('verified', None, 'function_163ba0', 0x2100)),
-    (0x401104, 0x2104, ('verified', None, 'function_163ba0+0x4', 0x2104)),
-    (0x401100, 0x2200, ('differs', None, 'function_163ba0', 0x2100)),
+    (0x401100, 0x2100, ('verified', None, 'crc32_add_bytes', 0x2100)),
+    (0x401104, 0x2104, ('verified', None, 'crc32_add_bytes+0x4', 0x2104)),
+    (0x401100, 0x2200, ('differs', None, 'crc32_add_bytes', 0x2100)),
 ])
 def test_a_marked_functions_address_must_be_its_markers(mine, value, result):
-    # push offset function_163ba0, as a callback
+    # push offset crc32_add_bytes, as a callback
     assert targets().absolute(mine, value)[:4] == result
 
 
@@ -586,6 +586,26 @@ def test_a_field_past_a_symbol_before_or_ahead_of_one_after_is_verified_by_it():
     assert found(0x402028, 0x4e0328)[0] == 'differs'
     # a symbol no rule ties to retail stays unverified
     assert found(0x402024, 0x4e0324)[:2] == ('unverified', 'vtable')
+
+
+def test_the_base_of_an_array_whose_index_does_not_start_at_zero_is_verified_by_the_array():
+    # array[index - 8], 4 bytes each: the field lies 32 bytes ahead of the array, inside another global in our image
+    found = targets(TARGET_MAP.replace('?g_counter@@3JA', '?g_4e0360@@3PAJA')).absolute
+    assert found(0x402008, 0x4e0340)[0] == 'differs'                    # not an indexed read
+    assert found(0x402008, 0x4e0340, 4)[:4] == ('verified', None, 'g_4e0360-0x20', 0x4e0340)
+    assert found(0x402008, 0x4e0344, 4)[0] == 'differs'                 # another distance in retail
+    assert found(0x402006, 0x4e033e, 4)[0] == 'differs'                 # not whole elements
+
+
+@pytest.mark.parametrize('code, scale', [
+    ('8b3c8544000000', 4),    # mov edi, [eax*4 + field]
+    ('0fb70c4544000000', 2),  # movzx ecx, word ptr [eax*2 + field]
+    ('8b3d44000000', 0),      # mov edi, [field]
+    ('8b842444000000', 0),    # mov eax, [esp + field]
+])
+def test_index_scale_reads_the_operand_before_the_field(code, scale):
+    code = bytes.fromhex(code)
+    assert index_scale(code, len(code) - 4) == scale
 
 
 @pytest.mark.parametrize('mine, category', [
