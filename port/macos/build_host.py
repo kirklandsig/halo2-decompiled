@@ -111,6 +111,9 @@ def main():
     (obj / "table.c").write_text("\n".join(text) + "\n")
     run(base + ["-Iport/macos/host", "-c", obj / "table.c", "-o", obj / "table.o"])
     done = subprocess.run([str(c) for c in base + objects + [obj / "table.o", "-Wl,-U,_port_host_fopen", "-Wl,-U,_port_startup_values_missing",
+                                                  # the game's own side (waits_game.cpp): off until the host can
+                                                  # call it there
+                                                  "-Wl,-U,_sound_game_update_waiting",
                                                   # outputs.c takes a Linux sound output that is not there as absent
                                                   *["-Wl,-U,_sound_%s_%s" % (o, w) for o in ("alsa", "pulse")
                                                     for w in ("host", "open", "speakers")], "-o", out / "loader"]],
