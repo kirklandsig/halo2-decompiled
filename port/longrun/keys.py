@@ -13,6 +13,7 @@ made-up readings, and that no key of the default map is left out.
 
     keys-campaign   a campaign level that begins with two weapons and four grenades (the profile is given the levels for that)
     keys-shared     a split screen game of one player: the list of scores, and a weapon off the ground into each hand
+    keys-ride       the same on a map with vehicles: into a driver's seat, a way ahead, and out
 """
 
 import importlib.util
@@ -29,7 +30,7 @@ import evening                                                                  
 import trouble                                                                                              # noqa: E402
 from trouble import GaveUp                                                                                  # noqa: E402
 
-CASES = ("keys-campaign", "keys-shared")
+CASES = ("keys-campaign", "keys-shared", "keys-ride")
 # the keys the player goes through the menus with, by the names evening.py has for the gamepad's buttons
 MENU_KEYS = {"a-button": "enter", "b-button": "backspace", "start-button": "escape", "dpad-up": "up", "dpad-down": "down",
              "dpad-left": "left", "dpad-right": "right"}
@@ -39,6 +40,11 @@ LEVEL = 3                       # the row of the campaign's list with a level th
 CONTROL, CONTROL_FIRST = "g_player_control_globals", 0x14               # the players' controls: the unit, the actions asked for, the view, ...
 OBJECTS, POOL_COUNT, POOL_DATA = "g_object_headers", 0x38, 0x44  # every object: 12 bytes each, the kind at +3, the object's address at +8
 PARENT, PLACE, SPEED, FLAGS, HELD, WEAPONS, GRENADES = 0x14, 0x64, 0x88, 0x134, 0x212, 0x218, 0x23e
+PUT_DOWN_BY = 0x14c             # a weapon's: the body that let it go last
+OFFER, TARGET = 0x6c, 0x70      # in a player's controls: what E held would do and with which thing, by the game's own search
+FREE_SEAT = 5                   # (what it would do: get into a seat that nobody sits in)
+VEHICLE, VEHICLE_TYPE, DRIVEN = 1, 0x1f0, (0, 1, 4)     # the kind of a vehicle; its type, in its definition; the types that go over land
+RIDE_MAP = 2                    # rows on in the lobby's list of maps, to one with vehicles near the start
 WEAPON, ROUNDS, SPENT = 2, 0x22a, 0x184                 # the kind of a weapon; its rounds: carried, then loaded; the part of the
                                                         # charge that is gone in one that has no rounds (0 in one that has)
 SCORES = "g_game_engine_local_state"                                     # how far the list of scores is open, a byte a player
@@ -64,6 +70,11 @@ class Reading:
         if not raw:
             return
         self.actions, = struct.unpack_from("<I", control, 4)
+        self.offer, self.seat = struct.unpack_from("<2h", control, OFFER)       # (the second is a seat's number where a seat is offered)
+        self.target, = struct.unpack_from("<i", control, TARGET)
+        self.rides, = struct.unpack_from("<i", raw, PARENT)
+        ride = m.bytes(thing(m, self.objects, self.rides), 0x80) if self.rides != -1 else None
+        self.ride_place = struct.unpack_from("<3f", ride, PLACE) if ride else None
         self.across, self.up = (math.degrees(a) for a in struct.unpack_from("<2f", control, 0x10))
         self.kind, self.zoom = struct.unpack_from("<2h", control, 0x2c)
         self.place = struct.unpack_from("<3f", raw, PLACE)
@@ -190,7 +201,34 @@ def puts_down(before, seen, after):
 
 
 def swaps(before, seen, after):
-    return None if after.weapons[after.right] != before.weapons[before.right] else "the weapon in the hand was not changed"
+    """The weapon that the game had as the thing in reach is in the hand, and was not there before."""
+    if before.target == -1 or before.target in before.weapons:
+        return "no weapon was in reach as the press began"
+    return None if after.right >= 0 and after.weapons[after.right] == before.target else "the weapon on the ground did not come into the hand"
+
+
+def gets_in(before, seen, after):
+    if before.rides != -1 or before.offer != FREE_SEAT or before.seat:
+        return "no driver's seat was in reach as the press began"
+    return None if after.rides == before.target else "the player stands beside the vehicle" if after.rides == -1 else "the player sits elsewhere"
+
+
+def drives(before, seen, after):
+    if None in (before.ride_place, after.ride_place):
+        return "the player sits in nothing"
+    far = math.dist(before.ride_place, after.ride_place)
+    return None if far > 0.3 else "the vehicle went %.2f" % far
+
+
+def gets_out(before, seen, after):
+    if before.rides == -1:
+        return "the player sat in nothing"
+    return None if after.rides == -1 else "the player stays in the vehicle"
+
+
+def turn(off):
+    """The mouse's speed, in pixels a second to the right, for a turn of OFF degrees to the left in the next third of a second."""
+    return -math.copysign(min(2000, 60 + 15 * abs(off)), off)
 
 
 PAUSED = (evening.PAUSE, evening.SHARED_PAUSE)
@@ -223,7 +261,7 @@ KINDS = (
     ("mouseright", ["+0 press mouseright 0.3"], throws))
 LAMP = (("f", ["+0 press f 0.3"], lights), ("f", ["+0 press f 0.3"], lights))
 PAUSES = (
-    ("escape", ["+0 press escape 0.3"], opens(*PAUSED)), ("down", ["+0 press down 0.2"], row(1)), ("up", ["+0 press up 0.2"], row(-1)),
+    ("escape", ["+0 press escape 0.3"], opens(*PAUSED)), ("down", ["+0 tap down"], row(1)), ("up", ["+0 tap up"], row(-1)),
     ("backspace", ["+0 press backspace 0.3"], shuts))
 GOES_ON = (("escape", ["+0 press escape 0.3"], opens(*PAUSED)), ("enter", ["+0 press enter 0.3"], shuts))   # (the campaign's first row)
 LIST = (("tab", ["+0 press tab 3"], scores),)
@@ -231,12 +269,15 @@ TAKES = (("1", ["+0 press 1 1.2"], takes_left),)
 TWO_HANDS = (
     ("mouseleft", ["+0 press mouseleft 0.8"], loads("right", False)), ("mouseright", ["+0 press mouseright 0.8"], loads("left", False)),
     ("1", ["+0 press 1 0.2"], puts_down))
-SWAPS = (                       # (with rounds missing the held key loads the weapon first and changes nothing)
-    ("r", ["+0 press r 0.3"], None), ("e", ["+0 press e 1.2"], swaps))
+# (R and E are one button to the game, which counts it as held from about a fifth of a second on: a longer R at a weapon takes it)
+SWAPS = (("r", ["+0 tap r"], None), ("e", ["+0 press e 1.2"], swaps))
+RIDES = (("e", ["+0 press e 1.2"], gets_in), ("w", ["+0 press w 2.5"], drives), ("e", ["+0 press e 0.3"], gets_out))
+# (a direction held for a quarter of a second counts again in every menu; the lobby has two buttons in a ring, so that a second step
+# leads back to the first: a tap is one step on a slow machine too)
 LOBBY = (
-    ("right", ["+0 press right 0.2"], None), ("enter", ["+0 press enter 0.2"], opens(evening.SQUAD)),
-    ("backspace", ["+0 press backspace 0.2"], opens(evening.LOBBY)), ("left", ["+0 press left 0.2"], None))
-EVERY = (MOVES, ARMS, TWO_CARRIED, KINDS, LAMP, PAUSES, GOES_ON, LIST, TAKES, TWO_HANDS, SWAPS, LOBBY)
+    ("right", ["+0 tap right"], None), ("enter", ["+0 press enter 0.2"], opens(evening.SQUAD)),
+    ("backspace", ["+0 press backspace 0.2"], opens(evening.LOBBY)), ("left", ["+0 tap left"], None))
+EVERY = (MOVES, ARMS, TWO_CARRIED, KINDS, LAMP, PAUSES, GOES_ON, LIST, TAKES, TWO_HANDS, SWAPS, RIDES, LOBBY)
 
 
 def pressed():
@@ -303,48 +344,79 @@ class AtTheKeyboard(trouble.Careful):
         self.poke(Reading(self.game).address + GRENADES, b"\2\2")
         yield from self.wait(1)
 
-    def go_to(self, place, near=0.7, seconds=60):
+    def go_to(self, place, near=0.7, seconds=60, slowly=False, until=lambda: False):
         """Walks to a place on the same floor with W and the mouse. Where something is in the way it jumps and steps aside, to one
-        side and the other, each time further."""
-        end, best, since, walking, stuck = self.now + seconds, 1e9, self.now, False, 0
-        while self.now < end:
+        side and the other, each time further. SECONDS are the game's: a slow machine gives few of them in one of its own. It ends
+        early once UNTIL is so."""
+        def clock():
+            return (self.game.tick or 0) / 30
+        end, last, best, since, walking, stuck = clock() + seconds, self.now + 6 * seconds, 1e9, clock(), False, 0
+        if slowly:
+            self.say("+0 down lshift")
+        while clock() < end and self.now < last:
             at = Reading(self.game)
-            if not at.there or math.dist(place[:2], at.place[:2]) < near:
+            if not at.there or math.dist(place[:2], at.place[:2]) < near or until():
                 break
             far = math.dist(place[:2], at.place[:2])
             if far < best - 0.3:
-                best, since = far, self.now
-            elif self.now > since + 4:
+                best, since = far, clock()
+            elif clock() > since + 4:
                 stuck += 1
                 aside = 0.6 * stuck
                 self.say("+0 tap space", "+0 press %s %.1f" % ("ad"[stuck % 2], aside))
                 yield from self.wait(aside)
-                best, since = 1e9, self.now
+                best, since = 1e9, clock()
             off = (math.degrees(math.atan2(place[1] - at.place[1], place[0] - at.place[0])) - at.across + 180) % 360 - 180
-            self.say("+0 mouse %d 0" % (0 if abs(off) < 4 else -math.copysign(min(320, 60 + 4 * abs(off)), off)))
+            self.say("+0 mouse %d 0" % (0 if abs(off) < 4 else turn(off)))
             if (abs(off) < 30) != walking:
                 walking = not walking
                 self.say("+0 %s w" % ("down" if walking else "up"))
             yield from self.wait(0.35)
-        self.say("+0 mouse 0 0", "+0 up w")
+        self.say("+0 mouse 0 0", "+0 up w", *(["+0 up lshift"] if slowly else []))
         yield from self.wait(1)
         at = Reading(self.game)
         return at.there and math.dist(place[:2], at.place[:2]) < near + 0.5
 
-    def lying(self, flag=0):
-        """The weapons that lie about, of another kind than the one in the hand (the game changes none for its like) and with FLAG
-        among their kind's, the nearest first: [(how far, handle, place)]."""
+    def face(self, place, seconds=6):
+        """Turns with the mouse until the player looks towards a place."""
+        end = self.now + seconds
+        while self.now < end:
+            at = Reading(self.game)
+            if not at.there:
+                break
+            off = (math.degrees(math.atan2(place[1] - at.place[1], place[0] - at.place[0])) - at.across + 180) % 360 - 180
+            if abs(off) < 10:
+                break
+            self.say("+0 mouse %d 0" % turn(off))
+            yield from self.wait(0.35)
+        self.say("+0 mouse 0 0")
+
+    def lying(self, flag=0, carried=False):
+        """The weapons that lie about, of another kind than the one in the hand (CARRIED: than any the player has, as of one on the
+        back the game takes the rounds alone) and with FLAG among their kind's, the nearest first: [(how far, handle, place)]. The
+        one the player has just put down is none: the game does not give it back to him (player_interaction_consider_weapon,
+        src/player_interaction.cpp)."""
+        m, at = self.game.memory, Reading(self.game)
+        mine = {m.word(thing(m, at.objects, w)) for i, w in enumerate(at.weapons)                 # (an object begins with its kind)
+                if w != -1 and (carried or i == at.right)}
+
+        def other(address, raw):
+            definition = m.word(m.word(m.at(DEFINITIONS)) + 16 * struct.unpack_from("<H", raw, 0)[0] + 8)
+            return struct.unpack_from("<I", raw, 0)[0] not in mine and m.word(address + PUT_DOWN_BY, "<i") != at.unit and \
+                (m.word(definition + KIND_FLAGS) or 0) & flag == flag
+        return self.about(WEAPON, other)
+
+    def about(self, wanted, rule=lambda address, raw: True, floor=2.5):
+        """The things of a kind, not more than FLOOR higher or lower, that nothing carries and RULE takes, the nearest first:
+        [(how far, handle, place)]."""
         m, at, got = self.game.memory, Reading(self.game), []
-        mine = m.word(thing(m, at.objects, at.weapons[at.right])) if at.right >= 0 else None      # (an object begins with its kind)
-        count = m.pointed(OBJECTS, POOL_COUNT, "<i") or 0
-        for i in range(max(0, min(count, 2048))):
+        for i in range(max(0, min(m.pointed(OBJECTS, POOL_COUNT, "<i") or 0, 2048))):
             head = m.bytes(at.objects + 12 * i, 12)
             salt, _, kind, _, address = struct.unpack("<HBBII", head) if head else (0,) * 5
-            raw = m.bytes(address, 0x80) if salt and kind == WEAPON and address else None
-            if raw and struct.unpack_from("<i", raw, PARENT)[0] == -1 and struct.unpack_from("<I", raw, 0)[0] != mine:
+            raw = m.bytes(address, 0x80) if salt and kind == wanted and address else None
+            if raw and struct.unpack_from("<i", raw, PARENT)[0] == -1 and rule(address, raw):
                 place = struct.unpack_from("<3f", raw, PLACE)
-                definition = m.word(m.word(m.at(DEFINITIONS)) + 16 * struct.unpack_from("<H", raw, 0)[0] + 8)
-                if abs(place[2] - at.place[2]) < 2.5 and (m.word(definition + KIND_FLAGS) or 0) & flag == flag:
+                if abs(place[2] - at.place[2]) < floor:
                     got.append((math.dist(place, at.place), salt << 16 | i, place))
         return sorted(got)
 
@@ -356,7 +428,7 @@ class AtTheKeyboard(trouble.Careful):
             if not near:
                 break
             tried.add(near[0][1])
-            if not (yield from self.go_to(near[0][2])):
+            if not (yield from self.go_to(near[0][2], seconds=25)):
                 continue
             self.say(*TAKES[0][1])
             yield from self.wait(3.5)
@@ -366,7 +438,53 @@ class AtTheKeyboard(trouble.Careful):
         self.fault("no weapon near by came into the left hand (%d tried)" % len(tried))
         return False
 
-    # ---- the two cases
+    def swap_at_one(self):
+        """E held at a weapon on the ground, the first one that the game itself has as the thing in reach."""
+        tried = set()
+        while len(tried) < 6:
+            near = [w for w in self.lying(carried=True) if w[1] not in tried]
+            if not near:
+                break
+            _, handle, place = near[0]
+            tried.add(handle)
+            if not (yield from self.go_to(place, seconds=25)):
+                continue
+            yield from self.wait(1)
+            place = next((w[2] for w in self.lying(carried=True) if w[1] == handle), place)     # (one can roll on)
+            yield from self.go_to(place, 0.3, 15, slowly=True)
+            if (yield from self.until(lambda: Reading(self.game).there and Reading(self.game).target & 0xffffffff == handle, 5)):
+                yield from self.one_by_one(SWAPS)
+                return
+            self.note("the weapon walked to is not what the game has in reach")
+        self.fault("no weapon near by came into reach (%d tried): e held at one was not tried" % len(tried))
+
+    def ride(self):
+        """Into the driver's seat of a vehicle near by, a way ahead in it, and out. The game offers a seat on its own side of the
+        vehicle alone, and to a player who looks that way, so he goes round it until it is the driver's. (A gun on a vehicle is a
+        thing of its own, whose gunner sits on a first seat too.)"""
+        def driven(address, raw):
+            m = self.game.memory
+            definition = m.word(m.word(m.at(DEFINITIONS)) + 16 * struct.unpack_from("<H", raw, 0)[0] + 8)
+            return m.word(definition + VEHICLE_TYPE, "<h") in DRIVEN
+
+        def offered():
+            at = Reading(self.game)
+            return at.there and at.offer == FREE_SEAT and not at.seat and at.target & 0xffffffff in [handle for _, handle, _ in near]
+        near = self.about(VEHICLE, driven, 6)[:4]
+        for _, _, place in near:
+            for side in range(8):
+                x, y = 1.2 * math.cos(side * math.pi / 4), 1.2 * math.sin(side * math.pi / 4)
+                there = yield from self.go_to((place[0] + x, place[1] + y, place[2]), 0.4, 25 if not side else 6, until=offered)
+                if not offered():
+                    yield from self.face(place)
+                if (yield from self.until(offered, 1)):
+                    yield from self.one_by_one(RIDES)
+                    return
+                if not there and not side:
+                    break               # (something stands before this one)
+        self.fault("no vehicle near by offered its driver's seat (%d tried): e held at one was not tried" % len(near))
+
+    # ---- the cases
     def keys_campaign(self):
         yield from self.begin({})
         yield from self.wait(1)
@@ -389,12 +507,30 @@ class AtTheKeyboard(trouble.Careful):
         self.run.close()
         yield from self.wait(90)
 
-    def keys_shared(self):
+    def to_lobby(self):
         yield from self.begin({})
         yield from self.main_row(2, evening.SIGN_IN)
         yield from self.wait(2)
         yield from self.press("a-button", evening.LOBBY, seconds=25)
         yield from self.wait(4)
+
+    def shared_begins(self):
+        self.tap("a-button")
+        # (three seconds of the game's own: a map is still being set up in its first ticks)
+        if not (yield from self.until(lambda: self.game.state == evening.SHARED and (self.game.tick or 0) > 90, 300)):
+            raise GaveUp("the split screen game did not start")
+        yield from self.wait(2)
+
+    def keys_ride(self):
+        yield from self.to_lobby()
+        yield from self.pick(0, evening.MAPS, RIDE_MAP)
+        yield from self.shared_begins()
+        yield from self.ride()
+        self.run.close()
+        yield from self.wait(90)
+
+    def keys_shared(self):
+        yield from self.to_lobby()
         for inputs, lines, rule in LOBBY:           # (no body in the menus: the screens alone say it)
             self.say(*lines)
             yield from self.until(lambda: rule is None or rule(None, None, Shown(self.game)) is None, 12)
@@ -405,17 +541,11 @@ class AtTheKeyboard(trouble.Careful):
                 self.fault("%s in the lobby: %s" % (inputs, wrong))
         if self.game.rows.get(self.game.top()[0]) is not None:
             yield from self.row(0)
-        self.tap("a-button")
-        if not (yield from self.until(lambda: self.game.state == evening.SHARED and (self.game.tick or 0) > 0, 300)):
-            raise GaveUp("the split screen game did not start")
-        yield from self.wait(8)
+        yield from self.shared_begins()
         yield from self.one_by_one(LIST)
         if (yield from self.second_weapon()):
             yield from self.one_by_one(TWO_HANDS)
-            for _, _, place in self.lying()[:4]:                # (the one put down can roll away)
-                if (yield from self.go_to(place)):
-                    break
-            yield from self.one_by_one(SWAPS)
+            yield from self.swap_at_one()
         yield from self.one_by_one(PAUSES)
         self.run.close()
         yield from self.wait(90)

@@ -25,8 +25,10 @@ temporary folder under build/menus.
 """
 
 import argparse
+import contextlib
 import glob
 import importlib.util
+import io
 import itertools
 import json
 import math
@@ -43,6 +45,7 @@ import tempfile
 import textwrap
 import time
 import traceback
+import types
 import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -3265,6 +3268,9 @@ class FakeMemory(object):
     def put(self, at, value, size=4):
         self.data[at:at + size] = (value & ((1 << (8 * size)) - 1)).to_bytes(size, "little")
 
+    def close(self):
+        pass
+
 
 @check
 def the_row_with_the_focus_from_a_stand_in_memory():
@@ -4915,7 +4921,7 @@ def the_windows_commands():
     game: port/play's settings for the loopback copies, the native link and
     its own tag, the kept cache's drives spelled for the Windows program,
     the settings a Linux run gets, and no title delay; a path with none of
-    these has the other tag and none of those settings."""
+    these has the other tag, none of those settings, and no network."""
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
         p = subprocess.run([sys.executable, os.path.join(HERE, "run.py"), "--windows", "--dry-run", "--ready", "90",
                             "--draw-frames", "1s", "--pace", "0.2", "--caches", "c1,c2", "--menus-out", d,
@@ -4929,7 +4935,17 @@ def the_windows_commands():
         assert word in link, (word, link)
     assert link[1] == windows.WINPLAY_RUN and link[link.index("--script-delay") + 1] == "0", link
     assert link[link.index("--tag") + 1] == windows.TAG_NATIVE and plain[plain.index("--tag") + 1] == windows.TAG
-    assert not [w for w in plain if "ONLINE" in w or "DRIVE_Z" in w or "KEEP" in w or "native" in w], plain
+    # alone it is off the network, as port/link.py keeps a Linux run with no window; a path's own word on it stays
+    assert [w for w in plain if "ONLINE" in w] == ["--env=PORT_ONLINE_ADDRESS=off"], plain
+    assert not [w for w in link if w.endswith("=off")], link
+    assert not [w for w in plain if "DRIVE_Z" in w or "KEEP" in w or "native" in w], plain
+    alone = dict(tag="t", seconds=9.0, every=1, bases=[])
+    given = windows.play_command(None, "p", "n", alone, ["PORT_ONLINE_ADDRESS=192.0.2.1"])
+    assert [w for w in given if "ONLINE" in w] == ["--env=PORT_ONLINE_ADDRESS=192.0.2.1"], given
+    with open(os.path.join(ROOT, "port", "link.py")) as f:
+        rule = f.read()
+    for name, value in (("ONLINE_SETTINGS", windows.NETWORK_SETTINGS), ("ONLINE_ADDRESS_SETTING", windows.NETWORK_OFF[:-4])):
+        assert re.search(r'^(\w+, )?%s\b.* = .*"%s"' % (name, value), rule, re.M), (name, value)
     # the words of each end a Windows run can have
     for stop, words in (({"kind": "crash", "what": "a bad memory access", "at": {"text": "f (x.cpp)"}, "stack": [
             {"text": "g"}]}, "a bad memory access at f (x.cpp) (chain: g)"),
@@ -5279,6 +5295,93 @@ def the_opening_film_has_nothing_under_it():
         faults = opening.judge(samples)
         assert len(faults) == 1 and words in faults[0], (words, faults)
     assert "film 0.10 to 5.90 s; menu's map runs 6.20 s" in opening.story(a_start((0.1, 6.0), 6.2))
+
+
+@check
+def a_start_that_cannot_be_judged_says_why():
+    """opening.py's verdict: a start with no film says that the decoder or the data's films are missing, and is no fault of
+    the order; without such a line it is one; a program that was never read is neither; and a program without its map
+    file is named before it is started."""
+    good, none = a_start((0.1, 6.0), 6.2), a_start(None, 0.5)
+    file = "film: d:\\bink\\a.bik: "
+    assert opening.verdict(good, []) == (0, "as on the console")
+    assert opening.verdict(good, [file + "the game closed it at picture 9 of 90, 0.3 s after it opened it; buttons down: none"])[0] == 0
+    assert opening.verdict(none, ["port online: ready"]) == (1, "no film was shown")
+    for line, words in (("film: the game's films are skipped: the two files are not beside the program", "decoder is missing: the two files"),
+                        (file + "the file is not there", "the data has no films"),
+                        (file + "the file is damaged: its header does not fit it", "cannot be shown: the file is damaged: its header does not fit it")):
+        result, said = opening.verdict(none, ["port online: ready", line])
+        assert result == 2 and said.startswith("cannot be judged, no film was shown: ") and words in said, said
+        assert opening.verdict(a_start((0.1, 6.0), 6.2, title=5.0), [line])[0] == 1, line
+    assert opening.verdict([], [])[0] == 2 and "before the game read its gamepads" in opening.verdict([], [])[1]
+    for path, words in ((("port", "library", "movie.c"), ("the game's films are skipped", '"film: %s: %s\\n"')),
+                        (("port", "library", "film_file.h"), ('"%s"' % opening.NO_FILE,)),
+                        (("port", "runtime", "places_windows.c"), (opening.AGAIN,))):
+        with open(os.path.join(ROOT, *path)) as f:
+            source = f.read()
+        assert all(w in source for w in words), (path, words)
+    with tempfile.TemporaryDirectory() as folder:
+        image = os.path.join(folder, "image-msvcrt.exe")
+        for map_file, words in ((None, "map file, image-msvcrt.map, is not beside it"), ("nothing", "is not this program's map file")):
+            if map_file:
+                with open(image[:-4] + ".map", "w") as f:
+                    f.write(map_file)
+            with contextlib.redirect_stderr(io.StringIO()) as said:
+                assert opening.main(["--image", image, "--windows", "--root", folder]) == 2
+            assert words in said.getvalue(), said.getvalue()
+
+
+@check
+def the_opening_follows_a_program_that_starts_itself_again():
+    """opening.py's search: a process whose parent has gone, in a session of its own, as Wine leaves the one that a Windows
+    program starts, is found and its memory can be read; and a program that puts another in its own place, as on Linux, is
+    opened again."""
+    code = """if 1:
+        import ctypes, os, subprocess, sys
+        sys.path.insert(0, %r)
+        import opening
+        ctypes.CDLL(None).prctl(opening.PARENT_OF_ORPHANS, 1, 0, 0, 0)
+        first = subprocess.Popen(["sh", "-c", "(setsid sleep 60 & echo $! >&3) ; exec sleep 60"], pass_fds=(3,))
+        orphan = int(os.read(4, 20))
+        found = opening.descendants(os.getpid())
+        assert first.pid in found and orphan in found, (first.pid, orphan, found)
+        while "sleep" not in os.readlink("/proc/%%d/exe" %% orphan) and "coreutils" not in os.readlink("/proc/%%d/exe" %% orphan):
+            pass
+        with open("/proc/%%d/maps" %% orphan) as f:
+            at = int(f.readline().split("-")[0], 16)
+        with open("/proc/%%d/mem" %% orphan, "rb", buffering=0) as mem:
+            mem.seek(at)
+            assert mem.read(4) == b"\\x7fELF"
+        os.kill(orphan, 9), first.kill(), first.wait()
+    """ % HERE
+    out, into = os.pipe()
+    try:
+        done = subprocess.run([sys.executable, "-c", "import os; os.dup2(%d, 3); os.dup2(%d, 4)\n" % (into, out) + code],
+                              pass_fds=(out, into), capture_output=True, text=True, timeout=60)
+    finally:
+        os.close(out), os.close(into)
+    assert done.returncode == 0, done.stderr
+
+    class Program:
+        """A stand-in for opening.Linux: the first memory it gives stops giving anything, as that of a program that has
+        put itself in its own place does; the second shows the console's order."""
+        command, opened = ["sleep", "60"], 0
+
+        def settings(self, env, paths, most):
+            return env
+
+        def open(self, process):
+            self.opened += 1
+            return process.pid, FakeMemory(4), {"gone": self.opened == 1}
+    shown = a_start((0.1, 0.6), 0.7, end=6.0)
+    program, script, before = Program(), iter(shown), (opening.look, opening.EVERY)
+    opening.look, opening.EVERY = lambda mem, at: None if at["gone"] else next(script, shown[-1])[1], 0.001
+    try:
+        with tempfile.TemporaryDirectory() as folder:
+            samples, lines = opening.start(program, folder, os.path.join(folder, "root"), None, None, 30)
+    finally:
+        opening.look, opening.EVERY = before
+    assert program.opened == 2 and lines == [] and opening.judge(samples) == [], (program.opened, len(samples), opening.judge(samples))
 
 
 @check
@@ -6719,6 +6822,476 @@ def a_player_is_held_to_its_speed_and_rounds():
         assert not shot(kept, 0.3, {0x2c: 0}, carrier=0) and not shot(kept, 0.2, carrier=0) and shot(kept, 0.3, carrier=0)
     finally:
         g.feet, g.player_at = feet, player_at
+
+
+@check
+def the_hills_points_go_to_whom_its_settings_say():
+    """{game stands N}: a player that walks into a made-up hill, in a game that keeps to the hill's settings and in ones
+    that do not. The points are counted as hill_update_scores counts them, tick by tick, on teams and without."""
+    g, m = playing, measuring
+    for teams, inside, contested, each, wants in (
+            (None, (0,), 1, 0, [((0,), 9), ((1,), 0)]), (None, (0, 1), 1, 0, [((0,), 0), ((1,), 0)]),
+            (None, (0, 1), 0, 0, [((0,), 9), ((1,), 9)]), ([0, 0], (0, 1), 1, 0, [((0, 1), 9)]),
+            ([0, 0], (0, 1), 1, 1, [((0,), 9), ((1,), 9)]), ([0, 1], (0, 1), 1, 1, [((0,), 0), ((1,), 0)]),
+            ([0, 1], (0, 1), 0, 0, [((0,), 9), ((1,), 9)])):
+        sides = dict(enumerate(teams or (0, 1)))
+        assert g.hill_points({0x26: contested, 0x27: each}, bool(teams), sides, inside, 9) == wants, (teams, inside, contested, each)
+    with open(os.path.join(ROOT, "src", "hill_and_territories.cpp")) as f:
+        source = f.read()
+    rule = source[source.index("void hill_update_scores()\n{"):]
+    assert rule.index("engine_flags & 1") < rule.index("((teams - 1) & teams)") < rule.index("!(g_current_game_options->engine_flags & 2)")
+    hidden, before = {}, (g.feet, g.player_at, g.Level)
+
+    class Level:
+        """Who is hidden, and where the players are: the first walks to the middle of the hill."""
+        def __init__(self, probe):
+            self.at = probe
+
+        def carried(self, unit):
+            return (1.0, hidden["shows"], [0, 0], [], (max(0.0, 9 - self.at.tick / 10.0), 0.0, 0.0))
+    try:
+        g.feet = lambda probe, pad=None: ({"ahead": ("left", 1), "turn": ("right", 0)}, {"actions": list(range(16)), "inverted": False})
+        g.player_at, g.Level = lambda probe, pad=None: 0, Level
+        for setting, does, shows, wrong in (({}, {}, 0.0, []), ({0x26: 1}, {}, 0.0, []), ({0x26: 1}, {0x26: 0}, 0.0, ["the hill's points"]),
+                                            ({0x65: 1}, {}, 1.0, []), ({0x65: 1}, {}, 0.0, ["camouflage in the hill"]),
+                                            ({}, {}, 1.0, ["camouflage in the hill"]), ({0x5b: 1}, {}, 0.0, []),
+                                            ({0x5b: 1, 0x27: 1}, {}, 0.0, []), ({0x5b: 1}, {0x27: 1}, 0.0, ["the hill's points"])):
+            values = {0x26: 0, 0x27: 0, 0x65: 0, 0x5b: 0, **setting}
+            keeps = {**values, **does}
+            game, lines, hidden["shows"] = PlayedGame(4, values, teams=[0, 0] if values[0x5b] else None), [], shows
+            game.put(game.ENGINE + g.OWN_AT + g.HILL_MIDDLE, "<4f", 0.0, 0.0, 0.0, 3.0)
+            probe = m.Probe(None, game.names.get, lambda mem: None)
+            probe.mem, probe.pad_line, probe.control = game, lambda text, pad=None: lines.append(text), lambda pad=None: (1, math.pi, 0.0)
+            ticks, scores, steps, wait = [0, 0], [0, 0], g.stands(probe, 9), lambda: True
+            for tick in range(2000):
+                probe.tick, probe.now, game.tick = tick, tick / 30.0, tick
+                # (the second player has stood in the hill all the time)
+                ticks = [ticks[0] + 1 if max(0.0, 9 - tick / 10.0) < 3 else 0, ticks[1] + 1]
+                sides = [i for i in (0, 1) if ticks[i]]
+                teams = keeps[0x5b]
+                if tick % 30 == 0 and (teams or not (keeps[0x26] and len(sides) > 1)):
+                    for i in sides if keeps[0x27] or not teams else [max(sides, key=lambda i: ticks[i])]:
+                        scores[i] += 1
+                        if teams and not keeps[0x27]:
+                            ticks[i] = 1
+                for i in (0, 1):
+                    game.put(game.player(i) + g.PLAYER_INSIDE, "<h", ticks[i] % 30000)
+                    game.put(game.ENGINE + g.SCORES + i * g.SCORE_SIZE, "<h", scores[i])
+                if wait():
+                    try:
+                        wait = next(steps)
+                    except StopIteration:
+                        break
+            assert probe.results and [w.split(",")[0] for w in m.wrongs(probe.results)] == wrong, (setting, does, shows, probe.results)
+            assert lines[-1] == "stick right 0 0", lines[-3:]
+    finally:
+        g.feet, g.player_at, g.Level = before
+
+
+@check
+def a_vehicle_driven_away_is_replaced_by_the_games_rule():
+    """{game drives N}: when the next vehicle must come, by the wait, by who is near and by how long the old one was left
+    behind; and a place read out of a stand-in's memory, against the source."""
+    g, m = playing, measuring
+    for wait, begun, off, free, left, due in ((50, 300, True, 900, 0, 1800), (50, 300, True, 2400, 0, 2400), (25, 300, True, 900, 0, 1050),
+                                              (50, 300, True, 900, 10, 1230), (50, 300, False, 900, 10, 1800), (-1, None, True, 900, 10, None),
+                                              (50, None, True, 900, 10, 1230), (50, None, True, 900, 0, None)):
+        assert g.comes_back(wait, begun, off, free, left) == due, (wait, begun, off, free, left)
+    mem, names = FakeMemory(0x4000), {g.ENGINE: 0x10, m.SCENARIO: 0x14, m.OBJECTS: 0x18, m.MAP_GLOBALS: 0x1c}
+    level = types.SimpleNamespace(mem=mem, at=names.get, objects=0x3000)
+    level.object = lambda index: g.word(mem, level.objects + (index & 0xffff) * m.HEADER_SIZE + 8) if index != -1 else None
+    mem.put(0x10, 0x100), mem.put(0x14, 0x1000), mem.put(0x1000 + m.PLACES, 3), mem.put(0x1000 + m.PLACES + 4, 0x2000)
+    place, state = 0x2000 + 2 * m.PLACE_SIZE, 0x100 + m.STATES_AT + 2 * m.STATE_SIZE
+    mem.put(place, 2, 1), mem.put(place + g.PLACE_LEFT, 40, 2), mem.put(place + g.PLACE_LEFT + 2, 1, 2)
+    mem.data[place + g.PLACE_AT:place + g.PLACE_AT + 12] = struct.pack("<3f", 1.0, 2.0, 3.0)
+    mem.put(state, 0x70005), mem.put(state + 4, 29, 2), mem.put(state + 6, 4, 2)
+    mem.put(0x3000 + 5 * m.HEADER_SIZE, 7, 2), mem.put(0x3000 + 5 * m.HEADER_SIZE + 8, 0x3800), mem.put(0x3800 + g.OBJECT_CARRIER, 0x90006)
+    one = g.Vehicle(level, 2)
+    assert (one.goes, one.left, one.missed, one.home, one.first, one.now()) == (True, 40, 1, (1.0, 2.0, 3.0), 0x70005, (0x70005, 29, 4))
+    assert g.is_there(level, 0x70005) and not g.is_there(level, 0x80005) and not g.is_there(level, -1)
+    assert g.sits_in(level, 0x70005) == 0x90006 and g.sits_in(level, -1) == -1 and g.seat_of(level, -1) is None
+    mem.put(0x3000 + 6 * m.HEADER_SIZE + 8, 0x3a00)
+    for at, seat in ((0x248, "driver"), (0x24c, "gunner"), (0x3fc, "passenger")):
+        mem.put(0x3a00 + 0x248, 0x10001), mem.put(0x3a00 + 0x24c, 0x20002), mem.put(0x3a00 + at, 0x70005)
+        assert g.seat_of(level, 0x70005) == seat, seat
+    with open(os.path.join(ROOT, "src", "actor_lifecycle.cpp")) as f:
+        crew = f.read()
+    assert "if (*(long *)(carrier_object + 0x248) == actor->unit_index)" in crew and "if (*(long *)(parent + 0x24c) == actor->unit_index)" in crew
+    with open(os.path.join(ROOT, "src", "game_engine_shared_rules.cpp")) as f:
+        code = f.read()
+    code = code[code.index("void __stdcall game_engine_update_map_items("):]
+    for words in ("distance_squared > 100.0f", "distance_squared > 1.0f", "*(real *)(preset + 0x%x)" % g.NEAR_BY, "+ 0x%x);" % g.NEAR_RULES,
+                  "abandoned_time > *(short *)(placement + 0x%x)" % g.PLACE_LEFT, "switch (*(short *)(placement + 0x%x))" % (g.PLACE_LEFT + 2),
+                  "(point3f *)(placement + 0x%x)" % g.PLACE_AT, "(placement[0] & 2)", "case 2: delay >>= 1;"):
+        assert words in code[:7000], words
+
+
+@check
+def a_flag_that_lies_about_goes_home_by_its_settings():
+    """{game drops N} and {game returns N}: a made-up flag that a touch sends home, or that waits for its time, and ones that do
+    not keep to the settings. The first player, of the flag's side, walks to it; the second has it and lets it fall."""
+    g, m, FLAG, MINE = playing, measuring, 0x10001, 0
+    before = {n: getattr(g, n) for n in ("Level", "feet", "player_at")}
+    where = {"me": 0.0, "flag": 0.0, "ahead": 0.0, "to": 1, "tap": False}
+
+    class Level:
+        def __init__(self, probe):
+            pass
+
+        def carried(self, unit):
+            return (1.0, 0.0, [0, 0], [], (where["me"], 0.0, 0.0))
+
+        def place(self, index):
+            return (where["flag"], 0.0, 0.0)
+
+        def object(self, index):
+            return 0x7800
+
+    def line(text, pad=None):
+        words = text.split()
+        if words[:2] == ["stick", "left"]:
+            where["ahead"] = float(words[3])
+        where["tap"] = where["tap"] or words[0] == "tap" and words[1] == m.BUTTONS[7]
+
+    def play(steps, probe, game, touch, seconds, carried, holds=False):
+        """The step's results, in a game in which a TOUCH sends the flag home or not and it lies so many SECONDS."""
+        wait, left, away = lambda: True, seconds, True
+        for tick in range(6000):
+            probe.tick = game.tick = tick
+            probe.now = tick / 30.0
+            where["me"] += where["to"] * where["ahead"] * 0.075
+            game.put(0x7800 + g.UNIT_PLACE, "<3f", where["me"], 0.0, 0.0)
+            if carried:
+                where["flag"] = where["me"]
+            if where["tap"] and carried and not holds:
+                carried, where["fell"] = False, where["me"]
+            if away and not carried and tick % 30 == 29:
+                left -= 1
+            if away and (left <= 0 or touch and where["to"] > 0 and abs(where["me"] - where["flag"]) < 1):
+                away = False
+            at = game.ENGINE + g.OWN_AT
+            game.put(at + g.FLAG_STATE + MINE, "<B", int(away)), game.put(at + g.FLAG_SECONDS + 2 * MINE, "<h", left if away and not carried else -1)
+            game.put(game.ENGINE + g.THINGS, "<I", 1), game.put(game.ENGINE + g.THINGS + 4, "<ih2xii", FLAG, MINE, 0, 0 if carried else -1)
+            if wait():
+                try:
+                    wait = next(steps)
+                except StopIteration:
+                    break
+        return [w.split(",")[0] for w in m.wrongs(probe.results)], probe.results
+    try:
+        g.Level, g.player_at = Level, lambda probe, pad=None: 0
+        g.feet = lambda probe, pad=None: ({"ahead": ("left", 1), "turn": ("right", 0)}, {"actions": list(range(16)), "inverted": False})
+        for drop, asks, does, touch, holds, wrong in (
+                (False, {0x34: 1, 0x36: 60}, 60, True, False, []), (False, {0x34: 0, 0x36: 30}, 30, False, False, []),
+                (False, {0x34: 1, 0x36: 60}, 60, False, False, ["a touch of its own side"]),
+                (False, {0x34: 0, 0x36: 60}, 60, True, False, ["a touch of its own side", "its way home"]),
+                (True, {0x34: 0, 0x36: 30}, 30, False, False, []), (True, {0x34: 0, 0x36: 30}, 50, False, False, ["its way home"]),
+                (True, {0x34: 0, 0x36: 30}, 30, False, True, ["the flag", "its way home", "the player"])):
+            game = PlayedGame(1, asks, teams=[MINE, 1])
+            probe = m.Probe(None, game.names.get, lambda mem: None)
+            probe.mem, probe.pad_line, probe.control = game, line, lambda pad=None: (1, math.pi if where["to"] < 0 else 0.0, 0.0)
+            where.update(me=0.1 if drop else -8.0, flag=0.0, ahead=0.0, to=1, tap=False)
+            found, results = play((g.drops if drop else g.returns)(probe, 6 if drop else 4), probe, game, touch, does, drop, holds)
+            assert results and found == wrong, (drop, asks, does, touch, holds, results)
+            assert not drop or holds or where["fell"] - 0.1 >= g.IN_THE_OPEN, where
+    finally:
+        for name, value in before.items():
+            setattr(g, name, value)
+    with open(os.path.join(ROOT, "src", "ctf_assault.cpp")) as f:
+        code = f.read()
+    assert "g->d[slot] = ctf_options()->return_time;" in code and "*(dword const *)((byte const *)ctf_options() + 0x%x)" % (
+        m.VARIANT_AT + m.FIELDS[0x36][1]) in code
+    with open(os.path.join(ROOT, "src", "player_lifecycle.cpp")) as f:
+        assert re.search(r"->cannot_be_stowed\)\)\s*\{[^}]*if \(action->buttons & 0x4010000\)\s*player_drop_hand_weapon\(player_index, true\);", f.read())
+    with open(os.path.join(ROOT, "src", "player_control_gamepad_input.cpp")) as f:
+        assert re.search(r"SET_FLAG\(\w+->action_buttons, 16, \w+\[7\] != 0\);", f.read())
+
+
+class MadeUpRoad:
+    """A made-up level with one vehicle at its place and one player, for the steps that go to it: the player walks and drives
+    where the runner's sticks say, and the place counts as game_engine_update_map_items does. WAIT is what the game does with
+    the place's 20 seconds; STAYS keeps the old vehicle there after the next has come; BARS keeps the player out. With LEFT the
+    place does not miss a vehicle that is moved, only one that has stood left behind for so many seconds."""
+
+    def __init__(self, engine, variant, wait=20, stays=False, bars=False, left=0, goes_after=None, wall=False):
+        self.wall = wall        # (between the player and the vehicle)
+        self.alone, self.goes_after = 0, left if goes_after is None else goes_after
+        self.wait, self.stays, self.bars, self.sits, self.ahead, self.near = wait, stays, bars, False, 0.0, 6.0
+        self.me, self.car, self.home, self.count, self.held, self.first = [8.0, 0.0], [0.0, 0.0], (0.0, 0.0, 0.0), 0, None, 0x10001
+        self.objects = {0x10001: self.car}
+        self.game = PlayedGame(engine, variant, players=1)
+        self.probe = probe = measuring.Probe(None, self.game.names.get, lambda mem: None)
+        self.mem, self.at, self.rules, self.goes, self.left, self.missed, self.index = self.game, self.game.names.get, 0x200, True, left, int(left > 0), 3
+        self.game.put(0x200 + playing.NEAR_RULES, "<I", 0xa00), self.game.put(0xa00 + playing.NEAR_BY, "<f", self.near)
+        probe.mem, probe.pad_line, probe.control = self.game, self.line, lambda pad=None: (1, 0.0, 0.0)
+
+    def line(self, text, pad=None):
+        words = text.split()
+        if words[0] == "stick" and words[1] == "left":
+            self.ahead = float(words[3])
+        elif words[0] == "down":
+            self.held = self.probe.tick
+        elif words[0] == "up" and self.held is not None and self.probe.tick - self.held >= 15:
+            self.held = None
+            if self.sits:
+                self.sits, self.me = False, [self.car[0] + 2, 0.0]
+            elif not self.bars and abs(self.me[0] - self.car[0]) < 3:
+                self.sits = True
+
+    def step(self, tick):
+        """One tick of the made-up level."""
+        way = 1 if self.sits or self.me[0] > self.car[0] and abs(self.car[0]) > 5 else -1       # (away with it, and away from it)
+        body = self.car if self.sits else self.me
+        body[0] += way * self.ahead * (0.3 if self.sits else 0.08)
+        if self.sits:
+            self.me = list(self.car)
+        elif self.wall:
+            self.me[0] = max(self.me[0], 6.0)
+        if tick % 30:
+            return
+        off = abs(self.car[0]) if self.first in self.objects and self.objects[self.first] is self.car else 0
+        if self.missed:
+            near = self.sits or abs(self.me[0] - self.car[0]) < self.near or off <= 10
+            self.alone = 0 if near else self.alone + 1
+            if self.wait >= 0 and self.alone > self.goes_after:
+                self.count, self.alone = 1, 0
+        elif self.count == 0 and off > 1:
+            self.count = self.wait
+        if self.count > 0:
+            self.count -= 1
+            if self.count == 0 and (self.sits or abs(self.me[0] - self.car[0]) < self.near):
+                self.count = 1
+            elif self.count == 0:
+                if not self.stays:
+                    self.objects.pop(self.first)
+                self.first = 0x20002
+                self.objects[self.first] = [0.0, 0.0]
+
+    # what games.Level and games.Vehicle give
+    def carried(self, unit):
+        return (1.0, 0.0, [0, 0], [], (self.me[0], self.me[1], 0.0))
+
+    def place(self, index):
+        return tuple(self.objects[index]) + (0.0,) if index in self.objects else None
+
+    def places(self, kinds):
+        return [[1, 20, [], 5, self.count, 3]] if self.probe.tick > 45 else []         # (the game's first moments have none)
+
+    def is_one(self):
+        return True
+
+    def now(self):
+        return self.first, self.count, 0
+
+    def play(self, steps):
+        """The step's results, and how many ticks it took."""
+        g, wait, before = playing, lambda: True, {n: getattr(playing, n) for n in (
+            "Level", "Vehicle", "is_there", "sits_in", "seat_of", "feet", "player_at", "carries", "offered")}
+
+        class Stood:
+            """The vehicle as it stood when the step first looked."""
+            def __init__(this, level, index):
+                this.first, this.home = self.first, self.home
+                for name in ("goes", "left", "missed", "index", "is_one", "now"):
+                    setattr(this, name, getattr(self, name))
+        g.Level, g.Vehicle, g.is_there = lambda probe: self, Stood, lambda level, index: index in self.objects
+        g.sits_in, g.seat_of = lambda level, unit: 0x10001 if self.sits else -1, lambda level, unit: "driver" if self.sits else None
+        g.feet = lambda probe, pad=None: ({"ahead": ("left", 1), "turn": ("right", 0)}, {"actions": list(range(16)), "inverted": False})
+        g.player_at, g.carries = lambda probe, pad=None: 0, lambda got, player: True
+        g.offered = lambda probe, level: (0x10001, not self.bars) if not self.sits and abs(self.me[0] - self.car[0]) < 3 else None
+        g.Walker, walker = type("Walker", (g.Walker,), {"astray": lambda this: None}), g.Walker
+        try:
+            for tick in range(9000):
+                self.probe.tick = self.game.tick = tick
+                self.probe.now = tick / 30.0
+                self.step(tick)
+                self.probe.control = lambda pad=None: (1, math.pi if self.me[0] > self.car[0] and abs(self.car[0]) < 5 else 0.0, 0.0)
+                if wait():
+                    try:
+                        wait = next(steps)
+                    except StopIteration:
+                        break
+        finally:
+            g.Walker = walker
+            for name, value in before.items():
+                setattr(g, name, value)
+        return self.probe.results, tick
+
+
+@check
+def a_vehicle_is_tried_from_every_side():
+    """How the vehicle steps get in: on a made-up flat field with a round vehicle that blocks the way and a seat that takes a
+    player only from one side and only as it looks at the vehicle, the player gets in whatever side that is, and one whose seat
+    takes nobody is left after eight tries. So it does with a vehicle so low that the player walks onto it, where no seat is
+    offered. Without a number of tries it never takes another seat. A second one that stands nearer, on the floor below, is
+    passed by."""
+    g, m = playing, measuring
+    names = ("Level", "Vehicle", "is_there", "sits_in", "seat_of", "feet", "carries", "offered")
+    before = {n: getattr(g, n) for n in names}
+    now = {}
+
+    def seat():
+        """The seat that is offered where the player stands."""
+        way, looks, far = math.atan2(now["y"], now["x"]), math.atan2(-now["y"], -now["x"]), math.hypot(now["x"], now["y"])
+        if now["sits"] or far > 2.4 or now["low"] and far < 0.9:
+            return None
+        if now["other"] is not None and abs(m.turned(way, now["other"])) < 30:
+            return "passenger"
+        return "driver" if now["side"] is not None and abs(m.turned(way, now["side"])) < 30 and abs(m.turned(looks, now["yaw"])) < 30 else None
+
+    class Level:
+        def carried(self, unit):
+            return (1.0, 0.0, [0, 0], [], (now["x"], now["y"], 0.0))
+
+        def place(self, index):
+            return below if index == 0x10002 else (0.0, 0.0, 0.0)
+
+        def places(self, kinds):
+            return [[1, 20, [], 5, 0, 3], [1, 20, [], 5, 0, 4]]
+    below = (9.0, 9.0, -2.5)
+
+    def line(text, pad=None):
+        words = text.split()
+        if words[0] == "stick":
+            now[words[1]] = (float(words[2]), float(words[3]))
+        elif words[0] == "down":
+            now["held"] = now["tick"]
+        elif words[0] == "up" and now["held"] is not None:
+            now["tries"] += 1
+            if now["sits"]:         # (the other seat: out of it)
+                now["sits"] = None
+            elif now["tick"] - now["held"] >= 15:
+                now["sits"] = seat()
+                now["tries"], now["others"] = now["tries"] - (now["sits"] == "passenger"), now["others"] + (now["sits"] == "passenger")
+            now["held"] = None
+    try:
+        g.Vehicle = lambda level, index: types.SimpleNamespace(first=0x10000 + index - 2, home=below if index == 4 else (0.0, 0.0, 0.0), index=index, is_one=lambda: True)
+        g.is_there, g.sits_in, g.carries = lambda level, index: True, lambda level, unit: 0x10001 if now["sits"] else -1, lambda got, player: False
+        g.seat_of = lambda level, unit: now["sits"]
+        g.feet = lambda probe, pad=None: ({"ahead": ("left", 1), "turn": ("right", 0)}, {"actions": list(range(16)), "inverted": False})
+        g.offered = lambda probe, level: None if seat() is None else (0x10001, seat() == "driver")
+        # (the last two: a passenger's seat on the way to the driver's, which it gets out of again; and none but that)
+        ways = [(math.radians(a), None) for a in range(0, 360, 40)] + [(None, None), (math.radians(120), math.radians(24)), (None, math.radians(24))]
+        for low, total, (side, other) in itertools.product((False, True), (8, None), ways):
+            if side is None and total is None:
+                continue            # (it goes on until its time is over)
+            now.update(x=9.0, y=4.0, yaw=2.0, left=(0, 0), right=(0, 0), held=None, sits=None, side=side, other=other, tries=0, below=9.0, tick=0,
+                       low=low, others=0)
+            probe = m.Probe(None, lambda name: None, lambda mem: None)
+            probe.pad_line, probe.control = line, lambda pad=None: (1, now["yaw"], 0.0)
+            probe.tick, probe.now, wait, found = 0, 0.0, lambda: True, None
+            steps = g.gets_in(probe, Level(), g.Walker(probe, 0), lambda: 1, None, 8, total)
+            for tick in range(4200):
+                probe.tick = now["tick"] = tick
+                probe.now = tick / 30.0
+                now["yaw"] -= now["right"][0] * 0.12
+                x, y = now["x"] + math.cos(now["yaw"]) * now["left"][1] * 0.075, now["y"] + math.sin(now["yaw"]) * now["left"][1] * 0.075
+                size = math.hypot(x, y)
+                now["x"], now["y"] = (x, y) if size >= 1.3 or low else (x * 1.3 / size, y * 1.3 / size)
+                now["below"] = min(now["below"], math.dist(below[:2], (now["x"], now["y"])))
+                if wait():
+                    try:
+                        wait = next(steps)
+                    except StopIteration as e:
+                        found = e.value
+                        break
+            assert found is not None and found[1] == (side is not None) and now["tries"] <= 8 and now["below"] > 4 and (total or not now["others"]), (
+                low, total, side, tick, now, found)
+    finally:
+        for name, value in before.items():
+            setattr(g, name, value)
+
+
+@check
+def the_seat_a_player_is_offered_is_read():
+    """What the game offers a player, out of a made-up record: a seat that steers, one that does not, another thing, and
+    nothing; and the record, the list of seats and the flag are where the source has them."""
+    g, m = playing, measuring
+    game = PlayedGame(2, {})
+    game.names.update({m.CONTROL: 0x110, m.OBJECTS: 0x114, m.TAGS: 0x118})
+    for at, value in ((0x110, 0x6000), (0x114, 0x120), (0x120 + g.POOL_DATA, 0x7400), (0x7400 + 0x21 * m.HEADER_SIZE + 8, 0x7a00), (0x7a00, 0xe0010005),
+                      (0x118, 0x7b00), (0x7b00 + 5 * 16 + 8, 0x7c00), (0x7c00 + g.SEATS_LISTED, 0x7f00 - g.SEAT_SIZE), (0x7f00 - g.SEAT_SIZE, 0x8), (0x7f00, 0x804)):
+        game.put(at, "<I", value)
+    probe = m.Probe(None, game.names.get, lambda mem: None)
+    probe.mem, probe.pad = game, 1
+    record, index = 0x6000 + m.CONTROL_FIRST + m.CONTROL_SIZE + g.OFFER, struct.unpack("<i", b"\x21\x00\x07\xe0")[0]
+    for kind, seat, thing, want in ((5, 1, index, (index, True)), (5, 0, index, (index, False)), (6, 1, index, (index, True)), (8, 0, index, None), (0, 0, -1, None),
+                                    (5, 1, -1, None)):
+        game.put(record, "<hhi", kind, seat, thing)
+        assert g.offered(probe, g.Level(probe)) == want, (kind, seat, thing, g.offered(probe, g.Level(probe)))
+
+    def text(*path):
+        with open(os.path.join(ROOT, *path)) as f:
+            return f.read()
+    code = text("src", "player_control_action_builder.cpp")
+    assert re.search(r"byte aim_target\[0x24\];\s*bool has_aim_assist;\s*byte field_69\[3\];\s*byte interaction_targets\[0xc\];", code) and g.OFFER == 0x69 + 3
+    assert re.search(r"player_find_interaction_target\(\w+, \w+->interaction_targets\);", code)
+    code = text("src", "player_interaction.cpp")
+    assert sorted(int(n) for n in re.findall(r"case [123]: candidate\.priority = (\d);", code)) == list(g.OFFERS_SEAT)
+    assert re.search(r"struct s_target_candidate\s*\{\s*short priority;\s*byte flags;\s*byte \w+;\s*long object_index;", code)
+    assert "*(short *)&candidate.flags = (short)seat_index;" in code
+    code = text("include", "units.h")
+    assert re.search(r"struct s_seat_definition_flags\s*\{\s*dword \w+ : 2;\s*dword can_steer : 1;", code) and g.STEERS == 1 << 2
+    assert "sizeof(s_unit_seat_definition) == 0x%x" % g.SEAT_SIZE in code
+    assert "#define UNIT_SEATS(definition) (*(s_unit_seat_definition **)((definition) + 0x%x))" % g.SEATS_LISTED in text("src", "unit_object_type.cpp")
+
+
+@check
+def the_vehicle_steps_judge_a_made_up_level():
+    """{game drives N} and {game boards N} in a made-up level that keeps to the rules, and in ones that do not: a wait that is
+    not the setting's, a next vehicle where none may come, an old one that stays, and a carrier in a seat or out of it against
+    its type's setting."""
+    g, m = playing, measuring
+    for value, wait, stays, wrong in ((0, 20, False, []), (2, 10, False, []), (3, 40, False, []), (1, -1, False, []),
+                                      (0, 40, False, ["the wait", "the next vehicle"]), (1, 20, False, ["the wait", "the next vehicle"]),
+                                      (0, -1, False, ["the wait", "the next vehicle"]), (0, 20, True, ["the place"])):
+        road = MadeUpRoad(2, {0x4b: value}, wait, stays)
+        results, ticks = road.play(g.drives(road.probe, 14))
+        assert results and [w.split(",")[0] for w in m.wrongs(results)] == wrong, (value, wait, stays, ticks, results)
+    # (the last: a vehicle that comes where none may, long after the time the map gives the place)
+    for value, wait, left, goes_after, wrong in ((0, 20, 25, 25, []), (3, 40, 25, 25, []), (1, -1, 25, 25, []), (0, 20, 25, 50, ["the next vehicle"]),
+                                                 (1, 20, 25, 25, ["the next vehicle"]), (1, 20, 90, 90, ["the next vehicle"])):
+        road = MadeUpRoad(2, {0x4b: value}, wait, left=left, goes_after=goes_after)
+        results, ticks = road.play(g.drives(road.probe, 14))
+        assert results and [w.split(",")[0] for w in m.wrongs(results)] == wrong, (value, wait, left, goes_after, ticks, results)
+    for engine, setting in g.RIDES.items():
+        for on, bars, right in ((1, False, True), (0, True, True), (1, True, False), (0, False, False)):
+            road = MadeUpRoad(engine, {setting: on}, bars=bars)
+            results, ticks = road.play(g.boards(road.probe, 4))
+            assert results and [w.split(",")[0] for w in m.wrongs(results)] == ([] if right else ["the driver's seat"]), (engine, on, bars, results)
+    # (a carrier that never comes to a vehicle has not been kept out of one)
+    road = MadeUpRoad(g.ODDBALL, {0x2e: 0}, bars=True, wall=True)
+    results, ticks = road.play(g.boards(road.probe, 4))
+    assert [w.split(",")[0] for w in m.wrongs(results)] == ["the driver's seat"] and "0 tries" in str(results), (ticks, results)
+    with open(os.path.join(ROOT, "src", "game_engine_shared_rules.cpp")) as f:
+        code = f.read()
+    code = code[code.index("static inline bool game_engine_respawn_flag()"):][:500]
+    assert code.index("mode == 1 || mode == 9") < code.index("!g_current_game_options->flags22c_bits.bit4") < code.index("mode == 3") < \
+        code.index("!g_current_game_options->flags22c_bits.bit0")
+    assert [m.FIELDS[g.RIDES[e]][2] for e in (g.CTF, g.ASSAULT, g.ODDBALL)] == [4, 4, 0]
+
+
+@check
+def a_shot_goes_by_who_fires_it_and_who_takes_it():
+    """{game hits N}: the settings that count for a shot are the hill's for who stands in it, the juggernaut's for a juggernaut,
+    and none for anybody else; each type's bits are those its own code asks for."""
+    g, m = playing, measuring
+    for engine, inside, ones, wants in ((g.KING, 5, 0, (0x29, 0x2a)), (g.KING, 0, 1, (None, None)), (g.JUGGERNAUT, 0, 1, (0x45, 0x6c)),
+                                        (g.JUGGERNAUT, 5, 2, (None, None)), (2, 5, 1, (None, None))):
+        game = PlayedGame(engine, {})
+        game.put(game.player(0) + g.PLAYER_INSIDE, "<h", inside), game.put(game.ENGINE + g.OWN_AT, "<H", ones)
+        assert g.trait_of(g.read(game, game.names.get), 0) == wants, (engine, inside, ones)
+    for path, name, names in (("hill_and_territories.cpp", "bool c_hill_game_engine::v5(", {2: "grants_combat_trait", 3: "bit3", 1: "bit4"}),
+                              ("juggernaut.cpp", "bool c_juggernaut_engine::v5(", {1: "grants_combat_trait", 2: "bit4", 3: "juggernaut_resists_damage"})):
+        with open(os.path.join(ROOT, "src", path)) as f:
+            code = f.read()
+        code = code[code.index(name):][:800]
+        for kind, field in names.items():
+            assert re.search(r"== %d\)\s*result = g_current_game_options->flags22c_bits\.%s;" % (kind, field), code), (path, kind, field)
+    with open(os.path.join(ROOT, "include", "globals.h")) as f:
+        bits = re.search(r"dword bit0 : 1;\s*dword bit1 : 1;\s*dword grants_combat_trait : 1;\s*dword bit3 : 1;\s*dword bit4 : 1;\s*"
+                         r"dword bit5 : 1;\s*dword juggernaut_resists_damage : 1;", f.read())
+    assert bits and [m.FIELDS[n][2] for n in (0x29, 0x2a, 0x65, 0x45, 0x6c)] == [2, 3, 4, 4, 6]
 
 
 @check

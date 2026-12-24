@@ -2332,7 +2332,7 @@ def later_levels_lists():
     two levels, each wait of a kind the driver knows, and the changes between structures."""
     import later
     drive = load_drive()
-    kinds = {"wait": 0, "hold": 0, "use": 1, "stand": 1, "fall": 1, "leap": 1, "board": 1}
+    kinds = {"wait": 0, "hold": 0, "use": 1, "stand": 1, "fall": 1, "leap": 1, "board": 1, "aboard": 1}
     needs = {"global": 1, "clear": 1, "device": (2, 3), "structure": 1, "runs": 1, "ended": 1, "ticks": 1, "inside": 1, "near": 2, "presses": 1,
              "below": (1, 3), "above": 1, "lost": 1, "again": 1}
     assert sorted(lv["thousand"] for lv in later.LEVELS.values()) == list(range(5000, 13000, 1000))
@@ -2349,7 +2349,8 @@ def later_levels_lists():
         for name, steps in lv["waits"].items():
             for what, *rest in steps:
                 place = rest.pop(0) if kinds[what] else None
-                assert place is None or len(place) in (3, 4) or all(isinstance(n, int) for n in place), (name, place)
+                assert place is None or len(place) in (3, 4) or all(isinstance(n, int) for n in place) or \
+                    what == "aboard" and len(place) == 2 and isinstance(place[0], int), (name, place)
                 if what in ("use", "leap") and isinstance(rest[0][0], float):
                     assert len(rest.pop(0)) == {"use": 2, "leap": 3}[what], name        # (the side it is used from, or where a jump begins)
                 assert rest, name

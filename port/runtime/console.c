@@ -903,6 +903,12 @@ static void port_save_put_right_one(const char *host_root, const char *folder, c
 		port_save_remove(folder, mark);
 		return;
 	}
+	if (!port_save_has_files(folder))
+	{
+		/* it was on its way out, and both are gone */
+		port_save_remove(folder, mark);
+		return;
+	}
 	snprintf(from, sizeof(from), "%s/%s", folder, mark);
 	snprintf(to, sizeof(to), "%s/%s", folder, PORT_SAVE_NAME_FILE);
 	if (rename(from, to) != 0)
@@ -1036,6 +1042,10 @@ static DWORD port_save_create(const char *root, const WCHAR *name, DWORD creatio
 			errno = e;
 			return port_error_from_errno(e, 1);
 		}
+		/* (the flush above keeps the file; not every file system takes the
+		   folder's own name along) */
+		port_save_folder_flush(folder);
+		port_save_folder_flush(host_root);
 		port_save_pair_begin(folder);
 	}
 	else if (port_save_folder_named(folder_name))

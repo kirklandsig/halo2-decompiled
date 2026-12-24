@@ -59,6 +59,7 @@ N and M are tried as the pairs 63 and 61, 62 and 60, 61 and 59, 60 and 58, 59 an
 | --- | --- |
 | `the game's films are skipped:` and what to install or put back | the decoder's files are not found, or have no decoder for the films |
 | the film's name and `the file is not there`, `cannot be opened`, `is not a film of a kind the port plays`, `is damaged` or `is cut off before its first picture` | the open fails on the file |
+| `with no film to show, each start has the game's loading screen for some seconds` and the rest | once, where the start's film is not there or the decoder is missing: the game copies its menu's map at each start, and the film would hide that |
 | `the game has no memory for it`, `the decoder does not take it`, `too many films are open` | the open fails later (four films can be open at once; the game opens one) |
 | `the decoder does not take its sound`, `the sound device does not take its sound`, `its sound has no thread to come from`, each with `the film is silent` | the film plays without sound, by the host's clock |
 | `the sound device takes none of its sound: the film goes on by the clock` | no packet was finished for a second |

@@ -173,9 +173,10 @@ static int port_file_copy(int from, int to)
 	return e;
 }
 
-/* the folder's own entry on the disk (Windows keeps its names in a journal
-   and has no such call) */
-static void port_folder_flush(const char *host_path)
+/* a file's name on the disk, as its last rename left it, and what was done
+   to its folder before that. Linux has a call for the folder; Windows takes
+   a file's name along with a flush of the file */
+static void port_name_flush(const char *host_path)
 {
 #ifndef _WIN32
 	char folder[PORT_PATH_SIZE];
@@ -183,14 +184,14 @@ static void port_folder_flush(const char *host_path)
 	int file;
 	snprintf(folder, sizeof(folder), "%.*s", (int)(name - host_path), host_path);
 	file = open(folder, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+#else
+	const int file = open(host_path, O_WRONLY | O_CLOEXEC);
+#endif
 	if (file >= 0)
 	{
 		fsync(file);
 		close(file);
 	}
-#else
-	(void)host_path;
-#endif
 }
 
 /* a rename, tried again until a time while another program may be in its way:
@@ -216,13 +217,17 @@ static int port_whole_in_place(const char *whole, const char *host_path, int64_t
 	int from, to, e = port_rename_until(whole, host_path, until);
 	if (!e)
 	{
-		port_folder_flush(host_path);
+		port_name_flush(host_path);
 		return 0;
 	}
 	/* no whole file any more: another thread, or another copy of the game,
 	   has put it in place */
 	if (e == ENOENT && lstat(whole, &status) != 0 && stat(host_path, &status) == 0)
 		return 0;
+	/* The whole one must be found under its name after a power cut in the
+	   middle of what follows. Without this flush a disk may keep the new
+	   bytes here and not yet the name there. */
+	port_name_flush(whole);
 	from = open(whole, O_RDONLY | O_CLOEXEC);
 	to = from < 0 ? -1 : open(host_path, O_WRONLY | O_CREAT | O_CLOEXEC, 0666);
 	if (to >= 0)
@@ -255,6 +260,22 @@ static void port_file_settle(const char *host_path, char *newest, size_t size)
 		snprintf(newest, size, "%s", host_path);
 }
 
+/* A side file that never got its second name, as another program held it, is
+   written over the game's file from where it is. Where that was cut off the
+   side file is the one whole save there is. PATH: the side file, whose name
+   goes on at SIDE. A game's file that is empty, or not there, was never
+   saved: its side file stays one that is being made. */
+static void port_side_settle(const char *path, const char *side)
+{
+	char host_path[PORT_SAVE_PATH_SIZE], own[PORT_SAVE_PATH_SIZE];
+	struct stat status;
+	snprintf(host_path, sizeof(host_path), "%.*s", (int)(side - path), path);
+	port_side_name(host_path, own, sizeof(own));
+	if (strcmp(path, own) != 0 && lstat(host_path, &status) == 0 && S_ISREG(status.st_mode) && status.st_size > 0 &&
+		!port_save_file_whole(host_path) && port_save_file_whole(path))
+		port_whole_in_place(path, host_path, 0);
+}
+
 void port_save_settle(const char *folder)
 {
 	const size_t end = sizeof(PORT_SAVE_WHOLE) - 1;
@@ -266,6 +287,8 @@ void port_save_settle(const char *folder)
 	{
 		char path[PORT_PATH_SIZE + 256], newest[PORT_SAVE_PATH_SIZE];
 		const size_t length = strlen(entry->d_name);
+		if (strstr(entry->d_name, PORT_SAVE_SIDE) && snprintf(path, sizeof(path), "%s/%s", folder, entry->d_name) < PORT_PATH_SIZE)
+			port_side_settle(path, strstr(strrchr(path, '/'), PORT_SAVE_SIDE));
 		if (length <= end || strcmp(entry->d_name + length - end, PORT_SAVE_WHOLE) != 0)
 			continue;
 		if (snprintf(path, sizeof(path), "%s/%.*s", folder, (int)(length - end), entry->d_name) < PORT_PATH_SIZE)

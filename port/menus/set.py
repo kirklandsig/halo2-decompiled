@@ -84,8 +84,8 @@ join-host-leaves join-guest-stays
 """.strip().splitlines()]
 
 # The places a copy of the game can have, three: each with a link tag for the
-# paths on the online stand-in, one for those on the native network (the two
-# are linked apart) and a kept cache.
+# paths that play alone, one for those whose copies meet on the network (the
+# two are linked apart) and a kept cache.
 PLACES = 3
 TAGS = ("menus", "menus-b", "menus-h")
 TAGS_NATIVE = ("menus-c", "menus-d", "menus-e")

@@ -8,17 +8,18 @@ game's own list of objects that nobody carries, how far it is, and what is left
 in it. The nearest one with rounds takes the place of the remembered falls, and
 a fight that has to be fought with nothing waits while the unit fetches one that
 is near enough. An enemy whose armour takes the blows is not gone up to
-again: the unit steps back and fires at it, and with nothing in hand it runs on
-past. Where a level holds the unit still, as on a ship, it fires farther than it
+again: the unit steps back, fires and throws its grenades at it, and with nothing
+in hand it runs on past. Where a level holds the unit still, as on a ship, it fires farther than it
 does elsewhere. driven.py calls add() for every copy of the driver it loads.
 
 Python 3, standard library only.
 """
 
+import collections
 import math
 import struct
 
-WEAPON = 2                      # an object's kind in the list of objects
+WEAPON, GRENADE = 2, 3          # an object's kind in the list of objects
 PARENT, PLACE, COUNTS, SPENT = 0x14, 0x64, 0x22a, 0x184     # who carries it, where it is, its rounds, the share of its charge spent
 FEW = 24                        # with so many rounds or fewer in both weapons together the unit looks round
 EVERY = 45                      # ticks between two looks
@@ -28,30 +29,63 @@ LONG = 600                      # ticks on the way to one before it is given up
 KEEP = 1.5                      # the weapon chosen stays the one until another is so much nearer
 QUICK = 4.0                     # so near a weapon is fetched before the fight goes on
 LEAST = 12                      # so many rounds, or hundredths of a charge, more than the unit has are worth the way
+STUCK, NEARER = 90, 0.25        # so many ticks on a straight walk to one that came no nearer by this, and it is behind a rim: given up
 AGAIN = 1800                    # ticks before one that was gone to is gone to again
+VAIN = 4                        # so many in that time that left the unit with nothing all the same, and it goes on without
 PAIR, HARM = 2, 0.3             # more than so many of a squad, or so much harm to one between two looks, and it is none of those
 PASSED, RUN = 6.0, 500          # an armoured one so near is run past with nothing in hand, for so many ticks
 APART = 4.5                     # the unit steps back from an armoured enemy that is nearer than this
+FIRM = ("hall9",)                # here it only waits for a lift, on a floor that does not move: it may go to cover, or for a weapon
 STILL = ("hold", "aboard")      # the steps of a level's list that keep the unit where it is, or on what carries it
+BEHIND = 0.7                    # an enemy's body so far from the place the game notes for it: it is carried along
 HELD_RANGE = 14.0               # so far off an enemy is fired at where the level holds the unit still: it cannot go to cover
-PULLS = 10                      # so many pulls of the trigger that cost a weapon nothing, and it is taken for a blade
+PULLS = 40                      # so many readings with the trigger pulled that cost a weapon nothing, and it is taken for a blade
+LUNGE, STROKE = 3.0, 10         # a blade spends some of its charge too, on an enemy no farther off, and never twice in so few ticks
 REACH = 1.0                     # a blow at one farther off than this may have missed
+THROW, THROWN = (3.0, 8.0), 60  # so far off an armoured one gets a grenade, and so many ticks between two
+AGAINST, BOMB_NEAR, BESIDE = 25.0, 9.0, 2.5     # with one so near grenades are fetched; from so far before the fight, with nobody so near
 BLOWS, LITTLE, PAST = 5, 0.1, 1500      # so many blows that took no more than this, and its squad counts as armoured
 
 
 def left_in(raw, charged):
     """The rounds in a weapon's record, or the hundredths of its charge, and whether that is known. A record with
     neither may be a full one that fires from a charge, or an empty one with a magazine: charged, by the number of the
-    weapon's definition, says which where the unit has carried one or a used one has been seen."""
+    weapon's definition, says which where the unit has carried one or a used one has been seen. The counts of one that
+    fires from a charge can hold a number that means nothing, so they are not read there."""
     spare, loaded = struct.unpack_from("<2h", raw, COUNTS)
     spent, = struct.unpack_from("<f", raw, SPENT)
     kind, = struct.unpack_from("<I", raw)
-    if max(spare, loaded) > 0:
+    if max(spare, loaded) > 0 and not charged.get(kind) and not 0.0 < spent <= 1.0:
         return max(spare, 0) + max(loaded, 0), True
     if 0.0 < spent <= 1.0:
         charged[kind] = True
         return int(100 * (1.0 - spent) + 0.5), True
     return (100, True) if charged.get(kind) else (0, kind in charged)
+
+
+def counted(names):
+    """The driver's own count of the rounds the unit has, without the numbers that mean nothing: a weapon that fires from
+    a charge read 42 of them for as long as the unit had it, whatever it fired, and was taken for a blade."""
+    own = names["rounds"]
+
+    def rounds(reads, *more):
+        none = dict((names["weapon_specs"](i)[1], 0) for i in range(4) if names["charged"](reads, i))
+        return own(collections.ChainMap(none, reads) if none else reads, *more)
+    return rounds
+
+
+def grenades(driver, pool, size=2048):
+    """The grenades that lie about, as (handle, place)."""
+    heads = driver.memory(pool, 12 * size) if isinstance(pool, int) and pool else None
+    got = []
+    for i in range(size if heads else 0):
+        salt, flags, sort, _, at = struct.unpack_from("<HBBII", heads, 12 * i)
+        raw = driver.memory(at, PLACE + 12) if flags & 1 and sort == GRENADE and at else None
+        if raw is not None and struct.unpack_from("<I", raw, PARENT)[0] & 0xffff == 0xffff:
+            place = struct.unpack_from("<3f", raw, PLACE)
+            if all(math.isfinite(v) and abs(v) < 1e5 for v in place):
+                got.append((salt << 16 | i, place))
+    return got
 
 
 def lying(driver, pool, charged, no_guns=(), size=2048):
@@ -72,10 +106,16 @@ def lying(driver, pool, charged, no_guns=(), size=2048):
     return got
 
 
-def no_gun(s, kind, handle, left, pulls):
-    """Whether the weapon in hand is one that is not fired: PULLS pulls of the trigger with it cost it nothing (a blade). Its
-    kind is remembered."""
+def no_gun(s, kind, handle, left, pulls, tick=0, near=False):
+    """Whether the weapon in hand is one that is not fired: PULLS readings with its trigger pulled cost it nothing (a
+    blade). Its kind is remembered, until one of that kind is seen to lose rounds: one that is being drawn, that has
+    run hot, or whose shot is held back costs nothing for a while either, and a unit left two full guns lying so. A
+    blade spends a little of its charge at each stroke that meets somebody: with an enemy near a single loss says nothing."""
     known, g = s.setdefault("no_guns", set()), s.get("gun")
+    if g is not None and handle == g[0] and left is not None and g[1] is not None and left < g[1]:
+        if not near or 0 <= tick - s.get("gun_lost", -STROKE - 1) <= STROKE:
+            known.discard(kind)
+        s["gun_lost"] = tick
     if g is None or (handle, left) != g[:2] or pulls < g[2]:
         s["gun"] = (handle, left, pulls)
     elif left and pulls - g[2] >= PULLS and kind is not None:
@@ -95,7 +135,18 @@ def choice(weapons, pos, went, tick, last=None, have=0):
 def step_of(driver, goal):
     """What the level's list has the unit do at a goal: None at a volume, else the first word of the step it is at."""
     steps = driver.later_level()["waits"].get(goal) if not isinstance(goal, int) else None
-    return steps[min(driver.s.get("later_step", {}).get(goal, (0,))[0], len(steps) - 1)][0] if steps else None
+    step = steps[min(driver.s.get("later_step", {}).get(goal, (0,))[0], len(steps) - 1)][0] if steps else None
+    return "stand" if step == "hold" and goal in FIRM else step
+
+
+def carried(driver, reads):
+    """The driver's list of enemies with the places of their bodies. The game notes a place for each now and then; on a
+    car that climbs six a second that lay two behind, and a unit fired 300 rounds under one enemy's feet."""
+    got = []
+    for a in driver.s.get("actors") or ():
+        at = driver.middle_of_actor(reads, a)
+        got.append(tuple(a[:3]) + (tuple(at),) + tuple(a[4:]) if math.dist(at, a[3]) > BEHIND else a)
+    return got
 
 
 def straight(driver, pos, to):
@@ -106,20 +157,25 @@ def straight(driver, pos, to):
 
 def add(driver, names):
     """The look round put into a driver's class; names: the module it is from. False where it has no such rule to help."""
-    used = ("later_sample", "later_walk", "later_go", "take", "fight", "shield", "dry", "memory")
+    used = ("later_sample", "later_walk", "later_go", "take", "fight", "shield", "dry", "memory", "enemy")
     if getattr(driver, "looks_for_arms", False) or not all(hasattr(driver, n) for n in used) or not all(
             n in names for n in ("POOL", "HELD", "magazine_specs", "charged")):
         return False
     own = dict((n, getattr(driver, n)) for n in ("later_sample", "later_walk", "take", "fight", "shield", "dry"))
     driver.looks_for_arms = True
+    if "rounds" in names and "weapon_specs" in names:
+        names["rounds"] = counted(names)
 
     def later_sample(self, seconds, tick, reads, scripts, pos, fw):
         s = self.s
+        if s.get("later") and "goal" in s and hasattr(self, "middle_of_actor") and step_of(self, self.goals[s["goal"]]) in STILL:
+            s["actors"] = carried(self, reads)
         now, other = s.get("rounds") or (None, None)
         if s.get("later") and tick is not None and pos is not None and "play" in s and now is not None:
             slot = reads.get(names["HELD"])
             kind = reads.get(names["magazine_specs"](slot & 0xff)[0]) if isinstance(slot, int) and slot & 0xff < 4 else None
-            s["blade"] = no_gun(s, kind, s.get("weapon"), now, s.get("pulls", 0))
+            s["blade"] = no_gun(s, kind, s.get("weapon"), now, s.get("pulls", 0), tick,
+                                any(self.enemy(a[2]) and math.dist(a[3], pos) <= LUNGE for a in s.get("actors") or ()))
             have = (0 if s["blade"] else now) + (other or 0)
         else:
             have = None
@@ -130,13 +186,39 @@ def add(driver, names):
                 if isinstance(kind, int) and names["charged"](reads, i) is not None:
                     s.setdefault("charged_kinds", {}).setdefault(kind, names["charged"](reads, i))
             found = lying(self, reads.get(names["POOL"]), s.setdefault("charged_kinds", {}), s["no_guns"])
-            w = s["loose"] = choice(found, pos, s.setdefault("loose_went", {}), tick, (s.get("loose") or (None,))[0], have)
+            tried = s["loose_tried"] = {} if have else dict(
+                (h, t) for h, t in s.get("loose_tried", {}).items() if 0 <= tick - t < AGAIN)
+            w = choice(found, pos, s.setdefault("loose_went", {}), tick, (s.get("loose") or (None,))[0], have)
+            if w and w[0] not in tried and len(tried) >= VAIN:
+                w = None
+            elif w:
+                tried.setdefault(w[0], tick)
+            s["loose"] = w
             s["fallen"] = [(w[1], tick)] if w and straight(self, pos, w[1]) else []
             if w and s.get("loose_said") != w[0]:
                 s["loose_said"] = w[0]
                 self.log("t%d %d rounds left, %d weapons lie about: one with %s, %.1f away at %s" % (
                     tick, have, len(found), w[2] if w[3] else "an unknown charge", math.dist(w[1], pos), self.where(w[1])))
+        if s.get("later") and tick is not None and pos is not None and "play" in s:
+            stock(self, tick, reads, pos)
         return own["later_sample"](self, seconds, tick, reads, scripts, pos, fw)
+
+    def stock(self, tick, reads, pos):
+        """With an armoured enemy about and hardly a grenade left: the nearest one that lies there (the unit takes it up as
+        it walks over it)."""
+        s = self.s
+        hard, have = s.get("armoured") or (), s.get("grenades")
+        if have is None or sum(have) > 1 or not any(a[1] in hard and math.dist(a[3], pos) <= AGAINST for a in s.get("actors") or ()):
+            s["bomb"] = None
+        elif not 0 <= tick - s.get("bombs_looked", -EVERY) < EVERY:
+            s["bombs_looked"] = tick
+            went = s.setdefault("bombs_went", {})
+            near = [g for g in grenades(self, reads.get(names["POOL"])) if math.dist(g[1][:2], pos[:2]) <= NEAR and
+                    -DOWN <= g[1][2] - pos[2] <= UP and not 0 <= tick - went.get(g[0], -AGAIN) < AGAIN]
+            was, s["bomb"] = s.get("bomb"), min(near, key=lambda g: math.dist(g[1], pos)) if near else None
+            if s["bomb"] and (not was or was[0] != s["bomb"][0]):
+                self.log("t%d %d grenades in hand, %d lie near: one %.1f away at %s" % (
+                    tick, sum(have), len(near), math.dist(s["bomb"][1], pos), self.where(s["bomb"][1])))
 
     def dry(self):
         # (the driver takes one it has just picked up for loaded until ten bursts did nothing, counted anew from every harm
@@ -152,13 +234,36 @@ def add(driver, names):
         w, now = self.s.get("loose"), self.s.get("take")
         if w and now and now is not before:
             self.s["loose_went"][w[0]], self.s["loose"] = tick, None
+        if self.s.get("later") and now and now.get("held") is None and not now.get("via"):
+            far, least = math.dist(now["place"][:2], pos[:2]), now.get("least")
+            if least is None or far <= least[0] - NEARER or least[1] > tick:
+                now["least"] = (far, tick)
+            elif far > REACH and tick - least[1] > STUCK:
+                self.log("t%d no nearer than %.1f to the weapon at %s: it stays there" % (tick, far, self.where(now["place"])))
+                self.s.pop("take")
+                self.send(["+0 stick left 0 0"])
+                return False
         return got
 
     def later_walk(self, seconds, tick, reads, pos, fw, goal):
         # (over a planned way to a weapon that is not in reach of a straight walk, but not while the level wants the unit to
-        # stand still or to use something)
-        s, w = self.s, self.s.get("loose")
-        if w and step_of(self, goal) in (None, "wait", "stand") and self.dry():
+        # stand still, to use something or, boarding.py's car_since, to board what is in reach)
+        s, w, step, g = self.s, self.s.get("loose"), step_of(self, goal), self.s.get("bomb")
+        if g and step in (None, "wait", "stand"):
+            since = s.get("bomb_way")
+            if not since or since[0] != g[0] or since[1] > tick:
+                since = s["bomb_way"] = (g[0], tick)
+            if math.dist(g[1][:2], pos[:2]) < 0.4 or tick - since[1] > LONG:
+                s["bombs_went"][g[0]], s["bomb"] = tick, None       # (come to, or out of reach)
+            elif straight(self, pos, g[1]):
+                self.push(pos, fw, g[1], 8, tick, "later")
+                s.pop("pending", None)
+                s["later_moves"] = True
+                return
+            else:
+                self.later_go(seconds, tick, reads, pos, fw, ("foe", g[0]), {"point": tuple(g[1]), "near": 0.3})
+                return
+        if w and (step in (None, "wait", "stand") or step == "board" and not s.get("car_since")) and self.dry():
             since = s.get("loose_way")
             if not since or since[0] != w[0] or since[1] > tick:
                 since = s["loose_way"] = (w[0], tick)
@@ -172,6 +277,9 @@ def add(driver, names):
     def fight(self, seconds, tick, pos, fw, *more, **named):
         s = self.s
         w, t = s.get("loose"), s.get("take")
+        if s.get("later") and s.get("bomb") and math.dist(s["bomb"][1], pos) <= BOMB_NEAR and not any(
+                self.enemy(a[2]) and math.dist(a[3], pos) <= BESIDE for a in s.get("actors") or ()):
+            return False                    # (shots win nothing against an armoured one: the grenade first)
         if s.get("later") and self.dry() and (
                 t and t["t0"] <= tick <= t["t0"] + 300 and not t.get("via") or w and math.dist(w[1], pos) <= QUICK):
             return False                    # (blows alone win little: the weapon first)
@@ -205,11 +313,16 @@ def add(driver, names):
                 s["actors"] = around
                 self.run_for(seconds, tick, pos, "nothing in hand, and one beside it that blows do not hurt", RUN)
                 return False
-        f, usual = s.get("fight") or {}, self.o
+        f, usual, table = s.get("fight") or {}, self.o, None
         before = f.get("blows", 0)
-        if any(a[0] == f.get("target") and a[1] in hard for a in around or ()):
-            # (its own blows are the worst it has: from farther off, and fired at)
-            self.o = dict(usual, step_away=APART, melee=0.0)
+        near = min((a for a in around or () if self.enemy(a[2])), key=lambda a: math.dist(a[3], pos), default=None)
+        if near and near[1] in hard and not self.dry():
+            # (its own blows are the worst it has: from farther off, and fired at. The driver's table would have it fired at
+            # only where it is at arm's length: a unit stood by a pair for a minute with a full weapon. And it is not let
+            # be because some shots took nothing)
+            self.o = dict(usual, step_away=APART, melee=0.0, charge=0, dry=0)
+            if known is not None:
+                table, known[goal] = known.get(goal, ()), tuple(q for q in known.get(goal, ()) if q not in hard)
         elif "goal" in s and step_of(self, self.goals[s["goal"]]) in STILL:
             # (and with nothing to fire only one at arm's length)
             far = 2.2 if self.dry() else max(HELD_RANGE, usual["fight_range"])
@@ -218,6 +331,8 @@ def add(driver, names):
             return own["fight"](self, seconds, tick, pos, fw, *more, **named)
         finally:
             self.o, s["actors"], f = usual, around, s.get("fight") or {}
+            if table is not None:
+                known[goal] = table
             a = next((a for a in around or () if a[0] == f.get("target")), None)
             if a and f.get("blows", 0) > before and len(a) > 5 and a[5] is not None and math.dist(a[3], pos) <= REACH:
                 v = let.get(a[0])
@@ -229,6 +344,18 @@ def add(driver, names):
                              "hand" % (tick, BLOWS, a[0], a[1]))
                     hard.add(a[1])
 
+    def throw(self, f, tick, pos, d, a):
+        # (the driver keeps them for two enemies together or one with more strength than these have; not beside a friend)
+        s = self.s
+        if a[1] not in s.get("armoured", ()):
+            return own["throw"](self, f, tick, pos, d, a)
+        if not THROW[0] <= d <= THROW[1] or not any(s.get("grenades") or ()) or 0 <= tick - s.get("threw", -THROWN) < THROWN or any(
+                not self.enemy(b[2]) and math.dist(b[3], pos) > 0.5 and math.dist(b[3], a[3]) <= 2.0 for b in s.get("actors") or ()):
+            return None
+        s["threw"] = tick
+        self.log("t%d a grenade at an armoured one, %.1f away, %s left of it" % (tick, d, a[5] if len(a) > 5 else "-"))
+        return "press left-trigger 4t"
+
     def shield(self, seconds, tick, pos, fw):
         s = self.s
         if s.get("later") and "goal" in s and step_of(self, self.goals[s["goal"]]) in STILL:
@@ -239,4 +366,6 @@ def add(driver, names):
         return own["shield"](self, seconds, tick, pos, fw)
     driver.later_sample, driver.later_walk, driver.take = later_sample, later_walk, take
     driver.fight, driver.shield, driver.dry = fight, shield, dry
+    if hasattr(driver, "throw"):
+        own["throw"], driver.throw = driver.throw, throw
     return True

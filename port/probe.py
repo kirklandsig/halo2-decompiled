@@ -144,9 +144,11 @@ HOST_FP_FLAGS = ["-msse2", "-mfpmath=sse"]
 # time, converts; online_storage.cpp). Five more flags take back what
 # clang's optimiser assumes and Microsoft's compiler does not: that memory
 # is only read by the type it was written with (-fno-strict-aliasing: the
-# game reads a float as a long everywhere), that signed arithmetic never
-# wraps (-fwrapv), that a pointer that is used, "this" among them, is never
-# null (-fno-delete-null-pointer-checks: the game tests "this"), that a
+# game reads a float as a long everywhere), that neither signed arithmetic
+# nor an address ever wraps (-fno-strict-overflow; to clang 18 it is the same
+# as -fwrapv, which other compilers take for numbers alone), that a pointer
+# that is used, "this" among them, is never null
+# (-fno-delete-null-pointer-checks: the game tests "this"), that a
 # function's end is never reached without a return (-fno-strict-return: 15
 # functions end in "default: __assume(0);", which the port goes on from), and
 # that every loop ends (-fno-finite-loops: C++11's rule, by which a loop that
@@ -174,7 +176,7 @@ CLANG_COMMON = ["-msse", "-msse2", "-std=gnu++98", "-fsyntax-only",
                 "-Xclang", "-fno-wchar", "-Wno-error=address-of-temporary",
                 "-Wno-c++11-narrowing",
                 "-fno-exceptions", "-fno-rtti", "-fcheck-new",
-                "-fno-strict-aliasing", "-fwrapv", "-fno-delete-null-pointer-checks",
+                "-fno-strict-aliasing", "-fno-strict-overflow", "-fno-delete-null-pointer-checks",
                 "-fno-strict-return", "-fno-finite-loops", "-fmax-type-align=4",
                 "-fno-builtin-exp2",
                 "-w", "-ferror-limit=50",

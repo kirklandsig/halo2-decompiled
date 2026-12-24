@@ -1575,7 +1575,7 @@ class Planner:
             self.profile_step(t, screens, settled)
             return
         if kind == "accounts":
-            self.accounts_step(t, screens, settled, step[1])
+            self.accounts_step(t, screens, settled, step[1], history)
             return
         if kind in ("guests", "make-guests"):
             self.guests_step(t, screens, history, settled, kind == "make-guests")
@@ -1922,7 +1922,7 @@ class Planner:
         self.profile_moved = True
         self.profile = ["chosen", screens, t, 1]
 
-    def accounts_step(self, t, screens, settled, want):
+    def accounts_step(self, t, screens, settled, want, history):
         """("accounts", WANT, "a-button", HOLD): the list of
         accounts (c_gamertag_select_screen), read from the copy's memory
         (AccountList); the focus moved onto the item wanted a checked dpad
@@ -1933,7 +1933,8 @@ class Planner:
         profile that remembers one of the machine's accounts does not start
         on "Don't sign in". When the list cannot be read: A for "Don't
         sign in", a tap of dpad-down and A for the first account, as the
-        plans did before."""
+        plans did before. A copy whose link is down (no network, or no ports
+        for it) shows the main menu and no list: the plan goes on there."""
         what = "\"Don't sign in\"" if want is None else "account %d" % want
         if self.accounts is not None:
             at, count, before, button = self.accounts
@@ -1957,6 +1958,11 @@ class Planner:
                 return
             else:
                 return
+        since = history.get(self.copy.name, {}).get("c_main_menu_screen")
+        if want is None and since is not None and t - since >= MENU_SETTLE and "c_main_menu_screen" in screens and PROFILE_ACCOUNTS not in screens:
+            self.note(t, "no list of accounts: the main menu came at once, as it does without a network")
+            self.index += 1
+            return
         if not settled and not self.account_moves or PROFILE_ACCOUNTS not in screens:
             return
         view = self.read_accounts() if self.read_accounts else None
@@ -2774,6 +2780,11 @@ class Planner:
                 return
             if not settled:
                 return
+            if "c_dialog_ok_screen" in screens and "c_dialog_ok_screen" not in before:
+                # "we could not detect a network connection": taken, and the item again, which stays in focus
+                self.press(t, "a-button", 2, "main menu, item %d: a message came, taken; and the item again" % target)
+                self.menu = ["back", screens, t]
+                return
             chosen = None
             for name, item in MENU_RESULTS:
                 if name in screens and name not in before:
@@ -2793,7 +2804,7 @@ class Planner:
             self.menu = ["back", screens, t]
         elif phase == "back":
             if screens == before and t - at >= CHANGE_WAIT:
-                self.press(t, "b-button", 2, "back again")
+                self.press(t, "a-button" if "c_dialog_ok_screen" in screens else "b-button", 2, "back again")
                 self.menu = ["back", screens, t]
             elif screens != before and settled and not any(o in screens for o in others):
                 self.menu = ["wait", None, 0]
@@ -3904,6 +3915,8 @@ def main():
         env.pop("PORT_ONLINE_BROADCAST", None)
         for k in [k for k in env if k.startswith("HALO2_PORT_WINDOW") or k in ("DISPLAY", "WAYLAND_DISPLAY")]:
             del env[k]                # never a window on a real display (port/window is off without these)
+        if args.root_from:
+            env["HALO2_PORT_KEEP_COPIES"] = "1"     # (a start else takes the copy of the menu's map away)
         env.pop("HALO2_PORT_FRAME_NUMBER", None)
         env.pop("HALO2_PORT_GAMEPAD_SCRIPT", None)
         env.pop("PORT_ONLINE_MENU_PAD", None)

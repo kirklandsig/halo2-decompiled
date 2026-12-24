@@ -29,7 +29,7 @@
 #include "xtl_net.h"
 #include "host_paths.h"
 
-/* the game declares these itself (havok_processor_clock.cpp, c_havok_debug_writer.cpp) */
+/* the game declares these itself (havok_processor_clock.cpp, havok_debug_writer.cpp) */
 extern "C" int __stdcall QueryPerformanceCounter(__int64 *count);
 extern "C" int __stdcall QueryPerformanceFrequency(__int64 *frequency);
 extern "C" void __stdcall OutputDebugStringA(char const *text);

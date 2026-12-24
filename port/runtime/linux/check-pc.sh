@@ -410,22 +410,38 @@ else
 	want libpulse-simple.so.0 libpulse0:i386 pulseaudio-libs.i686 lib32-libpulse libpulse0-32bit
 fi
 
-# the game's music is packed; the system's libavcodec unpacks it, any
-# version from 58 to 63 (one system names 58's file by its second number too)
+# the game's music and its films are packed; the system's libavcodec unpacks
+# them, any version from 58 to 63 (one system names 58's file by its second
+# number too, by which the game looks for the music's decoder alone). Some
+# systems build it without one of the decoders. The names of all codecs are in
+# every build, so a name says nothing; these words are messages of the two
+# decoders themselves. The game takes the first version that has what it needs
+film_words='Too many block type values'
 music=
 half=
+found=
+film_decoder=
 for number in 63 62 61 60 59 58 58.134
 do
 	if opens libavcodec.so.$number
 	then
-		music=$number
-		break
+		found=1
+		grep -a -q -F 'prev_block_len_bits %d out of range' "$root$place" && music=1
+		if grep -a -q -F "$film_words" "$root$place"
+		then
+			[ $number = 58.134 ] && film_decoder=${film_decoder:-unasked} || film_decoder=1
+		fi
+	elif [ "$lacks" ]
+	then
+		half=$lacks
 	fi
-	[ "$lacks" ] && half=$lacks
 done
 if [ "$music" ]
 then
 	passed "The music's decoder (libavcodec) is here in its 32-bit form."
+elif [ "$found" ]
+then
+	failed "The game's music will be silent: the 32-bit libavcodec here was built without the decoder for it. On Fedora install libavcodec-freeworld.i686 from RPM Fusion, elsewhere your system's full libavcodec, the 32-bit one."
 else
 	if [ "$half" ]
 	then
@@ -776,9 +792,27 @@ then
 		failed "Your copy of the game's executable (default.xbe) is not beside the maps folder. The menus work without it, and the game stops as a level or a match begins: copy it there. The game's files must be the console's, not another edition's."
 	fi
 fi
-if [ "$data" ] && [ "$maps" ] && [ -z "$films" ]
+if [ "$data" ] && [ "$maps" ]
 then
-	to_know "Your copy has no films (the disc's folder bink, beside the maps folder): the game passes them over."
+	# (the game takes a decoder that lies beside its program first)
+	for number in 63 62 61 60 59 58
+	do
+		near=$(dirname "$program")/libavcodec.so.$number
+		is_32 "$near" && grep -a -q -F "$film_words" "$near" && film_decoder=1
+	done
+	if [ -z "$films" ]
+	then
+		to_know "Your copy has no films (the disc's folder bink, beside the maps folder): the game passes them over."
+	elif [ "$film_decoder" = 1 ]
+	then
+		passed "Your copy has the game's films, and their decoder is here in its 32-bit form."
+	elif [ "$film_decoder" ]
+	then
+		to_know "Your copy has the game's films, and the game finds this system's libavcodec for its music alone: it passes the films over."
+	elif [ "$found" ]
+	then
+		to_know "Your copy has the game's films, and the 32-bit libavcodec here was built without the decoder for them: the game passes them over. On Fedora install libavcodec-freeworld.i686 from RPM Fusion, elsewhere your system's full libavcodec, the 32-bit one."
+	fi
 fi
 
 # ---- what to do ----

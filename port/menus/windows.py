@@ -29,10 +29,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 WINPLAY_RUN = os.path.join(ROOT, "port", "winplay", "run.py")
 WINPLAY_OUT = os.path.join(ROOT, "build", "winplay")
-# the link tags of the Windows images: one for the paths on the online stand-in,
-# one for those on the native network (port/link.py's --online-native, which
-# port/play gives a run with --online-loopback). One image serves any number
-# of copies: each run has a folder of its own under build/winplay.
+# the link tags of the Windows images: one for the paths that play alone, off
+# the network (NETWORK_OFF below), one for those whose copies meet on it
+# (port/play's --online-loopback). One image serves any number of copies:
+# each run has a folder of its own under build/winplay.
 TAG, TAG_NATIVE = "menus-win", "menus-win-native"
 LIBRARY = "msvcrt"
 # the start-up's line when the program is asked to end (port/runtime/README.md,
@@ -64,6 +64,11 @@ def wine_path(path):
 
 
 NATIVE = "--online-native"
+# a run on its own is kept off the network, as port/link.py keeps a Linux run
+# with no window: on it, the game asks for an online account after a profile
+# is chosen, which no path without other copies expects. A path that gives a
+# setting of the network's itself is left as it asks.
+NETWORK_SETTINGS, NETWORK_OFF = "PORT_ONLINE_", "PORT_ONLINE_ADDRESS=off"
 
 
 def build(winplay, native, port_out=None, again=False):
@@ -96,6 +101,8 @@ def play_command(play, path, name, settings, env, cache=None, data=None, look=Fa
     if settings.get("bases"):
         cmd += ["--link-arg=" + NATIVE]
         env = play.loopback_env(settings["bases"]) + env
+    elif not any(e.startswith(NETWORK_SETTINGS) for e in env):
+        env = [NETWORK_OFF] + env
     if cache:
         env = ["HALO2_PORT_DRIVE_%s=%s" % (letter.upper(), wine_path(os.path.join(cache, letter)))
                for letter in play.CACHE_DRIVES] + ["HALO2_PORT_KEEP_COPIES=1"] + env   # (a start takes the menu's away without it)

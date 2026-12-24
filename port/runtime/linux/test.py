@@ -94,6 +94,9 @@ ORDER = {
     "packages": (),           # the libavcodec packages the system's own list has
     "layer": None,            # "SDL 3": the window library is a layer over it; "alone": and SDL 3 is not here
     "music": None,            # the decoder's library under another version
+    "decoders": ("music", "films"),  # what that library can play
+    "another": None,          # a second version of it, and what that can play
+    "beside": None,           # what one beside the game's program can play
     "copies": 0,              # how many of the game's six copies of its maps are there, 250 MB each here
     "cards": ("0x1002",), "nvidia": None, "drivers": ("libvulkan_radeon.so", "libvulkan_lvp.so"), "node": 0o666,
     "pads": (("event5", 0o644),), "room": 90000, "writes": True, "log": None,
@@ -116,6 +119,11 @@ SHUT_EXECUTABLE = "the game's executable, default.xbe, cannot be opened"
 FIXED = "\nThis system keeps its own part read-only, so it may refuse that, and its next update may take\n" \
     "the packages away again. Its own guide says how it takes packages."
 NO_MUSIC = "The game's music will be silent: its decoder, libavcodec, is not here in its 32-bit form"
+NO_WMA = "The game's music will be silent: the 32-bit libavcodec here was built without the decoder for it."
+NO_FILMS = "Your copy has the game's films, and the 32-bit libavcodec here was built without the decoder for them"
+# what is in every libavcodec, the names of all codecs, and the words of the two decoders themselves
+CODEC_NAMES = b"\0wmav2\0binkvideo\0Bink video\0binkaudio_rdft\0"
+DECODER_WORDS = {"music": b"prev_block_len_bits %d out of range\n\0", "films": b"Too many block type values\n\0"}
 NO_PACKAGE = ("to know", "This check does not know the decoder's package on this release")
 
 # the last game's log: a good one, with a folder's name in it, and one in which much went wrong
@@ -216,7 +224,18 @@ CASES = [
         ("DID NOT PASS", "The game's music will be silent: its decoder, the 32-bit libavcodec, is here, but not what it needs in "
          "turn: libvpx.so.9.")], DEBIAN + "libavcodec60:i386"),
     ("the newest music decoder", {"system": "arch", "music": "libavcodec.so.63"}, [], None),
-    ("the music decoder under its second number", {"system": "leap", "music": "libavcodec.so.58.134"}, [], None),
+    ("the music decoder under its second number", {"system": "leap", "music": "libavcodec.so.58.134"}, [
+        ("to know", "Your copy has the game's films, and the game finds this system's libavcodec for its music alone")], None),
+    ("a decoder of the music alone", {"system": "fedora", "decoders": ("music",)}, [("to know", NO_FILMS)], None),
+    ("a decoder of the films alone", {"system": "fedora", "decoders": ("films",)}, [("DID NOT PASS", NO_WMA)], None),
+    ("a decoder of neither", {"decoders": ()}, [("DID NOT PASS", NO_WMA), ("to know", NO_FILMS)], None),
+    ("a decoder of the films beside the program", {"system": "fedora", "decoders": ("music",), "beside": ("films",)}, [], None),
+    ("one beside the program that has none", {"system": "fedora", "decoders": ("music",), "beside": ()}, [("to know", NO_FILMS)], None),
+    ("no libavcodec but one beside the program", {"system": "fedora", "lacks": ("libavcodec.so.60",), "beside": ("films",)}, [
+        ("DID NOT PASS", NO_MUSIC), ("passed", "Your copy has the game's films, and their decoder is here")],
+     "    sudo dnf install libavcodec-free.i686"),
+    ("two decoders, each with one half", {"music": "libavcodec.so.61", "decoders": ("music",), "another": ("libavcodec.so.59", ("films",))},
+     [], None),
     ("a music decoder that is too old", {"music": "libavcodec.so.57"}, [("DID NOT PASS", NO_MUSIC)], DEBIAN + "libavcodec60:i386"),
 ] + [
     ("no music decoder, " + system, dict({"system": system, "lacks": ("libavcodec.so.60",)}, **more), [("DID NOT PASS", NO_MUSIC)] + told, command)
@@ -307,6 +326,7 @@ CASES = [
 # case's line's beginning, the beginnings of those that go
 INSTEAD = [
     ("The C library is version", ["The C library is new enough", "The game's program starts here", "The folder of your copy"]),
+    ("Your copy has ", ["Your copy has the game's films"]),
     ("Your copy of the game's exec", ["Your copy of the game's exec", "The folder of your copy"]),
     ("This was not started", ["There is a desktop"]), ("This is a 32-bit", ["A 64-bit system"]), ("This PC's proc", ["A 64-bit system"]),
     ("This system's C library", ["The C library is new"]), ("The game's program was made", ["The C library is new"]),
@@ -317,6 +337,8 @@ INSTEAD = [
     ("The graphics drivers' loader (Vulkan) is not", ["The graphics drivers' loader"]),
     ("No graphics card's driver", ["A graphics card's driver"]), ("Your account may not", ["Your account may use"]),
     ("The game's music will", ["The music's decoder"]),
+    # (with no library at all nothing is said of the films' decoder but there)
+    ("The game's music will be silent: its decoder", ["Your copy has the game's films"]),
     ("The sound card's library", ["The sound library"]), ("No sound library", ["The sound library"]),
     ("The library that plays the game's music (libavcodec)", ["The library that plays the game's music is here"]),
     ("This folder is on a disk", ["The game's program starts here", "The folder of your copy"]),
@@ -324,10 +346,10 @@ INSTEAD = [
     ("Gamepads that a program", ["Gamepads that can"]),
     ("The folder cannot", ["The folder can be"]), ("The folder's disk has 300", ["The folder's disk has room"]),
     ("The folder's disk has room for the game's copies of its maps (3000", ["The folder's disk has room"]),
-    ("If you play from the image", ["The folder of your copy", "Your copy of the game's exec"]),
+    ("If you play from the image", ["The folder of your copy", "Your copy of the game's exec", "Your copy has the game's films"]),
     ("The game's program is not marked", ["The game's program starts here", "The folder of your copy"]),
     ("The game's program could", ["The game's program starts here", "The folder of your copy"]),
-    ("Something is wrong", ["The folder of your copy", "Your copy of the game's exec"]),
+    ("Something is wrong", ["The folder of your copy", "Your copy of the game's exec", "Your copy has the game's films"]),
     ("The game's program starts and", ["The game's program starts here", "The folder of your copy"]),
 ]
 LINE_RE = re.compile(r"^  (passed|DID NOT PASS|to know|not checked| {12})\s+(\S.*)$")
@@ -360,8 +382,13 @@ def make_pc(folder, pc):
             if kind == ELF_32 and pc["music"] and name == "libavcodec.so.60":
                 name = pc["music"]
             (system / place[1:]).mkdir(parents=True, exist_ok=True)
-            (system / place[1:] / name).write_bytes(kind + (b"\0libSDL3.so.0\0" if pc["layer"] and "SDL2" in name else b""))
-            listed.append("\t%s (%s) => %s/%s" % (name, flags, place, name))
+            words = b"\0libSDL3.so.0\0" if pc["layer"] and "SDL2" in name else b""
+            forms = [(name, pc["decoders"])] + [pc["another"]] * bool(pc["another"] and kind == ELF_32) if "avcodec" in name else [(name, ())]
+            for name, plays in forms:
+                words += CODEC_NAMES * ("avcodec" in name) + b"".join(DECODER_WORDS[what] for what in plays)
+                (system / place[1:] / name).write_bytes(kind + words)
+                listed.append("\t%s (%s) => %s/%s" % (name, flags, place, name))
+                words = b""
     for name in pc["lacks"] if pc["x32"] else ():
         (system / "libx32").mkdir(exist_ok=True)
         (system / "libx32" / name).write_bytes(ELF_X32)
@@ -428,6 +455,8 @@ def make_pc(folder, pc):
     if pc["films"]:
         (data / "Bink").mkdir()
         (data / "Bink" / "Intro.BIK").write_bytes(b"")
+    if pc["beside"] is not None:
+        (folder / "libavcodec.so.62").write_bytes(ELF_32 + CODEC_NAMES + b"".join(DECODER_WORDS[what] for what in pc["beside"]))
     if pc["program"] != "nothing":
         ends = {"starts": "exit 0", "no mark": "exit 0", "no programs": "exit 0", "data": "echo 'port build: 5' >&2; echo \"port link: game data: %s%s\" >&2; exit 1" % (WRONG_COPY, NO_EXECUTABLE),
                 "no executable": "echo \"port link: game data: %s\" >&2; exit 1" % NO_EXECUTABLE,
@@ -514,6 +543,8 @@ def problems(case, run, order):
     gone = [begin for label, words in lines for start, begins in INSTEAD if words.startswith(start) for begin in begins]
     if pc["xbe"] or not pc["program"]:
         gone.append("Your copy of the game's exec")  # nothing is said of it
+    if not pc["program"]:
+        gone.append("Your copy has the game's films")
     want = [line for line in order if not any(line[1].startswith(begin) for begin in gone)]
     if pc["system"] != ORDER["system"]:
         want = [(label, re.sub(r"(processors: ).*\.", r"\1NAME.", words)) for label, words in want]
@@ -1046,7 +1077,7 @@ def main():
         for shell in shells:
             runs = list(pool.map(lambda one: run_case(shell, *one), chosen))
             order = said(runs[0]["text"])
-            if [label for label, _ in order] != ["passed"] * 17:
+            if [label for label, _ in order] != ["passed"] * 18:
                 print("FAIL %s: %s: the lines of a PC in order: %s" % (shell, CASES[0][0], order))
                 bad += 1
             for (_, case), run in zip(chosen, runs):

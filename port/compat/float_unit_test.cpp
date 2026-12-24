@@ -14,6 +14,9 @@
 
 float callee(float x);
 void other_call(void);
+struct v3 { float i, j, k; };
+void fill(v3 *p);
+inline void scale(v3 const *a, float s, v3 *r) { r->i = a->i * s; r->j = a->j * s; r->k = a->k * s; }
 
 /* a result of the float unit in an expression: neither the cast nor the name rounds it */
 R root_times(float a, float b) { return (float)sqrt(a) * b; }
@@ -95,3 +98,109 @@ T both_arms(float *o, float a, float b) { if (a > 1.0f) { float s = 1.0f / (floa
 T sign_cleared(float *o, float a, float b, float c) { float v = (a * b - c) * 8.1f; *(unsigned long *)&v &= 0x7fffffff; v += 4096.0f; o[0] = v; }
 struct s_six { float v[6]; float total(void) const { return (((((v[0] * v[1] + v[2]) * v[3] + v[4]) * v[5] - v[0]) * v[2] + v[3]) * v[1] - v[5]) * v[4]; } };
 T method_between(float *o, float const *b, float a) { float s = (float)sqrt(a); o[0] = ((s_six const *)b)->total(); o[1] = s * b[0]; o[2] = s * b[1]; }
+
+/* one root for two, and one inverse for all quotients, those under a root too */
+T two_roots_by_one_number(float *o, float a, float b, float c) { float x = (0.0f - b - (float)sqrt(a)) / c; float y = ((float)sqrt(a) - b) / c; o[0] = x; o[1] = y; }
+T root_again_behind_branch(float *o, float a, float b, float c) { o[0] = (float)sqrt(a) * b; if (o[0] > c) o[1] = (float)sqrt(a) + c; }
+T angles_as_direction(float *o, float a, float b, float c, float e) { o[0] = (float)cos(a) * (float)cos(b) * c; o[1] = (float)sin(a) * (float)cos(b) * c; o[2] = (float)sin(b) * c; o[3] = (float)sin(a) * e; }
+T quotient_and_root(float *o, float a, float b, float c) { o[0] = a / c; o[1] = (float)sqrt(b / c); }
+T two_quotients_under_roots(float *o, float a, float b, float c) { o[0] = (float)sqrt(a / c); o[1] = (float)sqrt(b / c); }
+T sum_by_number_under_root(float *o, float a, float b, float c, float e) { o[0] = a / c; o[1] = (float)sqrt((b * e + a) / c); }
+T sum_under_root_and_beside(float *o, float a, float b, float c, float e) { o[0] = (float)sqrt(b * c + e); o[1] = (b * c + e) * a; }
+T quotients_by_equal_roots(float *o, float a, float b, float c, float e) { o[0] = b / (float)sqrt(a); o[1] = c / (float)sqrt(a); o[2] = e / (float)sqrt(a); }
+T quotients_by_a_named_root(float *o, float a, float b, float c, float e) { float l = (float)sqrt(a); o[0] = b / l; o[1] = c / l; o[2] = e / l; }
+T product_by_shared_number(float *o, float a, float b, float c, float e) { o[0] = a / e; o[1] = a * b * c / e; }
+T sum_in_product_by_number(float *o, float a, float b, float c, float e) { o[0] = a / e; o[1] = a * (b + c) / e; }
+T two_factors_by_number(float *o, float a, float b, float c) { o[0] = a / b; o[1] = a * c / b; }
+
+/* a variable of SSE that only the float unit reads */
+T product_for_two_sines(float *o, float a, float b, float c) { float m = b * c; o[0] = (float)sin(a) * m; o[1] = (float)cos(a) * m; }
+T inverse_for_two_sines(float *o, float a, float b, float c) { float m = 1.0f / c; o[0] = (float)sin(a) * m; o[1] = (float)cos(b) * m; }
+T sum_for_sines_and_branch(float *o, float a, float b, float c, float e) { float m = b * c + e; o[0] = (float)sin(a) * m; if (o[0] > a) o[1] = (float)cos(a) * m; }
+T squares_under_two_roots(float *o, float a, float b, float c, float e) { o[0] = (float)sqrt(a * a + b * b + c * c); o[1] = (float)sqrt(a * a + b * b); o[2] = a * a; o[3] = e; }
+T sum_for_a_sine_and_sse(float *o, float a, float b, float c, float e) { float m = b * c + e; o[0] = (float)sin(a) * m; if (o[0] > a) o[1] = m * b + c; }
+T two_products_for_sines(float *o, float a, float b, float c, float e) { float n = b * c, m = n * a; o[0] = (float)sin(e) * m; o[1] = (float)cos(e) * n; if (a > c) o[2] = m + n; }
+T field_for_two_sines(float *o, float const *v, float a, float b) { float x = v[0]; o[0] = (float)sin(a) * x + b; o[1] = (float)cos(a) * x - b; }
+T two_fields_turned(float *o, float const *v, float a, float b) { float t = (float)sin(a), u = (float)cos(a), x = v[0], y = v[1]; o[0] = x * t + y * u; o[1] = y * t - x * u; }
+T field_beside_sine(float *o, float const *v, float a, float b) { float t = (float)sin(a), x = v[0]; o[0] = x * t; o[1] = x * (float)cos(a); o[2] = t * b; }
+T difference_of_root_in_sse(float *o, float const *v, float a, float b) { float x = v[0], s = (float)sqrt(a) - b; o[0] = x * s; o[1] = x * b; o[2] = b * s; }
+T sine_in_long_loop(float *o, float const *v, float a, float n) { float t = (float)sin(a); for (int i = 0; i < (int)(n * 5.0f); i++) o[i & 7] = t * v[i & 15] + a; }
+
+/* what the float unit keeps, and what it stores: a call, a branch, a third value */
+T root_before_and_behind_call(float *o, float a, float b, float c) { float t = (float)sqrt(a); o[0] = t * b; other_call(); o[1] = t * c + b; }
+T two_results_and_one_again(float *o, float a, float b, float c) { float t = callee(a); float u = callee(b); o[0] = t * u + c; o[1] = t * c + b; }
+T two_sines_around_call(float *o, float a, float b, float c) { float t = (float)sin(a), u = (float)cos(a); o[0] = t * b + u * c; other_call(); o[1] = t * c - u * b; }
+T root_used_in_arm_too(float *o, float a, float b, float c) { float t = (float)sqrt(a); o[0] = t * b + c; if (b > c) o[1] = t * c + b; }
+T root_for_sines_behind_branch(float *o, float a, float b, float c) { float t = (float)sqrt(a); if (b > c) o[1] = (float)sin(b) * t; o[2] = (float)cos(b) * t + c; }
+T root_against_limit_and_arms(float *o, float a, float b, float c) { float t = (float)sqrt(a); if (t > c) o[1] = t * c + b; else o[2] = t * b + c; }
+T limit_against_root(float *o, float a, float b, float c) { float t = (float)sqrt(a); if (t < c) o[1] = t * c + b; else o[2] = t * b + c; }
+T two_sines_in_two_arms(float *o, float a, float b, float c) { float t = (float)sin(a), u = (float)cos(a); if (b > c) { o[0] = (float)sin(b) * t; o[1] = (float)cos(b) * u; } else o[2] = (float)sin(c) * t + u; }
+T three_values_in_turn(float *o, float a, float b, float c) { float t = (float)sin(a), u = (float)cos(a), w = (float)sqrt(a); o[0] = t * b; o[1] = u * b; o[2] = w * b; o[3] = t * c; o[4] = u * c; o[5] = w * c; }
+T three_values_last_first(float *o, float a, float b, float c) { float t = (float)sin(a), u = (float)cos(a), w = (float)sqrt(a); o[2] = w * b; o[5] = w * c; o[0] = t * b; o[1] = u * b; o[3] = t * c; o[4] = u * c; }
+T three_sums_of_three(float *o, float const *v, float a, float b, float c) { float t = a * a, u = b * b, w = c * c; o[0] = t + u; o[1] = u + w; o[2] = w + t; }
+T two_sines_in_arms_again(float *o, float a, float b, float c) { float t = (float)sin(a), u = (float)cos(a); if (b > c) { o[0] = (float)sin(b) * t; o[1] = (float)cos(b) * u; o[3] = (float)sqrt(b) * u; } else o[2] = (float)sin(c) * t + u; }
+T root_stored_behind_sum(float *o, float a, float b, float c) { float t = (float)sqrt(a); o[0] = b * c + t; o[1] = t; if (b > c) o[2] = t * c + b; }
+T root_behind_products(float *o, float a, float b, float c) { float t = (float)sqrt(a); o[0] = b * c + t; o[1] = b - t; if (b > c) o[2] = t * c + b; }
+
+/* a value that is wanted two branches on, and a sum worked out in both stretches */
+T two_values_for_one_arm(float *o, float a, float b, float c, float e) { float m = a * b, n = c * c; float d = m - n; o[0] = d; if (d > e) o[1] = (m + n) * 0.3f; }
+T value_two_branches_on(float *o, float a, float b, float c, float e) { float m = a * b; o[0] = m - c; if (a > c) { o[1] = e; if (b > c) o[2] = m * b + e; } }
+T two_values_two_branches_on(float *o, float a, float b, float c, float e) { float m = a * b, n = c * c; o[0] = m - n; if (a > c) { o[1] = e; if (b > c) o[2] = (m + n) * b + e; } }
+T value_behind_two_ifs(float *o, float a, float b, float c, float e) { float m = a * b; o[0] = m - c; if (a > c) o[1] = e; if (b > c) o[2] = m * b + e; }
+T value_down_a_ladder(float *o, float a, float b, float c, float e) { float d = a * b - c; if (d >= a) o[0] = 1.0f; else if (d < 0.5f) o[1] = 0.0f; else o[2] = d * e; }
+T limit_down_a_ladder(float *o, float a, float b, float c, float e) { float d = a * b - c; if (a > d) o[0] = 1.0f; else if (d < 0.5f) o[1] = 0.0f; else o[2] = d * e; }
+T value_and_its_difference(float *o, float a, float b, float c, float e) { float m = a * b, n = m - c; if (n > e) { o[1] = n * a; if (a > b) o[2] = m * c; } }
+T sum_under_root_and_in_arm(float *o, float a, float b, float c) { o[0] = (float)sqrt(a * b + c); if (o[0] > b) o[1] = (a * b + c) * a; }
+T sum_and_its_root_in_arm(float *o, float a, float b, float c) { o[0] = (a * b + c) * a; if (a > b) o[1] = (float)sqrt(a * b + c); }
+T distance_used_three_times(float *o, float a, float b, float c) { float t = (float)fabs(a - b); o[0] = t * b + c; o[1] = t * c; if (t > c) o[2] = t; }
+T larger_of_two_distances(float *o, float a, float b, float c) { float t = (float)fabs(a), u = (float)fabs(b); o[0] = t > u ? t * c : u * c; }
+
+/* a value that a comparison reads on its way: the truth is a branch of its own, and the value is stored before it */
+T root_in_limit_and_arm(float *o, float a, float b, float c, float e) { float t = (float)sqrt(a) * b; if (t * c > e) o[1] = t * b + c; }
+T distance_in_limit_and_arm(float *o, float a, float b, float c, float e) { float t = (float)fabs(a) * b; if (1.0f > (t * 0.5f) * c + e) o[0] = c; else o[1] = t * c + b; }
+T root_in_sum_and_arm(float *o, float a, float b, float c, float e) { float t = (float)sqrt(a) * b; o[2] = (t * 0.5f) * c + e; if (a > c) o[0] = c * t + b; }
+
+/* a sine behind a call, and what a function's own variable has of it */
+T sine_behind_call(float *o, float const *v, float a) { float t = (float)sin(a); other_call(); o[0] = v[0] * t + v[1]; o[1] = v[2] * t + v[3]; o[2] = v[4] * t + v[5]; }
+T cosine_and_sine_behind_call(float *o, float const *v, float a) { float u = (float)cos(a), t = (float)sin(a); o[8] *= u; o[9] *= u; o[10] *= u; other_call(); o[0] = v[0] * t + v[1]; o[1] = v[2] * t + v[3]; o[2] = v[4] * t + v[5]; }
+T own_vector_by_sine(float *o, float const *v, float a) { v3 x; fill(&x); float t = (float)sin(a); o[0] = x.i * t + v[1]; o[1] = x.j * t + v[3]; }
+T own_vector_by_stored_sine(float *o, float const *v, float a) { v3 x; fill(&x); float t = (float)sin(a); other_call(); o[0] = x.i * t + v[1]; o[1] = x.j * t + v[3]; }
+T own_vector_scaled(float *o, float const *v, float a) { v3 y; fill(&y); float u = (float)cos(a); scale(&y, u, &y); fill(&y); o[0] = y.i * u + v[0]; }
+T two_own_vectors_turned(float *o, float const *v, float a) { v3 x, y; fill(&x); fill(&y); float u = (float)cos(a), t = (float)sin(a); scale(&y, u, &y); fill(&x); o[0] = x.i * t + y.i; o[1] = x.j * t + y.j; o[2] = x.k * t + y.k; }
+
+/* a variable that the arms of a branch set */
+T sine_by_number_of_arms(float *o, float a, float b, float c) { float s = (float)sin(a), t = b; if (c > 1.0f) t = c * 2.0f; o[0] = s * t + a; o[1] = s * b; }
+T tangent_added_in_arm(float *o, float a, float b, float c) { float t = b; if (c > 1.0f) t += (float)tan(a) * c * 2.0f; o[0] = (float)sqrt(t * t * a); }
+T root_and_sine_of_arms(float *o, float a, float b, float c) { float t = b; if (c > 1.0f) t += (float)tan(a) * c * 2.0f; o[0] = (float)sqrt(t) * b; o[1] = (float)sin(t) + c; }
+T root_set_in_arm(float *o, float a, float b, float c) { float t = b; if (c > 1.0f) t = (float)sqrt(a); o[0] = (float)sin(c) * t; o[1] = t * b; }
+T root_with_a_limit(float *o, float a, float b, float c) { float t = (float)sqrt(a); if (t > c) t = c; o[0] = (float)sin(t) * b; }
+
+/* returns of their own, and a variable that is returned */
+R two_returns(float a, float b, float c) { if (a > b) return (float)sqrt(a) * b; return a * c; }
+R sums_in_two_returns(float a, float b, float c) { if (a > b) return a * b + c; return a * c - b; }
+R variable_of_arms_returned(float a, float b, float c) { float t; if (a > b) t = a * b + c; else t = a * c - b; return t; }
+
+/* a variable that an arm works on in place lies at the bottom of the unit; another above it has to go first, or is stored */
+T two_shrunk_to_a_limit(float *o, float const *v, float a, float b) { float t = v[0] * a + b, u = v[1] * a - b; if (t * t + u * u > v[2]) { float f = v[3] / (t * t + u * u); t *= f; u *= f; } o[0] += t; o[1] += u; }
+T shrunk_by_its_size(float *o, float const *v, float a, float b) { float t = (v[0] * a - v[1] * b) * v[2]; float m = (float)fabs(t); if (m > v[3]) { float f = v[3] / m; t *= f; o[5] *= f; } o[0] += t; }
+T two_shrunk_in_a_loop(float *o, float const *v, float a, float b) { do { float t = v[0] * a + b, u = v[1] * a - b; if (t * t + u * u > v[2]) { float f = v[3] / (t * t + u * u); t *= f; u *= f; } o[0] += t; o[1] += u; o += 2; v += 4; } while (v[1] > 1.0f && o[8] > 0.5f); }
+T error_below_or_above(float *o, float const *v, float a, float b) { float m = v[0] * a; float e = (v[1] - b) * v[2] - m; if (e > 0.0f) { o[0] += e * v[3]; } else { e = (v[1] - v[4]) * v[2] - m; if (e < 0.0f) o[0] += e * v[5]; } }
+T error_below_and_above(float *o, float const *v, float a, float b) { float m = v[0] * a; float e = (v[1] - b) * v[2] - m; if (e > 0.0f) o[0] += e * v[3]; float h = (v[1] - v[4]) * v[2] - m; if (h < 0.0f) o[0] += h * v[5]; }
+T one_for_each_arm(float *o, float const *v, float a, float b) { float m = v[0] * a; float e = (v[1] - b) * v[2] - m; if (e > 0.0f) o[0] = e * v[3]; else o[1] = m * v[4]; }
+T one_for_both_arms_above(float *o, float const *v, float a, float b) { float m = v[0] * a, e = (v[1] - b) * v[2]; o[3] = m + e; if (v[6] > 0.5f) o[0] = e * v[3]; else o[1] = e * v[4]; o[2] = m * b; }
+T worked_on_with_another(float *o, float const *v, float a, float b) { float t = v[0] * a, u = v[1] * b; if (v[1] > b) t = t * v[2] + u; o[0] = t * v[3]; o[1] = u + b; }
+T set_to_zero_in_an_arm(float *o, float a, float b, float c, float e) { float t = a * b; if (t > 0.5f) { o[1] = e; if (c > e) { t = 0.0f; o[2] = a; } o[0] = t * c + b; } }
+T set_anew_in_two_arms(float *o, float a, float b, float c, float e) { float t = a * b; if (t > 0.5f) { o[1] = e; if (c > e) { t = 0.0f; o[2] = a; } else if (b > c) { t = a; o[3] = b; } o[0] = t * c + b; } }
+
+/* a field that a loop adds up is read from memory in each turn, a variable that it stores in each turn is not */
+T field_summed_in_a_loop(v3 *o, float const *v, float a, float b) { o->i = 0.0f; for (int i = 0; i < 12; i += 2) { float x = v[i] * a; o->i += x + v[i + 1]; } o->i = b * o->i; }
+T two_fields_summed_in_a_loop(v3 *o, float const *v, float a, float b) { for (int i = 0; i < 12; i += 2) { o->i += v[i] * a; o->j += v[i + 1] * b; } }
+T variable_stored_in_a_loop(v3 *o, float const *v, float a, float b) { float t = b; for (int i = 0; i < 12; i += 2) { t = t * a + v[i]; o->i = t; } o->j = t * b; }
+
+/* a variable that two roots ask for is one of SSE if it starts from there; a divisor that is written out divides each time */
+T variable_for_two_roots(float *o, float a, float b, float c, float e) { float v = b - 3.5f; float x = 0.0f - e, y = v * 2.0f; float q = y * y - x * a * 4.0f; o[0] = (0.0f - y - (float)sqrt(q)) / c; o[1] = ((float)sqrt(q) - y) / c; o[2] = x; }
+T roots_of_an_equation(float *o, float a, float b, float c, float e) { float v = b - 3.5f; float x = 0.0f - e, y = v * 2.0f; float q = y * y - x * a * 4.0f; float f = (0.0f - y - (float)sqrt(q)) / (x * 2.0f); float h = ((float)sqrt(q) - y) / (x * 2.0f); float t; if (f >= 0.0f && (0.0f > h || h > f)) t = f; else t = 0.0f > h ? 0.0f : h; o[0] = t; }
+T by_a_divisor_written_out(float *o, float a, float b, float c) { o[0] = (b - c) / (a * 2.0f); o[1] = (c - a) / (a * 2.0f); }
+T by_a_divisor_with_a_name(float *o, float a, float b, float c) { float d = a * 2.0f; o[0] = (b - c) / d; o[1] = (c - a) / d; }
+T parameters_by_a_sum(float *o, float a, float b, float c) { o[0] = b / (a + c); o[1] = c / (a + c); o[2] = a / (a + c); }
+T product_with_its_sign_turned(float *o, float a, float b, float c, float e) { float k = a * b + c; o[0] = -(k * e); o[1] = k * a; }

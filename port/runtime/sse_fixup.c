@@ -11,11 +11,12 @@
    general protection fault, for which the processor gives no address. One
    such place: havok_tree_walk_ray_cells builds a leaf's shape in a char
    buffer[0x100], and the leaf's code (havok_transform_shape_collect_hits, havok_rotate_by_transform_columns) reads
-   it with movaps, on the vehicles' ray tests in a multiplayer game. No
-   compile option answers it (the frame is already realigned, and the
-   buffer sits at a fixed odd offset in it); the game source's own answer
-   would be to align the buffer. So the runtime answers it, for every place
-   of the kind and for every run.
+   it with movaps, on the vehicles' ray tests in a multiplayer game. The
+   port's compile command (-fmax-type-align=4, port/probe.py) has a vector
+   read through a pointer with an instruction that takes any address. What
+   that leaves is a type declared with a boundary of its own that lies in
+   such a buffer, and the moves the game wrote in assembly blocks: the
+   runtime answers those, for every place and for every run.
 
    What. When the faulting instruction is one of those below and its memory
    operand is not on a 16-byte boundary, the fault handler does it itself on

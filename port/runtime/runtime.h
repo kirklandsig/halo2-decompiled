@@ -35,7 +35,7 @@
 
 /* calls the game declares itself (with its own types), not the platform
    headers: havok_processor_clock.cpp (the performance counter) and
-   c_havok_debug_writer.cpp (debug output) */
+   havok_debug_writer.cpp (debug output) */
 int __stdcall QueryPerformanceCounter(long long *count);
 int __stdcall QueryPerformanceFrequency(long long *frequency);
 void __stdcall OutputDebugStringA(char const *text);
@@ -327,12 +327,16 @@ void port_find_free(void *find);
 void port_evdev_start(void);
 void port_windows_gamepads_start(void);
 /* PlayStation gamepads on Windows, which that library does not present
-   (gamepad_playstation.c); gamepad_windows.c's searching thread calls the
-   two. A search for new ones, with LIBRARY as in port_host_other_gamepads
-   (host_windows.h); and whether gamepads of the library play, one of which
-   may be such a gamepad, shown to Windows twice */
+   (gamepad_playstation.c); gamepad_windows.c calls these four. A search
+   for new ones, with LIBRARY as in port_host_other_gamepads
+   (host_windows.h); whether gamepads of the library play, one of which may
+   be such a gamepad, shown to Windows twice; the motor speeds the game has
+   asked for sent to each, where they changed (a write may take a while);
+   and every motor off with no lock taken, for a crash */
 void port_playstation_search(void *library);
 void port_playstation_beside(int others_play);
+void port_playstation_send_rumble(void);
+void port_playstation_motors_off(void);
 /* and what that file asks gamepad_windows.c: which gamepad of the library in
    a port has had a press since a moment (the steady clock, in milliseconds)
    and has its sticks where these four are, or -1, with the moment of its

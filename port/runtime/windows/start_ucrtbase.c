@@ -12,7 +12,7 @@
    (Wine's DLL makes them as it loads, Microsoft's only when asked).
 
    The five calls: atexit (22 game objects: clang registers the
-   destructors of static objects with it), printf (c_havok_debug_writer.cpp,
+   destructors of static objects with it), printf (havok_debug_writer.cpp,
    "%s" only), fscanf (game_loop.cpp, "%*s\n%*s\n" only), sprintf (one
    game file, "%02x%c") and vsprintf (havok_string_format, whose one caller
    passes "0x%x"). A build with Microsoft's own library files takes them

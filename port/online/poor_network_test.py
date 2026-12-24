@@ -21,6 +21,9 @@ to every other card, after
 - holding --swap in a hundred (1 without it) back for 50 ms more, so that
   the next ones overtake them.
 
+With --far all that is only on the ways to and from the copies it names; the
+others are near each other, and nothing is lost between them.
+
 The loss and the swap are for the copies' datagrams only: what the system
 sends to find an address is delayed and nothing else. Nothing leaves the
 machine. PORT_ONLINE_LAG makes a worse link too, inside the copy that
@@ -89,6 +92,7 @@ def relay(args, names, out):
     ends = {name: s for s, name in cards.items()}
     dice = random.Random(args.seed)
     delay, spread, loss, swap = args.delay / 1000.0, args.spread / 1000.0, args.loss / 100.0, args.swap / 100.0
+    far = args.far.split(",") if args.far else names
     homes, waiting, last = {}, [], {}
     done = {"came": 0, "handed on": 0, "lost": 0, "held back": 0, "overtaken": 0}
     newest = {}                                   # for each way: the number of the newest frame handed on
@@ -150,11 +154,12 @@ def relay(args, names, out):
                     way = (source, name)
                     number += 1
                     done["came"] += datagram
-                    if datagram and dice.random() < loss:
+                    poor = source in far or name in far
+                    if datagram and poor and dice.random() < loss:
                         done["lost"] += 1
                         continue
-                    due = came + max(0.0, delay + dice.uniform(-spread, spread))
-                    if datagram and dice.random() < swap:
+                    due = came + (max(0.0, delay + dice.uniform(-spread, spread)) if poor else 0.0)
+                    if datagram and poor and dice.random() < swap:
                         done["held back"] += 1
                         due = max(due, last.get(way, 0)) + SWAP_SECONDS
                     else:
@@ -243,7 +248,7 @@ def network(args, names, work, run):
         between = subprocess.Popen(
             [sys.executable, os.path.abspath(__file__), "--relay", os.path.join(work, "relay.json"), "--copies", str(len(names)),
              "--delay", str(args.delay), "--spread", str(args.spread), "--loss", str(args.loss), "--swap", str(args.swap)] +
-            (["--seed", str(args.seed)] if args.seed is not None else []), stdout=subprocess.PIPE)
+            (["--seed", str(args.seed)] if args.seed is not None else []) + (["--far", args.far] if args.far else []), stdout=subprocess.PIPE)
         if between.stdout.readline().strip() != b"ready":
             sys.exit("poor network test: the relay did not start")
         return run(holders, between)
@@ -381,6 +386,8 @@ def main():
     ap.add_argument("--spread", type=float, default=None, metavar="MS", help="more or less by so much (default: a quarter of the delay)")
     ap.add_argument("--loss", type=float, default=3, metavar="PERCENT", help="(default: 3)")
     ap.add_argument("--swap", type=float, default=1, metavar="PERCENT", help="(default: 1)")
+    ap.add_argument("--far", default="", metavar="COPY,COPY", help="only what goes to or comes from these copies is late or lost "
+                    "(default: everybody's)")
     ap.add_argument("--seed", type=int, default=None, help="the relay's dice (default: other ones each time)")
     ap.add_argument("--grid", action="store_true", help="20, 60 and 150 ms, each with 1, 3 and 10 in 100 lost")
     ap.add_argument("--keep-drives", action="store_true", help="keep each copy's drives")
@@ -389,6 +396,8 @@ def main():
     args = ap.parse_args()
     if args.spread is None:
         args.spread = args.delay / 4
+    if set(args.far.split(",") if args.far else ()) - set(NAMES[:args.copies]):
+        ap.error("--far takes host, client, client2 and so on")
     if args.relay:
         return relay(args, NAMES[:args.copies], args.relay)
     if not args.drive_d or not os.path.isdir(os.path.join(args.drive_d, "maps")):

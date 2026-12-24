@@ -279,8 +279,8 @@ In a cutscene the sounds stop with the picture instead, so that the words stay w
 lips. A sound that was asked for just before the driver held the game up begins when it
 is back.
 
-This needs the two calls in the graphics folder (`port_stop_begin`, `port_stop_end`);
-without them the sounds stop with the game. Measured on two processors that had other
+The graphics folder makes the two calls round every wait for the driver
+(`port_stop_begin`, `port_stop_end`). Measured on two processors that had other
 work, with no shader kept from an earlier start and one picture in 30 drawn, from the
 title to the first level (3 minutes):
 
@@ -289,6 +289,14 @@ title to the first level (3 minutes):
 | without, on a very busy machine | 18, 51.5 s in all | 23 s |
 | without, on a quieter one | 4, 7.5 s | 6.5 s |
 | with, on the quieter one, Linux; the Windows program under Wine | none; none | 0.15 s; 0.13 s |
+
+In a split screen match for two under the same conditions, both forms run at the same
+time, all sound stopped three times in the first 15 seconds without it, for 5.9 s at the
+longest, and not once with it. With it the sound also went on through one stop of 15.7 s
+in a match for four (18.7 s in the Windows program under Wine) and one of 24.7 s in a late
+campaign level. What stays silent is a stop before the game has begun its first sounds:
+the first 11 seconds or so of a system link match on the PC that hosts it, a match's first
+frames.
 
 ## Six speakers
 

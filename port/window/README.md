@@ -189,13 +189,13 @@ nothing); the Linux program is then built and not run, unless `--seconds` asks f
 | right mouse button | left trigger | throw a grenade; with a weapon in each hand, fire the left one |
 | space, Enter | A | jump; choose in a menu |
 | Q, Backspace | B | strike; go back in a menu |
-| E, R | X | reload; held, change the weapon in the hand for the one on the ground, get in, use |
+| E, R | X | reload; held (from about a fifth of a second on), change the weapon in the hand for the one on the ground, get in, use |
 | 1, a notch of the mouse wheel | Y | the other weapon carried; 1 held, take the one on the ground into the left hand |
 | G | black | the other kind of grenade |
 | F | white | the light, in the campaign |
 | left Control, C | left stick pressed | crouch, while held |
 | middle mouse button, Z | right stick pressed | zoom, and back |
-| arrow keys | the pad's directions | move through a menu |
+| arrow keys | the pad's directions | move through a menu; held, another step every quarter of a second (in a menu of two choices the second step leads back to the first) |
 | Escape | start | the pause screen |
 | Tab | back | the scores of a shared game, while held |
 | F11, Alt+Enter | none: the window's own | full screen on and off |
@@ -394,7 +394,8 @@ A title that reads the same already is not set again.
 
 The window opens with the game's first frame, about a second after the start. The first
 start is the longest: the game copies its maps to its own drives (at a later one the
-menu's alone, behind the opening film) and shows its loading screen, then the picture is dark until the title comes. On a slower PC that is many
+menu's alone). It does that behind the opening film, or, where no film can be shown, under its
+loading screen; then the picture is dark for three seconds until the title comes. On a slower PC that is many
 seconds with no frame, or with a black one now and then. The picture is the game's alone,
 so the window's title says it: `Halo 2 (native port): loading, please wait`. It says so
 once no frame has come for two seconds, or black ones at fewer than ten a second, until two
@@ -428,7 +429,7 @@ for a machine that does not answer.
 | a campaign level, a scene in one | leaves it first, which saves it |
 | a system link lobby or game with other machines | leaves the session first |
 | the menus, a loading screen, a split screen game, a campaign level that two play on one copy (the game never saves one), the statistics, a lobby with nobody else | ends at once: there is nothing to save and nobody to tell |
-| a second close, more than half a second after the first | ends at once |
+| a second close, more than half a second after the first | ends at once. While the game stands in a call of the graphics driver and has had no picture since the first, a second one is the first again, for up to 30 seconds: the save would be lost |
 | the level is not left within 30 seconds, the session within 12 | ends all the same, with one line that says so |
 | the user signs out, or Windows shuts down | ends at once: Windows gives a program a few seconds there |
 | Ctrl+C where the game was started | ends at once |

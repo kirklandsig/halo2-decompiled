@@ -547,6 +547,12 @@ def test_few():
           "vulkan-1=n" in windows["WINEDLLOVERRIDES"] and windows["HALO2_PORT_WINDOWS_SECONDS"] == "60" and
           windows["HALO2_PORT_RASTER_THREADS"] == "4" and "HALO2_PORT_RASTER_THREADS" not in linux and
           "DISPLAY" not in windows, str(sorted(windows.items())))
+    Arguments.root = "/r/kept"
+    kept = few.environment(Arguments, "/r/one", False, {"HOME": "/h"})
+    check("few.py: a run on a kept folder asks to keep its map copies, and no other does",
+          (kept["HALO2_PORT_ROOT"], kept.get("HALO2_PORT_KEEP_COPIES")) == ("/r/kept", "1") and
+          "HALO2_PORT_KEEP_COPIES" not in linux, str(sorted(kept.items())))
+    Arguments.root = None
 
     folder = os.path.join(OUT, "few-test")
     shutil.rmtree(folder, ignore_errors=True)

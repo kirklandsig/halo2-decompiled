@@ -798,7 +798,8 @@ class Read:
     def __init__(self, **more):
         self.tick, self.screen, self.row, self.scores, self.actions, self.across, self.up, self.kind, self.zoom = 0, None, None, 0, 0, 90.0, 0.0, 0, -1
         self.place, self.speed, self.light, self.right, self.left, self.weapons = (0.0, 0.0, 0.0), 0.0, False, 0, -1, (7, 8, -1, -1)
-        self.grenades, self.rounds = (2, 2), [(60, 30, 0), (90, 12, 0), None, None]
+        self.grenades, self.rounds, self.target = (2, 2), [(60, 30, 0), (90, 12, 0), None, None], -1
+        self.offer, self.seat, self.rides, self.ride_place = 0, 0, -1, None
         self.__dict__.update(more)
 
     loaded = keys.Reading.loaded
@@ -833,11 +834,22 @@ def key_rules(folder):
             ("up, round the list's end", keys.row(-1), dict(row=0), {}, dict(row=4), (dict(row=1),)),
             ("a second weapon", keys.takes_left, {}, {}, both, ({},)),
             ("the second put down", keys.puts_down, both, {}, {}, (both,)),
-            ("the weapon on the ground", keys.swaps, {}, {}, dict(weapons=(9, 8, -1, -1)), ({}, dict(right=1, weapons=(8, 7, -1, -1))))):
+            ("the weapon on the ground", keys.swaps, dict(target=9), {}, dict(weapons=(9, 8, -1, -1)),
+             ({}, dict(right=1, weapons=(8, 7, -1, -1)), dict(weapons=(7, 9, -1, -1)), dict(right=-1, weapons=(7, 8, -1, 9)))),
+            ("into a vehicle", keys.gets_in, dict(offer=5, target=5), {}, dict(rides=5), ({}, dict(rides=6))),
+            ("a way in it", keys.drives, dict(rides=5, ride_place=(1, 1, 0)), {}, dict(rides=5, ride_place=(1, 3, 0)),
+             (dict(rides=5, ride_place=(1, 1.1, 0)), {})),
+            ("out of it", keys.gets_out, dict(rides=5), {}, {}, (dict(rides=5),))):
         said = rule(Read(**before), [Read(**seen)], Read(**after))
         passed = [w for w in wrong if not rule(Read(**before), [Read()], Read(**w))]
         missed = [] if name not in ("crouch", "jump", "the scores") else [1] if not rule(Read(**before), [Read()], Read(**after)) else []
         bad += check(not said and not passed and not missed, "a key's rule: %s" % name, (said, passed, missed))
+    seated = Read(rides=5)
+    bad += check(all(keys.gets_in(Read(target=5, **before), [], seated) for before in (dict(offer=1), dict(offer=5, seat=1), dict(offer=5, rides=5)))
+                 and keys.gets_out(Read(), [], Read()), "a key's rule: no seat in reach, or one that was sat in before, is no work of the press")
+    taken = Read(weapons=(9, 8, -1, -1))
+    bad += check(keys.swaps(Read(), [], taken) and keys.swaps(Read(target=9, weapons=(9, 8, -1, -1)), [], taken),
+                 "a key's rule: no weapon in reach, or one that was taken before the press, is no work of the press")
     full = Read(speed=0.1)
     bad += check(not keys.slower(full, [Read(speed=.05)], full, .1) and keys.slower(full, [Read(speed=.1)], full, .1) and
                  keys.slower(full, [Read()], full, .1), "a key's rule: slower than at full speed")

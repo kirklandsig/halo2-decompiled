@@ -286,7 +286,7 @@ unsigned long long port_time_stamp(void)
 }
 #endif
 
-/* debug output (c_havok_debug_writer.cpp passes whole lines): the host's
+/* debug output (havok_debug_writer.cpp passes whole lines): the host's
    standard error (the port's choice) */
 void __stdcall port_OutputDebugStringA(char const *text) PORT_SYMBOL(OutputDebugStringA, "_OutputDebugStringA@4");
 void __stdcall port_OutputDebugStringA(char const *text)

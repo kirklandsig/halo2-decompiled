@@ -465,7 +465,8 @@ static void saves_met_half_way()
 		XCreateSaveGame("v:\\", first, CREATE_NEW, 0, path, sizeof(path)) == ERROR_SUCCESS &&
 		test_same(path, "v:\\00000003\\") && count_saves(&data) == 1 && same_wide(data.szSaveGameName, first));
 #ifdef __ELF__
-	TEST_CHECK("XCreateSaveGame", "has the save's name on the disk when it returns", flushes == 1);
+	/* the file, the save's folder and the folder of all saves */
+	TEST_CHECK("XCreateSaveGame", "has the save's name and its folder on the disk when it returns", flushes == 3);
 	/* a full disk that shows only as the name is flushed; and a file system
 	   that has no flush */
 	flush_error = 28; /* ENOSPC */

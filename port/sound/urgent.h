@@ -9,10 +9,9 @@
    is heard as a gap. The mixer therefore goes before all ordinary threads,
    and the card's thread, which only copies, before those too.
 
-   On Linux only an administrator can raise a thread, and nothing needs it:
-   the scheduler lets a thread that slept go first. With three busy threads
-   to a processor one like these woke 12 ms late at most and was done with
-   its work 34 ms late at most. */
+   On Linux only an administrator can raise a thread. The scheduler mostly
+   lets one that slept go first; README.md, "The device's clock", has how
+   late these were on a busy PC. */
 #ifndef PORT_SOUND_URGENT_H
 #define PORT_SOUND_URGENT_H
 

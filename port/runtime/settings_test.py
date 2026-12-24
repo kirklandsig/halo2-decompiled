@@ -377,6 +377,8 @@ def cases():
         Case("no file wanted", b"HALO2_PORT_LOG_MB = 3\n", given={"HALO2_PORT_SETTINGS_FILE": "0"}, mode="start", after="same"),
         Case("the first start writes the file", mode="start", after=first),
         Case("and where a setting names it", named="a new folder/mine.txt", mode="start", after=first),
+        Case("and over an empty one, as a power cut leaves it", b"", mode="start", after=first),
+        Case("or one of zeros alone", bytes(300), wrong=[1], mode="start", after=first),
         Case("which a later start leaves alone", first.encode(), mode="start", after="same"),
         Case("and so a line the player took out", stale.encode(), mode="start", after="same"),
         Case("and a file of the player's own", b"HALO2_PORT_LOG_MB = 3", {"HALO2_PORT_LOG_MB": "3"}, mode="start", after="same"),
@@ -554,7 +556,7 @@ def run_checks(extra, root, prefix, output, errors):
         checks.append((there == (None if case.data is None else file_data(case, where)), "leaves the file as it was", repr(there)[:200]))
     else:
         if isinstance(after, str):
-            after = file_data(case, where) if after == "same" else after.encode() if case.data is not None or not prefix else crlf(after).encode()
+            after = file_data(case, where) if after == "same" else after.encode() if (case.data or b"").strip(b"\0") or not prefix else crlf(after).encode()
         checks.append((there == after, "the file is as it must be: " + case.what, "" if there is None else first_difference(there, after)))
     return [("PASS" if good else "FAIL", "port_settings_load", "%s%s" % (what, "" if good else " (%s): %s" % (case.what, more[-6000:])))
             for good, what, more in checks]
