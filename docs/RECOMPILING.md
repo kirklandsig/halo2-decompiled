@@ -10,25 +10,41 @@ The project is finished when two things are true:
 
 1. **Every function matches.** Every game and Havok function compiles to
    retail's bytes. `tools/check.py` measures this, and the count in the
-   README's Status section is that number.
+   README's Status section is that number. **This half is done:** since
+   2026-12-24 all 11326 game functions and all 1436 Havok functions match.
 2. **The game builds from its own source.** The matched source, linked on its
    own, makes a complete program: every call, table and starting value comes
    from this repository.
 
 The checker tests one function at a time and fills everything around it with
-stand-ins, so the first number can reach 100% while the second still has gaps.
+stand-ins, so the first half can be finished while the second still has gaps.
 This page tracks the second.
 
 Libraries are not decompiled: the C runtime, Direct3D, DirectSound, Xbox Live,
 Bink and the rest of the SDK. A console build links the SDK's own libraries,
 and the native port replaces them (see [Native port](#native-port)).
 
-## Latest whole-game build (2026-12-23)
+## Latest whole-game build (2026-12-24)
 
-`python tools/game_build.py` on `main` at `617b9cef1` (batch r1625: batches
-688 to 696 and 698 to 702, the contributors' pull requests up to #2296 and the
-port merges up to #2295). The 2026-12-23 column is this measurement. Since the
-2026-12-21 column, measured at batch r1577:
+`python tools/game_build.py` on `main` at `7b0b4a2f4` (batch r1645, the first
+one with every function matched: the pull requests up to #2330). The 2026-12-24
+column is this measurement. Since the 2026-12-23 column, measured at batch
+r1625:
+
+- **Unresolved symbols: 17 to 18.** The library's block writer, `0x2cb510`,
+  has source now, because `0x1995a0` needed it to match. So it left the list,
+  and the two library functions it calls, `0x2cb640` and `0x2cb960`, joined it.
+- **Named globals: 2723 to 2725**, 8 of them still not at retail's value, the
+  same 8 as before. The tool prints 2 that differ, not 1: the second is
+  `g_44a23c`, a constant of 4 bytes that holds retail's value. The link map
+  does not name the constants that follow it, so the check compares 100 bytes
+  there, and those constants stand in another order in the game build.
+- **Source files: 1892 to 1895**, the 62 stub files included.
+- The same 5 functions are not reachable.
+
+On 2026-12-23, on `main` at `617b9cef1` (batch r1625: batches 688 to 696 and
+698 to 702, the contributors' pull requests up to #2296 and the port merges up
+to #2295), since the 2026-12-21 column, measured at batch r1577:
 
 - **Unreachable functions: 8 to 5.** The three that only other unreachable
   functions called are in the image now.
@@ -112,28 +128,28 @@ batch r1446 the column read 1887 objects, 17 unreachable functions, 3 of
 went from 2732 to 2741 because Codex lane P's rounds 738 to 740 give shared
 strings and tables their own named globals at retail's addresses:
 
-| Step | 2026-12-02 | 2026-12-04 | 2026-12-06 | 2026-12-07 | 2026-12-08 | 2026-12-09 | 2026-12-10 | 2026-12-11 | 2026-12-12 | 2026-12-13 | 2026-12-14 | 2026-12-15 | 2026-12-16 | 2026-12-17 | 2026-12-18 | 2026-12-19 | 2026-12-20 | 2026-12-21 | 2026-12-23 |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Compile | all 1883 objects compile | all 1884 objects compile | all 1885 objects compile | all 1886 objects compile | all 1887 objects compile | all 1887 objects compile | all 1887 objects compile | all 1887 objects compile | all 1888 objects compile | all 1889 objects compile | all 1890 objects compile | all 1890 objects compile | all 1890 objects compile | all 1890 objects compile | all 1890 objects compile | all 1890 objects compile | all 1890 objects compile | all 1890 objects compile | all 1892 objects compile |
-| Link with the stub files | links | links | links | links | links | links | links | links | links | links | links | links | links | links | links | links | links | links | links |
-| Symbols left unresolved without the stub files | 36 | 25 | 17 | 17 | 17 | 17 | 17 | 17 | 17 | 17 | 17 | 17 | 17 | 17 | 17 | 17 | 17 | 17 | 17 |
-| Game functions with source that the build cannot reach | 2357 | 994 | 104 | 50 | 35 | 31 | 31 | 17 | 11 | 8 | 8 | 8 | 8 | 8 | 8 | 8 | 8 | 8 | 5 |
-| Named globals that differ from retail | 62 of 1560 | 129 of 2499 | 78 of 2534 | 4 of 2573 | 4 of 2770 | 3 of 2783 | 3 of 2774 | 3 of 2732 | 7 of 2740 | 7 of 2738 | 3 of 2739 | 4 of 2740 | 3 of 2734 (the check prints 8, see The globals) | 8 of 2742 (the check prints 13, see The globals) | 8 of 2740 (the check prints 13, see The globals) | 8 of 2740 (the check prints 13, see The globals) | 8 of 2740 (the check prints 13, see The globals) | 8 of 2739 (the check prints 13, see The globals) | 1 of 2723 |
-| Named globals that are zero where retail sets a value | 124 of 1560 | 18 of 2499 | 7 of 2534 | 7 of 2573 | 7 of 2770 | 7 of 2783 | 7 of 2774 | 7 of 2732 | 7 of 2740 | 7 of 2738 | 7 of 2739 | 7 of 2740 | 7 of 2734 | 7 of 2742 | 7 of 2740 | 7 of 2740 | 7 of 2740 | 7 of 2739 | 7 of 2723 |
+| Step | 2026-12-02 | 2026-12-04 | 2026-12-06 | 2026-12-07 | 2026-12-08 | 2026-12-09 | 2026-12-10 | 2026-12-11 | 2026-12-12 | 2026-12-13 | 2026-12-14 | 2026-12-15 | 2026-12-16 | 2026-12-17 | 2026-12-18 | 2026-12-19 | 2026-12-20 | 2026-12-21 | 2026-12-23 | 2026-12-24 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Compile | all 1883 objects compile | all 1884 objects compile | all 1885 objects compile | all 1886 objects compile | all 1887 objects compile | all 1887 objects compile | all 1887 objects compile | all 1887 objects compile | all 1888 objects compile | all 1889 objects compile | all 1890 objects compile | all 1890 objects compile | all 1890 objects compile | all 1890 objects compile | all 1890 objects compile | all 1890 objects compile | all 1890 objects compile | all 1890 objects compile | all 1892 objects compile | all 1895 objects compile |
+| Link with the stub files | links | links | links | links | links | links | links | links | links | links | links | links | links | links | links | links | links | links | links | links |
+| Symbols left unresolved without the stub files | 36 | 25 | 17 | 17 | 17 | 17 | 17 | 17 | 17 | 17 | 17 | 17 | 17 | 17 | 17 | 17 | 17 | 17 | 17 | 18 |
+| Game functions with source that the build cannot reach | 2357 | 994 | 104 | 50 | 35 | 31 | 31 | 17 | 11 | 8 | 8 | 8 | 8 | 8 | 8 | 8 | 8 | 8 | 5 | 5 |
+| Named globals that differ from retail | 62 of 1560 | 129 of 2499 | 78 of 2534 | 4 of 2573 | 4 of 2770 | 3 of 2783 | 3 of 2774 | 3 of 2732 | 7 of 2740 | 7 of 2738 | 3 of 2739 | 4 of 2740 | 3 of 2734 (the check prints 8, see The globals) | 8 of 2742 (the check prints 13, see The globals) | 8 of 2740 (the check prints 13, see The globals) | 8 of 2740 (the check prints 13, see The globals) | 8 of 2740 (the check prints 13, see The globals) | 8 of 2739 (the check prints 13, see The globals) | 1 of 2723 | 1 of 2725 (the check prints 2, see above) |
+| Named globals that are zero where retail sets a value | 124 of 1560 | 18 of 2499 | 7 of 2534 | 7 of 2573 | 7 of 2770 | 7 of 2783 | 7 of 2774 | 7 of 2732 | 7 of 2740 | 7 of 2738 | 7 of 2739 | 7 of 2740 | 7 of 2734 | 7 of 2742 | 7 of 2740 | 7 of 2740 | 7 of 2740 | 7 of 2739 | 7 of 2723 | 7 of 2725 |
 
 From 2026-12-07 the globals rows leave out 13 globals that are references to
 another object's fields, and each global is compared only up to the end of its
 declared type (see The globals below); the earlier columns did neither.
 
-### The 17 unresolved symbols
+### The 18 unresolved symbols
 
-All 17 are library code, which this project does not decompile (see
+All 18 are library code, which this project does not decompile (see
 [The finish line](#the-finish-line)):
 
 | Count | What |
 | --- | --- |
 | 11 | the Bink video library |
-| 6 | other library code: the page allocator's constructor and destructor, the network heap's constructor, a compression writer and its checksum, and a block reader |
+| 7 | other library code: the page allocator's constructor and destructor, the network heap's constructor, the two functions that the block writer `0x2cb510` calls, its checksum, and a block reader |
 
 No game function is unresolved any more. The 8 game functions that were
 missing on 2026-12-04 now have code in the game build (some as drafts, see
@@ -146,20 +162,23 @@ replaces it.
 A linked program keeps only the code its entry point can reach. These
 functions have source, but nothing in the build points at them yet:
 
-| Why | 2026-12-02 | 2026-12-04 | 2026-12-06 | 2026-12-07 | 2026-12-08 | 2026-12-09 | 2026-12-10 | 2026-12-11 | 2026-12-12 | 2026-12-13 | 2026-12-14 | 2026-12-15 | 2026-12-16 | 2026-12-17 | 2026-12-18 | 2026-12-19 | 2026-12-20 | 2026-12-21 | 2026-12-23 |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| only retail's read-only tables (virtual tables and constant dispatch tables) hold their address | 1451 | 541 | 71 | 26 | 24 | 21 | 21 | 9 | 6 | 3 | 3 | 3 | 3 | 3 | 3 | 3 | 3 | 3 | 3 |
-| called only by other unreachable functions | 811 | 384 | 27 | 18 | 8 | 7 | 7 | 5 | 3 | 3 | 3 | 3 | 3 | 3 | 3 | 3 | 3 | 3 | 0 |
-| inlined into every caller we have | 55 | 46 | 5 | 5 | 3 | 3 | 3 | 3 | 2 | 2 | 2 | 2 | 2 | 2 | 2 | 2 | 2 | 2 | 2 |
-| referenced from initialised data | 10 | 7 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| no caller found yet | 30 | 16 | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| Why | 2026-12-02 | 2026-12-04 | 2026-12-06 | 2026-12-07 | 2026-12-08 | 2026-12-09 | 2026-12-10 | 2026-12-11 | 2026-12-12 | 2026-12-13 | 2026-12-14 | 2026-12-15 | 2026-12-16 | 2026-12-17 | 2026-12-18 | 2026-12-19 | 2026-12-20 | 2026-12-21 | 2026-12-23 | 2026-12-24 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| only retail's read-only tables (virtual tables and constant dispatch tables) hold their address | 1451 | 541 | 71 | 26 | 24 | 21 | 21 | 9 | 6 | 3 | 3 | 3 | 3 | 3 | 3 | 3 | 3 | 3 | 3 | 3 |
+| called only by other unreachable functions | 811 | 384 | 27 | 18 | 8 | 7 | 7 | 5 | 3 | 3 | 3 | 3 | 3 | 3 | 3 | 3 | 3 | 3 | 0 | 0 |
+| inlined into every caller we have | 55 | 46 | 5 | 5 | 3 | 3 | 3 | 3 | 2 | 2 | 2 | 2 | 2 | 2 | 2 | 2 | 2 | 2 | 2 | 2 |
+| referenced from initialised data | 10 | 7 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| no caller found yet | 30 | 16 | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 
 ### The globals
 
-Of the 2723 named `g_` globals in the game image, 2625 hold retail's starting
+Of the 2725 named `g_` globals in the game image, 2627 hold retail's starting
 value, 90 match except for a pointer value that is not verified yet, 1 differs
-(`g_5259b4`, 2 pi), and 7 are zero where retail's value is not (2026-12-23,
-batch r1625). `tools/game_build.py` prints the same counts.
+(`g_5259b4`, 2 pi), and 7 are zero where retail's value is not (2026-12-24,
+batch r1645). `tools/game_build.py` prints 2626 and 2 that differ, because it
+compares more than the 4 bytes of `g_44a23c` (see the top of this page's
+measurement). On 2026-12-23, of 2723 named globals, 2625 held retail's value and
+the other counts were the same (batch r1625).
 
 On 2026-12-21, of 2739 named globals, 2634 held retail's starting
 value, 90 matched except for a pointer value that was not verified yet, 8
@@ -348,6 +367,74 @@ those with an unverified pointer. The total falls as separate globals move into
 the object retail keeps them in (see Shared objects below), and rises when the
 game build adds globals of its own, such as the static initializer in #1917.
 
+### Every measurement
+
+Until 2026-12-24 this table was in the README, one row for each measurement;
+the README keeps a few of them.
+
+| Measured | Objects that compile | Links with the stub files | Symbols unresolved without the stubs | Functions with source not reachable yet | Named globals not at retail's starting value yet |
+| --- | --- | --- | --- | --- | --- |
+| 2026-12-02 | all 1883 | yes | 36 | 2357 | 186 of 1560 |
+| 2026-12-04 | all 1884 | yes | 25 | 994 | 147 of 2499 |
+| 2026-12-06 | all 1885 | yes | 17 | 104 | 85 of 2534 |
+| 2026-12-07, after #1936 | all 1886 | yes | 17 | 102 | 12 of 2563 |
+| 2026-12-07, after #1941 | all 1886 | yes | 17 | 94 | 12 of 2558 |
+| 2026-12-07, after #1942 | all 1886 | yes | 17 | 79 | 12 of 2573 |
+| 2026-12-07, after #1943 and #1945 | all 1886 | yes | 17 | 62 | 12 of 2573 |
+| 2026-12-07, after #1947 | all 1886 | yes | 17 | 59 | 11 of 2573 |
+| 2026-12-07, after #1949 | all 1886 | yes | 17 | 55 | 11 of 2573 |
+| 2026-12-07, after #1951 and #1953 | all 1886 | yes | 17 | 50 | 11 of 2573 |
+| 2026-12-08, after #1956 | all 1887 | yes | 17 | 46 | 11 of 2704 |
+| 2026-12-08, after #1963 | all 1887 | yes | 17 | 46 | 11 of 2740 |
+| 2026-12-08, after #1966 | all 1887 | yes | 17 | 38 | 11 of 2740 |
+| 2026-12-08, after batch 562 (#1969) | all 1887 | yes | 17 | 38 | 11 of 2756 |
+| 2026-12-08, after batch 567 (#1974) | all 1887 | yes | 17 | 35 | 11 of 2756 |
+| 2026-12-08, after batch 568 (#1976) | all 1887 | yes | 17 | 35 | 11 of 2770 |
+| 2026-12-08, after #1983 | all 1887 | yes | 17 | 35 | 11 of 2770 |
+| 2026-12-09, after #1986 and #1988 | all 1887 | yes | 17 | 35 | 11 of 2778 |
+| 2026-12-09, after #1981 and #1990 | all 1887 | yes | 17 | 32 | 11 of 2783 |
+| 2026-12-09, after #1992 | all 1887 | yes | 17 | 31 | 10 of 2783 |
+| 2026-12-09, after #1979 and #1985 | all 1887 | yes | 17 | 31 | 10 of 2783 |
+| 2026-12-10, after batch 579 (#2006) | all 1887 | yes | 17 | 31 | 10 of 2783 |
+| 2026-12-10, after batch 580 (#2008) | all 1887 | yes | 17 | 31 | 10 of 2774 |
+| 2026-12-11, after batch 581 (#2011) | all 1887 | yes | 17 | 17 | 10 of 2752 |
+| 2026-12-11, after #2014 and #2018 (batch r1434) | all 1887 | yes | 17 | 17 | 10 of 2752 |
+| 2026-12-11, after #2020, #2022 and #2024 (batch r1439) | all 1887 | yes | 17 | 17 | 10 of 2732 |
+| 2026-12-11, after #2025, #2026, #2028 and #2029 (batch r1443) | all 1887 | yes | 17 | 17 | 10 of 2732 |
+| 2026-12-12, after batch 587 (#2036, r1446) | all 1887 | yes | 17 | 17 | 10 of 2741 |
+| 2026-12-12, after batch 602 (#2057, r1464) | all 1888 | yes | 17 | 11 | 14 of 2740 |
+| 2026-12-13, after batch 612 (#2071) and #2072 (r1474) | all 1888 | yes | 17 | 11 | 14 of 2740 |
+| 2026-12-13, after batch 622 (#2085, r1485) | all 1889 | yes | 17 | 8 | 14 of 2738 |
+| 2026-12-13, after batch 623 (#2086, r1486) | all 1889 | yes | 17 | 8 | 14 of 2738 |
+| 2026-12-14, after batch 631 (#2095, r1494) | all 1889 | yes | 17 | 8 | 14 of 2738 |
+| 2026-12-14, after batches 637 and 638 (#2105, #2106, r1501) | all 1890 | yes | 17 | 8 | 10 of 2739 |
+| 2026-12-15, after batch 645 (#2117, r1509) | all 1890 | yes | 17 | 8 | 11 of 2740 |
+| 2026-12-16, after batch 665 (#2150, r1538) and #2151 | all 1890 | yes | 17 | 8 | 10 of 2734 |
+| 2026-12-17, after batch 673 (#2175), #2173 and #2174 (r1548) | all 1890 | yes | 17 | 8 | 15 of 2742 |
+| 2026-12-18, after batch 678 (#2191), #2190, #2193, #2194 and #2197 (r1560) | all 1890 | yes | 17 | 8 | 15 of 2740 |
+| 2026-12-19, after batches 679 and 680 (#2200, #2203), #2202, #2205 and the port merges #2201 and #2204 (r1565) | all 1890 | yes | 17 | 8 | 15 of 2740 |
+| 2026-12-20, after batches 681 to 685 (#2208, #2212 to #2215), #2207, #2209 and the port merge #2216 (r1572) | all 1890 | yes | 17 | 8 | 15 of 2740 |
+| 2026-12-21, after batches 686 and 687 (#2218, #2219), #2199, #2220 and #2221 (r1577) | all 1890 | yes | 17 | 8 | 15 of 2739 |
+| 2026-12-23, after batches 688 to 696 and 698 to 702, the contributors' pull requests up to #2296 and the port merges up to #2295 (r1625) | all 1892 | yes | 17 | 5 | 8 of 2723 |
+| 2026-12-24, with every function matched, after the pull requests up to #2330 (r1645) | all 1895 | yes | 18 | 5 | 8 of 2725 |
+
+The goal is 0 in the last three columns, apart from library code: the
+symbols still unresolved are all library code, which the console build takes
+from the SDK and the native port replaces. A global counts as not at retail's
+value when its starting bytes differ from retail's or it is zero where
+retail's is not; 90 more match except for a pointer that is not verified
+yet, and a check by content finds every one of their own pointers right
+since #1985. Since 2026-12-07 the comparison stops at the end of each
+global's declared type and leaves out 13 references to other objects' fields;
+the earlier rows did neither. `tools/game_build.py` prints 20 for the
+2026-12-17 row and 15 for the 2026-12-16 row: five more globals are each
+followed by an object the link map does not name, so the check reads past
+their end into it. Their own bytes match retail's. For the same reason it
+counts one pointer wrong on 2026-12-17, in the 8 bytes after the physics
+solver's registration record that batch 672 (#2171) links; the record's own
+pointers are right (see
+[The globals](#the-globals)).
+
 ### What changed since 2026-12-04
 
 - **Retail's read-only tables.** Machine 3's Codex lane B builds retail's
@@ -516,7 +603,7 @@ Roughly in order of how much of the game each item brings into the image:
 
 1. **Retail's remaining read-only tables.** 3 functions are reachable only
    through a table that retail keeps in `.rdata` and our source does not build
-   yet (`0x2ed770`, `0x2ed7b0` and `0x3127d0`, on 2026-12-23). Building a table
+   yet (`0x2ed770`, `0x2ed7b0` and `0x3127d0`, on 2026-12-24). Building a table
    means giving its class the members retail's table lists, in retail's order,
    so the compiler emits the same table at the same size. Codex lane B finished
    its pass on 2026-12-11: the 9 left then were in five tables (four in the
@@ -582,7 +669,7 @@ Roughly in order of how much of the game each item brings into the image:
    The `by content` subtotal checks unplaced targets against the full string
    or each linked virtual-table slot. Reachability is still measured separately.
 
-Library code is not on this list: the 17 unresolved symbols are all library
+Library code is not on this list: the 18 unresolved symbols are all library
 code, which the console build takes from the SDK and the native port replaces.
 
 ### Where a shared object's fields disagree

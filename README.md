@@ -1,37 +1,81 @@
-# Halo 2 Decompilation (work in progress)
+# Halo 2 Decompilation
 
-Halo 2 Decompilation is an independent preservation and reverse-engineering
-project. It studies the retail executable of **Halo 2 for the original Xbox**
-and recreates its program logic in human-readable C and C++ through
-independent analysis. Each recreated function is checked against the retail
-executable: built with the period-correct compiler, it must produce exactly
-the same bytes. That check is what makes the recreated code verifiable. A
-longer-term research goal is to study how the game's code could run on other
-platforms, using game data that each user supplies from their own copy.
+**This repository is a software preservation project.** It holds the program
+of **Halo 2 for the original Xbox**, the retail disc release of 2004, recreated
+as human-readable C and C++ through independent analysis of the retail
+executable. Every recreated function is checked against that executable: built
+with the period-correct compiler, it must produce exactly the same bytes. That
+check is what makes the recreated source a faithful record of the original.
 
-Alongside the game's own code, the project also decompiles **Havok**, the
-physics library linked into the game, because Halo 2's vehicles, ragdolls and
-projectiles have to behave exactly as they do on the Xbox. The executable's
-other libraries (the Xbox SDK's, Bink video and so on) are not decompiled; a
-port would replace them.
+**It is complete: all 11,326 of the game's own functions match, byte for
+byte**, and so do all 1,436 functions of **Havok**, the physics library linked
+into the game. The last and hardest stretch was carried by
+[@andrewnakas](https://github.com/andrewnakas):
+[How it was finished](#how-it-was-finished) tells that story.
+[Status](#status) has the numbers, and [The community](#the-community) names
+everyone who did it.
+
+## What this repository is for
+
+- **It keeps the original.** The source here stays what the retail disc holds:
+  no new features, no changed behaviour, no later title updates. What still
+  changes is how readable it is, and each such change has to leave every byte
+  as it was.
+- **It proves the original by running it.** The [native port](port/README.md)
+  builds the game from this source for a PC and puts native code in the place
+  of the console's libraries (the Xbox SDK's, the movie player and so on, which
+  are not decompiled). The port is the original game only, as it was on the
+  console: campaign, split screen, system link and films, with nothing added.
+- **It is for you to build on.** Better graphics, new platforms, mods, online
+  play, tools, research: all of that belongs in projects of your own. Fork the
+  repository, take what you need under the [license](#license), and tell us
+  what you made. We hope that many projects start here.
 
 The project is non-commercial and is not affiliated with or endorsed by
-Microsoft, Bungie or 343 Industries. **Read [LEGAL.md](LEGAL.md)** for the
-project's scope, what it does not contain, and its rules for contributions,
-and [PROVENANCE.md](PROVENANCE.md) for where its information comes from.
+Microsoft, Bungie or 343 Industries. It holds none of the game's data and none
+of its original source files. **Read [LEGAL.md](LEGAL.md)** for the project's
+scope, what it does not contain, and its rules for contributions, and
+[PROVENANCE.md](PROVENANCE.md) for where its information comes from.
 
-**The decompilation is nearly finished.** All but a handful of the game's own
-functions match, and all of Havok's do; [Status](#status) has the numbers.
+## How it was finished
 
-**The recreated code runs, and you can try it.** The project's native port
-builds the game from this repository's source for a PC and runs it on the game
-data from the player's own copy. There is an early
+For two weeks in December this project nearly stood still. On 21 December, 82
+of the game's functions were open, the ones that had resisted everybody. They
+were only 0.7% of the functions, but 6.7% of the code. 47 hours later there
+were none.
+
+**That was [@andrewnakas](https://github.com/andrewnakas).** They matched 69 of
+those 82 functions, and the last one of all, 0x206090, was finished from their
+code. Before that they had matched 90 of the last 91 functions of Havok. In all
+about 330 matches are theirs, among them most of the hardest in the game.
+
+<p>
+<a href="docs/POSTMORTEM.md"><img src="docs/postmortem/last-82.svg" width="640" alt="Step chart: 82 open functions to none in 47 hours, with 19 and 10 functions in the two largest landings"></a>
+</p>
+
+What made the difference was a new method, and that was theirs too. Write the
+function anew from the retail listing instead of patching the old near miss.
+Prove first that the code says the right thing. Then work out what the compiler
+will do with it, instead of trying one variant after another. They wrote it all
+down as they went and shared it, and the maintainers' lanes took it up.
+
+**Read their [post-mortem](docs/POSTMORTEM.md)**: how the last functions fell,
+why they were hard, and what went wrong on the way. The technique is in
+[docs/MATCHING_WITH_LANES.md](docs/MATCHING_WITH_LANES.md) and
+[docs/C2_ORDER_RULES.md](docs/C2_ORDER_RULES.md), for every decompilation that
+comes after this one.
+
+## Play it
+
+There is an early
 [test build for Windows](https://github.com/kirklandsig/halo2-decompiled/issues/2316):
-bring your own Halo 2 for the original Xbox, play, and tell us there how it went.
-The first tester with a graphics card of their own played the campaign at a
-steady 30 pictures a second, as many as the console draws. It is a test build:
-expect faults. [Recompiling](#recompiling) has the progress, and
-[port/README.md](port/README.md) says how to build and start it yourself.
+bring your own Halo 2 for the original Xbox, play, and tell us there how it
+went. On testers' own PCs the campaign runs at a steady 30 pictures a second,
+as many as the console draws, and split screen and system link between two PCs
+work. The [newest one](https://github.com/kirklandsig/halo2-decompiled/releases)
+is of 2026-12-24; put the disc's `bink` folder beside `maps` and the films play
+too. It is a test build: expect faults. On Linux you build the port yourself;
+[port/README.md](port/README.md) says how, and what works today.
 
 These are the port's first frames: the game's own menus, drawn on Linux through
 Vulkan (on a software device, off-screen).
@@ -44,19 +88,18 @@ Vulkan (on a software device, off-screen).
 <sub>The pictures are files of the <a href="https://github.com/kirklandsig/halo2-decompiled/releases/tag/port-screenshots-2026-12-15">port screenshots release</a>
 (four screens), not part of the repository.</sub>
 
-**This is a community-driven decompilation.** It is built in the open by many
-people: contributors who claim a range and send pull requests, and maintainers
-who review, merge and keep the build honest. Many of the people working on it,
-the maintainer included, work alongside AI coding agents such as Claude and
-Codex, and every change still has to pass the same byte-for-byte check and
-review. Everyone who has helped is credited in
-[The community](#the-community).
+**This was done by a community.** Many people built it in the open: contributors
+who claimed a range and sent pull requests, people who analysed, tested and
+reported, and maintainers who reviewed, merged and kept the build honest. Many
+of them, the maintainer included, worked alongside AI coding agents such as
+Claude, Codex and Gemini, and every change had to pass the same byte-for-byte
+check and review. **Thank you, all of you.** Everyone who has helped is credited
+in [The community](#the-community).
 
-**Contributors are welcome.** No prior decompilation experience is needed,
-only patience and some C. **New here? Start with
-[docs/START_HERE.md](docs/START_HERE.md):** the setup checklist, how to claim
-a range, and a prompt you can paste into an AI coding agent. Then see
-[How to help](#how-to-help) and [CONTRIBUTING.md](CONTRIBUTING.md).
+There is still work for everybody who likes the game: playing the test build,
+the port, and source that reads better. **New here? See
+[How to help](#how-to-help)**, then [docs/START_HERE.md](docs/START_HERE.md)
+and [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## What this repository does not contain
 
@@ -89,8 +132,8 @@ Analysis, documentation and review do not need it.
 
 ## Status
 
-Decompilation is under way, and 11326 retail functions now match byte for
-byte. The checker reports:
+The decompilation is finished: every function of the game and of Havok matches
+byte for byte. The checker reports:
 
 ```
 matched 11326 of 11326 game functions (2786206 of 2786206 bytes, 100.00%)
@@ -98,102 +141,55 @@ matched 1436 of 1436 Havok functions (290362 of 290362 bytes, 100.00%)
 matched 12797 of 17654 functions in scope (3081202 of 3904218 bytes, 78.92%)
 ```
 
-Matched code so far includes:
-- the script engine's built-in functions;
-- AI, actor behaviours and actor slot handlers;
-- object damage, shields and vitality;
-- network sessions, message codecs and the bitstream;
-- UI screens and widgets, and the game engines;
-- sound sources, looping sounds and Bink movie playback;
-- the game's data arrays, object lists and hash tables;
-- geometry, quaternion and matrix maths;
-- input, file paths, localized strings, random numbers and game state;
-- all of the Havok physics library's functions, from collision agents and
-  constraints to ragdolls and file streams.
+The third line counts everything in the executable. What it has beyond the
+first two is library code, such as the C runtime, the Xbox SDK's graphics, sound
+and network libraries and the Bink movie player. This project does not decompile
+those, and a port replaces them, so that line is not meant to reach 100%.
 
-Every function is checked automatically on every build, so a match stays a
-match. Refer to [docs/PROGRESS.md](docs/PROGRESS.md), which is updated as work
-lands.
+The matched code is the whole game: the script engine, AI and actor behaviours,
+objects, vehicles, weapons and damage, the network sessions and their messages,
+menus and the game engines of multiplayer, rendering, sound, films, saves, input
+and the maths under all of it; and the whole of Havok, from collision agents and
+constraints to ragdolls and file streams.
 
-The whole-game build is tracked too. On 2026-12-23, at batch r1625, every
-object compiles and the game links with the stub files; 5 functions with
-source are not reachable yet, and 8 of 2723 named globals are not at retail's
-starting value yet. Seven of them are the physics library's license data, left
-out on purpose. The eighth is a constant of 2 pi: retail's image leaves it at
-zero and its startup code sets it, while the game build's image already holds
-the value. The table is under
-[Recompiling](#recompiling).
+Every function is checked again before anything lands, so a match stays a match.
+[docs/PROGRESS.md](docs/PROGRESS.md) is the record of how it went.
+
+The whole-game build is tracked too. On 2026-12-24, with every function matched
+(batch r1645), every object compiles and the game links with the stub files; 5
+functions with source are not reachable yet, and 8 of 2725 named globals are
+not at retail's starting value yet. Seven of them are the physics library's
+license data, left out on purpose. The eighth is a constant of 2 pi: retail's
+image leaves it at zero and its startup code sets it, while the game build's
+image already holds the value. The table is under [Recompiling](#recompiling).
 
 ## Recompiling
 
-Matching every function is half of the finish line. The other half is a game
+Matching every function was half of the finish line. The other half is a game
 that builds from this source alone, linked with the SDK's libraries for the
 console or with native replacements for a PC port. `tools/game_build.py`
-compiles every file and links the game. Its progress, measured on `main`:
+compiles every file and links the game. These are some of its measurements on
+`main`:
 
 | Measured | Objects that compile | Links with the stub files | Symbols unresolved without the stubs | Functions with source not reachable yet | Named globals not at retail's starting value yet |
 | --- | --- | --- | --- | --- | --- |
 | 2026-12-02 | all 1883 | yes | 36 | 2357 | 186 of 1560 |
 | 2026-12-04 | all 1884 | yes | 25 | 994 | 147 of 2499 |
 | 2026-12-06 | all 1885 | yes | 17 | 104 | 85 of 2534 |
-| 2026-12-07, after #1936 | all 1886 | yes | 17 | 102 | 12 of 2563 |
-| 2026-12-07, after #1941 | all 1886 | yes | 17 | 94 | 12 of 2558 |
-| 2026-12-07, after #1942 | all 1886 | yes | 17 | 79 | 12 of 2573 |
-| 2026-12-07, after #1943 and #1945 | all 1886 | yes | 17 | 62 | 12 of 2573 |
-| 2026-12-07, after #1947 | all 1886 | yes | 17 | 59 | 11 of 2573 |
-| 2026-12-07, after #1949 | all 1886 | yes | 17 | 55 | 11 of 2573 |
 | 2026-12-07, after #1951 and #1953 | all 1886 | yes | 17 | 50 | 11 of 2573 |
-| 2026-12-08, after #1956 | all 1887 | yes | 17 | 46 | 11 of 2704 |
-| 2026-12-08, after #1963 | all 1887 | yes | 17 | 46 | 11 of 2740 |
-| 2026-12-08, after #1966 | all 1887 | yes | 17 | 38 | 11 of 2740 |
-| 2026-12-08, after batch 562 (#1969) | all 1887 | yes | 17 | 38 | 11 of 2756 |
-| 2026-12-08, after batch 567 (#1974) | all 1887 | yes | 17 | 35 | 11 of 2756 |
-| 2026-12-08, after batch 568 (#1976) | all 1887 | yes | 17 | 35 | 11 of 2770 |
-| 2026-12-08, after #1983 | all 1887 | yes | 17 | 35 | 11 of 2770 |
-| 2026-12-09, after #1986 and #1988 | all 1887 | yes | 17 | 35 | 11 of 2778 |
-| 2026-12-09, after #1981 and #1990 | all 1887 | yes | 17 | 32 | 11 of 2783 |
-| 2026-12-09, after #1992 | all 1887 | yes | 17 | 31 | 10 of 2783 |
-| 2026-12-09, after #1979 and #1985 | all 1887 | yes | 17 | 31 | 10 of 2783 |
-| 2026-12-10, after batch 579 (#2006) | all 1887 | yes | 17 | 31 | 10 of 2783 |
-| 2026-12-10, after batch 580 (#2008) | all 1887 | yes | 17 | 31 | 10 of 2774 |
-| 2026-12-11, after batch 581 (#2011) | all 1887 | yes | 17 | 17 | 10 of 2752 |
-| 2026-12-11, after #2014 and #2018 (batch r1434) | all 1887 | yes | 17 | 17 | 10 of 2752 |
-| 2026-12-11, after #2020, #2022 and #2024 (batch r1439) | all 1887 | yes | 17 | 17 | 10 of 2732 |
-| 2026-12-11, after #2025, #2026, #2028 and #2029 (batch r1443) | all 1887 | yes | 17 | 17 | 10 of 2732 |
-| 2026-12-12, after batch 587 (#2036, r1446) | all 1887 | yes | 17 | 17 | 10 of 2741 |
-| 2026-12-12, after batch 602 (#2057, r1464) | all 1888 | yes | 17 | 11 | 14 of 2740 |
 | 2026-12-13, after batch 612 (#2071) and #2072 (r1474) | all 1888 | yes | 17 | 11 | 14 of 2740 |
-| 2026-12-13, after batch 622 (#2085, r1485) | all 1889 | yes | 17 | 8 | 14 of 2738 |
-| 2026-12-13, after batch 623 (#2086, r1486) | all 1889 | yes | 17 | 8 | 14 of 2738 |
-| 2026-12-14, after batch 631 (#2095, r1494) | all 1889 | yes | 17 | 8 | 14 of 2738 |
-| 2026-12-14, after batches 637 and 638 (#2105, #2106, r1501) | all 1890 | yes | 17 | 8 | 10 of 2739 |
 | 2026-12-15, after batch 645 (#2117, r1509) | all 1890 | yes | 17 | 8 | 11 of 2740 |
-| 2026-12-16, after batch 665 (#2150, r1538) and #2151 | all 1890 | yes | 17 | 8 | 10 of 2734 |
-| 2026-12-17, after batch 673 (#2175), #2173 and #2174 (r1548) | all 1890 | yes | 17 | 8 | 15 of 2742 |
-| 2026-12-18, after batch 678 (#2191), #2190, #2193, #2194 and #2197 (r1560) | all 1890 | yes | 17 | 8 | 15 of 2740 |
-| 2026-12-19, after batches 679 and 680 (#2200, #2203), #2202, #2205 and the port merges #2201 and #2204 (r1565) | all 1890 | yes | 17 | 8 | 15 of 2740 |
-| 2026-12-20, after batches 681 to 685 (#2208, #2212 to #2215), #2207, #2209 and the port merge #2216 (r1572) | all 1890 | yes | 17 | 8 | 15 of 2740 |
 | 2026-12-21, after batches 686 and 687 (#2218, #2219), #2199, #2220 and #2221 (r1577) | all 1890 | yes | 17 | 8 | 15 of 2739 |
 | 2026-12-23, after batches 688 to 696 and 698 to 702, the contributors' pull requests up to #2296 and the port merges up to #2295 (r1625) | all 1892 | yes | 17 | 5 | 8 of 2723 |
+| 2026-12-24, with every function matched, after the pull requests up to #2330 (r1645) | all 1895 | yes | 18 | 5 | 8 of 2725 |
 
-The goal is 0 in the last three columns, apart from library code: the 17
-symbols still unresolved are all library code, which the console build takes
-from the SDK and the native port replaces. A global counts as not at retail's
-value when its starting bytes differ from retail's or it is zero where
-retail's is not; 90 more match except for a pointer that is not verified
-yet, and a check by content finds every one of their own pointers right
-since #1985. Since 2026-12-07 the comparison stops at the end of each
-global's declared type and leaves out 13 references to other objects' fields;
-the earlier rows did neither. `tools/game_build.py` prints 20 for the
-2026-12-17 row and 15 for the 2026-12-16 row: five more globals are each
-followed by an object the link map does not name, so the check reads past
-their end into it. Their own bytes match retail's. For the same reason it
-counts one pointer wrong on 2026-12-17, in the 8 bytes after the physics
-solver's registration record that batch 672 (#2171) links; the record's own
-pointers are right (see
-[The globals](docs/RECOMPILING.md#the-globals)). [docs/RECOMPILING.md](docs/RECOMPILING.md) has
-the details, [what is needed now](docs/RECOMPILING.md#what-is-needed-now) and
-the plan for a native port.
+The goal is 0 in the last three columns, apart from library code: the 18 symbols
+still unresolved are all library code, which the console build takes from the
+SDK and the native port replaces. Seven of the 8 globals are the physics
+library's license data, left out on purpose.
+[docs/RECOMPILING.md](docs/RECOMPILING.md) has the details, every measurement,
+[what is needed now](docs/RECOMPILING.md#what-is-needed-now) and the plan of the
+native port.
 
 ## The target
 
@@ -231,37 +227,30 @@ So the work runs in stages:
    decisions all reproduce. The test sources are in `spike/`.
 2. **Project set-up (done).** The function inventory, the build with each
    source file's flags, the checker and the ready queue.
-3. **Decompilation (in progress)**, from the leaf functions up. What has
-   worked best on this build, such as fixing a callee's calling convention so
-   its callers match, and the pitfalls (aligned locals, link order), is
-   collected in [docs/DECOMPILING.md](docs/DECOMPILING.md).
-4. **Readability (in progress, alongside 3).** Once a group of functions
-   matches, it gets names from what the code does, structs for the data it
-   reads, and a source file named after its subsystem, without changing a byte
-   of the build.
+3. **Decompilation (done).** All 11,326 of the game's functions match, from
+   the leaf functions up. What worked best on this build, such as fixing a
+   callee's calling convention so its callers match, and the pitfalls (aligned
+   locals, link order), is collected in
+   [docs/DECOMPILING.md](docs/DECOMPILING.md).
+4. **Readability (in progress).** Names from what the code does, structs for
+   the data it reads, source files named after their subsystem, and fewer
+   workarounds for the compiler, without changing a byte of the build.
 5. **Havok (done).** The physics library was decompiled the same way, and
-   all 1436 of its functions match. It was a prebuilt library compiled
+   all 1,436 of its functions match. It was a prebuilt library compiled
    without LTCG, so it matched with plain per-file flags; see
    [docs/DECOMPILING.md](docs/DECOMPILING.md#havok).
-6. **Whole-game build (in progress, alongside 3).** The matched source,
-   linked on its own, makes the complete game: every call, table and
-   starting value comes from this repository.
-   [docs/RECOMPILING.md](docs/RECOMPILING.md) tracks the gaps.
-7. **Native port (started).** The game and Havok code from stages 3 and 5,
-   with the Xbox SDK, Bink and the other libraries replaced. Its layers are
-   in [port/](port/README.md): with them clang compiles all 1,825 game
-   files, and the objects link into one image that lacks no platform or game
-   name. The image starts, runs the whole graphics and sound start-up on
-   headless devices, and runs its frame loop at 60 frames a second. With the
-   game's own data files, which are not in this repository and come from the
-   user's own copy, it reaches the title screen and waits for START: the
-   logo, its text in the game's own font and the 3D scene behind them, drawn
-   headless (the pixel stage still runs in software). Since #2072 a
-   scripted gamepad presses the buttons: the run goes through the profile
-   choice, the main menu and the campaign difficulty into the first
-   level's load (86% at 478 s), where the next two stops are in the game
-   source
-   ([docs/RECOMPILING.md](docs/RECOMPILING.md#the-port-folder-2026-12-12)).
+6. **Whole-game build (nearly done).** The matched source, linked on its own,
+   makes the complete game: every call, table and starting value comes from
+   this repository. [docs/RECOMPILING.md](docs/RECOMPILING.md) tracks the
+   last gaps.
+7. **Native port (playable, being tested).** The game and Havok code from
+   stages 3 and 5, with the console's libraries replaced by the native code in
+   [port/](port/README.md). It runs on Linux and on Windows, with graphics
+   through Vulkan or the processor, sound, music, films, gamepads, saves,
+   split screen and system link. Testers play it on their own PCs
+   ([#2316](https://github.com/kirklandsig/halo2-decompiled/issues/2316)), and
+   what they find is mended here. ARM processors, and with them Android, come
+   after Windows and Linux.
 
 ## Build and check
 
@@ -341,57 +330,53 @@ So the work runs in stages:
 
 ## How to help
 
-**Play the test build.** With nearly every function matched, what helps most now
-is people who try the port on their own PC. Take the newest build from
+**Play the test build.** What helps most now is people who try the port on
+their own PC. Take the newest build from
 [the testers' issue](https://github.com/kirklandsig/halo2-decompiled/issues/2316)
 and say there how it ran, or
 [open a report](https://github.com/kirklandsig/halo2-decompiled/issues/new?template=port-test.yml).
+What matters is any difference from the game on the console.
 
 **Work on the port.** [port/README.md](port/README.md) and the README of each
 folder under `port/` say what works and what is missing.
 
-**Decompile.** Few functions are still open.
-[docs/START_HERE.md](docs/START_HERE.md) walks through these steps and has a
-ready-made prompt for AI coding agents.
+**Make the source read better.** Every function matches, but not every one is
+easy to read: there are raw offsets that could be named fields, and workarounds
+for the compiler that a better form would make unnecessary. The rule is simple:
+the bytes stay the same.
 1. Get set up as in [Build and check](#build-and-check), with your own
    lawfully owned copy of Halo 2 (see [Requirements](#requirements)).
-2. Pick a source file or an address range that no other person holds (the
-   pinned [Active claims](https://github.com/kirklandsig/halo2-decompiled/issues/9)
-   issue lists claims; the maintainers' automated lanes make way for
-   contributors), and open a draft pull request saying what you are taking.
-   `python tools/open_work.py` lists what is open. Each person holds at most
-   two claims at a time.
-3. Decompile, run `python tools/check.py`, and push as functions match.
-   [docs/DECOMPILING.md](docs/DECOMPILING.md) explains the conventions and
-   the compiler's quirks.
+2. Say what you are taking in a draft pull request, and look at the pinned
+   [Active claims](https://github.com/kirklandsig/halo2-decompiled/issues/9)
+   issue first, so that two people don't work on the same file.
+3. Change it, run `python tools/check.py`, and push when it reports nothing
+   lost. [docs/DECOMPILING.md](docs/DECOMPILING.md) explains the conventions
+   and the compiler's quirks, and [docs/START_HERE.md](docs/START_HERE.md) has
+   a ready-made prompt for AI coding agents.
 
-Havok is finished: all 1436 of its functions match. The game functions
-still open are mostly the harder ones; read a function's source notes first,
-since they record what earlier attempts measured.
-
-The whole-game build is open work too: retail's tables, starting values and
-shared objects, claimed the same way.
+**Close the whole-game build's last gaps**: retail's tables, starting values
+and shared objects.
 [docs/RECOMPILING.md](docs/RECOMPILING.md#what-is-needed-now) lists what it
 still needs.
 
-Not ready to write code? Analysis helps too: several contributors have
-mapped a function or a subsystem in a `docs/` note that the next person then
-decompiled.
+**Build something of your own on it.** Forks are welcome, and new features
+belong there: this repository stays the original game.
 
 Details are in [CONTRIBUTING.md](CONTRIBUTING.md), including the
 [contribution provenance policy](CONTRIBUTING.md#contribution-provenance).
-Questions are welcome as issues.
+Questions are welcome as issues or in the
+[Discussions](https://github.com/kirklandsig/halo2-decompiled/discussions).
 
 ## The community
 
-Thank you to everyone who has taken part in this project so far. The table
-counts merged pull requests on 2026-12-23; the list below it says what each
-person did. Issues, analysis, reports and unmerged work count too, and are
-listed after it.
+Thank you to everyone who took part. This is their work as much as anyone's. The
+table counts merged pull requests on 2026-12-24; the list below it says what
+each person did. Issues, analysis, reports, testing and unmerged work count too,
+and are listed after it.
 
 | Contributor | Merged pull requests | Work |
 | --- | ---: | --- |
-| [@andrewnakas](https://github.com/andrewnakas) | 359 | the hardest functions of the game and Havok, the compiler's rules, tools |
+| [@andrewnakas](https://github.com/andrewnakas) | 380 | the hardest functions of the game and Havok, the compiler's rules, tools |
 | [@coldspear](https://github.com/coldspear) | 243 | matches across the game, tooling, analysis, the whole-game build |
 | [@NiceLikeTryce](https://github.com/NiceLikeTryce) | 51 | the whole-game build's tables and links, rendering, tests |
 | [@BirchWoodGod](https://github.com/BirchWoodGod) | 46 | matched ranges all over the game, network analysis |
@@ -410,23 +395,32 @@ listed after it.
 | [@mjshfrvstj-sys](https://github.com/mjshfrvstj-sys) | 2 | continuous integration, disc-image tests |
 | [@mrv777](https://github.com/mrv777) | 1 | game-object analysis |
 
-**The last hard functions.** In the middle of December 117 of the game's
-functions were still open, the ones that had resisted everybody. Of the 68
-matched since then, [@andrewnakas](https://github.com/andrewnakas) matched 38,
-more than everyone else and all the project's automated lanes together. Their
-entry is the first one below.
+**The last hard functions.** [How it was finished](#how-it-was-finished) tells
+of the last 82. In the middle of December it was still 117, and 73 of those
+matches are
+[@andrewnakas](https://github.com/andrewnakas)'s: more than everyone else's and
+all the project's automated lanes' together. That includes the very last one,
+0x206090, the contact physics of a vehicle's wheels, which landed on 2026-12-24
+(#2330) with their code; the maintainers' lanes added its last operand orders.
+0xb7430 fell to [DigitalEpidemic](https://github.com/DigitalEpidemic), 0x252554
+to [@Roasted-Codes](https://github.com/Roasted-Codes), 0x1995a0 to
+[slickwarren](https://github.com/slickwarren), and the other 41 to the
+maintainers' lanes.
 
-- [@andrewnakas](https://github.com/andrewnakas): about 290 matches, more than
-  90 of them in Havok, among them many of the hardest functions in the game.
+- [@andrewnakas](https://github.com/andrewnakas): about 330 matches, more than
+  90 of them in Havok, among them most of the hardest functions in the game.
   - **The last hard functions.** Most were written again from the retail
     listing instead of patching the old near miss: 0x22cf0 (417 differences
     before), 0x1fe620 (373), 0x262ba0 (338), 0x127400 (336), 0x1f5c0 (296),
     0x17dd80 (296), 0x2922b0 (219), 0x294380 (164) and 0x19c7e0 (65); then
     nineteen in one landing on 2026-12-22, among them 0x74aa0 (633), 0x1eb8a0
     (567), 0xcd7b0 (476), 0x298370 (442), 0xda110 (420), 0xe01d0 (408),
-    0x71730 (317) and 0x18ae80 (302); and fourteen more by 2026-12-23, among
-    them 0x1fc7e0 (1338), 0x7e210 (791), 0x10b850 (748), 0x184440 (471),
-    0xc1d90 (290) and 0x4ac30 (245). Earlier ones include 0x10cf80, 0x2234e0,
+    0x71730 (317) and 0x18ae80 (302); and the rest in the days up to
+    2026-12-24, among them 0x1fc7e0 (1338), 0x1f6090 (1320, a biped actor's
+    step along its path), 0xf3010 (942, the forces that drive a hovering
+    vehicle), 0x7e210 (791), 0x10b850 (748), 0xf6d10 (534), 0x21a250 (495),
+    0x184440 (471), 0xc1d90 (290), 0x4ac30 (245), 0x156090 (245, opening a
+    film) and 0x1822f0 (238). Earlier ones include 0x10cf80, 0x2234e0,
     0x10c880, 0x508d0, 0x195ed0, 0x1ea5b0, 0x4c690, 0xca0b0, 0x21a100 and
     0x1e34e0. The maintainers' lanes have taken up the approach: 0x38450 (822),
     0x37260 (486), 0x195a40 (265) and 0x36b50 (249) are their first matches
@@ -464,7 +458,7 @@ entry is the first one below.
   lists' and widgets' classes brought to retail's, the object and item type
   definitions at retail's full size, the behaviour slot handlers' start-up
   masks, the Havok service registrations and more.
-- [@BirchWoodGod](https://github.com/BirchWoodGod): more than 80 matches all
+- [@BirchWoodGod](https://github.com/BirchWoodGod): about 90 matches all
   over the game, from units and bipeds to network voice, team balancing, map
   paths, animation channels and lights, analysis of the network channel and
   session search code, and the published analysis credited below.
@@ -524,8 +518,9 @@ entry is the first one below.
   0x1ec690 and 0x2284c0.
 - [@kierzo89](https://github.com/kierzo89): repairs to the retail
   differential tests, and recorded checks of the team-balancing code.
-- [slickwarren](https://github.com/slickwarren): notes on what still differs
-  in 0x1995a0.
+- [slickwarren](https://github.com/slickwarren): the match of 0x1995a0, one of
+  the last hard functions, reached by also rebuilding the two library functions
+  it calls (0x2cb510 and 0x2cbbf0), after notes on what still differed in it.
 - [Scarlet-Noble](https://github.com/Scarlet-Noble): notes on what still
   differs in 0x185be0, and for the whole-game build retail's virtual tables
   for the game engine event (#1983), `c_helper_b` (#1986) and the juggernaut
@@ -562,23 +557,30 @@ People who took part without a merged pull request of their own:
 - [applesauceman](https://github.com/applesauceman): offered an early pull
   request (#49).
 - [ConeLordDaytona](https://github.com/ConeLordDaytona): the first to play the
-  Windows test build on a PC with a graphics card of its own, and heard that every
-  sound played too slow and too low (#2316), fixed in #2320.
+  Windows test build on a PC with a graphics card of its own, and heard that
+  every sound played too slow and too low (#2316), fixed in #2320.
+- [ClickedJD](https://github.com/ClickedJD): the first to play split screen and
+  system link between two Windows PCs with the test build. They confirmed the
+  sound fix and reported a second copy of every sound indoors (#2316); the mend
+  is #2328, in the test build of 2026-12-24.
+- [RealNameBrand](https://github.com/RealNameBrand): reported black stripes in
+  dark places on a Radeon card, with the logs and tries that led to the cause
+  (#2316); the mend is #2329, in the same build.
 
 If you took part and are not named here, or your entry leaves something out,
 open an issue and it will be put right.
 
 [@kirklandsig](https://github.com/kirklandsig) maintains the project: runs the
-build, reviews and merges every pull request, and keeps the
-[Active claims](https://github.com/kirklandsig/halo2-decompiled/issues/9)
-table. Much of the maintainer's own decompilation runs in automated lanes
-driven by **Claude** (Anthropic), **Codex** (OpenAI) and **Gemini** (Google):
-AI coding agents that
-write and tune the source under the same checks and provenance rules as
-everyone else, with each batch reviewed before it lands. Many contributors use
-the same tools. The techniques in [docs/DECOMPILING.md](docs/DECOMPILING.md)
-were worked out by all of them, people and agents alike, and the commit
-history credits each change to its author.
+build, reviews and merges every pull request, and keeps the [Active
+claims](https://github.com/kirklandsig/halo2-decompiled/issues/9) table. Much
+of the maintainer's own decompilation ran in automated lanes driven by
+**Claude** (Anthropic), **Codex** (OpenAI) and **Gemini** (Google): AI coding
+agents that write and tune the source under the same checks and provenance
+rules as everyone else, with each batch reviewed before it lands. The same
+lanes build the native port now. Many contributors use the same tools. The
+techniques in [docs/DECOMPILING.md](docs/DECOMPILING.md) were worked out by all
+of them, people and agents alike, and the commit history credits each change to
+its author.
 
 Want to be on this list? See [How to help](#how-to-help).
 
